@@ -274,15 +274,6 @@ public class ShapeType extends MapType {
   }
 
   @Override
-  public Coercion coercion() {
-    Coercion coercion = Coercion.KEEP;
-    for(final ShapeField rf : fields.values()) {
-      coercion = coercion.max(rf.seqType().type.coercion());
-    }
-    return coercion;
-  }
-
-  @Override
   public boolean attachable() {
     return true;
   }
@@ -336,21 +327,21 @@ public class ShapeType extends MapType {
   /**
    * Checks if a map matches this record type.
    * @param map map
-   * @param coerce item coercion
    * @return result of check
    * @throws QueryException query exception
    */
-  public boolean matches(final XQMap map, final boolean coerce) throws QueryException {
-    if(map.type.keptStatic(this, coerce)) return true;
+  public boolean matches(final XQMap map) throws QueryException {
+    if(map.type.subtypeOf(this)) return true;
     final int fs = fields.size();
     if(map.structSize() != fs) return false;
-    // coercion converts other keys to strings
-    if(coerce && !((MapType) map.type).keyType().instanceOf(BasicType.STRING)) return false;
+    // keys must be strings (other keys with the same key value are converted by coercion)
+    if(!((MapType) map.type).keyType().instanceOf(BasicType.STRING) &&
+        !map.test((key, value) -> key.type.instanceOf(BasicType.STRING))) return false;
     // shape map with the same field order: access values by position
     final boolean sameOrder = map instanceof XQShapeMap && sameOrder((ShapeType) map.type);
     for(int f = 1; f <= fs; f++) {
       final Value value = sameOrder ? map.valueAt(f - 1) : map.getOrNull(key(f));
-      if(value == null || !fields.value(f).seqType().instance(value, coerce)) return false;
+      if(value == null || !fields.value(f).seqType().instance(value)) return false;
     }
     return true;
   }
@@ -378,8 +369,8 @@ public class ShapeType extends MapType {
     if(type == this) return this;
     if(type instanceof ChoiceItemType) return type.union(this);
     if(type == Types.MAP) return Types.MAP;
-    if(type.keptExact(this, true)) return this;
-    if(keptExact(type, true)) return type;
+    if(type.subtypeOf(this)) return this;
+    if(subtypeOf(type)) return type;
 
     if(type instanceof final ShapeType sh) {
       if(labeled() && sh.labeled()) {

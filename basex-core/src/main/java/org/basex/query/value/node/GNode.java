@@ -63,7 +63,7 @@ public abstract class GNode extends Item {
   }
 
   @Override
-  public final boolean instanceOf(final Type tp, final boolean coerce) {
+  public final boolean instanceOf(final Type tp) {
     return type.instanceOf(tp) ||
       tp instanceof final NodeType nt && nt.test != null && nt.test.matches(this);
   }

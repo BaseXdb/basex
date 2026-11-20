@@ -1380,7 +1380,8 @@ public final class RecordTest extends SandboxTest {
     query(prolog + "local:q(1) instance of record(x, y)", false);
     query(prolog + "local:q(1) instance of record(x, y, z)", true);
     query(prolog + "local:p(1) instance of record(x, y)", true);
-    query(prolog + "local:f#1 instance of fn(local:q) as item()*", true);
+    query(prolog + "local:f#1 instance of fn(local:q) as item()*", false);
+    query(prolog + "local:f#1 instance of fn(local:p) as item()*", true);
     query(prolog + "fn() as local:q { local:q(1) } instance of fn() as local:p", true);
     query(prolog + "fn($q as local:q) { } instance of fn(local:p) as item()*", false);
 

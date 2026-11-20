@@ -44,7 +44,7 @@ public final class EnumType implements Type {
   }
 
   @Override
-  public boolean instance(final Item item, final boolean coerce) {
+  public boolean instance(final Item item) {
     try {
       return item.type.instanceOf(BasicType.STRING) && values.contains(item.string(null));
     } catch(final QueryException ex) {

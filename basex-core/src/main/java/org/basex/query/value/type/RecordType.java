@@ -150,15 +150,9 @@ public final class RecordType extends ShapeType {
   }
 
   @Override
-  public boolean matches(final XQMap map, final boolean coerce) {
+  public boolean matches(final XQMap map) {
     // the map must be a record with a matching label
-    return map.type instanceof final RecordType rt && rt.keptExact(this, coerce);
-  }
-
-  @Override
-  public Coercion coercion() {
-    // the fields of records are coerced when the records are constructed
-    return any() ? Coercion.KEEP : Coercion.REBUILD;
+    return map.type instanceof final RecordType rt && rt.subtypeOf(this);
   }
 
   @Override

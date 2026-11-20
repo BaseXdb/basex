@@ -98,7 +98,7 @@ public final class Let extends ForLet {
     // coercion depends on the arithmetic mode of the static context
     if(!scoring && expr instanceof final TypeCheck tc &&
         tc.sc().numericType() == sc().numericType() &&
-        (var.declType != null && var.declType.keptBy(expr.seqType()) ||
+        (var.declType != null && var.declType.instanceOf(expr.seqType()) ||
         var.adoptCheck(expr.seqType()))) {
       cc.info(OPTTYPE_X, this);
       expr = tc.expr;
@@ -107,7 +107,7 @@ public final class Let extends ForLet {
     if(expr instanceof final Value value && cc.evaluable(var.declType)) {
       expr = var.checkType(value, cc.qc, cc);
     } else if(!scoring && var.declType != null &&
-        !expr.seqType().keptBy(var.declType)) {
+        !expr.seqType().instanceOf(var.declType)) {
       // push type check into the expression: { 'a': 1 } coerce as local:r → local:r(1)
       final Expr checked = var.checked(expr, cc);
       if(!(checked instanceof TypeCheck)) expr = checked;

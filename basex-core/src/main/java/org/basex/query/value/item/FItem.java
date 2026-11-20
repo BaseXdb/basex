@@ -89,8 +89,8 @@ public abstract class FItem extends Item implements XQFunction {
     final int arity = arity(), nargs = argTypes.length;
     if(nargs < arity) throw arityError(this, arity, nargs, true, info);
 
-    // skip coercion if the function is kept
-    if(instanceOf(ft, true)) return this;
+    // matching functions are kept
+    if(instanceOf(ft)) return this;
 
     // create new compilation context and variable scope
     final VarScope vs = new VarScope();
@@ -135,7 +135,7 @@ public abstract class FItem extends Item implements XQFunction {
       Expr body = cc != null ? call.optimize(unlimited, cc) : call;
 
       // add type check if return types differ
-      if(declType != null && !body.seqType().keptBy(declType)) {
+      if(declType != null && !body.seqType().instanceOf(declType)) {
         body = new TypeCheck(ii, body, declType);
         if(cc != null) body = body.optimize(cc);
       }

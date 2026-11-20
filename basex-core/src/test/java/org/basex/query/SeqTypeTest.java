@@ -539,9 +539,7 @@ public final class SeqTypeTest {
       // function(xs:integer) as xs:nonNegativeInteger
       f4 = FuncType.get(NON_NEGATIVE_INTEGER.seqType(), INTEGER_O).seqType(),
       // function(xs:boolean) as xs:integer
-      f5 = FuncType.get(INTEGER_O, BOOLEAN_O).seqType(),
-      // function(xs:boolean) as xs:integer?
-      f6 = FuncType.get(INTEGER_ZO, BOOLEAN_O).seqType();
+      f5 = FuncType.get(INTEGER_O, BOOLEAN_O).seqType();
 
     combine(f1, op);
     combine(f2, op);
@@ -582,8 +580,10 @@ public final class SeqTypeTest {
     combine(MAP_O, ERROR_O, MAP_O, op);
     combine(m1, INTEGER_O, ITEM_O, op);
     combine(m1, ERROR_O, m1, op);
-    combine(m1, f1, f1, op);
-    combine(m1, f2, f6, op);
+    combine(m1, f1, FUNCTION_O, op);
+    combine(m1, f2, FUNCTION_O, op);
+    combine(m1, FuncType.get(DECIMAL_ZO, ANY_ATOMIC_TYPE_O).seqType(),
+        FuncType.get(DECIMAL_ZO, ANY_ATOMIC_TYPE_O).seqType(), op);
     combine(m1, m2, m1, op);
     combine(m1, m3, m1, op);
     combine(m2, m4, m1, op);
@@ -865,7 +865,7 @@ public final class SeqTypeTest {
     combine(f1, f1, f1, op);
     combine(f1, f2, f2, op);
     combine(f1, f5, f5, op);
-    combine(f1, f4, FuncType.get(NON_NEGATIVE_INTEGER.seqType(), ANY_ATOMIC_TYPE_O).seqType(), op);
+    combine(f1, f4, null, op);
     combine(f2, f3, null, op);
     combine(f5, f6, null, op);
 
@@ -884,7 +884,8 @@ public final class SeqTypeTest {
     combine(m3, op);
     combine(m4, op);
 
-    combine(m1, f1, m1, op);
+    combine(m1, f1, null, op);
+    combine(m1, FuncType.get(INTEGER_ZO, ANY_ATOMIC_TYPE_O).seqType(), m1, op);
     combine(m1, ITEM_O, m1, op);
     combine(m1, INTEGER_O, null, op);
     combine(m1, ERROR_O, ERROR_O, op);
@@ -898,7 +899,7 @@ public final class SeqTypeTest {
     combine(m1, m3,
         MapType.get(BOOLEAN, NON_NEGATIVE_INTEGER.seqType()).seqType(), op);
     combine(m2, m4, MapType.get(ERROR, ERROR_O).seqType(), op);
-    combine(m4, f7, m4, op);
+    combine(m4, f7, null, op);
 
     final SeqType
       // array(xs:integer)

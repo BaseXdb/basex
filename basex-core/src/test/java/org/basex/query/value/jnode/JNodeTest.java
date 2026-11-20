@@ -115,21 +115,21 @@ public final class JNodeTest extends SandboxTest {
 
   /** Instance check. */
   @Test public void instanceOf() {
-    assertTrue(rootNode.instanceOf(NodeType.JNODE, false));
-    assertTrue(rootNode.instanceOf(NodeType.get(null, null), false));
-    assertTrue(rootNode.instanceOf(NodeType.get(null, Types.ITEM_ZM), false));
-    assertTrue(rootNode.instanceOf(NodeType.get(null, Types.ITEM_O), false));
-    assertTrue(rootNode.instanceOf(NodeType.get(null, Types.MAP_O), false));
-    assertFalse(rootNode.instanceOf(NodeType.get(Str.get("key"), Types.MAP_O), false));
+    assertTrue(rootNode.instanceOf(NodeType.JNODE));
+    assertTrue(rootNode.instanceOf(NodeType.get(null, null)));
+    assertTrue(rootNode.instanceOf(NodeType.get(null, Types.ITEM_ZM)));
+    assertTrue(rootNode.instanceOf(NodeType.get(null, Types.ITEM_O)));
+    assertTrue(rootNode.instanceOf(NodeType.get(null, Types.MAP_O)));
+    assertFalse(rootNode.instanceOf(NodeType.get(Str.get("key"), Types.MAP_O)));
 
-    assertTrue(aNode.instanceOf(NodeType.get(null, Types.MAP_O), false));
-    assertTrue(aNode.instanceOf(NodeType.get(Str.get("a"), Types.MAP_O), false));
-    assertFalse(aNode.instanceOf(NodeType.get(Str.get("b"), Types.MAP_O), false));
-    assertFalse(aNode.instanceOf(NodeType.get(null, Types.INTEGER_O), false));
-    assertFalse(aNode.instanceOf(NodeType.get(Str.get("a"), Types.INTEGER_O), false));
+    assertTrue(aNode.instanceOf(NodeType.get(null, Types.MAP_O)));
+    assertTrue(aNode.instanceOf(NodeType.get(Str.get("a"), Types.MAP_O)));
+    assertFalse(aNode.instanceOf(NodeType.get(Str.get("b"), Types.MAP_O)));
+    assertFalse(aNode.instanceOf(NodeType.get(null, Types.INTEGER_O)));
+    assertFalse(aNode.instanceOf(NodeType.get(Str.get("a"), Types.INTEGER_O)));
 
-    assertTrue(axNode.instanceOf(NodeType.get(null, Types.INTEGER_O), false));
-    assertTrue(axNode.instanceOf(NodeType.get(Str.get("x"), Types.INTEGER_O), false));
+    assertTrue(axNode.instanceOf(NodeType.get(null, Types.INTEGER_O)));
+    assertTrue(axNode.instanceOf(NodeType.get(Str.get("x"), Types.INTEGER_O)));
   }
 
   /** Equality. */

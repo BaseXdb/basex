@@ -2506,7 +2506,7 @@ public final class FnModuleTest extends SandboxTest {
 
     query(func.args(5, " op('*')"), 5);
     query(func.args(" reverse(1 to 6)", " op('*')"), "6\n10\n12\n12\n10\n6");
-    check(func.args(" 1 to 2", " (string#1, fn($x) { string($x) }) => items-at(" +
+    check(func.args(" 1 to 2", " (string#1, fn($x as item()?) { string($x) }) => items-at(" +
         _RANDOM_INTEGER.args(2) + " + 1)"), "1\n2", root(GFLWOR.class),
         type(GFLWOR.class, "xs:string+"));
 

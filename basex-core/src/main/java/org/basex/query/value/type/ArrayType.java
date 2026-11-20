@@ -48,11 +48,6 @@ public final class ArrayType extends FType {
   }
 
   @Override
-  public Coercion coercion() {
-    return memberType.type.coercion();
-  }
-
-  @Override
   public boolean attachable() {
     return memberType.type.attachable();
   }
@@ -65,7 +60,7 @@ public final class ArrayType extends FType {
   @Override
   public XQArray cast(final Item item, final QueryContext qc, final InputInfo info)
       throws QueryException {
-    if(item instanceof final XQArray array && array.instanceOf(this, false)) return array;
+    if(item instanceof final XQArray array && array.instanceOf(this)) return array;
     throw typeError(item, this, info);
   }
 
@@ -96,8 +91,8 @@ public final class ArrayType extends FType {
   @Override
   public Type union(final Type type) {
     return type instanceof ChoiceItemType ? type.union(this) :
-      type.keptExact(this, true) ? this :
-      keptExact(type, true) ? type :
+      type.subtypeOf(this) ? this :
+      subtypeOf(type) ? type :
       type instanceof final ArrayType at ? union(at.memberType) :
       type instanceof MapType ? FUNCTION :
       type instanceof FuncType ? type.union(this) : BasicType.ITEM;

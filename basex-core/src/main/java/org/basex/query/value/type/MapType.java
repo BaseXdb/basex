@@ -70,11 +70,6 @@ public class MapType extends FType {
   }
 
   @Override
-  public Coercion coercion() {
-    return valueType.type.coercion();
-  }
-
-  @Override
   public boolean attachable() {
     return keyType.attachable() && valueType.type.attachable();
   }
@@ -87,7 +82,7 @@ public class MapType extends FType {
   @Override
   public final XQMap cast(final Item item, final QueryContext qc, final InputInfo info)
       throws QueryException {
-    if(item instanceof final XQMap map && map.instanceOf(this, false)) return map;
+    if(item instanceof final XQMap map && map.instanceOf(this)) return map;
     throw typeError(item, this, info);
   }
 
@@ -123,8 +118,8 @@ public class MapType extends FType {
   @Override
   public Type union(final Type type) {
     if(type instanceof ChoiceItemType || type instanceof ShapeType) return type.union(this);
-    if(type.keptExact(this, true)) return this;
-    if(keptExact(type, true)) return type;
+    if(type.subtypeOf(this)) return this;
+    if(subtypeOf(type)) return type;
     if(type instanceof final MapType mt) return union(mt.keyType, mt.valueType);
     return type instanceof ArrayType ? FUNCTION :
            type instanceof FuncType ? type.union(this) : BasicType.ITEM;
@@ -168,7 +163,7 @@ public class MapType extends FType {
 
   @Override
   public final FuncType funcType() {
-    return FuncType.get(valueType.union(Occ.ZERO), keyType.seqType());
+    return FuncType.get(valueType.union(Occ.ZERO), ANY_ATOMIC_TYPE_O);
   }
 
   @Override

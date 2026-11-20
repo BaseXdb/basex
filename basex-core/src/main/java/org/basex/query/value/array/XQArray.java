@@ -302,14 +302,14 @@ public abstract class XQArray extends XQStruct {
   }
 
   @Override
-  public final boolean instanceOf(final Type tp, final boolean coerce) {
-    if(type.keptStatic(tp, coerce)) return true;
+  public final boolean instanceOf(final Type tp) {
+    if(type.subtypeOf(tp)) return true;
 
     final SeqType mt;
     if(tp instanceof final ArrayType at) {
       mt = at.memberType();
-    } else if(!coerce && tp instanceof final FuncType ft) {
-      // without coercion: arrays are functions; with coercion, they are wrapped
+    } else if(tp instanceof final FuncType ft) {
+      // arrays are functions with a single integer argument
       if(!ft.unary(Types.INTEGER_O)) return false;
       mt = ft.declType;
     } else {
@@ -318,10 +318,10 @@ public abstract class XQArray extends XQStruct {
     if(!mt.eq(Types.ITEM_ZM)) {
       // check types of values
       for(final Value value : members()) {
-        if(!mt.instance(value, coerce)) return false;
+        if(!mt.instance(value)) return false;
       }
       // remember the more specific type to skip subsequent checks
-      if(tp instanceof ArrayType && tp.attachable(coerce)) refineType(tp);
+      if(tp instanceof ArrayType && tp.attachable()) refineType(tp);
     }
     return true;
   }

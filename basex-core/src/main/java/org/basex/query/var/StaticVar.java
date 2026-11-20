@@ -148,7 +148,7 @@ public final class StaticVar extends StaticDecl {
    */
   void bind(final Value val, final QueryContext qc, final boolean cast) throws QueryException {
     if(external && !compiled) {
-      if(declType == null || declType.instance(val, true)) {
+      if(declType == null || declType.instance(val)) {
         value = val;
       } else {
         try {

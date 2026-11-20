@@ -155,22 +155,6 @@ public interface Type {
     }
   }
 
-  /** Effects of coercion on matching values, ordered by strength. */
-  enum Coercion {
-    /** Values are kept. */ KEEP,
-    /** Records may be rebuilt. */ REBUILD,
-    /** Records may be rebuilt, functions may be wrapped. */ WRAP;
-
-    /**
-     * Returns the stronger of this and the specified effect.
-     * @param coercion other effect
-     * @return stronger effect
-     */
-    public Coercion max(final Coercion coercion) {
-      return compareTo(coercion) >= 0 ? this : coercion;
-    }
-  }
-
   /**
    * Casts the specified item to this type.
    * @param item item to be converted
@@ -283,11 +267,10 @@ public interface Type {
   /**
    * Checks if the specified item is an instance of this type.
    * @param item item to check
-   * @param coerce item coercion
    * @return result of check
    */
-  default boolean instance(final Item item, final boolean coerce) {
-    return item.instanceOf(this, coerce);
+  default boolean instance(final Item item) {
+    return item.instanceOf(this);
   }
 
   /**
@@ -367,36 +350,12 @@ public interface Type {
   ID id();
 
   /**
-   * Returns the strongest effect that coercion to this type may have on a matching value.
-   * @return coercion effect
-   */
-  default Coercion coercion() {
-    return Coercion.KEEP;
-  }
-
-  /**
-   * Checks if items of this static type are instances of the target type that are kept.
+   * Checks if this type is a subtype of the specified type, dereferencing both types.
    * @param target target type
-   * @param coerce coercion
    * @return result of check
    */
-  default boolean keptStatic(final Type target, final boolean coerce) {
-    // static function types are upper bounds: functions of the same type may still be wrapped
-    // fn(xs:integer) → fn(xs:integer): false (an fn(xs:decimal) item would be wrapped)
-    return !(coerce && target.coercion() == Coercion.WRAP) && keptExact(target, coerce);
-  }
-
-  /**
-   * Checks if items of this exact type are instances of the target type that are kept.
-   * @param target target type
-   * @param coerce coercion
-   * @return result of check
-   */
-  default boolean keptExact(final Type target, final boolean coerce) {
-    // xs:integer → xs:decimal, R → R: true; fn(xs:decimal) → fn(xs:integer): false (wrapped)
-    final Type tp = deref(), tt = target.deref();
-    return tp == tt || tp.instanceOf(tt) && (!coerce || tp == BasicType.ERROR ||
-      tt.coercion() == Coercion.KEEP || tp.eq(tt) || RecordType.derives(tp, tt));
+  default boolean subtypeOf(final Type target) {
+    return deref().instanceOf(target.deref());
   }
 
   /**
@@ -405,15 +364,6 @@ public interface Type {
    */
   default boolean attachable() {
     return true;
-  }
-
-  /**
-   * Checks if this type can be attached to a value that matches it.
-   * @param coerce item coercion
-   * @return result of check
-   */
-  default boolean attachable(final boolean coerce) {
-    return attachable() && (coerce || coercion() == Coercion.KEEP);
   }
 
   /**

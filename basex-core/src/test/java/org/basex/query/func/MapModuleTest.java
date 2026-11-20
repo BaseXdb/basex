@@ -35,8 +35,8 @@ public final class MapModuleTest extends SandboxTest {
     error(func.args(1, " fn { () }", " fn { error() }"), FUNERR1);
 
     query(func.args(" ()", " boolean#1"), "{}");
-    check(func.args(" (1 to 3)[. > 1]", " (string#1, fn($i) { string($i) }) => items-at(" +
-        _RANDOM_INTEGER.args(2) + " + 1)"), "{\"2\":2,\"3\":3}",
+    check(func.args(" (1 to 3)[. > 1]", " (string#1, fn($i as item()?) { string($i) }) => " +
+        "items-at(" + _RANDOM_INTEGER.args(2) + " + 1)"), "{\"2\":2,\"3\":3}",
         type(func, "map(xs:string, xs:integer+)"));
     query(func.args(" 0", " boolean#1"), "{false():0}");
     query(func.args(" 1", " boolean#1"), "{true():1}");
