@@ -1184,7 +1184,6 @@ public class QueryParser extends InputParser {
     final TokenObjectMap<ShapeField> fields = new TokenObjectMap<>();
     final TokenSet untyped = new TokenSet();
     if(!wsConsume(")")) {
-      boolean defaults = false;
       do {
         final boolean fixed = wsConsume("%");
         if(fixed && !wsConsumeWs(FIXED)) throw error(WRONGCHAR_X_X, FIXED, found());
@@ -1201,12 +1200,8 @@ public class QueryParser extends InputParser {
           final VarScope vs = localVars.popContext();
           final QNm vn = new QNm(concat(qn.string(), cpToken('?'), name), qn.uri());
           init = qc.vars.declareField(new Var(vn, seqType, qc, fi), expr, vs);
-          // fixed fields are not parameters of the constructor function
-          if(!fixed) defaults = true;
         } else if(fixed) {
           wsCheck(":=");
-        } else if(defaults) {
-          throw error(PARAMOPTIONAL_X, name);
         }
         if(seqType == null) untyped.add(name);
         fields.put(name, new ShapeField(seqType, init, fixed));
@@ -1285,8 +1280,13 @@ public class QueryParser extends InputParser {
       if(ef != null) {
         if(!ef.isFixed() || !field.isFixed()) throw DUPFIELD_X.get(rd.info, key);
         final SeqType fst = field.seqType(), est = ef.seqType();
-        if(rd.untyped.contains(key)) field = field.with(est);
-        else if(!fst.instanceOf(est)) throw RECORDFIELD_X_X_X.get(rd.info, key, est, fst);
+        if(rd.untyped.contains(key)) {
+          // the initializing expression is coerced to the inherited type
+          ((StaticVarRef) field.init()).declType(est);
+          field = field.with(est);
+        } else if(!fst.instanceOf(est)) {
+          throw RECORDFIELD_X_X_X.get(rd.info, key, est, fst);
+        }
       }
       fields.put(key, field);
     }
@@ -1401,19 +1401,17 @@ public class QueryParser extends InputParser {
   private void declareShapeConstructor(final RecordType rt, final String doc, final InputInfo ii)
       throws QueryException {
 
-    // fixed fields are no parameters; fields without initializer come first
+    // fixed fields are no parameters
     final TokenObjectMap<ShapeField> fields = rt.fields();
     final int fs = fields.size();
     final int[] indexes = new int[fs + 1];
     localVars.pushContext(false);
     final Params params = new Params();
-    for(final boolean defaults : new boolean[] { false, true }) {
-      for(int f = 1; f <= fs; f++) {
-        final ShapeField rf = fields.value(f);
-        if(!rf.isFixed() && (rf.init() != null) == defaults) {
-          indexes[f] = params.size();
-          params.add(new QNm(fields.key(f)), rf.seqType(), rf.init(), ii);
-        }
+    for(int f = 1; f <= fs; f++) {
+      final ShapeField rf = fields.value(f);
+      if(!rf.isFixed()) {
+        indexes[f] = params.size();
+        params.add(new QNm(fields.key(f)), rf.seqType(), rf.init(), ii);
       }
     }
     params.seqType(rt.seqType()).finish(qc, localVars);
@@ -1441,20 +1439,13 @@ public class QueryParser extends InputParser {
    */
   private Params paramList(final boolean dflt) throws QueryException {
     final Params params = new Params();
-    boolean defaults = false;
     do {
       skipWs();
       if(current() != '$' && params.size() == 0) break;
       final InputInfo ii = info();
       final QNm name = varName();
       final SeqType type = optAsType();
-      Expr expr = null;
-      if(dflt && wsConsume(":=")) {
-        defaults = true;
-        expr = single();
-      } else if(defaults) {
-        throw error(PARAMOPTIONAL_X, name.varString());
-      }
+      final Expr expr = dflt && wsConsume(":=") ? single() : null;
       params.add(name, type, expr, ii);
     } while(consume(','));
 

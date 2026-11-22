@@ -96,7 +96,7 @@ public final class InspectFunctions extends StandardFunc {
    */
   private static void addItems(final ValueBuilder vb, final StaticFunc sf, final QueryContext qc)
       throws QueryException {
-    for(int a = sf.minArity(); a <= sf.arity(); a++) {
+    for(int a = sf.minItemArity(); a <= sf.arity(); a++) {
       final FuncBuilder fb = new FuncBuilder(sf.info, a, true);
       vb.add(Functions.item(sf, fb, qc).item(qc, sf.info));
     }

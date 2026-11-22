@@ -129,7 +129,7 @@ public final class FuncItem extends FItem implements Scope {
 
   @Override
   public String paramString() {
-    return XQFunctionExpr.paramString(this, params.length);
+    return XQFunctionExpr.paramString(this, a -> false);
   }
 
   @Override

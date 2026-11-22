@@ -451,7 +451,7 @@ public abstract class XQMap extends XQStruct {
     // record(*) is abstract: it is matched, but never constructed, by coercion
     if(rt.any()) throw typeError(this, rt, ii);
 
-    return rt.build(this, new Value[rt.fields().size()], qc, ii, cc);
+    return rt.build(this, new Value[rt.fields().size()], rt.acceptsFixed(this), qc, ii, cc);
   }
 
   /**
@@ -577,6 +577,7 @@ public abstract class XQMap extends XQStruct {
     final TokenObjectMap<ShapeField> fields = rt.fields();
     final int fs = fields.size();
     final Value[] values = new Value[fs];
+    final boolean fixed = rt.acceptsFixed(this);
     for(int f = 0; f < fs; f++) {
       qc.checkStop();
       final ShapeField rf = fields.value(f + 1);
@@ -585,8 +586,8 @@ public abstract class XQMap extends XQStruct {
       final Value cast;
       if(value != null) {
         if(!rf.isFixed()) cast = ft.convert(value, error, qc, info);
-        // fixed fields can only be supplied by records of the target type or a derived type
-        else if(instanceOf(rt, false)) cast = RecordType.derives(type, rt) ? rf.init(qc) : value;
+        // fixed fields can only be supplied by instances of the target type or a base type
+        else if(fixed) cast = rf.init(qc);
         else if(error) throw typeError(this, rt, info);
         else cast = null;
       } else if(rf.optional()) {

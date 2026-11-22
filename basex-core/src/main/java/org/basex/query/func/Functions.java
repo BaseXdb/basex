@@ -197,7 +197,8 @@ public final class Functions {
 
       final QNm[] names = fd.paramNames(Math.max(arity, fd.params.length));
       final SeqType[] types = fd.type(names.length, fb.anns).argTypes;
-      final Expr[] args = params(fb, call, names, types, fd.minMax[0], fd, qc);
+      final int min = fd.minMax[0];
+      final Expr[] args = params(fb, call, names, types, a -> a < min, fd, qc);
       final FuncType ft = FuncType.get(fb.anns, fd.seqType, fb.params);
       final StandardFunc sf = fd.get(info, args);
       // function items created at runtime are not compiled: check permissions here
@@ -213,6 +214,8 @@ public final class Functions {
     // user-defined function
     final StaticFunc sf = qc.functions.get(info.sc(), name, arity, runtime);
     if(sf != null) {
+      // function lookup: no function item is returned if a required parameter follows the arity
+      if(runtime && call == null && arity < sf.minItemArity()) return null;
       final Expr func = item(sf, call, fb, qc);
       if(sf.updating) qc.updating();
       return func;
@@ -358,8 +361,8 @@ public final class Functions {
       final QueryContext qc) throws QueryException {
 
     final FuncType sft = sf.funcType();
-    final Expr[] args = params(fb, call, sf.paramNames(), sft.argTypes, sf.minArity(),
-        (Supplier<String>) sf::paramString, qc);
+    final Expr[] args = params(fb, call, sf.paramNames(), sft.argTypes,
+        a -> sf.defaults[a] == null, (Supplier<String>) sf::paramString, qc);
     final FuncType ft = FuncType.get(fb.anns, sft.declType, fb.params);
 
     final StaticFuncCall sfc = staticCall(sf.name, args, fb, qc);
@@ -374,15 +377,15 @@ public final class Functions {
    * @param call function call with placeholders (can be {@code null})
    * @param names parameter names
    * @param types parameter types
-   * @param min minimum number of arguments
+   * @param required indicates if the parameter at a given position is required
    * @param function function (for error messages)
    * @param qc query context
    * @return arguments ({@link Empty#UNDEFINED} for parameters with default values)
    * @throws QueryException query exception
    */
   private static Expr[] params(final FuncBuilder fb, final FuncBuilder call, final QNm[] names,
-      final SeqType[] types, final int min, final Object function, final QueryContext qc)
-      throws QueryException {
+      final SeqType[] types, final IntPredicate required, final Object function,
+      final QueryContext qc) throws QueryException {
 
     // parameters skipped by keyword arguments are assigned their default values
     final Expr[] supplied = call != null && call.keywords != null ?
@@ -392,7 +395,7 @@ public final class Functions {
     for(int a = 0; a < al; a++) {
       if(supplied == null || supplied[a] != null) {
         args[a] = fb.add(names[a], types[a], qc);
-      } else if(a < min) {
+      } else if(required.test(a)) {
         throw PARAMMISSING_X_X.get(fb.info, function, names[a].prefixString());
       } else {
         args[a] = Empty.UNDEFINED;

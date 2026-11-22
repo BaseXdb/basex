@@ -273,11 +273,14 @@ public final class StaticFunc extends StaticDecl implements XQFunction {
   }
 
   /**
-   * Returns the minimum arity.
+   * Returns the minimum arity of function items that can be created from this function.
    * @return minimum arity
    */
-  public int minArity() {
-    return min;
+  public int minItemArity() {
+    // parameters after the arity of a function item must be optional
+    int a = defaults.length;
+    while(a > 0 && defaults[a - 1] != null) a--;
+    return a;
   }
 
   /**
@@ -311,7 +314,7 @@ public final class StaticFunc extends StaticDecl implements XQFunction {
 
   @Override
   public String paramString() {
-    return XQFunctionExpr.paramString(this, min);
+    return XQFunctionExpr.paramString(this, a -> defaults[a] != null);
   }
 
   @Override

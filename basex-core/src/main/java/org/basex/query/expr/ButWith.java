@@ -113,7 +113,7 @@ public final class ButWith extends Arr {
     for(int f = 0; f < fs; f++) {
       values[f] = sameOrder ? record.valueAt(f) : record.getOrNull(rt.key(f + 1));
     }
-    return rt.build(update, values, qc, info, null);
+    return rt.build(update, values, false, qc, info, null);
   }
 
   @Override

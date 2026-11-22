@@ -1260,8 +1260,9 @@ public final class RecordTest extends SandboxTest {
     error("declare record local:s(%fixeda := 1); 1", WRONGCHAR_X_X);
     error("declare record local:s(%static a := 1); 1", WRONGCHAR_X_X);
     query("declare record local:s(%fixed(::)fixed := 1); local:s()?fixed", 1);
-    error("declare record local:s(a := 1, b); 1", PARAMOPTIONAL_X);
-    error("declare record local:s(%fixed a := 1, b := 2, c); 1", PARAMOPTIONAL_X);
+    query("declare record local:s(a := 1, b); local:s(b := 2)", "{\"a\":1,\"b\":2}");
+    query("declare record local:s(%fixed a := 1, b := 2, c); local:s(c := 3)",
+        "{\"a\":1,\"b\":2,\"c\":3}");
     // fixed fields are not parameters: required fields may follow
     query("declare record local:s(%fixed a := 1, b); local:s(2)", "{\"a\":1,\"b\":2}");
     query("declare record local:s(%fixed a := 1); "
@@ -1424,13 +1425,15 @@ public final class RecordTest extends SandboxTest {
     query(chain + "let $c := local:c(5) return $c?f($c)", 50);
     query(chain + "local:c#3 => function-arity()", 3);
 
-    // constructor parameters: fields without initializer first
+    // constructor parameters follow the field order
     final String opt = "declare record local:a(x, y := 2); "
         + "declare record local:b extends local:a(z, %fixed s := 0); ";
-    query(opt + "local:b(1, 3)", "{\"x\":1,\"y\":2,\"z\":3,\"s\":0}");
-    query(opt + "local:b(1, 3, 4)", "{\"x\":1,\"y\":4,\"z\":3,\"s\":0}");
+    query(opt + "local:b(1, 4, 3)", "{\"x\":1,\"y\":4,\"z\":3,\"s\":0}");
+    query(opt + "local:b(1, z := 3)", "{\"x\":1,\"y\":2,\"z\":3,\"s\":0}");
     query(opt + "local:b(x := 1, z := 3)?y", 2);
-    query(opt + "local:b#2 => function-arity()", 2);
+    error(opt + "local:b(1, 3)", PARAMMISSING_X_X);
+    query(opt + "local:b#3 => function-arity()", 3);
+    error(opt + "local:b#2", PARAMMISSING_X_X);
 
     // redeclared fixed fields
     final String area = "declare record local:shape(%fixed area as fn(*) := fn { 0 }); "
@@ -1442,6 +1445,12 @@ public final class RecordTest extends SandboxTest {
     query(area + "local:circle(1) instance of local:shape", true);
     query("declare record local:a(%fixed f as xs:integer := 1); "
         + "declare record local:b extends local:a(%fixed f as xs:byte := 2); local:b()?f", 2);
+    // untyped redeclared fixed fields are coerced to the inherited type
+    final String inherited = "declare record local:a(%fixed f as xs:double := 1); "
+        + "declare record local:b extends local:a(%fixed f := 2); ";
+    query(inherited + "local:b()?f instance of xs:double", true);
+    query(inherited + "({ } coerce as local:b)?f instance of xs:double", true);
+    query(inherited + "({ } cast as local:b)?f instance of xs:double", true);
     // recursive ShapeType.instanceOf: narrowed fixed field refers to the derived type
     query("declare record local:a(%fixed next as local:a? := ()); "
         + "declare record local:b extends local:a(%fixed next as local:b? := ()); "
@@ -1463,6 +1472,19 @@ public final class RecordTest extends SandboxTest {
     // casts to a base type use its fixed fields
     query("declare record local:a(%fixed m := 1); declare record local:b extends local:a("
         + "%fixed m := 2); (local:b() cast as local:a)?m", 1);
+    // instances of base types get the fixed fields of the target type
+    final String fixed = "declare record local:a(%fixed m := 1, x := 0); "
+        + "declare record local:b extends local:a(%fixed m := 2, y := 0); "
+        + "declare record local:c extends local:a(%fixed m := 3, y := 0); ";
+    query(fixed + "(local:a() coerce as local:b)?m", 2);
+    query(fixed + "(local:a() cast as local:b)?m", 2);
+    query(fixed + "(local:c() coerce as local:b)?m", 2);
+    query(fixed + "(local:c() cast as local:b)?m", 2);
+    query(fixed + "(local:b(y := 1) but with { 'y': 2 })?m", 2);
+    error(fixed + "{ 'm': 2 } coerce as local:b", INVTYPE_X);
+    error(fixed + "{ 'm': 2 } cast as local:b", INVTYPE_X);
+    error(fixed + "local:b() but with { 'm': 2 }", INVTYPE_X);
+    error(fixed + "local:b() but with local:a()", INVTYPE_X);
     // base types referenced by aliases
     query("declare type local:b as local:a; declare record local:a(x); "
         + "declare record local:c extends local:b(y); local:c(1, 2) instance of local:a", true);

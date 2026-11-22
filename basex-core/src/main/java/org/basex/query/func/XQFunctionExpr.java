@@ -1,5 +1,7 @@
 package org.basex.query.func;
 
+import java.util.function.*;
+
 import org.basex.query.*;
 import org.basex.query.expr.*;
 import org.basex.query.util.list.*;
@@ -65,10 +67,10 @@ public interface XQFunctionExpr {
   /**
    * Returns the name and the parameter names of the specified function for error messages.
    * @param func function
-   * @param min number of required parameters
+   * @param optional indicates if the parameter at a given position is optional
    * @return string
    */
-  static String paramString(final XQFunctionExpr func, final int min) {
+  static String paramString(final XQFunctionExpr func, final IntPredicate optional) {
     final QNm name = func.funcName();
     if(name == null) return QueryText.FN;
     final TokenBuilder tb = new TokenBuilder();
@@ -77,7 +79,7 @@ public interface XQFunctionExpr {
     for(int a = 0; a < arity; a++) {
       if(a > 0) tb.add(", ");
       tb.add(func.paramName(a).prefixString());
-      if(a >= min) tb.add('?');
+      if(optional.test(a)) tb.add('?');
     }
     return tb.add(')').toString();
   }
