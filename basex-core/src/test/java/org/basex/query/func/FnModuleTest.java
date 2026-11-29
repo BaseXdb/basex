@@ -4174,6 +4174,8 @@ return
     query(func.args("&#x10D40;", "\\p{IsGaray}"), true);
     query(func.args("&#x10D40;", "[\\P{IsGaray}]"), false);
     error(func.args("a", "\\p{IsBadBlockName}"), REGINVALID_X);
+    error(func.args("a", "[\\p{IsAlphabetic}]"), REGINVALID_X);
+    error(func.args("a", "[a-z-[\\P{IsAlphabetic}]]"), REGINVALID_X);
 
     // multi-line mode: empty string, only newline characters separate lines
     query(func.args("", "^$", "m"), true);

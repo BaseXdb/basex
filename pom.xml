@@ -350,24 +350,6 @@
     <pluginManagement>
       <plugins>
         <plugin>
-          <groupId>org.codehaus.mojo</groupId>
-          <artifactId>javacc-maven-plugin</artifactId>
-          <version>3.3.0</version>
-          <executions>
-            <execution>
-              <id>generate-all-parsers</id>
-              <phase>generate-sources</phase>
-              <goals>
-                <goal>javacc</goal>
-              </goals>
-            </execution>
-          </executions>
-          <configuration>
-            <outputDirectory>src/main/java</outputDirectory>
-          </configuration>
-        </plugin>
-
-        <plugin>
           <groupId>org.apache.maven.plugins</groupId>
           <artifactId>maven-compiler-plugin</artifactId>
           <version>3.16.0</version>

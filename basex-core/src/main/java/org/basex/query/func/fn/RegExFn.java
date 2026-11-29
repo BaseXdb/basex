@@ -137,7 +137,7 @@ public abstract class RegExFn extends StandardFunc {
         return new RegExpr(Pattern.compile(sb.toString()), null, null);
       }
       return new RegExpr(Pattern.compile(string(regex), flags), null, null);
-    } catch(final PatternSyntaxException | ParseException | TokenMgrError ex) {
+    } catch(final PatternSyntaxException ex) {
       throw REGINVALID_X.get(info, regex).cause(ex);
     }
   }
