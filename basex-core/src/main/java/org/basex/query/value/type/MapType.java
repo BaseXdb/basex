@@ -116,9 +116,7 @@ public class MapType extends FType {
       return this != MAP && valueType.instanceOf(mt.valueType) &&
         keyType.instanceOf(mt.keyType.deref());
     }
-    if(type instanceof final FuncType ft) {
-      return funcType().declType.instanceOf(ft.declType) && ft.unary(ANY_ATOMIC_TYPE_O);
-    }
+    if(type instanceof final FuncType ft) return ft.accepts(ANY_ATOMIC_TYPE_O, funcType().declType);
     return type instanceof final ChoiceItemType cit && cit.hasInstance(this);
   }
 

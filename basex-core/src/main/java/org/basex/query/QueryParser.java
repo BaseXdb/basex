@@ -4166,7 +4166,7 @@ public class QueryParser extends InputParser {
         type = enumerationType();
       } else if(ft != null && wsConsume("(")) {
         // array(...), map(...), record(...); function(...) is rejected in checkCastTarget
-        type = functionTest(false, ft);
+        type = functionTest(AnnList.EMPTY, ft);
       } else {
         // attach default element namespace, or schema namespace if default is ##any
         if(!name.hasURI()) name.uri(nsScope.typeNS());
@@ -4277,8 +4277,7 @@ public class QueryParser extends InputParser {
       // function type
       type = FuncType.get(name);
       if(type != null) {
-        // only %updating is relevant for function tests; other annotations are ignored
-        st = functionTest(anns.contains(Annotation.UPDATING), type).seqType();
+        st = functionTest(anns, type).seqType();
         function = type == Types.FUNCTION;
       } else {
         final Kind kind = Kind.get(name);
@@ -4340,12 +4339,13 @@ public class QueryParser extends InputParser {
 
   /**
    * Parses the "FunctionType" rule.
-   * @param updating updating annotation
+   * @param anns annotations
    * @param type function type
    * @return resulting type
    * @throws QueryException query exception
    */
-  private Type functionTest(final boolean updating, final Type type) throws QueryException {
+  private Type functionTest(final AnnList anns, final Type type) throws QueryException {
+    final AnnList assertions = anns.assertions();
     if(type == Types.RECORD) {
       // record(*): any record
       if(wsConsume("*")) {
@@ -4357,7 +4357,8 @@ public class QueryParser extends InputParser {
     } else if(wsConsume("*")) {
       // wildcard
       wsCheck(")");
-      return updating && type == Types.FUNCTION ? Types.UPDATING_FUNCTION : type;
+      return type != Types.FUNCTION || assertions.isEmpty() ? type :
+        FuncType.get(assertions, null, (SeqType[]) null);
     }
 
     // record
@@ -4411,8 +4412,7 @@ public class QueryParser extends InputParser {
       wsCheck(")");
     }
     wsCheck(AS);
-    return FuncType.get(updating ? Types.UPDATING_FUNCTION.anns : AnnList.EMPTY, sequenceType(),
-        args);
+    return FuncType.get(assertions, sequenceType(), args);
   }
 
   /**

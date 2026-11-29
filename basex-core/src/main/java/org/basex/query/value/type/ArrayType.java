@@ -89,9 +89,7 @@ public final class ArrayType extends FType {
     if(type instanceof final ArrayType at) {
       return this != ARRAY && memberType.instanceOf(at.memberType);
     }
-    if(type instanceof final FuncType ft) {
-      return memberType.instanceOf(ft.declType) && ft.unary(INTEGER_O);
-    }
+    if(type instanceof final FuncType ft) return ft.accepts(INTEGER_O, memberType);
     return type instanceof final ChoiceItemType cit && cit.hasInstance(this);
   }
 

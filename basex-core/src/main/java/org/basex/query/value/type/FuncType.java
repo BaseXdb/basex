@@ -129,6 +129,45 @@ public final class FuncType extends FType {
   }
 
   @Override
+  public boolean instance(final Item item, final boolean coerce) {
+    if(anns.isEmpty()) return item.instanceOf(this, coerce);
+    // function assertions are checked against the annotations of the function item
+    return item instanceof final FItem func && satisfiedBy(func.annotations()) &&
+      item.instanceOf(argTypes == null ? FUNCTION : get(declType, argTypes), coerce);
+  }
+
+  /**
+   * Checks if the annotations of a function item satisfy the function assertions of this type.
+   * @param list annotations of the function item
+   * @return result of check
+   */
+  public boolean satisfiedBy(final AnnList list) {
+    for(final Ann ann : anns) {
+      if(ann.definition == Annotation.PUBLIC ? list.contains(Annotation.PRIVATE) :
+        !list.contains(ann)) return false;
+    }
+    return true;
+  }
+
+  /**
+   * Checks if maps or arrays with the given argument and return type are instances of this type.
+   * @param arg argument type
+   * @param ret return type
+   * @return result of check
+   */
+  boolean accepts(final SeqType arg, final SeqType ret) {
+    return argTypes == null ? unannotated() : ret.instanceOf(declType) && unary(arg);
+  }
+
+  /**
+   * Checks if functions without annotations, such as maps and arrays, satisfy the assertions.
+   * @return result of check
+   */
+  private boolean unannotated() {
+    return satisfiedBy(AnnList.EMPTY);
+  }
+
+  @Override
   public boolean eq(final Type type) {
     if(this == type) return true;
     if(!(type instanceof final FuncType ft)) return false;
@@ -265,12 +304,13 @@ public final class FuncType extends FType {
   }
 
   /**
-   * Checks if this is a non-updating type with a single argument of the given type.
+   * Checks if this type has a single argument of the given type and accepts unannotated functions.
    * @param arg argument type
    * @return result of check
    */
   public boolean unary(final SeqType arg) {
-    return argTypes != null && argTypes.length == 1 && argTypes[0].instanceOf(arg) && !updating();
+    return argTypes != null && argTypes.length == 1 && argTypes[0].instanceOf(arg) &&
+      unannotated();
   }
 
   /**

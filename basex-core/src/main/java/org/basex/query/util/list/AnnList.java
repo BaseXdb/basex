@@ -78,7 +78,7 @@ public final class AnnList implements Iterable<Ann> {
    * @return result of check
    */
   public boolean isEmpty() {
-    return this == EMPTY;
+    return anns.length == 0;
   }
 
   /**
@@ -119,6 +119,21 @@ public final class AnnList implements Iterable<Ann> {
       tmp.add(ann);
     }
     return new AnnList(tmp.toArray(Ann[]::new));
+  }
+
+  /**
+   * Returns the annotations that serve as function assertions in function types.
+   * @return new instance with %updating, %public and %private annotations
+   */
+  public AnnList assertions() {
+    final ArrayList<Ann> tmp = new ArrayList<>();
+    for(final Ann ann : anns) {
+      final Annotation def = ann.definition;
+      if(def == Annotation.UPDATING || def == Annotation.PUBLIC || def == Annotation.PRIVATE) {
+        tmp.add(ann);
+      }
+    }
+    return tmp.size() == anns.length ? this : new AnnList(tmp.toArray(Ann[]::new));
   }
 
   /**

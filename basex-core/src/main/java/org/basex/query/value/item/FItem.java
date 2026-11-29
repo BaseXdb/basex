@@ -7,7 +7,6 @@ import java.util.function.*;
 
 import org.basex.data.*;
 import org.basex.query.*;
-import org.basex.query.ann.*;
 import org.basex.query.expr.*;
 import org.basex.query.func.*;
 import org.basex.query.util.*;
@@ -83,9 +82,7 @@ public abstract class FItem extends Item implements XQFunction {
       final InputInfo ii) throws QueryException {
 
     final InputInfo info = info(ii);
-    if(ft.updating() && !annotations().contains(Annotation.UPDATING)) {
-      throw typeError(this, ft, info);
-    }
+    if(!ft.satisfiedBy(annotations())) throw typeError(this, ft, info);
     final SeqType[] argTypes = ft.argTypes;
     if(argTypes == null) return this;
 
