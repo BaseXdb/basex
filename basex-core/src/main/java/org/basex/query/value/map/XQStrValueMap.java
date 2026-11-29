@@ -18,7 +18,6 @@ import org.basex.util.hash.*;
  * @author Christian Gruen
  */
 public final class XQStrValueMap extends XQHashMap {
-  /** Map type. */
   /** Hash map. */
   private final TokenObjectMap<Value> map;
 

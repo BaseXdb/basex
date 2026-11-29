@@ -899,7 +899,7 @@ public abstract class ParseExpr extends Expr {
   }
 
   /**
-   * Extracts a binary source from the supplied item:
+   * Extracts a binary source from the supplied item.
    * <ul>
    *   <li>binary items ({@code xs:base64Binary}, {@code xs:hexBinary}) are returned verbatim,</li>
    *   <li>string-typed/untyped atomic items are interpreted as URIs pointing to a file.</li>

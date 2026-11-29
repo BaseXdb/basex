@@ -149,11 +149,12 @@ final class DigitalSignature {
         while(ci < s) {
           final Node cn = ceChildren.item(ci++);
           switch(cn.getNodeName()) {
-            case "keystore-type":        ksTY = cn.getTextContent(); break;
-            case "keystore-password":    ksPW = cn.getTextContent(); break;
-            case "key-alias":            kAlias = cn.getTextContent(); break;
-            case "private-key-password": pkPW = cn.getTextContent(); break;
-            case "keystore-uri":         ksURI = cn.getTextContent(); break;
+            case "keystore-type" -> ksTY = cn.getTextContent();
+            case "keystore-password" -> ksPW = cn.getTextContent();
+            case "key-alias" -> kAlias = cn.getTextContent();
+            case "private-key-password" -> pkPW = cn.getTextContent();
+            case "keystore-uri" -> ksURI = cn.getTextContent();
+            default -> { }
           }
         }
 

@@ -14,7 +14,7 @@ import org.basex.io.*;
 
 /**
  * Dialog window for defining variable and context bindings.
-
+ *
  * @author BaseX Team, BSD License
  * @author Christian Gruen
  */

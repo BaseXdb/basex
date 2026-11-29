@@ -394,7 +394,7 @@ public final class BigArray extends TreeArray {
   @Override
   public ListIterator<Value> iterator(final long start) {
     final Value[] ls = left, rs = right;
-    final int ll = ls.length , rl = rs.length, startPos;
+    final int ll = ls.length, rl = rs.length, startPos;
     final long ms = middle.size();
     final ListIterator<Value> sub;
     if(start < ll) {

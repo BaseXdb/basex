@@ -232,7 +232,7 @@ public final class Closure extends Single implements Scope, XQFunctionExpr {
   @Override
   public VarUsage count(final Var var) {
     // captured focus: the context value is bound to the function body
-    if(focus && var == null) return expr.count(var);
+    if(focus && var == null) return expr.count(null);
     VarUsage all = VarUsage.NEVER;
     for(final Expr ex : global.values()) {
       if((all = all.plus(ex.count(var))) == VarUsage.MORE_THAN_ONCE) break;

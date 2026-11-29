@@ -469,8 +469,9 @@
             </execution>
           </executions>
           <configuration>
-            <configLocation>${project.basedir}/.settings/checkstyle.xml</configLocation>
-            <failsOnError>true</failsOnError>
+            <!-- the root directory is found via .mvn, also for modules outside the reactor -->
+            <configLocation>${maven.multiModuleProjectDirectory}/basex-core/.settings/checkstyle.xml</configLocation>
+            <failOnViolation>false</failOnViolation>
             <includeTestSourceDirectory>true</includeTestSourceDirectory>
             <linkXRef>false</linkXRef>
             <consoleOutput>true</consoleOutput>
@@ -482,6 +483,10 @@
     </pluginManagement>
 
     <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-checkstyle-plugin</artifactId>
+      </plugin>
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-enforcer-plugin</artifactId>

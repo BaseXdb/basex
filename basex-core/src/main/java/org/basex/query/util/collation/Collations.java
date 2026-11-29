@@ -104,7 +104,7 @@ public final class Collations {
     } else if(eq(UCA, base)) {
       final boolean fallback = !YesNo.NO.toString().equals(args.get(UCAOptions.FALLBACK.name()));
       if(ExternalLib.ICU.available()) opts = new UCAOptions(fallback);
-      else if(fallback) opts = new BaseXCollationOptions(fallback);
+      else if(fallback) opts = new BaseXCollationOptions(true);
     }
     if(opts == null) throw err.get(info, Util.inf("Unknown collation '%'.", uri));
 

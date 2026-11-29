@@ -32,7 +32,7 @@ public final class Inline {
   /** Offset for inlining strings (see {@link DiskData}). */
   private static final long STRING = 0x2000000000L;
   /** Whitespace mapping. */
-  private static final byte[] WS = { 0x0A, 0x09, 0x20, 0x0d };
+  private static final byte[] WS = { 0x0A, 0x09, 0x20, 0x0D };
 
   /** Private constructor. */
   private Inline() { }

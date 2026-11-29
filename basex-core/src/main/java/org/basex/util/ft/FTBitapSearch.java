@@ -28,7 +28,7 @@ public final class FTBitapSearch {
   private final BitSet[] masks;
   /** Needle indexes in {@link #tokens} sorted by the length of the needle. */
   private final int[] sorted;
-  /** Is the method {@link #hasNext} already called? */
+  /** Indicates if {@link #hasNext} has already been called. */
   private boolean next;
   /** The current position in the {@link #iter} iterator; first is 0. */
   private int pos;
@@ -70,7 +70,7 @@ public final class FTBitapSearch {
   }
 
   /**
-   * Is there one more match?
+   * Checks if there is one more match.
    * @return {@code true} if yes
    * @throws QueryException query exception
    */

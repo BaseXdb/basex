@@ -121,11 +121,10 @@ public abstract class GeoFn extends StandardFunc {
   private static void increasePrecision(final Configuration configuration) {
     if (configuration instanceof org.geotools.gml3.GMLConfiguration cfg) {
       cfg.setNumDecimals(16);
-    }
-    else if (configuration instanceof org.geotools.gml3.v3_2.GMLConfiguration cfg) {
+    } else if (configuration instanceof org.geotools.gml3.v3_2.GMLConfiguration cfg) {
       cfg.setNumDecimals(16);
     }
-    for (Configuration dependency : configuration.getDependencies()) {
+    for(final Configuration dependency : configuration.getDependencies()) {
       increasePrecision(dependency);
     }
   }
@@ -203,22 +202,16 @@ public abstract class GeoFn extends StandardFunc {
       throw typeError(node, NodeType.ELEMENT, null);
     }
     try {
-      final Configuration configuration;
       final String input = node.serialize().toString();
-      switch(GmlDialect.of(node)) {
-        case GML2:
-          final GMLReader gmlReader = new GMLReader();
-          final GeometryFactory geoFactory = new GeometryFactory();
-          return gmlReader.read(input, geoFactory);
-        case GML3:
-          configuration = new org.geotools.gml3.GMLConfiguration(true);
-          break;
-        case GML32:
-          configuration = new org.geotools.gml3.v3_2.GMLConfiguration(true);
-          break;
-        default:
-          throw Util.notExpected();
+      final GmlDialect dialect = GmlDialect.of(node);
+      if (dialect == GmlDialect.GML2) {
+        return new GMLReader().read(input, new GeometryFactory());
       }
+      final Configuration configuration = switch(dialect) {
+        case GML3 -> new org.geotools.gml3.GMLConfiguration(true);
+        case GML32 -> new org.geotools.gml3.v3_2.GMLConfiguration(true);
+        default -> throw Util.notExpected();
+      };
       final Parser parser = new Parser(configuration);
       parser.setStrict(false);
       parser.setValidating(false);
@@ -241,29 +234,23 @@ public abstract class GeoFn extends StandardFunc {
     if (geometry.isEmpty()) {
       return Empty.VALUE;
     }
-    final String geo;
-    switch(GmlDialect.of(node)) {
-      case GML2:
+    final String geo = switch(GmlDialect.of(node)) {
+      case GML2 -> {
         try {
           // Use JTS for serialization to GML2
-          geo = new GMLWriter().write(geometry).
+          yield new GMLWriter().write(geometry).
               replaceAll(">\\s*\\n\\s*", ">").
               replaceAll("\\s*\\n\\s*<", "<");
         } catch (final Exception ex) {
           throw GEO_WRITE.get(info, ex);
         }
-        break;
-      case GML3:
-        // Use GeoTools for serialization to GML 3
-        geo = encode(geometry, GML3_ENCODER, GML3_FEATURE_COLLECTION_NAME);
-        break;
-      case GML32:
-        // Use GeoTools for serialization to GML 3.2
-        geo = encode(geometry, GML32_ENCODER, GML32_FEATURE_COLLECTION_NAME);
-        break;
-      default:
-        throw Util.notExpected();
-    }
+      }
+      // Use GeoTools for serialization to GML 3
+      case GML3 -> encode(geometry, GML3_ENCODER, GML3_FEATURE_COLLECTION_NAME);
+      // Use GeoTools for serialization to GML 3.2
+      case GML32 -> encode(geometry, GML32_ENCODER, GML32_FEATURE_COLLECTION_NAME);
+      default -> throw Util.notExpected();
+    };
     try {
       // add namespace declaration
       final String gml = geo.replaceFirst(

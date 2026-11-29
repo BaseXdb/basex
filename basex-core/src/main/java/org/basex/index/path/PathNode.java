@@ -99,7 +99,7 @@ public final class PathNode {
         i = 0;
       } else {
         if(stack.isEmpty()) return root;
-        node = stack.remove(stack.size() - 1);
+        node = stack.removeLast();
         i = indexes.pop();
       }
     }
@@ -228,7 +228,7 @@ public final class PathNode {
     final ArrayList<PathNode> stack = new ArrayList<>();
     stack.add(this);
     while(!stack.isEmpty()) {
-      final PathNode node = stack.remove(stack.size() - 1);
+      final PathNode node = stack.removeLast();
       if(nm == -1 || node.kind == Data.ELEM && nm == node.name) nodes.add(node);
       // add the children in reverse order: the nodes are returned in document order
       for(int c = node.children.length - 1; c >= 0; c--) stack.add(node.children[c]);

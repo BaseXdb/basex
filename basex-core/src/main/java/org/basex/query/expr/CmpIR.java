@@ -97,12 +97,20 @@ public final class CmpIR extends CmpRange {
        mx == MAX_VALUE && (cmp.op == CmpOp.EQ || cmp.op == CmpOp.LE)) return cmp;
     // $i > 2 → $i >= 3, $i < 2 → $i <= 1
     switch(cmp.op) {
-      case GE: mx = MAX_VALUE; break;
-      case GT: if(mn == MAX_VALUE) return cmp; mn++; mx = MAX_VALUE; break;
-      case LE: mn = MIN_VALUE; break;
-      case LT: if(mx == MIN_VALUE) return cmp; mn = MIN_VALUE; mx--; break;
-      case EQ: break;
-      default: return cmp;
+      case GE -> mx = MAX_VALUE;
+      case GT -> {
+        if(mn == MAX_VALUE) return cmp;
+        mn++;
+        mx = MAX_VALUE;
+      }
+      case LE -> mn = MIN_VALUE;
+      case LT -> {
+        if(mx == MIN_VALUE) return cmp;
+        mn = MIN_VALUE;
+        mx--;
+      }
+      case EQ -> { }
+      default -> { return cmp; }
     }
     return get(cc, cmp.info, expr1, mn, mx);
   }

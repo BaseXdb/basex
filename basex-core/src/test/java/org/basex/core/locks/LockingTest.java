@@ -18,7 +18,7 @@ import org.junit.jupiter.api.*;
  */
 @Timeout(30)
 public final class LockingTest extends SandboxTest {
-  /** How often should tests be repeated? */
+  /** Number of test repetitions. */
   private static final int REPEAT = 1;
   /** How many milliseconds to wait for threads to finish. */
   private static final long WAIT = 100L;

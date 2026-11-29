@@ -43,7 +43,7 @@ public final class ServerConcurrency {
           executor.submit(() -> client("insert node <new>One more</new> as last into /html/body"))
         );
         // Wait until the clients have run their queries; errors are rethrown
-        for(Future<Void> client : clients) client.get();
+        for(final Future<Void> client : clients) client.get();
       }
 
       // Show modified database contents

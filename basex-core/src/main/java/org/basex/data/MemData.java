@@ -99,9 +99,9 @@ public final class MemData extends Data {
   @Override
   public void dropIndex(final IndexType type) throws BaseXException {
     switch(type) {
-      case TEXT, ATTRIBUTE, TOKEN: break;
-      case FULLTEXT:               throw new BaseXException(NO_MAINMEM);
-      default:                     throw Util.notExpected();
+      case TEXT, ATTRIBUTE, TOKEN -> { }
+      case FULLTEXT -> throw new BaseXException(NO_MAINMEM);
+      default -> throw Util.notExpected();
     }
     set(type, null);
   }

@@ -100,7 +100,7 @@ public final class FnPath extends ContextFn {
         } else if(parent instanceof JNode) {
           final Item key = ((JNode) node).key;
           final byte[] string = key.string(info);
-          if(key instanceof AStr || key instanceof Atm || key instanceof Uri) {
+          if(key instanceof AStr || key instanceof Atm) {
             // string, untypedAtomic, anyURI: NCName, or quoted string
             tb.add(XMLToken.isNCName(string) ? string : QueryString.toQuoted(string));
           } else if(key instanceof ANum) {

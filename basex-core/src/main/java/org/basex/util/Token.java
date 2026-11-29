@@ -1492,7 +1492,7 @@ public final class Token {
     },
     /** Escape URI. */ ESCAPE {
       @Override
-      boolean literal(final int ch) { return ch >= 0x20 && ch <= 0x7e; }
+      boolean literal(final int ch) { return ch >= 0x20 && ch <= 0x7E; }
     },
     /** Path component. */ PATH {
       @Override

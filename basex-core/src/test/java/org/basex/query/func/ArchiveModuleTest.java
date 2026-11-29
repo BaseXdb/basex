@@ -738,7 +738,7 @@ public final class ArchiveModuleTest extends SandboxTest {
     final ByteBuffer buf = ByteBuffer.allocate(256).order(ByteOrder.LITTLE_ENDIAN);
 
     // local file header
-    buf.putInt(0x04034b50);                // signature
+    buf.putInt(0x04034B50);                // signature
     buf.putShort((short) 10);              // version needed
     buf.putShort((short) 0x0008);          // GP flags: bit 3 (data descriptor)
     buf.putShort((short) 0);               // method: STORED
@@ -755,7 +755,7 @@ public final class ArchiveModuleTest extends SandboxTest {
     buf.put(data);
 
     // data descriptor (with optional signature)
-    buf.putInt(0x08074b50);
+    buf.putInt(0x08074B50);
     buf.putInt(crc32);
     buf.putInt(size);                      // compressed size
     buf.putInt(size);                      // uncompressed size
@@ -763,7 +763,7 @@ public final class ArchiveModuleTest extends SandboxTest {
     final int cdOffset = buf.position();
 
     // central directory file header
-    buf.putInt(0x02014b50);                // signature
+    buf.putInt(0x02014B50);                // signature
     buf.putShort((short) 10);              // version made by
     buf.putShort((short) 10);              // version needed
     buf.putShort((short) 0x0008);          // GP flags
@@ -785,7 +785,7 @@ public final class ArchiveModuleTest extends SandboxTest {
     final int cdSize = buf.position() - cdOffset;
 
     // end of central directory
-    buf.putInt(0x06054b50);
+    buf.putInt(0x06054B50);
     buf.putShort((short) 0);               // disk
     buf.putShort((short) 0);               // cd disk
     buf.putShort((short) 1);               // entries on disk

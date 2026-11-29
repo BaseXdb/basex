@@ -134,8 +134,8 @@ public final class CsvParser {
    */
   private int bs() throws IOException {
     final int ch = input.read();
-    if(ch == 'r') return 0xd;
-    if(ch == 'n') return 0xa;
+    if(ch == 'r') return 0xD;
+    if(ch == 'n') return 0xA;
     if(ch == 't') return 0x9;
     return ch;
   }

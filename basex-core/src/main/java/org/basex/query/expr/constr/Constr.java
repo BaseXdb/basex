@@ -187,7 +187,7 @@ public final class Constr {
           final boolean keep = direct || !qc.options().get(MainOptions.COPYNODE);
           final boolean inherit = CNode.inheritNS(info);
           final boolean defaultNS = CNode.preserveNS(info) && inherit;
-          // database nodes are copied to fragments if they are small or copy-namespaces is not default
+          // copy database nodes to fragments if they are small or copy-namespaces is not default
           final XNode copy = !keep && node instanceof final DBNode db &&
             (!defaultNS || db.data().size(db.pre(), db.dbKind()) <= FRAGMENT_SIZE) ?
             FNode.fragment(node) : node.materialize(n -> keep, info, qc);

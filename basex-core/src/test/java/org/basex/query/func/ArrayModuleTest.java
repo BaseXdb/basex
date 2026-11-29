@@ -252,7 +252,7 @@ public final class ArrayModuleTest extends SandboxTest {
     error("(" + ARRAY + ")(3)", ARRAYBOUNDS_X_X);
   }
 
- /** Test method. */
+  /** Test method. */
   @Test public void head() {
     final Function func = _ARRAY_HEAD;
     query(func.args(" [ 1 ]"), 1);
@@ -338,9 +338,11 @@ public final class ArrayModuleTest extends SandboxTest {
     final String rnd = " " + _RANDOM_INTEGER.args(1);
     final String items = " array:build(1 to 100, fn { . +" + rnd + " })";
     final String pairs = " array:build(101 to 200, fn { ., . +" + rnd + " })";
-    query(func.args(" (" + items + ", " + items + ", [ 0 ])") + " ! (array:size(.), .(150), .(201))",
+    query(func.args(" (" + items + ", " + items + ", [ 0 ])") +
+        " ! (array:size(.), .(150), .(201))",
         "201\n50\n0");
-    query(func.args(" (" + pairs + ", " + pairs + ", [ 0 ])") + " ! (array:size(.), .(150), .(201))",
+    query(func.args(" (" + pairs + ", " + pairs + ", [ 0 ])") +
+        " ! (array:size(.), .(150), .(201))",
         "201\n150\n150\n0");
     query(func.args(" (" + items + ", " + pairs + ", " + items + ")") +
         " ! (array:size(.), .(100), .(101), .(300))", "300\n100\n101\n101\n100");

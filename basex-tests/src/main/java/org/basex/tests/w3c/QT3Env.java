@@ -33,8 +33,8 @@ final class QT3Env {
   /** Collations: URI, default. */
   final HashMap<String, String> collations;
   /** Decimal Formats: decimal-separator, grouping-separator,
-      digit, pattern-separator, infinity, NaN, per-mille,
-      minus-sign, name, percent, zero-digit. */
+   *  digit, pattern-separator, infinity, NaN, per-mille,
+   *  minus-sign, name, percent, zero-digit. */
   final HashMap<QName, DecFormatOptions> decFormats;
   /** Static Base URI. */
   final String baseURI;

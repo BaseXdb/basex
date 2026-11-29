@@ -26,7 +26,7 @@ public final class PermissionTest extends SandboxTest {
   private static final String NAME2 = NAME + '2';
   /** Test folder. */
   private static final String FOLDER = "src/test/resources/";
-  /** Test repository. **/
+  /** Test repository. */
   private static final String REPO = FOLDER + "repo/";
   /** Query that parses a document with a catalog-mapped DTD. */
   private static final String CATALOG_QUERY = "declare option db:catalog '" + FOLDER

@@ -414,7 +414,7 @@ public final class RegExParser {
    * @return token
    */
   private Symbol consume() {
-    return ahead.isEmpty() ? lexer.token() : ahead.remove(0);
+    return ahead.isEmpty() ? lexer.token() : ahead.removeFirst();
   }
 
   /**

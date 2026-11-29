@@ -337,7 +337,7 @@ public class RegExpr {
       /** Right square bracket.                   */ RBRACKET,
       /** Left quote.                             */ LQUOTE,
       /** Right quote.                            */ RQUOTE,
-      /** Anything else.                          */ OTHER,
+      /** Anything else.                          */ OTHER
     }
   }
 }

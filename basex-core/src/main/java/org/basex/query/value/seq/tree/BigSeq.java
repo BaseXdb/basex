@@ -410,7 +410,7 @@ public final class BigSeq extends TreeSeq {
   @Override
   public ListIterator<Item> iterator(final long start) {
     final Item[] ls = left, rs = right;
-    final int ll = ls.length , rl = rs.length, startPos;
+    final int ll = ls.length, rl = rs.length, startPos;
     final long ms = middle.size();
     final ListIterator<Item> sub;
     if(start < ll) {

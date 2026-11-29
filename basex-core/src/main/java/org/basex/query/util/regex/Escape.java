@@ -810,7 +810,7 @@ public final class Escape extends RegExp {
    */
   private static String guarded(final List<int[]> ranges) {
     if(ranges.isEmpty()) return "";
-    final int[][] total = { { ranges.get(0)[0], ranges.get(ranges.size() - 1)[1] } };
+    final int[][] total = { { ranges.getFirst()[0], ranges.getLast()[1] } };
     return '[' + serialize(total) + "&&[" + serialize(ranges.toArray(int[][]::new)) + "]]";
   }
 

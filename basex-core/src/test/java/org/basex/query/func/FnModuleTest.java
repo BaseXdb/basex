@@ -1445,8 +1445,10 @@ public final class FnModuleTest extends SandboxTest {
         unordered), true);
     query(func.args(" (xs:double('NaN'), 0e0)", " (-0e0, xs:float('NaN'))", unordered), true);
     query(func.args(" (1, 1, 2)", " (1, 2, 2)", unordered), false);
-    query(func.args(" ('A', 'b')", " ('B', 'a')", " { 'ordered': false(), 'collation': "
-        + "'http://www.w3.org/2005/xpath-functions/collation/html-ascii-case-insensitive' }"), true);
+    query(func.args(" ('A', 'b')", " ('B', 'a')",
+        " { 'ordered': false(), 'collation': " +
+        "'http://www.w3.org/2005/xpath-functions/collation/html-ascii-case-insensitive' }"),
+        true);
     // diagnostics
     query(func.args(1, 1, " { 'debug': true() }"), true);
     query(func.args(1, 2, " { 'debug': true() }"), false);
@@ -5428,13 +5430,15 @@ return
         func.args(" <a><b/></a>/b", " { 'namespaces': {} }"), true);
 
     // sibling indexes: reuse of the last index, in document and reverse order
-    final String sibs = " parse-xml('<r>' || string-join((1 to 4) ! '<e/>t<f/>') || '</r>')/r/node()";
+    final String sibs =
+        " parse-xml('<r>' || string-join((1 to 4) ! '<e/>t<f/>') || '</r>')/r/node()";
     final String index = " ! replace(" + func.args() + ", '^.*\\[(\\d+)\\]$', '$1')";
     query("string-join(" + sibs + index + ", ' ')", "1 1 1 2 2 2 3 3 3 4 4 4");
     query("string-join(reverse(" + sibs + ')' + index + ", ' ')", "4 4 4 3 3 3 2 2 2 1 1 1");
     query("string-join((" + sibs + ")[position() mod 3 = 1]" + index + ", ' ')", "1 2 3 4");
     final String nested = " <a>{ (1 to 3) ! <b>{ <c/>, <c/> }</b> }</a>//c";
-    final String steps = " ! replace(" + func.args() + ", '^.*\\[(\\d+)\\].*\\[(\\d+)\\]$', '$1$2')";
+    final String steps =
+        " ! replace(" + func.args() + ", '^.*\\[(\\d+)\\].*\\[(\\d+)\\]$', '$1$2')";
     query("string-join(" + nested + steps + ", ' ')", "11 12 21 22 31 32");
     query("string-join(reverse(" + nested + ')' + steps + ", ' ')", "32 31 22 21 12 11");
 

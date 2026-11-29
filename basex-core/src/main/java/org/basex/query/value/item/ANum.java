@@ -254,14 +254,15 @@ public abstract class ANum extends Item {
     // exact position, or 0 if the number is fractional or out of range
     final long l = Pos.position(this);
     // position() = 1.5 → false(), position() != 0 → true(), position() >= 1 → true()
-    switch(op) {
-      case EQ: if(l <= 0) return Bln.FALSE; break;
-      case NE: if(l <= 0) return Bln.TRUE; break;
-      case LE: if(d < 1) return Bln.FALSE; break;
-      case GT: if(d < 1) return Bln.TRUE; break;
-      case LT: if(d < Math.nextUp(1d)) return Bln.FALSE; break;
-      case GE: if(d < Math.nextUp(1d)) return Bln.TRUE; break;
-    }
+    final Bln result = switch(op) {
+      case EQ -> l <= 0 ? Bln.FALSE : null;
+      case NE -> l <= 0 ? Bln.TRUE : null;
+      case LE -> d < 1 ? Bln.FALSE : null;
+      case GT -> d < 1 ? Bln.TRUE : null;
+      case LT -> d < Math.nextUp(1d) ? Bln.FALSE : null;
+      case GE -> d < Math.nextUp(1d) ? Bln.TRUE : null;
+    };
+    if(result != null) return result;
     // convert numbers without fractional part
     // position() = 2.0 → position() = 2
     return this instanceof Itr || l <= 0 ? this : Itr.get(l);

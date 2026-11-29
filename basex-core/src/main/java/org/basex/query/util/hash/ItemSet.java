@@ -16,7 +16,7 @@ public interface ItemSet extends Iterable<Item> {
   enum Mode {
     /** Atomic equality. */ ATOMIC,
     /** Deep equality. */ DEEP,
-    /** Equality. */ EQUAL,
+    /** Equality. */ EQUAL
   }
 
   /**

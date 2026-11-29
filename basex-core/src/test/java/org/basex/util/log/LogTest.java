@@ -51,7 +51,7 @@ public final class LogTest extends SandboxTest {
   }
 
   /**
-   * Whitespaces in user names are normalized.
+   * Whitespace in user names is normalized.
    * @throws IOException I/O exception
    */
   @Test public void user() throws IOException {

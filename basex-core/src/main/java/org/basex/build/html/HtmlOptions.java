@@ -128,8 +128,8 @@ public final class HtmlOptions extends Options {
   /**
    * Policy for XML 1.0 violations.
    *
-   * @version $Id$
    * @author hsivonen
+   * @version $Id$
    */
   public enum XmlViolationPolicy {
       /**
@@ -176,8 +176,8 @@ public final class HtmlOptions extends Options {
   /**
    * Indicates a request for character encoding sniffer choice.
    *
-   * @version $Id$
    * @author hsivonen
+   * @version $Id$
    */
   public enum Heuristics {
       /**

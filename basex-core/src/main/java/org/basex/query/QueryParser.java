@@ -2454,8 +2454,7 @@ public class QueryParser extends InputParser {
       skipWs();
       if(next() != '>' && consume('-')) {
         minus ^= true;
-      } else if(consume('+')) {
-      } else {
+      } else if(!consume('+')) {
         final Expr expr = value();
         if(minus && expr != null && expr == minInteger) return Itr.MIN;
         return found ? new Unary(info(), check(expr, EVALUNARY), minus) : expr;

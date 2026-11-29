@@ -13,7 +13,7 @@ import org.junit.jupiter.api.*;
 /**
  * Tests the command-line arguments of the standalone starter class.
  *
-* @author BaseX Team, BSD License
+ * @author BaseX Team, BSD License
  * @author Christian Gruen
  */
 public final class BaseXStandaloneTest extends BaseXTest {

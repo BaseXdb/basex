@@ -43,7 +43,7 @@ public final class DialogProps extends BaseXDialog {
   private final BaseXBack pathsPanel;
   /** Indexes tab. */
   private final BaseXBack indexesPanel;
-  /** Versions for which the index infos were requested. */
+  /** Versions for which the index information was requested. */
   private final int[] requested = new int[LABELS.length];
   /** Version of the database state, incremented after updates. */
   private int version;
@@ -242,7 +242,7 @@ public final class DialogProps extends BaseXDialog {
   }
 
   /**
-   * Enables the buttons that update the database if no index infos are being computed.
+   * Enables the buttons that update the database if no index information is being computed.
    */
   private void enableButtons() {
     final Data data = gui.context.data();
@@ -314,7 +314,7 @@ public final class DialogProps extends BaseXDialog {
       final int ll = LABELS.length;
       for(int l = 0; l < ll; l++) {
         // structural index/statistics?
-        // updates labels and infos
+        // updates labels and info panels
         labels[l].setText(!TYPES[l].value() && outofdate
             ? LABELS[l] + " (" + OUT_OF_DATE + ')' : LABELS[l]);
         // update button

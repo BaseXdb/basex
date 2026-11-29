@@ -222,8 +222,8 @@ public abstract class OutputSerializer extends Serializer {
 
   /**
    * Prints an item separator.
-   * @throws IOException I/O exception
    * @return boolean indicating if separator was printed
+   * @throws IOException I/O exception
    */
   protected boolean separate() throws IOException {
     if(!more || itemsep == null) return false;

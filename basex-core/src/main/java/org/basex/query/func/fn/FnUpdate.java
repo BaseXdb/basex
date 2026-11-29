@@ -308,8 +308,8 @@ public final class FnUpdate extends StandardFunc {
     final QNm qname = name != null ? name(xnode, name, qc) : xnode.qname();
     final byte[] string = value != null ? string(value, qc) :
       kind != Kind.ELEMENT ? xnode.string() : null;
-    switch(kind) {
-      case ELEMENT:
+    return switch(kind) {
+      case ELEMENT -> {
         final FBuilder builder = FElem.build(qname).ns(name != null ?
           namespaces(xnode, qname, qc) : xnode.namespaces());
         // the node is not exposed anymore, so its attributes and children are moved
@@ -327,21 +327,25 @@ public final class FnUpdate extends StandardFunc {
         }
         // attributes whose prefixes are bound to another URI are renamed
         if(name != null) Constr.attributeNS(builder, qc);
-        return builder.finish();
-      case ATTRIBUTE:
+        yield builder.finish();
+      }
+      case ATTRIBUTE -> {
         // xml:id processing, as in attribute constructors
         final boolean id = eq(qname.uri(), XML_URI) && qname.eqLocal(ID);
-        return new FAttr(qname, id ? normalize(string) : string);
-      case TEXT: return new FTxt(string);
-      case COMMENT:
+        yield new FAttr(qname, id ? normalize(string) : string);
+      }
+      case TEXT -> new FTxt(string);
+      case COMMENT -> {
         if(!FComm.valid(string)) throw UPVALUE_X_X.get(info, kind, string);
-        return new FComm(string);
-      case PROCESSING_INSTRUCTION:
+        yield new FComm(string);
+      }
+      case PROCESSING_INSTRUCTION -> {
         if(!FPI.valid(string)) throw UPVALUE_X_X.get(info, kind, string);
-        return new FPI(qname, string);
+        yield new FPI(qname, string);
+      }
       // namespace nodes are not visited by the recursion, documents are never selected
-      default: throw Util.notExpected(node);
-    }
+      default -> throw Util.notExpected(node);
+    };
   }
 
   /**

@@ -83,8 +83,6 @@ public final class GUI extends JFrame implements BaseXWindow {
   /** Current input Mode. */
   private final BaseXCombo mode;
 
-  /** Top panel. */
-  private final BaseXBack top;
   /** Control panel. */
   private final BaseXBack control;
   /** Results label. */
@@ -125,7 +123,7 @@ public final class GUI extends JFrame implements BaseXWindow {
       setExtendedState(MAXIMIZED_BOTH);
     }
 
-    top = new BaseXBack(new BorderLayout());
+    final BaseXBack top = new BaseXBack(new BorderLayout());
 
     // add header
     control = new BaseXBack(new BorderLayout());

@@ -55,16 +55,16 @@ public final class CsvModuleTest extends SandboxTest {
     parse("X,Y\n1,", header, "<csv><record><X>1</X><Y/></record></csv>");
     parse("X,Y\n,1", header, "<csv><record><X/><Y>1</Y></record></csv>");
 
-            // was: "<csv/>");
+    // was: "<csv/>");
     parse("\n", "", "<csv><record/></csv>");
-              // was: "<csv/>");
+    // was: "<csv/>");
     parse("\n\n", "", "<csv><record/><record/></csv>");
-               // was: "<csv><record><entry>X</entry></record></csv>");
+    // was: "<csv><record><entry>X</entry></record></csv>");
     parse("\n\nX", "", "<csv><record/><record/><record><entry>X</entry></record></csv>");
-               // was:  "...<entry>X</entry></record><record><entry>Y</entry>");
+    // was:  "...<entry>X</entry></record><record><entry>Y</entry>");
     parse("X\n\nY", "", "...<entry>X</entry></record><record/><record><entry>Y</entry>");
     parse("X\n", "", "<csv><record><entry>X</entry></record></csv>");
-               // was: "<csv><record><entry>X</entry></record></csv>");
+    // was: "<csv><record><entry>X</entry></record></csv>");
     parse("X\n\n", "", "<csv><record><entry>X</entry></record><record/></csv>");
 
     parse(" ' \" X\"'", "'quotes': false()", "<csv><record><entry> \" X\"</entry></record></csv>");

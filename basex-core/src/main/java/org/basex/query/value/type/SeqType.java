@@ -162,7 +162,7 @@ public final class SeqType {
    * @param coerce item coercion
    * @return result of check
    */
-   public boolean instance(final Value value, final boolean coerce) {
+  public boolean instance(final Value value, final boolean coerce) {
     // coerce: a map is an instance of fn(xs:string) as item()* only without coercion (wrapped)
 
     // check cardinality

@@ -35,8 +35,6 @@ import org.basex.util.options.*;
 public final class FnTransform extends StandardFunc {
   /** Options for fn:transform. */
   public static final class TransformOptions extends Options {
-    /** Map with QName keys and arbitrary values. */
-
     /** URI of the principal result document. */
     public static final StringOption BASE_OUTPUT_URI = new StringOption("base-output-uri");
     /** Cache the compiled stylesheet. */

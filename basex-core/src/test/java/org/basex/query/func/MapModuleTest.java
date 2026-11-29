@@ -338,7 +338,8 @@ public final class MapModuleTest extends SandboxTest {
     final Function func = _MAP_MERGE;
 
     // large first map, more than two maps: incremental update
-    final String large = " map:build(1 to 100, value := fn { . + " + _RANDOM_INTEGER.args(1) + " })";
+    final String large =
+        " map:build(1 to 100, value := fn { . + " + _RANDOM_INTEGER.args(1) + " })";
     final String maps = " (" + large + ", { 101: 'x' }, { 1: 'a' }, { 1: 'b' })";
     query(func.args(maps) + " => map:size()", 101);
     query(func.args(maps) + " => map:keys() => foot()", 101);

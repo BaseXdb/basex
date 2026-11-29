@@ -798,7 +798,7 @@ public final class RewritingsTest extends SandboxTest {
     return sb.append(")").toString();
   }
 
-    /** Combine position predicates. */
+  /** Combine position predicates. */
   @Test public void gh1840() {
     check("(1, 2, 3)[position() = 1 or position() = 1]", 1, root(Itr.class));
     check("(1, 2, 3)[position() = 1 or position() = 2]", "1\n2", root(RangeSeq.class));
