@@ -542,8 +542,6 @@ public enum QueryError {
   VALIDATE_ERROR_X(ErrType.VALIDATE, "error", "Validation failed: %"),
   /** Error code. */
   VALIDATE_START_X(ErrType.VALIDATE, "init", "Validation cannot be started: %"),
-  /** Error code. */
-  VALIDATE_NOTFOUND(ErrType.VALIDATE, "not-found", "RelaxNG validation is not available."),
 
   // Web Module
 

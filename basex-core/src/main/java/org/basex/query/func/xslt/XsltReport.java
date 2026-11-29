@@ -1,8 +1,6 @@
 package org.basex.query.func.xslt;
 
 import java.io.*;
-import java.lang.reflect.*;
-import java.util.function.*;
 
 import javax.xml.transform.*;
 
@@ -28,20 +26,6 @@ import org.basex.util.list.*;
  * @author Christian Gruen
  */
 final class XsltReport {
-  /** Saxon TransformerImpl class. */
-  private static final Class<?> TI = Reflect.find("net.sf.saxon.jaxp.TransformerImpl");
-  /** Saxon XsltController class. */
-  private static final Class<?> XC = Reflect.find("net.sf.saxon.trans.XsltController");
-  /** Saxon Message class. */
-  private static final Class<?> MSG = Reflect.find("net.sf.saxon.s9api.Message");
-
-  /** TransformerImpl.getUnderlyingController method. */
-  private static final Method TI_GUC = Reflect.method(TI, "getUnderlyingController");
-  /** XsltController.setMessageHandler method. */
-  private static final Method XC_SMH = Reflect.method(XC, "setMessageHandler", Consumer.class);
-  /** Message.getContent method. */
-  private static final Method MSG_GC = Reflect.method(MSG, "getContent");
-
   /** Transformation result. */
   private Value result = Empty.VALUE;
   /** Messages. */
@@ -66,10 +50,7 @@ final class XsltReport {
    * @param tr transformer
    */
   void register(final Transformer tr) {
-    if(tr.getClass() == TI && TI_GUC != null && XC_SMH != null && MSG_GC != null) {
-      final Consumer<Object> handler = msg -> strings.add(Reflect.invoke(MSG_GC, msg).toString());
-      Reflect.invoke(XC_SMH, Reflect.invoke(TI_GUC, tr), handler);
-    }
+    if(Xslt.S9API) XsltSaxon.register(tr, strings::add);
   }
 
   /**

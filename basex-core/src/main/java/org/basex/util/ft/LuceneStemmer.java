@@ -30,7 +30,7 @@ final class LuceneStemmer extends ExternalStemmer<LuceneStemmer.StemmerClass> {
       add(Language.get("it"), "it.ItalianLight");
       add(Language.get("pt"), "br.Brazilian");
       add(Language.get("sv"), "sv.SwedishLight");
-      add("ar", "bg", "de", "fr", "hi", "lv", "nl", "ru");
+      add("ar", "bg", "de", "fr", "hi", "lv", "nl");
     }
   }
 

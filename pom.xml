@@ -46,42 +46,36 @@
         <groupId>jp.sourceforge.igo</groupId>
         <artifactId>igo</artifactId>
         <version>0.4.3</version>
-        <scope>runtime</scope>
         <optional>true</optional>
       </dependency>
       <dependency>
         <groupId>org.apache</groupId>
         <artifactId>lucene-stemmers</artifactId>
         <version>3.4.0</version>
-        <scope>runtime</scope>
         <optional>true</optional>
       </dependency>
       <dependency>
         <groupId>org.ccil.cowan.tagsoup</groupId>
         <artifactId>tagsoup</artifactId>
         <version>1.2.1</version>
-        <scope>runtime</scope>
         <optional>true</optional>
       </dependency>
       <dependency>
         <groupId>nu.validator</groupId>
         <artifactId>htmlparser</artifactId>
         <version>1.4.16</version>
-        <scope>runtime</scope>
         <optional>true</optional>
       </dependency>
       <dependency>
         <groupId>jline</groupId>
         <artifactId>jline</artifactId>
         <version>2.14.6</version>
-        <scope>runtime</scope>
         <optional>true</optional>
       </dependency>
       <dependency>
         <groupId>org.relaxng</groupId>
         <artifactId>jing</artifactId>
         <version>20241231</version>
-        <scope>runtime</scope>
         <optional>true</optional>
         <exclusions>
           <exclusion>
@@ -159,7 +153,6 @@
         <groupId>de.bottlecaps</groupId>
         <artifactId>markup-blitz</artifactId>
         <version>1.13</version>
-        <scope>runtime</scope>
         <optional>true</optional>
       </dependency>
       <dependency>

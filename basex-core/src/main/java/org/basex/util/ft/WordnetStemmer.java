@@ -39,7 +39,8 @@ final class WordnetStemmer extends Stemmer {
       try {
         final Class<?> wn = Class.forName(Util.info(PATTERN, "morph.WordnetStemmer"));
         ctr = wn.getConstructor(Class.forName(Util.info(PATTERN, "IDictionary")));
-        findStems = wn.getMethod("findStems", String.class);
+        findStems = wn.getMethod("findStems", String.class,
+            Class.forName(Util.info(PATTERN, "item.POS")));
         final URL url = new File(PATH).toURI().toURL();
         final Object dict = dct.getConstructor(URL.class).newInstance(url);
         // open returns a boolean flag; discard dictionary if it could not be opened
@@ -100,7 +101,8 @@ final class WordnetStemmer extends Stemmer {
   @Override
   protected byte[] stem(final byte[] word) {
     @SuppressWarnings("unchecked")
-    final List<String> l = (List<String>) Reflect.invoke(FIND_STEMS, stemmer, string(word));
+    // no part of speech: consider all
+    final List<String> l = (List<String>) Reflect.invoke(FIND_STEMS, stemmer, string(word), null);
     return l.isEmpty() ? word : token(l.getFirst());
   }
 }
