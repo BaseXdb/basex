@@ -33,7 +33,7 @@ public final class FnFormatNumber extends StandardFunc {
 
     DecFormatter df = formatter;
     if(df == null) {
-      df = formatter(options, qc);
+      df = formatter(options);
       if(staticOptions() != null) formatter = df;
     }
     return Str.get(df.format((ANum) number, picture, info));
@@ -42,17 +42,16 @@ public final class FnFormatNumber extends StandardFunc {
   /**
    * Creates a formatter.
    * @param options options
-   * @param qc query context
    * @return formatter
    * @throws QueryException query exception
    */
-  private DecFormatter formatter(final DecFormatOptions options, final QueryContext qc)
-      throws QueryException {
+  private DecFormatter formatter(final DecFormatOptions options) throws QueryException {
     // create formatter, based on decimal-format name
     final String name = options.get(DecFormatOptions.FORMAT_NAME);
     DecFormatter df = null;
     try {
-      df = sc().decFormat(name != null ? QNm.parse(trim(token(name)), qc, sc()) : QNm.EMPTY, info);
+      final QNm qnm = name != null ? QNm.parse(trim(token(name)), null, info) : QNm.EMPTY;
+      df = sc().decFormat(qnm, info);
     } catch(final QueryException ex) {
       Util.debug(ex);
     }

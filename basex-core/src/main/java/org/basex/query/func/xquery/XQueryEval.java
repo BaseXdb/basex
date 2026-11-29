@@ -81,7 +81,7 @@ public class XQueryEval extends StandardFunc {
     final Value[] args = function != null ? toArguments(arg(1), function, qc) : null;
 
     ScheduledFuture<?> to = null;
-    try(QueryContext qctx = new QueryContext(qc, null)) {
+    try(QueryContext qctx = new QueryContext(qc)) {
       qctx.user = new User(user, perm);
       qctx.maxPerm = perm(qc).min(limit != null ? limit : Perm.ADMIN);
 

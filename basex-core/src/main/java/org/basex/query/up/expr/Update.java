@@ -61,7 +61,7 @@ abstract class Update extends Arr {
       final QNm name = attr.qname();
       // attributes without prefix have no namespace
       if(!name.hasPrefix()) continue;
-      if(scope == null) scope = target.nsScope(null);
+      if(scope == null) scope = target.nsScope();
       final QNm nm = checkNS(name, scope, qc);
       if(nm != name) {
         if(checked == list) checked = new GNodeList(ls).add(list);

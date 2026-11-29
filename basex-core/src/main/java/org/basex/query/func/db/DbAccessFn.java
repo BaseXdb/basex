@@ -148,10 +148,11 @@ public abstract class DbAccessFn extends StandardFunc {
     if(nm == null) return ia.iter(qc);
 
     // parse and compile the name test
-    final QNm qnm = qc.shared.qName(nm, qc.ns.resolve(prefix(nm), sc()));
+    final byte[] prefix = prefix(nm);
+    final QNm qnm = qc.shared.qName(nm, prefix.length != 0 ? info.ns().uri(prefix) : null);
 
     // return empty sequence if test will yield no results
-    final Test t = Test.get(Kind.ATTRIBUTE, qnm, NameTest.Scope.FULL, sc().elemNS);
+    final Test t = Test.get(Kind.ATTRIBUTE, qnm, NameTest.Scope.FULL, info.ns().elemNS());
     if(t.optimize(Kind.ATTRIBUTE, data) == null) return Empty.ITER;
 
     // wrap iterator with name test

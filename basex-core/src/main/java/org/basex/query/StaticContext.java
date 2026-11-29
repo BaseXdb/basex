@@ -56,8 +56,6 @@ public final class StaticContext {
   public boolean elemNsAny;
   /** Default element/type namespace. */
   public byte[] elemNS;
-  /** Direct element constructor default element/type namespace (differs from above if "fixed"). */
-  public byte[] dirNS;
   /** Default function namespace. */
   public byte[] funcNS;
   /** Module path reported in errors, overriding the static base URI (can be {@code null}). */
@@ -127,7 +125,6 @@ public final class StaticContext {
     if(prefix1.length == 0) {
       elemNsAny = Token.eq(u, QueryText.ANY_URI);
       elemNS = elemNsAny || u.length == 0 ? null : u;
-      dirNS = elemNS;
     } else if(u.length == 0) {
       ns.delete(prefix1);
     } else {

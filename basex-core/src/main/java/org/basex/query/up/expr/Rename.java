@@ -65,12 +65,11 @@ public final class Rename extends Update {
       if(attribute) {
         final XNode parent = target.parent();
         if(parent != null && newName.hasPrefix()) {
-          qname = checkNS(newName, parent.nsScope(null), qc);
+          qname = checkNS(newName, parent.nsScope(), qc);
         }
       } else if(element) {
-        // undeclarations of the default namespace (empty URI) are no bindings
-        final byte[] newPrefix = newName.prefix(), uri = target.nsScope(null).value(newPrefix);
-        if(uri != null && uri.length != 0 && !eq(uri, newName.uri()))
+        final byte[] newPrefix = newName.prefix(), uri = target.nsScopeXML().value(newPrefix);
+        if(uri != null && !eq(uri, newName.uri()))
           throw UPNSCONFL_X_X_X.get(info, newPrefix, newName.uri(), uri);
       }
 

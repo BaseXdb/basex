@@ -160,7 +160,7 @@ public final class FNodeTest extends SandboxTest {
     final XNode elem = FElem.build(root, null).finish();
     assertEquals("A", Token.string(elem.uri(Token.token("a"))));
     for(final GNode child : elem.childIter()) {
-      assertEquals("B", Token.string(((XNode) child).nsScope(null).value(Token.token("b"))));
+      assertEquals("B", Token.string(((XNode) child).nsScope().value(Token.token("b"))));
     }
     final XNode y = (XNode) elem.childIter().next().childIter().next();
     assertEquals("C", Token.string(y.uri(Token.token("c"))));
@@ -181,7 +181,7 @@ public final class FNodeTest extends SandboxTest {
     x.appendChild(doc.createElementNS("A", "a:y"));
 
     final XNode elem = FElem.build(x, null).finish();
-    final Atts scope = elem.nsScope(null);
+    final Atts scope = elem.nsScope();
     assertEquals("A", Token.string(scope.value(Token.token("a"))));
     assertEquals("B", Token.string(scope.value(Token.token("b"))));
     assertEquals("P2", Token.string(scope.value(Token.token("p"))));
@@ -210,7 +210,7 @@ public final class FNodeTest extends SandboxTest {
     assertEquals("B", Token.string(ns.value(Token.token("p"))));
     assertEquals("A", Token.string(ns.value(Token.token("a"))));
     assertFalse(ns.contains(Token.XML));
-    assertEquals("B", Token.string(elem.nsScope(null).value(Token.token("p"))));
+    assertEquals("B", Token.string(elem.nsScope().value(Token.token("p"))));
     assertNull(elem.attributeIter().next());
   }
 

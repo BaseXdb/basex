@@ -53,8 +53,6 @@ public final class QueryContext extends Job implements Closeable {
   public final GlobalValues globals;
   /** Functions. */
   public final StaticFuncs functions = new StaticFuncs();
-  /** Static and dynamic namespaces. */
-  public final NSDynContext ns;
   /** Query resources. */
   public final QueryResources resources;
   /** Parent query context (can be {@code null}). */
@@ -134,10 +132,9 @@ public final class QueryContext extends Job implements Closeable {
   /**
    * Constructor.
    * @param parent parent context
-   * @param nsContext inherited namespace context (can be {@code null})
    */
-  public QueryContext(final QueryContext parent, final NSDynContext nsContext) {
-    this(parent.context, parent, nsContext, parent.info);
+  public QueryContext(final QueryContext parent) {
+    this(parent.context, parent, parent.info);
     parent.pushJob(this);
     updates = parent.updates;
   }
@@ -147,22 +144,19 @@ public final class QueryContext extends Job implements Closeable {
    * @param context database context
    */
   public QueryContext(final Context context) {
-    this(context, null, null, null);
+    this(context, null, null);
   }
 
   /**
    * Constructor.
    * @param context database context
    * @param parent parent context (can be {@code null})
-   * @param nsContext inherited namespace context (can be {@code null})
    * @param info query info (can be {@code null})
    */
-  public QueryContext(final Context context, final QueryContext parent,
-      final NSDynContext nsContext, final QueryInfo info) {
+  public QueryContext(final Context context, final QueryContext parent, final QueryInfo info) {
     this.context = context;
     this.parent = parent;
     this.info = info != null ? info : new QueryInfo(context);
-    ns = new NSDynContext(nsContext);
     resources = parent != null ? parent.resources : new QueryResources(this);
     ft = new FTState(parent != null ? parent.ft : null);
     shared = parent != null ? parent.shared : new SharedData();

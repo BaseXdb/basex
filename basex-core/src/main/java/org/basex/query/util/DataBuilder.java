@@ -251,7 +251,7 @@ public final class DataBuilder {
 
     // add new namespaces
     final QNm qname = node.qname();
-    Atts ns = par == -1 ? node.nsScope(null) : node.namespaces();
+    Atts ns = par == -1 ? node.nsScope() : node.namespaces();
     if(noPreserve) ns = node.usedNamespaces(ns);
     data.nspaces.open(last, ns);
 

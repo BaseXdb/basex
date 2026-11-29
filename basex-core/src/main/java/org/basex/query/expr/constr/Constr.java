@@ -54,6 +54,8 @@ public final class Constr {
 
   /** Positions of copied child elements that inherit namespaces (can be {@code null}). */
   private IntList copies;
+  /** Namespaces of constructed element, inherited by copied descendants (can be {@code null}). */
+  private Atts scope;
 
   /**
    * Creates the children of the constructor.
@@ -77,28 +79,22 @@ public final class Constr {
    * @throws QueryException query exception
    */
   public Constr add(final Expr... exprs) throws QueryException {
-    final NSDynContext ns = qc.ns;
-    final int size = ns.size();
-    try {
-      final QNmSet qnames = new QNmSet();
-      for(final Expr expr : exprs) {
-        more = false;
-        direct = expr instanceof final CNode cnode && cnode.nested;
-        // nested constructors are adopted with their node IDs: add preceding text first
-        if(direct) flushText();
-        final Iter iter = expr.iter(qc);
-        // atomic items are separated by spaces: reject texts that exceed the maximum size
-        final long is = iter.size();
-        if(is > 1 && expr.seqType().type.instanceOf(BasicType.ANY_ATOMIC_TYPE)) {
-          Array.checkCapacity(text.size() + Math.min(is - 1, Integer.MAX_VALUE));
-        }
-        for(Item item; (item = qc.next(iter)) != null && add(item, qnames););
+    final QNmSet qnames = new QNmSet();
+    for(final Expr expr : exprs) {
+      more = false;
+      direct = expr instanceof final CNode cnode && cnode.nested;
+      // nested constructors are adopted with their node IDs: add preceding text first
+      if(direct) flushText();
+      final Iter iter = expr.iter(qc);
+      // atomic items are separated by spaces: reject texts that exceed the maximum size
+      final long is = iter.size();
+      if(is > 1 && expr.seqType().type.instanceOf(BasicType.ANY_ATOMIC_TYPE)) {
+        Array.checkCapacity(text.size() + Math.min(is - 1, Integer.MAX_VALUE));
       }
-      flushText();
-      return this;
-    } finally {
-      ns.size(size);
+      for(Item item; (item = qc.next(iter)) != null && add(item, qnames););
     }
+    flushText();
+    return this;
   }
 
   /**
@@ -155,9 +151,6 @@ public final class Constr {
         }
         // add attribute
         builder.attr(name, qc.shared.token(node.string()));
-        // add new namespace (the xml binding is always in scope)
-        final byte[] prefix = name.prefix();
-        if(prefix.length != 0 && !eq(prefix, XML)) qc.ns.add(prefix, name.uri());
       } else if(kind == Kind.NAMESPACE) {
         // type: namespace node
 
@@ -226,16 +219,26 @@ public final class Constr {
    */
   private void copyNamespaces(final XNode orig, final FElem copy, final boolean root) {
     final boolean preserve = CNode.preserveNS(info), inherit = CNode.inheritNS(info);
-    // the root of the copy declares all namespaces in scope of the original
-    if(root) copy.preserve(orig);
-    if(preserve && inherit) return;
+    if(preserve) {
+      // the root of the copy declares all namespaces in scope of the original
+      if(root) copy.preserve(orig);
+      if(inherit) return;
+    } else {
+      // no-preserve: only keep the namespaces used by the element and its attributes;
+      // inheriting descendants must not inherit the default namespace of the constructed element
+      copy.noPreserve(inherit && !root);
+    }
 
-    // no-inherit: the copy does not inherit its new parent (root: stop at the declared scope)
-    if(!inherit) copy.nsInherited(root ? FBuilder.NO_NAMESPACES : orig.nsInherited());
-    // no-preserve: drop namespaces used neither by the element nor by its attributes
-    if(!preserve) copy.noPreserve();
+    if(!inherit) {
+      // the copy does not inherit its new parent (root: stop at the declared scope)
+      copy.nsInherited(root || !preserve ? FBuilder.NO_NAMESPACES : orig.nsInherited());
+    } else if(!root) {
+      // descendants only inherit the namespaces of the constructed element
+      if(scope == null) scope = new Atts();
+      copy.nsInherited(scope);
+    }
     // recurse into child elements, tracking the original in lockstep if it is still needed
-    final BasicNodeIter ci = copy.childIter(), oi = inherit ? null : orig.childIter();
+    final BasicNodeIter ci = copy.childIter(), oi = preserve ? orig.childIter() : null;
     for(GNode c; (c = ci.next()) != null;) {
       final GNode o = oi != null ? oi.next() : null;
       if(c instanceof final FElem ce) copyNamespaces((XNode) o, ce, false);
@@ -302,6 +305,10 @@ public final class Constr {
 
     builder.namespaces = inscopeNS;
     attributeNS(builder, qc);
+    if(scope != null) {
+      scope.addMissing(inscopeNS);
+      if(builder.nsInherited != null) scope.addMissing(builder.nsInherited);
+    }
     if(inscopeNS.isEmpty()) builder.namespaces = null;
   }
 

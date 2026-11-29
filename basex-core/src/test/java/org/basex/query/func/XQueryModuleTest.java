@@ -395,7 +395,7 @@ xquery:fork-join(
   }
 ) => count()
         """, 1000);
-    // dynamic namespace context
+    // namespaces of direct element constructors
     query("""
 (for $i in 1 to 100
  return fn() {
@@ -407,7 +407,7 @@ xquery:fork-join(
  }()
 ) => distinct-values()
         """, "a b c d e");
-    // GH-2640: fork-join inherits parent dynamic namespace context
+    // GH-2640: fork-join branches see the namespaces of enclosing direct element constructors
     query("""
 <e xmlns:p='p' p:a='{
   xquery:fork-join(

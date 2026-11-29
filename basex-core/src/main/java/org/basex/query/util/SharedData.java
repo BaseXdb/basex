@@ -4,7 +4,6 @@ import java.util.*;
 import java.util.function.*;
 
 import org.basex.core.jobs.*;
-import org.basex.query.*;
 import org.basex.query.value.item.*;
 import org.basex.query.value.type.*;
 import org.basex.util.*;
@@ -30,14 +29,13 @@ public final class SharedData {
    * Parses and returns a shared QName.
    * @param token QName token
    * @param elem always resolve URI
-   * @param qc query context
-   * @param sc static context
+   * @param info input info
    * @return QName, or {@code null} if QName cannot be parsed
-   * @see QNm#parse(byte[], byte[], QueryContext, StaticContext, InputInfo)
+   * @see QNm#parse(byte[], byte[], InputInfo)
    */
-  public QNm parseQName(final byte[] token, final boolean elem, final QueryContext qc,
-      final StaticContext sc) {
-    return parseQName(token, elem, prefix -> qc.ns.resolve(prefix, sc));
+  public QNm parseQName(final byte[] token, final boolean elem, final InputInfo info) {
+    final NSScope ns = info.ns();
+    return parseQName(token, elem, ns != null ? ns::uri : prefix -> null);
   }
 
   /**

@@ -211,16 +211,6 @@ public abstract class PlanFn extends StandardFunc {
   }
 
   /**
-   * Returns a resolver for the URIs of namespace prefixes.
-   * @param qc query context
-   * @param sc static context
-   * @return resolver
-   */
-  static UnaryOperator<byte[]> uris(final QueryContext qc, final StaticContext sc) {
-    return prefix -> qc.ns.resolve(prefix, sc);
-  }
-
-  /**
    * Builds a conversion plan.
    * @param options options
    * @param shared shared data references

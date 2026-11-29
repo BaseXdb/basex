@@ -61,7 +61,7 @@ abstract class CName extends CNode {
     if(type == BasicType.QNAME) return (QNm) item;
     if(!type.isStringOrUntyped()) throw STRQNM_X_X.get(info, item.seqType(), item);
 
-    final QNm qnm = qc.shared.parseQName(item.string(info), elem, qc, sc());
+    final QNm qnm = qc.shared.parseQName(item.string(info), elem, info);
     if(qnm != null) return qnm;
 
     throw INVQNAME_X.get(info, item);

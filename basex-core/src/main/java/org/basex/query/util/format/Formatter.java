@@ -288,7 +288,7 @@ public abstract class Formatter extends FormatUtil {
   private static int calendar(final byte[] calendar, final InputInfo info) throws QueryException {
     final QNm qnm;
     try {
-      qnm = QNm.parse(trim(calendar), null, info.sc());
+      qnm = QNm.parse(trim(calendar), null, info);
     } catch(final QueryException ex) {
       throw CALWHICH_X.get(info, calendar).cause(ex);
     }

@@ -218,7 +218,7 @@ public final class FnUpdate extends StandardFunc {
       // the root of the update retains the namespaces inherited from its ancestors
       case ELEMENT -> {
         final XNode xnode = (XNode) node;
-        yield FElem.build(xnode.qname()).ns(root ? xnode.nsScope(null) : xnode.namespaces());
+        yield FElem.build(xnode.qname()).ns(root ? xnode.nsScope() : xnode.namespaces());
       }
       case DOCUMENT -> FDoc.build();
       default -> null;

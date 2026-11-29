@@ -240,7 +240,7 @@ public final class FElem extends FNode {
    */
   public void preserve(final XNode orig) {
     if(!orig.inherits()) return;
-    final Atts scope = orig.nsScope(null);
+    final Atts scope = orig.nsScope();
     final int ss = scope.size();
     for(int s = 0; s < ss; s++) {
       if(!namespaces.contains(scope.name(s))) {
@@ -277,12 +277,26 @@ public final class FElem extends FNode {
   }
 
   /**
-   * Removes namespaces that are used neither by the element nor by its attributes
+   * Keeps only the namespaces used by the names of the element and its attributes
    * (copy-namespaces {@code no-preserve} mode).
+   * @param undeclare undeclare the default namespace if the element is in no namespace
    */
-  public void noPreserve() {
-    final Atts used = usedNamespaces(namespaces);
-    if(used != namespaces) namespaces = used.isEmpty() ? FBuilder.NO_NAMESPACES : used.optimize();
+  public void noPreserve(final boolean undeclare) {
+    Atts used = usedNamespaces(namespaces);
+    boolean copied = used != namespaces;
+    // add bindings declared by ancestors of the original element
+    for(int a = -1; a < attributes.length; a++) {
+      final QNm qnm = a == -1 ? name : attributes[a].qname();
+      final byte[] prefix = qnm.prefix(), nsUri = qnm.uri();
+      final boolean none = prefix.length == 0 && nsUri.length == 0;
+      if(none && (a != -1 || !undeclare) || eq(prefix, XML) || used.contains(prefix)) continue;
+      if(!copied) {
+        used = new Atts(used);
+        copied = true;
+      }
+      used.add(prefix, nsUri);
+    }
+    if(copied) namespaces = used.isEmpty() ? FBuilder.NO_NAMESPACES : used.optimize();
   }
 
   @Override

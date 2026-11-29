@@ -102,7 +102,7 @@ public final class FnLoadXQueryModule extends StandardFunc {
       if(!isSupported(version)) throw MODULE_XQUERY_VERSION_X.get(info, version);
     }
 
-    final QueryContext mqc = new QueryContext(qc, null);
+    final QueryContext mqc = new QueryContext(qc);
     mqc.maxPerm = perm;
     mqc.modules.inlineModule = inline;
     mqc.modules.declare(qc.modules);

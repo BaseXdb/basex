@@ -11,7 +11,6 @@ import org.basex.query.CompileContext.*;
 import org.basex.query.expr.*;
 import org.basex.query.expr.List;
 import org.basex.query.expr.path.*;
-import org.basex.query.util.*;
 import org.basex.query.util.list.*;
 import org.basex.query.value.*;
 import org.basex.query.value.item.*;
@@ -48,26 +47,6 @@ public final class CElem extends CName {
     super(info, Types.ELEMENT_O, computed, name, exprs);
     this.nspaces = nspaces;
     this.nsInherited = nsInherited;
-  }
-
-  @Override
-  public Expr compile(final CompileContext cc) throws QueryException {
-    final int s = addNS(cc.qc);
-    try {
-      return super.compile(cc);
-    } finally {
-      cc.qc.ns.size(s);
-    }
-  }
-
-  @Override
-  public Expr inline(final InlineContext ic) throws QueryException {
-    final int s = addNS(ic.cc.qc);
-    try {
-      return super.inline(ic);
-    } finally {
-      ic.cc.qc.ns.size(s);
-    }
   }
 
   @Override
@@ -149,53 +128,36 @@ public final class CElem extends CName {
 
   @Override
   public FNode value(final QueryContext qc) throws QueryException {
-    final int s = addNS(qc);
-    try {
-      // create and check element name
-      final QNm nm = qname(true, qc);
-      final byte[] nmPrefix = nm.prefix(), nmUri = nm.uri();
-      if(eq(nmPrefix, XML) ^ eq(nmUri, XML_URI)) throw CEXML_X_X.get(info, nmPrefix, nmUri);
-      if(eq(nmUri, XMLNS_URI)) throw CEINV_X.get(info, nmUri);
-      if(eq(nmPrefix, XMLNS)) throw CEINV_X.get(info, nmPrefix);
-      if(!nm.hasURI() && nm.hasPrefix()) throw NOQNNAMENS_X.get(info, nmPrefix);
+    // create and check element name
+    final QNm nm = qname(true, qc);
+    final byte[] nmPrefix = nm.prefix(), nmUri = nm.uri();
+    if(eq(nmPrefix, XML) ^ eq(nmUri, XML_URI)) throw CEXML_X_X.get(info, nmPrefix, nmUri);
+    if(eq(nmUri, XMLNS_URI)) throw CEINV_X.get(info, nmUri);
+    if(eq(nmPrefix, XMLNS)) throw CEINV_X.get(info, nmPrefix);
+    if(!nm.hasURI() && nm.hasPrefix()) throw NOQNNAMENS_X.get(info, nmPrefix);
 
-      // create node
-      final FBuilder elem = FElem.build(nm, sc().baseURI().string());
+    // create node
+    final FBuilder elem = FElem.build(nm, sc().baseURI().string());
 
-      // add child and attribute nodes
-      final Constr constr = new Constr(elem, skipCopy, info, qc).add(exprs);
-      if(constr.errAtt != null) throw NOATTALL_X.get(info, constr.errAtt);
-      if(constr.errNS != null) throw NONSALL_X.get(info, constr.errNS);
-      if(constr.duplAtt != null) throw CATTDUPL_X.get(info, constr.duplAtt);
-      if(constr.duplNS != null) throw DUPLNSCONS_X.get(info, constr.duplNS);
+    // add child and attribute nodes
+    final Constr constr = new Constr(elem, skipCopy, info, qc).add(exprs);
+    if(constr.errAtt != null) throw NOATTALL_X.get(info, constr.errAtt);
+    if(constr.errNS != null) throw NONSALL_X.get(info, constr.errNS);
+    if(constr.duplAtt != null) throw CATTDUPL_X.get(info, constr.duplAtt);
+    if(constr.duplNS != null) throw DUPLNSCONS_X.get(info, constr.duplNS);
 
-      // assign namespaces
-      elem.nsInherited = nsInherited;
-      constr.namespaces(nspaces, nm);
+    // assign namespaces
+    elem.nsInherited = nsInherited;
+    constr.namespaces(nspaces, nm);
 
-      // return optimized node
-      return elem.finish();
-    } finally {
-      qc.ns.size(s);
-    }
+    // return optimized node
+    return elem.finish();
   }
 
   @Override
   public Expr copy(final CompileContext cc, final IntObjectMap<Var> vm) {
     return copyNode(new CElem(info, computed, name.copy(cc, vm), new Atts(nspaces),
         new Atts(nsInherited), copyAll(cc, vm, exprs)));
-  }
-
-  /**
-   * Adds namespaces to the namespace stack.
-   * @param qc query context
-   * @return old position in namespace stack
-   */
-  private int addNS(final QueryContext qc) {
-    final NSDynContext nsContext = qc.ns;
-    final int size = nsContext.size(), ns = nspaces.size();
-    for(int n = 0; n < ns; n++) nsContext.add(nspaces.name(n), nspaces.value(n));
-    return size;
   }
 
   /**

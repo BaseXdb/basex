@@ -620,7 +620,7 @@ public class CmpG extends Cmp {
       if(scope != null) {
         final ExprList paths = new ExprList(2);
         for(final QNm qname : qnames) {
-          final Test test = Test.get(nt.kind(), qname, scope, sc().elemNS);
+          final Test test = Test.get(nt.kind(), qname, scope, info.ns().elemNS());
           final Expr step = Step.self(cc, null, info, test);
           if(step != Empty.VALUE) paths.add(Path.get(cc, info, null, step));
         }

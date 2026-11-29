@@ -152,11 +152,12 @@ public abstract class XNode extends GNode {
         iter2 = node2.attributeIter();
       }
 
-      // compare namespaces
+      // compare namespaces (nested elements with equal declarations share the equal parent scope)
       if(options.get(IN_SCOPE_NAMESPACES)) {
-        final Atts atts1 = deep.nested ? node1.namespaces() : node1.nsScope(null);
-        final Atts atts2 = deep.nested ? node2.namespaces() : node2.nsScope(null);
-        if(!atts1.equals(atts2)) return false;
+        final Atts inh1 = node1.nsInherited(), inh2 = node2.nsInherited();
+        final boolean same = deep.nested && node1.namespaces().equals(node2.namespaces()) &&
+            (inh1 == null ? inh2 == null : inh1.equals(inh2));
+        if(!same && !node1.nsScopeXML().equals(node2.nsScopeXML())) return false;
       }
     } else if(kind1 != DOCUMENT) {
       return true;
@@ -329,14 +330,11 @@ public abstract class XNode extends GNode {
     if(kind() != ELEMENT) return BasicNodeIter.EMPTY;
 
     // in-scope namespaces, sorted by prefix (see #compareNSpace)
-    final Atts atts = nsScopeXML(null);
+    final Atts atts = nsScopeXML();
     final int as = atts.size();
     final GNodeList list = new GNodeList(as);
     for(int a = 0; a < as; a++) {
-      final byte[] prefix = atts.name(a), uri = atts.value(a);
-      // skip namespace undeclarations
-      if(prefix.length + uri.length == 0) continue;
-      final FNSpace nspace = new FNSpace(prefix, uri, this);
+      final FNSpace nspace = new FNSpace(atts.name(a), atts.value(a), this);
       if(test == null || test.matches(nspace)) list.add(nspace);
     }
     return list.sort((n1, n2) -> Token.compare(n1.name(), n2.name()), true).iter();
@@ -352,10 +350,9 @@ public abstract class XNode extends GNode {
 
   /**
    * Returns a copy of the in-scope namespaces.
-   * @param qc query context (can be {@code null})
    * @return namespaces
    */
-  public final Atts nsScope(final QueryContext qc) {
+  public final Atts nsScope() {
     final Atts ns = new Atts();
     for(XNode node = this; node != null; node = node.parent()) {
       final Atts nsp = node.namespaces();
@@ -364,17 +361,17 @@ public abstract class XNode extends GNode {
       final Atts inherited = node.nsInherited();
       if(inherited != null) return ns.addMissing(inherited);
     }
-    if(qc != null) qc.ns.inScope(ns);
     return ns;
   }
 
   /**
-   * Returns a copy of the in-scope namespaces, including the binding of the xml prefix.
-   * @param qc query context (can be {@code null})
+   * Returns the in-scope namespace bindings, including the xml prefix and without undeclarations.
    * @return namespaces
    */
-  public final Atts nsScopeXML(final QueryContext qc) {
-    final Atts ns = nsScope(qc);
+  public final Atts nsScopeXML() {
+    final Atts ns = nsScope();
+    final int d = ns.get(Token.EMPTY);
+    if(d != -1 && ns.value(d).length == 0) ns.remove(d);
     return ns.contains(Token.XML) ? ns : ns.add(Token.XML, QueryText.XML_URI);
   }
 

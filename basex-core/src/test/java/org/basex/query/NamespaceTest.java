@@ -1001,6 +1001,7 @@ public final class NamespaceTest extends SandboxTest {
     query(defAny + "42 instance of integer", true);
     query(defAny + "'42' cast as integer", 42);
     error(defAny + "declare type t as xs:integer; 42 instance of t", TYPERESERVED_X);
+    error(defAny + "declare record r(a); 42", TYPERESERVED_X);
 
     // other contexts fall back to no namespace
     query(defAny + "namespace-uri(element a {})", "");
@@ -1478,6 +1479,20 @@ public final class NamespaceTest extends SandboxTest {
     query("declare copy-namespaces no-preserve, no-inherit; string-join(sort(in-scope-prefixes("
         + "<w>{ parse-xml(\"<a xmlns='d' xmlns:q='q'><q:b id='1'/></a>\")//*:b }</w>/*)), ',')",
         "q,xml");
+  }
+
+  /** Namespaces of direct element constructors are statically scoped. */
+  @Test public void constructorScope() {
+    final String f = "declare %basex:inline(0) function f($s) { $s cast as xs:QName };"
+        + "declare %basex:inline(0) function g($s) { element { $s } {} };";
+    error(f + "<x xmlns:p='u'>{ f(string-join(('p', 'c'), ':')) }</x>", NSDECL_X);
+    error(f + "<x xmlns:p='u'>{ g(string-join(('p', 'c'), ':')) }</x>", NOQNNAMENS_X);
+    query("<x xmlns:p='u'>{ in-scope-prefixes(parse-xml('<y/>')/*) }</x>/string()", "xml");
+    // a fixed default element namespace is only ignored by the names of direct constructors
+    query("declare fixed default element namespace 'f';"
+        + "<a xmlns='d'>{ string-join(((element { 'c' } {}, element c {}, element #c {}, <c/>)"
+        + " ! namespace-uri(), namespace-uri-from-QName(xs:QName('c'))), ' ') }</a>/string()",
+        "f f f d f");
   }
 
   /**

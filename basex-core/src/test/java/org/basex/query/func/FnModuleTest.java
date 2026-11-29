@@ -1327,6 +1327,13 @@ public final class FnModuleTest extends SandboxTest {
     check(func.args(" (1 to 3)[. > random:integer(1) + 3]", " ()"), true, empty(func));
     // options supplied as JNode
     query(func.args(1, 1, " jtree({ 'o': { 'debug': false() } })/o"), true);
+    // in-scope namespaces: undeclarations are no bindings
+    final String isn = " { 'in-scope-namespaces': true() }";
+    query(func.args(" <x xmlns='u'><y xmlns=''><z/></y></x>/*:y", " <y><z/></y>", isn), true);
+    query(func.args(" <x><y xmlns=''/></x>", " <x><y/></x>", isn), true);
+    query(func.args(" parse-xml('<x><y xmlns=\"\"/></x>')", " document { <x><y/></x> }", isn),
+        true);
+    query(func.args(" <x xmlns:p='u'><y/></x>", " <x><y/></x>", isn), false);
     // normalization forms
     final String ae = " 'a' || char(0x308)", ui = " char(0x308) || 'u'";
     query(func.args(ae, "ä", " { 'normalization-form': 'NFC' }"), true);
@@ -3374,6 +3381,7 @@ public final class FnModuleTest extends SandboxTest {
     query(func.args(" <a/>") + " => map:keys()", "xml");
     query(func.args(" <a xmlns='x'/>") + " => map:keys() => sort()", "\nxml");
     query(func.args(" <a xmlns:p='x'/>") + " => map:keys() => sort()", "p\nxml");
+    query(func.args(" <a xmlns='x'><b xmlns=''/></a>/*:b") + " => map:keys()", "xml");
   }
 
   /** Test for namespace functions and in-scope namespaces. */
@@ -4506,6 +4514,8 @@ return
         "u");
     query("let $a := parse-xml('<a xmlns:p=\" u \"><p:b/></a>')/a "
         + "return " + func.args("p", " $a") + " eq namespace-uri($a/*)", true);
+    query(func.args("", " <a xmlns='x'><b xmlns=''/></a>/*:b"), "");
+    query(func.args("xml", " <a/>"), "http://www.w3.org/XML/1998/namespace");
 
     error(func.args("p ", " <e/>"), INVTYPE_X);
     error(func.args("p:q", " <e/>"), INVTYPE_X);
@@ -5151,6 +5161,17 @@ return
     query(decl + func.args(" '[{ \"x\": 1 }]'", " { 'match': #B }") + "?1 instance of B", true);
     error(func.args("{}", " { 'match': #xs:integer }"), OPTION_JSON_X);
     error(func.args("{}", " { 'match': #P }"), OPTION_JSON_X);
+  }
+
+  /** Test method. */
+  @Test public void parseQName() {
+    final Function func = PARSE_QNAME;
+    // unprefixed names are in no namespace
+    query("declare default element namespace 'd'; namespace-uri-from-QName(" + func.args("x") + ")",
+        "");
+    query("<a xmlns='e'>{ namespace-uri-from-QName(" + func.args("x") + ") }</a>/string()", "");
+    query("<a xmlns:p='e'>{ namespace-uri-from-QName(" + func.args("p:x") + ") }</a>/string()",
+        "e");
   }
 
   /** Test method. */

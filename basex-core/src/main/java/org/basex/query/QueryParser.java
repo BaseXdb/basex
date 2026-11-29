@@ -104,8 +104,8 @@ public class QueryParser extends InputParser {
   private final HashSet<String> decl = new HashSet<>();
   /** Output declarations. */
   private final HashMap<String, Object> sparams = new HashMap<>();
-  /** Namespaces of parsed element constructors, to be enriched by enclosing constructors. */
-  private final ArrayList<ConstrNS> constrNS = new ArrayList<>();
+  /** Statically known namespaces at the current parsing position. */
+  private NSScope nsScope;
   /** Local variable. */
   private final LocalVars localVars = new LocalVars(this);
 
@@ -128,24 +128,6 @@ public class QueryParser extends InputParser {
   private Expr minInteger;
   /** Identity of the record declarations of the parsed module. */
   private Object recordIdentity = new Object();
-
-  /**
-   * Namespaces of an element constructor.
-   * @param prefixes prefixes of declared and inherited namespaces
-   * @param inherited inherited namespaces
-   */
-  private record ConstrNS(TokenSet prefixes, Atts inherited) {
-    /**
-     * Inherits namespaces whose prefixes are neither declared nor inherited yet.
-     * @param ns namespaces of an enclosing constructor
-     */
-    void inherit(final Atts ns) {
-      final int nl = ns.size();
-      for(int n = 0; n < nl; n++) {
-        if(prefixes.add(ns.name(n))) inherited.add(ns.name(n), ns.value(n));
-      }
-    }
-  }
 
   /**
    * Error hint for a keyword that was parsed as a name.
@@ -194,6 +176,7 @@ public class QueryParser extends InputParser {
     super(query);
     qc = qctx;
     sc = sctx != null ? sctx : new StaticContext(qctx);
+    nsScope = new NSScope(sc);
     if(uri != null) sc.baseURI(uri);
     this.state = state;
   }
@@ -739,7 +722,6 @@ public class QueryParser extends InputParser {
       sc.elemNsFixed = fixed;
       sc.elemNsAny = Token.eq(uri, QueryText.ANY_URI);
       sc.elemNS = sc.elemNsAny || uri.length == 0 ? null : uri;
-      sc.dirNS = sc.elemNS;
     } else {
       if(!decl.add(FUNCTION)) throw error(DUPLNS);
       sc.funcNS = uri;
@@ -1162,7 +1144,7 @@ public class QueryParser extends InputParser {
    */
   private void typeDecl(final AnnList anns) throws QueryException {
     final InputInfo ii = info();
-    final QNm qn = checkTypeName(eQName(sc.elemNsAny ? XS_URI : sc.elemNS, TYPENAME_X));
+    final QNm qn = checkTypeName(eQName(nsScope.typeNS(), TYPENAME_X));
     wsCheck(AS);
     // collect referenced type names to detect cyclic or self-referential declarations
     final QNmSet refs = new QNmSet();
@@ -1194,9 +1176,8 @@ public class QueryParser extends InputParser {
    */
   private void labeledRecordTypeDecl(final AnnList anns) throws QueryException {
     final InputInfo ii = info();
-    final QNm qn = checkTypeName(eQName(sc.elemNS, TYPENAME_X));
-    final QNm base = wsConsumeWs(EXTENDS) ?
-      eQName(sc.elemNsAny ? XS_URI : sc.elemNS, TYPENAME_X) : null;
+    final QNm qn = checkTypeName(eQName(nsScope.typeNS(), TYPENAME_X));
+    final QNm base = wsConsumeWs(EXTENDS) ? eQName(nsScope.typeNS(), TYPENAME_X) : null;
     wsCheck("(");
     final TokenObjectMap<ShapeField> fields = new TokenObjectMap<>();
     final TokenSet untyped = new TokenSet();
@@ -2502,7 +2483,7 @@ public class QueryParser extends InputParser {
     final int p = pos;
     if(!wsConsumeWs(VALIDATE)) return;
 
-    if(wsConsumeWs(TYPE)) eQName(sc.elemNS, QNAME_X);
+    if(wsConsumeWs(TYPE)) eQName(nsScope.elemNS(), QNAME_X);
     consume(STRICT);
     consume(LAX);
     skipWs();
@@ -2815,7 +2796,7 @@ public class QueryParser extends InputParser {
    */
   private Test simpleNodeTest(final Kind kind, final boolean all) throws QueryException {
     final java.util.function.BiFunction<QNm, NameTest.Scope, Test> nameTest = (qnm, scope) ->
-      Test.get(all && kind == Kind.ELEMENT ? null : kind, qnm, scope, sc.elemNS);
+      Test.get(all && kind == Kind.ELEMENT ? null : kind, qnm, scope, nsScope.elemNS());
     int p = pos;
     if(consume('*')) {
       p = pos;
@@ -2860,7 +2841,7 @@ public class QueryParser extends InputParser {
           }
         }
         // name test: prefix:name, name, Q{uri}name
-        resolveQNm(name, kind == Kind.ELEMENT ? sc.elemNS : null, ii);
+        resolveQNm(name, kind == Kind.ELEMENT ? nsScope.elemNS() : null, ii);
         return nameTest.apply(name, scope);
       }
     }
@@ -3510,11 +3491,8 @@ public class QueryParser extends InputParser {
       return null;
     }
 
-    // cache namespace information
-    final int size = qc.ns.size(), cpos = constrNS.size();
-    final byte[] nse = sc.elemNS, nsd = sc.dirNS;
+    final NSScope outer = nsScope;
     final Atts ns = new Atts();
-    final TokenSet prefixes = new TokenSet();
     final ExprList cont = new ExprList();
 
     // parse attributes
@@ -3522,6 +3500,8 @@ public class QueryParser extends InputParser {
     ArrayList<QNm> atts = null;
     final int attrsPos = pos;
     for(int phase = 0; phase < 2; phase++) {
+      // attribute names and contents are in scope of the declared namespaces
+      if(phase == 1) nsScope = outer.add(ns);
       pos = attrsPos;
       while(true) {
         final byte[] atn = qName(null);
@@ -3555,13 +3535,10 @@ public class QueryParser extends InputParser {
                 if(eq(prefix, XML, XMLNS)) throw error(BINDXML_X, prefix);
                 if(eq(uri, XML_URI)) throw error(BINDXMLURI_X_X, uri, XML);
                 if(eq(uri, XMLNS_URI)) throw error(BINDXMLURI_X_X, uri, XMLNS);
-                qc.ns.add(prefix, uri);
-              } else {
-                if(eq(uri, XML_URI)) throw error(XMLNSDEF_X, uri);
-                sc.dirNS = uri;
-                if(!sc.elemNsFixed) sc.elemNS = sc.dirNS;
+              } else if(eq(uri, XML_URI)) {
+                throw error(XMLNSDEF_X, uri);
               }
-              if(!prefixes.add(prefix)) throw error(DUPLNSDEF_X, prefix);
+              if(ns.contains(prefix)) throw error(DUPLNSDEF_X, prefix);
               ns.add(prefix, uri);
             }
           } else {
@@ -3578,7 +3555,7 @@ public class QueryParser extends InputParser {
 
     // resolve element name
     final QNm name = new QNm(qnm);
-    resolveQNm(name, sc.dirNS, ii);
+    resolveQNm(name, nsScope.dirNS(), ii);
 
     if(consume('/')) {
       check('>');
@@ -3604,18 +3581,8 @@ public class QueryParser extends InputParser {
       }
     }
 
-    qc.ns.size(size);
-    sc.elemNS = nse;
-    sc.dirNS = nsd;
-
-    // propagate namespace declarations to enclosed constructors, register own namespaces
-    if(!ns.isEmpty()) {
-      final int cs = constrNS.size();
-      for(int c = cpos; c < cs; c++) constrNS.get(c).inherit(ns);
-    }
-    final Atts inherited = new Atts();
-    constrNS.add(new ConstrNS(prefixes, inherited));
-    return new CElem(info(), false, name, ns, inherited, cont.finish());
+    nsScope = outer;
+    return new CElem(info(), false, name, ns, outer.inherited(), cont.finish());
   }
 
   /**
@@ -3628,7 +3595,7 @@ public class QueryParser extends InputParser {
   private void resolveQNm(final QNm name, final byte[] elemNS, final InputInfo info)
       throws QueryException {
     if(name.hasPrefix()) {
-      name.uri(qc.ns.resolve(name.prefix(), sc));
+      name.uri(nsScope.uri(name.prefix()));
       if(!name.hasURI()) throw error(NOURI_X, info, undeclared(name.prefix()));
     } else if(elemNS != null) {
       name.uri(elemNS);
@@ -4089,14 +4056,11 @@ public class QueryParser extends InputParser {
    * @throws QueryException query exception
    */
   private Expr compElement() throws QueryException {
-    final Expr name = compName(NOELEMNAME, true, sc.elemNS);
+    final Expr name = compName(NOELEMNAME, true, nsScope.elemNS());
     if(name == null) return null;
     skipWs();
     if(!current('{')) return null;
-    // register namespaces, to be enriched by enclosing direct constructors
-    final Atts inherited = new Atts();
-    constrNS.add(new ConstrNS(new TokenSet(), inherited));
-    return new CElem(info(), true, name, new Atts(), inherited, enclosedExpr());
+    return new CElem(info(), true, name, new Atts(), nsScope.inherited(), enclosedExpr());
   }
 
   /**
@@ -4211,7 +4175,7 @@ public class QueryParser extends InputParser {
         type = functionTest(false, ft);
       } else {
         // attach default element namespace, or schema namespace if default is ##any
-        if(!name.hasURI()) name.uri(sc.elemNsAny ? XS_URI : sc.elemNS);
+        if(!name.hasURI()) name.uri(nsScope.typeNS());
         // schema type, list type, or (forward) reference to a named item type
         type = ListType.get(name);
         if(type == null) {
@@ -4335,7 +4299,7 @@ public class QueryParser extends InputParser {
       }
     } else {
       // attach default element namespace, or schema namespace if default element namespace is ##any
-      if(!name.hasURI()) name.uri(sc.elemNsAny ? XS_URI : sc.elemNS);
+      if(!name.hasURI()) name.uri(nsScope.typeNS());
       // basic type
       type = BasicType.get(name, false);
       // declared type
@@ -4502,7 +4466,7 @@ public class QueryParser extends InputParser {
    * @throws QueryException query exception
    */
   private Test schemaTest() throws QueryException {
-    final QNm name = eQName(sc.elemNS, QNAME_X);
+    final QNm name = eQName(nsScope.elemNS(), QNAME_X);
     wsCheck(")");
     throw error(SCHEMAINV_X, name);
   }
@@ -4519,7 +4483,7 @@ public class QueryParser extends InputParser {
     if(tests.isEmpty()) return null;
 
     if(wsConsumeWs(",")) {
-      final QNm name = eQName(sc.elemNS, QNAME_X);
+      final QNm name = eQName(nsScope.elemNS(), QNAME_X);
       Type ann = ListType.get(name);
       if(ann == null) ann = BasicType.get(name, true);
       if(ann == null) throw error(TYPEUNDEF_X, BasicType.similar(name));
@@ -5226,7 +5190,8 @@ public class QueryParser extends InputParser {
     if(ns == SKIPCHECK) return new QNm(nm);
 
     // create new EQName and set namespace
-    final QNm name = new QNm(nm, qc, sc);
+    final QNm name = new QNm(nm);
+    if(name.hasPrefix()) name.uri(nsScope.uri(name.prefix()));
     if(!name.hasURI()) {
       if(name.hasPrefix()) {
         pos = p;
@@ -5641,6 +5606,6 @@ public class QueryParser extends InputParser {
 
   @Override
   public final InputInfo info() {
-    return new InputInfo(this, sc, declaration);
+    return new InputInfo(this, nsScope, declaration);
   }
 }

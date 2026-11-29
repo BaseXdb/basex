@@ -21,7 +21,7 @@ public final class FnMapToElement extends PlanFn {
     final ElementsOptions options = toOptions(qc);
     if(value.isEmpty()) return Empty.VALUE;
 
-    final MapToElement converter = new MapToElement(options, uris(qc, sc()), qc.shared,
+    final MapToElement converter = new MapToElement(options, info.ns()::uri, qc.shared,
         mainOptions(qc), info);
     final NodeHandler handler = new NodeHandler("", false);
     try {

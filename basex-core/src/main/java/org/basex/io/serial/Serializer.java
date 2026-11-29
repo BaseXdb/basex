@@ -650,7 +650,7 @@ public abstract class Serializer implements Closeable {
     for(int d = 0; d < ds; d++) addNamespace(declared.name(d), declared.value(d));
     if(detached != null) {
       // the in-scope namespaces start with the declared ones
-      final Atts scope = detached.nsScope(null);
+      final Atts scope = detached.nsScope();
       final int ss = scope.size();
       for(int s = ds; s < ss; s++) {
         final byte[] pref = scope.name(s);

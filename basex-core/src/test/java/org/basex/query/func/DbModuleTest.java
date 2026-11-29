@@ -281,6 +281,8 @@ public final class DbModuleTest extends SandboxTest {
 
     // name filter: index size must not be assigned as result size
     query("let $a := " + func.args(NAME, "0", "XXX") + " return count($a)", 0);
+    // unprefixed attribute names are in no namespace
+    query("declare default element namespace 'd'; " + func.args(NAME, "0", "id"), "id=\"0\"");
   }
 
   /** Test method. */

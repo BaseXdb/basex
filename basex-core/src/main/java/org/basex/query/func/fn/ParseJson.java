@@ -115,7 +115,7 @@ public abstract class ParseJson extends ParseFn {
     final JsonMappingOptions mopts = JsonMappingOptions.get(options.get(JsonOptions.MAPPING),
         qc, info);
     final String root = mopts.get(JsonMappingOptions.ROOT);
-    final MapToElement converter = new MapToElement(mopts, PlanFn.uris(qc, sc()), qc.shared,
+    final MapToElement converter = new MapToElement(mopts, info.ns()::uri, qc.shared,
         mainOptions(qc), info);
     final ValueBuilder vb = new ValueBuilder(qc, value.size());
     for(final Item item : value) {
