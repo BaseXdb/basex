@@ -2582,6 +2582,9 @@ public final class FnModuleTest extends SandboxTest {
     // unsupported language: timezone names fall back to English
     query(func.args(" xs:dateTime('2023-07-01T12:00:00Z')", "[H]:[m] [ZN]", "xx-YY", " ()",
         "Europe/Berlin"), "[Language: en]14:00 CEST");
+    // malformed timezone name: ignored, like unknown names
+    query(func.args(" xs:dateTime('2023-07-01T12:00:00Z')", "[H01]:[m01][Z]", " ()", " ()",
+        "Europ··e/Paris"), "12:00+00:00");
   }
 
   /** Test method. */

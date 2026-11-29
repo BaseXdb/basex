@@ -578,7 +578,7 @@ public abstract class Formatter extends FormatUtil {
     if(contains(place, '/')) {
       try {
         return ZoneId.of(string(place));
-      } catch(final ZoneRulesException ex) {
+      } catch(final DateTimeException ex) {
         Util.debug(ex);
       }
     }
