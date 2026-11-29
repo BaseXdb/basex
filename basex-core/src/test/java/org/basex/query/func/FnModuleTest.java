@@ -8054,6 +8054,19 @@ return
     // leading whitespace is retained in processing instructions, as in XQuery Update
     query(func.args(" <a><?pi v?></a>", " fn { .//processing-instruction() }",
         " { 'replace-value': '  y' }") + "//processing-instruction() ! string-length()", 3);
+
+    // base URI is retained, document URI is dropped
+    final String parsed = " parse-xml('<a><b/><c/></a>', { 'base-uri': 'http://x/d.xml' })";
+    query(func.args(parsed, " fn { .//b }", " { 'delete': () }") + " ! base-uri()",
+        "http://x/d.xml");
+    query(func.args(parsed + "/a", " fn { b }", " { 'rename': #e }") + "/c ! base-uri()",
+        "http://x/d.xml");
+    query(func.args(" parse-xml('<a xml:base=\"s/\"><b/></a>', { 'base-uri': 'http://x/d.xml' })" +
+        "/a", " fn { b }", " { 'delete': () }") + " ! base-uri()", "http://x/s/");
+    query(func.args(" <a xml:base='http://x/'><b xml:base='s/'><c/></b></a>/b", " fn { c }",
+        " { 'rename': #e }") + "/e ! base-uri()", "http://x/s/");
+    query(func.args(" doc('" + DOC + "')", " fn { .//*[1] }", " { 'delete': () }") +
+        " ! document-uri()", "");
   }
 
   /** Test method. */

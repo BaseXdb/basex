@@ -255,16 +255,18 @@ public final class FnUpdate extends StandardFunc {
    * @param node node
    * @param root root of the update
    * @return builder (can be {@code null})
+   * @throws QueryException query exception
    */
-  private static FBuilder builder(final GNode node, final boolean root) {
+  private static FBuilder builder(final GNode node, final boolean root) throws QueryException {
     return switch(node.kind()) {
-      // the root of the update retains the namespaces inherited from its ancestors
+      // the root of the update retains the base URI and the namespaces inherited from its ancestors
       case ELEMENT -> {
         final XNode xnode = (XNode) node;
-        yield FElem.build(xnode.qname()).ns(root ? xnode.nsScope() :
-          xnode.nsUndeclare(xnode.namespaces()));
+        yield root ? FElem.build(xnode.qname(), xnode.contextBaseURI()).ns(xnode.nsScope()) :
+          FElem.build(xnode.qname()).ns(xnode.nsUndeclare(xnode.namespaces()));
       }
-      case DOCUMENT -> FDoc.build();
+      // documents are always roots; the document URI is dropped
+      case DOCUMENT -> FDoc.build(((XNode) node).contextBaseURI(), false);
       default -> null;
     };
   }

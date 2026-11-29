@@ -337,7 +337,16 @@ public final class FElem extends FNode {
   public byte[] baseURI() {
     final byte[] base = attribute(XML_BASE);
     // nested elements inherit the base URI from their parents
-    return base != null ? base : parent() == null ? uri : Token.EMPTY;
+    if(parent() != null) return base != null ? base : Token.EMPTY;
+    if(base == null || uri.length == 0) return base != null ? base : uri;
+    // the xml:base attribute of a root element is resolved against its stored base URI
+    final Uri bu = Uri.get(base, false);
+    return bu.isValid() ? Uri.get(uri, false).resolve(bu).string() : base;
+  }
+
+  @Override
+  public byte[] contextBaseURI() throws QueryException {
+    return parent() == null ? uri : super.contextBaseURI();
   }
 
   @Override
@@ -387,7 +396,7 @@ public final class FElem extends FNode {
     if(materialized(test, funcs, ii)) return this;
 
     // the root retains the namespaces inherited from its ancestors
-    final FBuilder elem = build(name).ns(root ? nsScope() : nsUndeclare(namespaces));
+    final FBuilder elem = build(name, uri).ns(root ? nsScope() : nsUndeclare(namespaces));
     for(final GNode attribute : attributes) {
       elem.node((GNode) attribute.materialize(test, funcs, ii, qc));
     }
