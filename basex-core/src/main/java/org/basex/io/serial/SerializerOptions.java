@@ -251,11 +251,11 @@ public final class SerializerOptions extends Options {
       final IO io = IO.get(string(uri.string()));
       final GNode root;
       try {
-        root = new DBNode(io).childIter().next();
+        root = new DBNode(io).childIter(NodeTest.ELEMENT, false).next();
       } catch(final IOException ex) {
         throw PARAMDOC_X.get(info, ex);
       }
-      if(root != null) assign(root, info);
+      assign(root, info);
 
       for(final GNode child : root.childIter()) {
         if(child.kind() != Kind.ELEMENT) continue;

@@ -108,6 +108,14 @@ public final class OptionsTest extends SandboxTest {
     assertFalse(opts2.get(MainOptions.STRIPWS));
   }
 
+  /** Tests that copied options use the current catalog. */
+  @Test public void copiedResolver() {
+    final MainOptions opts = new MainOptions();
+    opts.resolver();
+    opts.set(MainOptions.CATALOG, "catalog.xml");
+    assertEquals("catalog.xml", new MainOptions(opts).resolver().catalog());
+  }
+
   /**
    * Tests the {@link MainOptions#WRITEBACK} option.
    * @throws Exception exception

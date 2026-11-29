@@ -846,6 +846,14 @@ public final class CryptoModuleTest extends SandboxTest {
     error(func.args("password", "salt", 1, 0), INVTYPE_X);
   }
 
+  /** Tests the generation of XML signatures with incomplete certificates. */
+  @Test public void generateSignature() {
+    final Function func = _CRYPTO_GENERATE_SIGNATURE;
+    error(func.args(" <a/>", "", "", "", "", "", "", " <digital-certificate/>"), CX_NOCHILD_X);
+    error(func.args(" <a/>", "", "", "", "", "", "", " <digital-certificate>" +
+        "<keystore-type>JKS</keystore-type></digital-certificate>"), CX_NOCHILD_X);
+  }
+
   /**
    * Returns a binary literal for the encoded key.
    * @param key key

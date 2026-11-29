@@ -180,6 +180,8 @@ public enum QueryError {
   /** Error code. */
   CX_INVNM_X(CX, 5, "Invalid name for $digital-certificate root: %."),
   /** Error code. */
+  CX_NOCHILD_X(CX, 6, "Missing $digital-certificate child: %."),
+  /** Error code. */
   CX_KSNULL_X(CX, 7, "Key store is null: %"),
   /** Error code. */
   CX_NOKEY_X(CX, 12, "Cannot find key for alias in given keystore: %"),

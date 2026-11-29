@@ -59,8 +59,9 @@ public final class GUIInstance {
   public static void listen(final GUI gui, final String[] files, final Consumer<String[]> handler) {
     final ServerSocket server;
     try {
-      server = new ServerSocket();
-      server.bind(address(files));
+      // the binding constructor closes the socket if the port is occupied
+      final InetSocketAddress address = address(files);
+      server = new ServerSocket(address.getPort(), 0, address.getAddress());
     } catch(final IOException ex) {
       // port is occupied by another application: continue without handshake
       Util.debug(ex);

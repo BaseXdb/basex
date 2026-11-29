@@ -255,7 +255,7 @@ public class MainOptions extends Options {
   /** Resolver instance (can be {@code null}; lazy instantiation). */
   private XMLResolver resolver;
   /** Options version of the resolver. */
-  private int resolverVersion;
+  private int resolverVersion = -1;
   /** Whether external resources may be accessed. */
   private boolean allowExternal = true;
 

@@ -11,6 +11,7 @@ import org.basex.build.xml.*;
 import org.basex.core.*;
 import org.basex.io.*;
 import org.basex.query.*;
+import org.basex.query.expr.path.*;
 import org.basex.query.value.item.*;
 import org.basex.query.value.node.*;
 import org.basex.query.value.type.Type.*;
@@ -63,7 +64,8 @@ public enum Kind {
       if(value instanceof final BXElem elem) return elem.getNode();
       if(value instanceof final Element elem) return FElem.build(elem, null).finish();
       try {
-        return new DBNode(new IOContent(Token.token(value))).childIter().next();
+        final DBNode doc = new DBNode(new IOContent(Token.token(value)));
+        return doc.childIter(NodeTest.ELEMENT, false).next();
       } catch(final IOException ex) {
         throw NODEERR_X_X.get(info, this, ex);
       }

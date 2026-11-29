@@ -1,6 +1,5 @@
 package org.basex.util.log;
 
-import java.math.*;
 import java.time.*;
 
 /**
@@ -23,9 +22,6 @@ public final class LogEntry {
   /** Runtime. */
   public String runtime;
 
-  /** Milliseconds. */
-  public BigDecimal ms;
-
   /** Date. */
   LocalDateTime date;
 
@@ -35,7 +31,7 @@ public final class LogEntry {
   @Override
   public String toString() {
     if(string == null) {
-      final Object[] fields = { time, address, user, type, info, runtime, ms };
+      final Object[] fields = { time, address, user, type, info, runtime };
       final StringBuilder sb = new StringBuilder();
       for(final Object field : fields) {
         if(!sb.isEmpty()) sb.append('\t');

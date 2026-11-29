@@ -2,6 +2,7 @@ package org.basex.api.client;
 
 import java.io.*;
 
+import org.basex.core.*;
 import org.basex.io.in.*;
 import org.basex.query.value.type.*;
 import org.basex.query.value.type.Type.*;
@@ -122,7 +123,9 @@ public abstract class Query implements Closeable {
     for(int index; (index = input.read()) > 0;) {
       // skip type information
       if(full) {
-        final ID id = Types.type(index).id();
+        final Type type = Types.type(index);
+        if(type == null) throw new BaseXException("Unknown type: %.", index);
+        final ID id = type.id();
         if(id != null && id.isExtended()) {
           while(input.read() > 0);
         }

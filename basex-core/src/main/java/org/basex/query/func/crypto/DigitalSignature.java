@@ -141,25 +141,22 @@ final class DigitalSignature {
         final Document ceDOM = toDOMNode(cert);
         final String ceName = ceDOM.getDocumentElement().getNodeName();
         if(!"digital-certificate".equals(ceName)) throw CX_INVNM_X.get(info, ceName);
+        // iterate child axis to retrieve keystore setup
+        final HashMap<String, String> children = new HashMap<>();
         final NodeList ceChildren = ceDOM.getDocumentElement().getChildNodes();
         final int s = ceChildren.getLength();
-        int ci = 0;
-        // iterate child axis to retrieve keystore setup
-        String ksURI = null, pkPW = null, kAlias = null, ksPW = null, ksTY = null;
-        while(ci < s) {
-          final Node cn = ceChildren.item(ci++);
-          switch(cn.getNodeName()) {
-            case "keystore-type" -> ksTY = cn.getTextContent();
-            case "keystore-password" -> ksPW = cn.getTextContent();
-            case "key-alias" -> kAlias = cn.getTextContent();
-            case "private-key-password" -> pkPW = cn.getTextContent();
-            case "keystore-uri" -> ksURI = cn.getTextContent();
-            default -> { }
-          }
+        for(int c = 0; c < s; c++) {
+          final Node cn = ceChildren.item(c);
+          children.put(cn.getNodeName(), cn.getTextContent());
         }
 
         // initialize the keystore (local files require ADMIN permission)
-        qc.checkPerm(Perm.ADMIN, null, ksURI, info);
+        qc.checkPerm(Perm.ADMIN, null, children.get("keystore-uri"), info);
+        final String ksTY = child(children, "keystore-type");
+        final String ksPW = child(children, "keystore-password");
+        final String kAlias = child(children, "key-alias");
+        final String pkPW = child(children, "private-key-password");
+        final String ksURI = child(children, "keystore-uri");
         final KeyStore ks;
         try {
           ks = KeyStore.getInstance(ksTY);
@@ -294,6 +291,20 @@ final class DigitalSignature {
     } catch(final MarshalException ex) {
       throw CX_SIGEXC_X.get(info, ex);
     }
+  }
+
+  /**
+   * Returns the text of a required child of the digital certificate.
+   * @param children texts of the child elements, indexed by name
+   * @param name name of the child
+   * @return text
+   * @throws QueryException query exception
+   */
+  private String child(final Map<String, String> children, final String name)
+      throws QueryException {
+    final String text = children.get(name);
+    if(text == null) throw CX_NOCHILD_X.get(info, name);
+    return text;
   }
 
   /**

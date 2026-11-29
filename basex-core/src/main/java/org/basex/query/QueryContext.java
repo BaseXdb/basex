@@ -107,6 +107,8 @@ public final class QueryContext extends Job implements Closeable {
   public MainModule main;
   /** Context value type (can be {@code null}). */
   public SeqType contextType;
+  /** Input info of the context value declaration (can be {@code null}). */
+  public InputInfo contextInfo;
   /** Context scope (can be {@code null}). */
   public ContextScope contextValue;
   /** Indicates if context scope exists and is final. */
@@ -319,7 +321,7 @@ public final class QueryContext extends Job implements Closeable {
       }
       final Value value = bindings.context();
       if(value != null) {
-        contextValue = new ContextScope(value, sc.contextType, new VarScope(), sc, null, null);
+        contextValue = new ContextScope(value, contextType, new VarScope(), sc, contextInfo, null);
       }
       if(contextValue != null) finalContext = true;
 

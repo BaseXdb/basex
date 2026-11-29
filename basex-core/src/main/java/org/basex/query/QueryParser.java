@@ -1027,6 +1027,8 @@ public class QueryParser extends InputParser {
    * @throws QueryException query exception
    */
   private void contextValueDecl() throws QueryException {
+    final InputInfo ii = info();
+    if(sc.module == null) qc.contextInfo = ii;
     final boolean item = wsConsume(ITEM);
     if(!item) wsCheck(VALUEE);
     if(!decl.add(VALUEE)) throw error(DUPLVALUE);
@@ -1049,7 +1051,7 @@ public class QueryParser extends InputParser {
     localVars.pushContext(false);
     final Expr expr = check(single(), NOEXPR);
     final VarScope vs = localVars.popContext();
-    qc.contextValue = new ContextScope(expr, st, vs, sc, info(), docBuilder.toString());
+    qc.contextValue = new ContextScope(expr, st, vs, sc, ii, docBuilder.toString());
 
     if(sc.module != null) throw error(DECITEM);
   }
