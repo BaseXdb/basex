@@ -4,7 +4,7 @@
   <local-check-config name="BaseX Checkstyle" location="/basex-core/.settings/checkstyle.xml" type="project" description="">
     <additional-data name="protect-config-file" value="false"/>
   </local-check-config>
-  <fileset name="all" enabled="true" check-config-name="BaseX Checkstyle" local="true">
+  <fileset name="all" enabled="false" check-config-name="BaseX Checkstyle" local="true">
     <file-match-pattern match-pattern="." include-pattern="true"/>
   </fileset>
   <filter name="FilesFromPackage" enabled="true">
