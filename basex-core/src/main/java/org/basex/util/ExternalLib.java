@@ -47,8 +47,13 @@ public enum ExternalLib {
   /** Saxon 11 or later: XSLT 3.0 transformations via the s9api interface. */
   SAXON("Saxon", "net.sf.saxon.s9api.Xslt30Transformer", "net.sf.saxon.s9api.Message",
       "net.sf.saxon.lib.ResourceResolver"),
+  /** Saxon EE: XSLT and XSD 1.1 validation with the Enterprise Edition. */
+  SAXON_EE("Saxon EE", null, SAXON, "com.saxonica.config.EnterpriseTransformerFactory",
+      "com.saxonica.ee.jaxp.SchemaFactoryImpl"),
+  /** Saxon PE: XSLT with the Professional Edition. */
+  SAXON_PE("Saxon PE", null, SAXON, "com.saxonica.config.ProfessionalTransformerFactory"),
   /** SLF4J: logging facade. */
-  SLF4J("SLF4J", "org.slf4j.LoggerFactory"),
+  SLF4J("SLF4J", "org.slf4j.LoggerFactory", "org.slf4j.Logger"),
   /** Snowball: full-text stemming. */
   SNOWBALL("Snowball", "org.tartarus.snowball.ext.GermanStemmer"),
   /** TagSoup: HTML parsing. */
@@ -63,7 +68,8 @@ public enum ExternalLib {
   /** Xerces: XSD 1.0 and 1.1 validation. */
   XERCES("Xerces", "org.apache.xerces.jaxp.validation.XMLSchemaFactory"),
   /** XML Resolver: catalog resolution. */
-  XML_RESOLVER("XML Resolver", "org.xmlresolver.Resolver"),
+  XML_RESOLVER("XML Resolver", "org.xmlresolver.Resolver",
+      "org.xmlresolver.XMLResolverConfiguration"),
   /** XZ for Java: XZ compression. */
   XZ("XZ for Java", "org.tukaani.xz.XZInputStream");
 
@@ -73,6 +79,8 @@ public enum ExternalLib {
   private final String[] classes;
   /** Additional compatibility check (can be {@code null}). */
   private final Supplier<String> checker;
+  /** Library of which this entry is a commercial edition (can be {@code null}). */
+  private final ExternalLib library;
   /** Availability of the library ({@code null} if it has not been checked yet). */
   private volatile Boolean available;
   /** Missing requirement (can be {@code null}). */
@@ -84,7 +92,7 @@ public enum ExternalLib {
    * @param classes required classes
    */
   ExternalLib(final String name, final String... classes) {
-    this(name, null, classes);
+    this(name, null, null, classes);
   }
 
   /**
@@ -94,9 +102,41 @@ public enum ExternalLib {
    * @param classes required classes
    */
   ExternalLib(final String name, final Supplier<String> checker, final String... classes) {
+    this(name, checker, null, classes);
+  }
+
+  /**
+   * Constructor.
+   * @param name library name
+   * @param checker additional compatibility check (can be {@code null})
+   * @param library library of which this entry is a commercial edition (can be {@code null})
+   * @param classes required classes
+   */
+  ExternalLib(final String name, final Supplier<String> checker, final ExternalLib library,
+      final String... classes) {
     this.name = name;
     this.checker = checker;
+    this.library = library;
     this.classes = classes;
+  }
+
+  /**
+   * Indicates if this entry is a commercial edition of another library.
+   * @return result of check
+   */
+  public boolean edition() {
+    return library != null;
+  }
+
+  /**
+   * Returns the best available commercial edition of this library.
+   * @return edition, or this library if no edition is available
+   */
+  public ExternalLib best() {
+    for(final ExternalLib lib : values()) {
+      if(lib.library == this && lib.available()) return lib;
+    }
+    return this;
   }
 
   /**
@@ -159,7 +199,16 @@ public enum ExternalLib {
    * @return class name
    */
   public String clazz() {
-    return classes[0];
+    return clazz(0);
+  }
+
+  /**
+   * Returns a required class of the library.
+   * @param index index of the class ({@code 0}: main class)
+   * @return class name
+   */
+  public String clazz(final int index) {
+    return classes[index];
   }
 
   @Override

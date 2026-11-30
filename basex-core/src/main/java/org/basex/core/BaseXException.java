@@ -27,7 +27,7 @@ public final class BaseXException extends IOException {
    * Constructs an exception from the specified exception instance.
    * @param ex exception
    */
-  public BaseXException(final Exception ex) {
+  public BaseXException(final Throwable ex) {
     super(Util.message(ex));
     cause(ex);
   }

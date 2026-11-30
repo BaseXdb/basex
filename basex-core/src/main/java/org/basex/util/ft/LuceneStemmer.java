@@ -11,6 +11,7 @@ import org.basex.util.*;
  * Stemmer implementation using the Lucene stemmer contributions.
  * The Lucene stemmers are based on the Apache License:
  * {@code http://lucene.apache.org/}.
+ * Refers to an optional external library (see {@link org.basex.util.ExternalLib}).
  *
  * @author BaseX Team, BSD License
  * @author Christian Gruen

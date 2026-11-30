@@ -14,14 +14,12 @@ import org.xml.sax.*;
 /**
  * Class with convenience methods for retrieving resolver instances of the standard
  * JDK 11 implementation or Norman Walsh’s enhanced XML resolver.
+ * Refers to an optional external library (see {@link org.basex.util.ExternalLib}).
  *
  * @author BaseX Team, BSD License
  * @author Christian Gruen
  */
 public final class XMLResolver {
-  /** Path to enhanced XML resolver configuration. */
-  private static final String CONFIGURATION = "org.xmlresolver.XMLResolverConfiguration";
-
   /** Catalog string. */
   private final String catalog;
   /** Resolver data (can be {@code null}; catalog string or resolver instance). */
@@ -102,9 +100,9 @@ public final class XMLResolver {
         if(ExternalLib.XML_RESOLVER.available()) {
           // instance of Norm’s enhanced XML resolver
           try {
-            final Class<?> cnfgrtn = Class.forName(CONFIGURATION);
+            final Class<?> cnfgrtn = Reflect.forName(ExternalLib.XML_RESOLVER.clazz(1));
             final Object cnf = cnfgrtn.getConstructor(String.class).newInstance(catalog);
-            resolver = Class.forName(ExternalLib.XML_RESOLVER.clazz()).getConstructor(cnfgrtn).
+            resolver = Reflect.forName(ExternalLib.XML_RESOLVER.clazz()).getConstructor(cnfgrtn).
                 newInstance(cnf);
           } catch(final Throwable th) {
             // catch resolver errors (e.g. NoClassDefFoundError for missing dependencies)

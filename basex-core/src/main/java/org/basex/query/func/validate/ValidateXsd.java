@@ -21,6 +21,7 @@ import org.xml.sax.*;
 
 /**
  * Function implementation.
+ * Refers to an optional external library (see {@link org.basex.util.ExternalLib}).
  *
  * @author BaseX Team, BSD License
  * @author Christian Gruen
@@ -33,28 +34,35 @@ public class ValidateXsd extends ValidateFn {
   /** Saxon URI for resolving xsi:schemaLocation attributes. */
   private static final String SAXON_XSI_URI = "http://saxon.sf.net/feature/useXsiSchemaLocation";
 
-  /** XSD implementations. */
-  private static final String[] IMPL = {
-    "com.saxonica.ee.jaxp.SchemaFactoryImpl", "Saxon EE", "1.1",
-    "org.apache.xerces.jaxp.validation.XMLSchema11Factory", "Xerces", "1.1",
-    "org.apache.xerces.jaxp.validation.XMLSchemaFactory", "Xerces", "1.0",
-    "", "Java", "1.0",
-  };
+  /** Xerces schema factory for XSD 1.1. */
+  private static final String XERCES_11 = "org.apache.xerces.jaxp.validation.XMLSchema11Factory";
 
-  /** Implementation offset. */
-  private static final int OFFSET;
   /** Saxon flag. */
-  private static final boolean SAXON;
-  /** Java flag. */
-  private static final boolean JAVA;
+  private static final boolean SAXON =
+      ExternalLib.SAXON_EE.available() && ValidateXsdSaxon.licensed();
+  /** Schema factory class ({@code null} for the JDK implementation). */
+  private static final Class<?> IMPL;
+  /** Processor name. */
+  private static final String PROCESSOR;
+  /** Supported XSD version. */
+  private static final String VERSION;
 
   static {
-    int i = 0;
-    final int il = IMPL.length;
-    while(i + 3 < il && Reflect.find(IMPL[i]) == null) i += 3;
-    OFFSET = i;
-    SAXON = i == 0;
-    JAVA = i == 9;
+    Class<?> impl = null;
+    String processor = "Java", version = "1.0";
+    if(SAXON) {
+      impl = Reflect.find(ExternalLib.SAXON_EE.clazz(1));
+      processor = ExternalLib.SAXON_EE.toString();
+      version = "1.1";
+    } else if(ExternalLib.XERCES.available()) {
+      impl = Reflect.find(XERCES_11);
+      if(impl != null) version = "1.1";
+      else impl = Reflect.find(ExternalLib.XERCES.clazz());
+      processor = ExternalLib.XERCES.toString();
+    }
+    IMPL = impl;
+    PROCESSOR = processor;
+    VERSION = version;
   }
 
   @Override
@@ -73,14 +81,13 @@ public class ValidateXsd extends ValidateFn {
       throws BaseXException, SAXException {
 
     final SchemaFactory sf;
-    if(JAVA) {
+    if(IMPL == null) {
       sf = SchemaFactory.newInstance(FACTORY);
     } else {
-      final Class<?> clz = Reflect.find(IMPL[OFFSET]);
       // catch Saxon errors (e.g. NoClassDefFoundError: org/xmlresolver/Resolver)
       try {
-        sf = (SchemaFactory) clz.getDeclaredConstructor().newInstance();
-      } catch(final Exception ex) {
+        sf = (SchemaFactory) IMPL.getDeclaredConstructor().newInstance();
+      } catch(final ReflectiveOperationException | LinkageError ex) {
         throw new BaseXException(ex);
       }
       // Saxon: use version 1.1
@@ -116,7 +123,7 @@ public class ValidateXsd extends ValidateFn {
    * @return processor
    */
   public static String processor() {
-    return IMPL[OFFSET + 1];
+    return PROCESSOR;
   }
 
   /**
@@ -124,7 +131,7 @@ public class ValidateXsd extends ValidateFn {
    * @return version
    */
   public static String version() {
-    return IMPL[OFFSET + 2];
+    return VERSION;
   }
 
   /**

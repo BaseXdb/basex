@@ -13,6 +13,7 @@ import com.ibm.icu.util.*;
 
 /**
  * Language formatter using ICU4J. Can be instantiated via {@link IcuFormatter#get}.
+ * Separate class: refers to an optional external library (see {@link org.basex.util.ExternalLib}).
  *
  * @author BaseX Team, BSD License
  * @author Gunther Rademacher

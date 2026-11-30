@@ -24,7 +24,7 @@ public final class FnGraphemes extends StandardFunc {
 
     final TokenList list = new TokenList();
     if(ExternalLib.ICU.available()) {
-      Icu.split(list, value);
+      IcuGraphemes.split(list, value);
     } else {
       final BreakIterator bi = BreakIterator.getCharacterInstance();
       bi.setText(value);

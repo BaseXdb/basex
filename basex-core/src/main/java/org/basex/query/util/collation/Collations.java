@@ -24,6 +24,8 @@ public final class Collations {
   public static final byte[] UCA = concat(W3_URL, "/2013/collation/UCA");
   /** BaseX collation URI. */
   private static final byte[] BASEX = token(BASEX_URL + "/collation");
+  /** Name of the fallback option. */
+  private static final String FALLBACK = "fallback";
 
   /** Private constructor. */
   private Collations() { }
@@ -102,7 +104,8 @@ public final class Collations {
     if(eq(BASEX, base)) {
       opts = new BaseXCollationOptions(false);
     } else if(eq(UCA, base)) {
-      final boolean fallback = !YesNo.NO.toString().equals(args.get(UCAOptions.FALLBACK.name()));
+      // UCAOptions.FALLBACK must not be accessed: the class may only be loaded if ICU is available
+      final boolean fallback = !YesNo.NO.toString().equals(args.get(FALLBACK));
       if(ExternalLib.ICU.available()) opts = new UCAOptions(fallback);
       else if(fallback) opts = new BaseXCollationOptions(true);
     }
