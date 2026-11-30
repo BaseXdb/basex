@@ -194,7 +194,9 @@ public final class JavaFunctionTest extends SandboxTest {
   /** Error cases. */
   @Test public void errors() {
     final String mod = "import module namespace n = 'org.basex.query.func.JavaFunctionExample'; ";
-    error(mod + "n:null-array()", JAVANULL);
+    query(mod + "n:null-array()", "");
+    query(mod + "n:null-strings()", "a\nb");
+    query("(# db:wrapjava none #) { Q{java.util.Collections}singletonList(()) }", "");
 
     final String decode = "Q{java.net.URLDecoder}decode('a%00b,c', 'UTF-8')";
     final String wrapped = "(# db:wrapjava all #) { " + decode + " }";

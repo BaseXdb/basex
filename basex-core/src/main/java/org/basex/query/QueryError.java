@@ -1276,8 +1276,6 @@ public enum QueryError {
   INVCONVERT_X_X(XPTY, 4, "Value cannot be cast to %: %."),
 
   /** Error code. */
-  JAVANULL(XPTY, 17, "Java array contains null values."),
-  /** Error code. */
   MIXEDRESULTS(XPTY, 18, "Path returns both nodes and non-nodes."),
   /** Error code. */
   NSSENS_X_X(XPTY, 117, "Cannot convert % to %."),

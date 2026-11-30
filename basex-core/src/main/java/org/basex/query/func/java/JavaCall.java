@@ -315,18 +315,16 @@ public abstract class JavaCall extends Arr {
         }
         // integer array
         if(object instanceof final long[] values) return LongSeq.get(values);
-        // check for null values
-        for(final Object obj : (Object[]) object) {
-          if(obj == null) throw JAVANULL.get(info);
+        // typed arrays without null values
+        if(object instanceof final BigDecimal[] values && !Checks.any(values, Objects::isNull)) {
+          return DecSeq.get(values);
         }
-        if(object instanceof final BigDecimal[] values) return DecSeq.get(values);
-        // string array
-        if(object instanceof final String[] values) {
+        if(object instanceof final String[] values && !Checks.any(values, Objects::isNull)) {
           final TokenList list = new TokenList(values.length);
           for(final String string : values) list.add(Str.token(string, info));
           return StrSeq.get(list);
         }
-        // any other array (including nested ones)
+        // any other array (including nested ones and null values)
         final Object[] array = (Object[]) object;
         final ValueBuilder vb = new ValueBuilder(qc, array.length);
         for(final Object value : array) vb.add(toValue(value, qc, info, wrap));
