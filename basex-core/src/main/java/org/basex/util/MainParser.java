@@ -52,7 +52,7 @@ public final class MainParser {
             // treat input as flag
             dash = true;
           } else if(ch != ' ') {
-            // ignore spaces
+            // stop at first non-space character
             return true;
           }
           pos++;
@@ -102,13 +102,12 @@ public final class MainParser {
       final String a = args[arg++];
       final int p = pos;
       pos = 0;
-      if(p == a.length()) continue;
+      if(p > 0 && p == a.length()) continue;
 
       final String str = a.substring(p);
       if(!str.equals("-")) return str;
 
-      final Scanner scanner = new Scanner(System.in, Prop.STDIN_CHARSET).useDelimiter("\0");
-      return scanner.hasNext() ? scanner.next() : "";
+      return Util.inputAll();
     }
     return "";
   }

@@ -5,6 +5,7 @@ import static org.basex.util.Token.*;
 import static org.basex.util.http.HTTPText.*;
 
 import java.io.*;
+import java.math.*;
 import java.net.*;
 import java.util.*;
 import java.util.function.*;
@@ -353,7 +354,7 @@ public final class HTTPConnection implements ClientInfo {
   public void timing(final QueryInfo qi) {
     final StringList list = new StringList(4);
     final BiConsumer<String, Long> add = (name, nano) ->
-      list.add(name + ";dur=" + Performance.formatNano(nano));
+      list.add(name + ";dur=" + BigDecimal.valueOf(Performance.nanoToMilli(nano)).toPlainString());
     add.accept("parse", qi.parsing.get());
     add.accept("compile", qi.compiling.get());
     add.accept("optimize", qi.optimizing.get());
