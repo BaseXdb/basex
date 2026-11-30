@@ -45,7 +45,7 @@ public final class GroupBy extends Clause {
     super(info, Types.ITEM_ZM, vars(specs, post));
     this.specs = specs;
     this.post = post;
-    preExpr = Array.copy(pre, new Expr[pre.length]);
+    preExpr = Arrays.copyOf(pre, pre.length, Expr[].class);
     int n = 0;
     for(final GroupSpec spec : specs) {
       if(!spec.occluded) n++;

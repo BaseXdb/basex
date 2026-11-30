@@ -397,7 +397,7 @@ public abstract class JavaCall extends Arr {
         final Method meth = moduleMethod(module, name, args.length, types, qname, qc, info);
         final Requires req = meth.getAnnotation(Requires.class);
         final Perm perm = req == null ? Perm.ADMIN :
-          Enums.get(Perm.class, req.value().name().toLowerCase(Locale.ENGLISH));
+          Enums.get(Perm.class, Enums.string(req.value()));
         final boolean updating = meth.getAnnotation(Updating.class) != null;
         if(updating) qc.updating();
         return new StaticJavaCall(module, meth, args, perm, updating, info);
