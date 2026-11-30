@@ -8,6 +8,7 @@ import java.lang.reflect.*;
 import java.lang.reflect.Array;
 import java.math.*;
 import java.util.*;
+import java.util.stream.*;
 
 import javax.xml.datatype.*;
 import javax.xml.namespace.*;
@@ -24,7 +25,6 @@ import org.basex.query.util.*;
 import org.basex.query.util.list.*;
 import org.basex.query.util.pkg.*;
 import org.basex.query.value.*;
-import org.basex.query.value.array.*;
 import org.basex.query.value.item.*;
 import org.basex.query.value.map.*;
 import org.basex.query.value.seq.*;
@@ -44,15 +44,10 @@ import org.w3c.dom.Text;
  * @author Christian Gruen
  */
 public abstract class JavaCall extends Arr {
-  /** Placeholder for invalid Java arguments. */
-  private static final Object INVALID = new Object();
-
   /** Updating flag. */
   public final boolean updating;
   /** Permission. */
   final Perm perm;
-  /** Indicates if function parameters are XQuery types (can be {@code null}). */
-  boolean[] xquery;
 
   /**
    * Constructor.
@@ -115,133 +110,24 @@ public abstract class JavaCall extends Arr {
   }
 
   /**
-   * Returns a candidate with function arguments if the XQuery arguments match the Java arguments.
-   * @param args arguments
-   * @param params expected parameters
-   * @param stat static flag
-   * @return candidate with Java arguments, or {@code null}
-   * @throws QueryException query exception
-   */
-  final JavaCandidate candidate(final Value[] args, final Class<?>[] params, final boolean stat)
-      throws QueryException {
-
-    // start with second argument if function is not static
-    final int s = stat ? 0 : 1, pl = params.length;
-    if(pl != args.length - s) return null;
-
-    // function arguments
-    final JavaCandidate jc = new JavaCandidate(pl);
-    for(int p = 0; p < pl; p++) {
-      final Value arg = args[p + s];
-      final Class<?> param = params[p];
-      final Object value = convert(arg, param,
-        xquery != null ? xquery[p] : Value.class.isAssignableFrom(param), true);
-      if(value == INVALID) return null;
-
-      // check if parameter and argument types match exactly
-      jc.exact = jc.exact && JavaMapping.type(param, false) == arg.seqType().type;
-      jc.arguments[p] = value;
-    }
-    return jc;
-  }
-
-  /**
-   * Converts an XQuery value to a Java value.
-   * @param arg argument
-   * @param param expected parameter
-   * @param xq indicates if the parameter is an XQuery type
-   * @param narrow indicates if numbers can be converted to other numeric types
-   * @return value or {@link #INVALID} (can be {@code null})
-   * @throws QueryException query exception
-   */
-  private static Object convert(final Value arg, final Class<?> param, final boolean xq,
-      final boolean narrow) throws QueryException {
-    // XQuery expression: value must not be converted
-    if(param == Expr.class) return arg;
-
-    // integer to big integer
-    if(param == BigInteger.class && arg instanceof final Itr itr) {
-      return BigInteger.valueOf(itr.itr());
-    }
-    // argument to a Java object if a mapping entry exists
-    final Type type = JavaMapping.type(param, true);
-    if(type != null && arg.type.instanceOf(type)) return arg.toJava();
-
-    // convert number to the target type
-    if(narrow && arg instanceof final ANum num) {
-      final double d = num.dbl();
-      if((param == byte.class  || param == Byte.class)      && (byte)  d == d) return (byte)   d;
-      if((param == short.class || param == Short.class)     && (short) d == d) return (short)  d;
-      if((param == char.class  || param == Character.class) && (char)  d == d) return (char)   d;
-      if((param == int.class   || param == Integer.class)   && (int)   d == d) return (int)    d;
-      if((param == float.class || param == Float.class)     &&
-        Float.isInfinite((float) d) == Double.isInfinite(d))                   return (float)  d;
-      if(param == double.class || param == Double.class)                       return d;
-    }
-
-    // convert to Java object
-    // - if argument is a Java object wrapper, or
-    // - if function parameter is not a {@link Value} instance
-    final Object value = arg instanceof XQJava || !xq ? arg.toJava() : arg;
-
-    // return value
-    // - if argument is an instance of the function parameter, or
-    // - if value is null and parameter is not primitive
-    if(param.isInstance(value) || value == null && !param.isPrimitive()) return value;
-
-    // convert items or array members to a typed array, or give up
-    return param.isArray() ? convertArray(arg, param.getComponentType()) : INVALID;
-  }
-
-  /**
-   * Converts the items of a sequence or the members of an XQuery array to a typed Java array.
-   * @param arg argument
-   * @param component component type of the expected array
-   * @return array or {@link #INVALID}
-   * @throws QueryException query exception
-   */
-  private static Object convertArray(final Value arg, final Class<?> component)
-      throws QueryException {
-    final boolean xq = Value.class.isAssignableFrom(component);
-    final Object array = Array.newInstance(component,
-      (int) (arg instanceof final XQArray a ? a.structSize() : arg.size()));
-    int i = 0;
-    for(final Value value : arg instanceof final XQArray a ? a.members() : arg) {
-      final Object object = convert(value, component, xq, false);
-      if(object == INVALID) return INVALID;
-      Array.set(array, i++, object);
-    }
-    return array;
-  }
-
-  /**
-   * Finds the best candidate.
-   * Removes approximate candidates if some are exactly matching.
-   * @param candidates candidates
-   * @return best candidate, or {@code null} if multiple candidates are left
-   */
-  static JavaCandidate bestCandidate(final ArrayList<JavaCandidate> candidates) {
-    if(Checks.any(candidates, jc -> jc.exact)) {
-      for(int c = candidates.size() - 1; c >= 0; c--) {
-        if(!candidates.get(c).exact) candidates.remove(c);
-      }
-    }
-    return candidates.size() == 1 ? candidates.getFirst() : null;
-  }
-
-  /**
    * Returns a Java execution error.
    * @param th throwable
-   * @param args converted arguments
+   * @param exec invoked constructor or method (can be {@code null})
    * @return exception
    */
-  final QueryException executionError(final Throwable th, final Object... args) {
+  final QueryException executionError(final Throwable th, final Executable exec) {
     // class of the invoked code could not be linked or initialized
     final Throwable thrown = th instanceof InvocationTargetException ? th.getCause() : th;
     if(thrown instanceof final LinkageError le) return linkageError(le, info);
     final Throwable root = Util.rootException(th);
-    return root instanceof final QueryException qe ? qe.info(info) :
-      JAVAEXEC_X_X_X.get(info, root, name(), argTypes(args));
+    if(root instanceof final QueryException qe) return qe.info(info);
+
+    // message first, followed by the exception type and the invoked code
+    final String type = Util.className(root), code = exec != null ? name() + paramTypes(exec) :
+      name(), message = Objects.toString(root.getMessage(), "").strip().replaceAll("\\.$", "");
+    final boolean none = message.isEmpty();
+    return JAVAEXEC_X_X.get(info, none ? type : message, none ? code : type + ", " + code).
+        value(new XQJava(thrown));
   }
 
   /**
@@ -331,26 +217,39 @@ public abstract class JavaCall extends Arr {
         return vb.value();
       }
 
-      // data structures
-      if(wrap == WrapOptions.NONE) {
-        final ValueBuilder vb = new ValueBuilder(qc);
-        if(object instanceof final Iterable iter) {
-          for(final Object obj : iter) vb.add(toValue(obj, qc, info, wrap));
-        } else if(object instanceof final Iterator ir) {
-          while(ir.hasNext()) vb.add(toValue(ir.next(), qc, info, wrap));
-        } else if(object instanceof Map) {
-          final MapBuilder mb = new MapBuilder();
-          for(final Map.Entry<?, ?> entry : ((Map<?, ?>) object).entrySet()) {
-            qc.checkStop();
-            final Item key = toValue(entry.getKey(), qc, info, wrap).item(qc, info);
-            final Value value = toValue(entry.getValue(), qc, info, wrap);
-            mb.put(key, value);
-          }
-          vb.add(mb.map());
-        } else {
-          vb.add(Str.get(object.toString(), info));
+      // dates, times, enums and data structures
+      if(wrap == WrapOptions.NONE || wrap == WrapOptions.SEQUENCE) {
+        final Item temporal = JavaMapping.item(object, info);
+        if(temporal != null) return temporal;
+        if(object instanceof final Enum<?> constant) return Str.get(constant.name(), info);
+        if(object instanceof final Optional<?> optional) {
+          return toValue(optional.orElse(null), qc, info, wrap);
         }
-        return vb.value();
+        final Iterator<?> iter =
+          object instanceof final Iterable<?> iterable ? iterable.iterator() :
+          object instanceof final Iterator<?> iterator ? iterator :
+          object instanceof final BaseStream<?, ?> stream ? stream.iterator() :
+          object instanceof final Enumeration<?> enumeration ? enumeration.asIterator() : null;
+        if(iter != null) {
+          final ValueBuilder vb = new ValueBuilder(qc);
+          while(iter.hasNext()) {
+            qc.checkStop();
+            vb.add(toValue(iter.next(), qc, info, wrap));
+          }
+          return vb.value();
+        }
+        if(wrap == WrapOptions.NONE) {
+          if(object instanceof final Map<?, ?> map) {
+            final MapBuilder mb = new MapBuilder();
+            for(final Map.Entry<?, ?> entry : map.entrySet()) {
+              qc.checkStop();
+              final Item key = toValue(entry.getKey(), qc, info, wrap).item(qc, info);
+              mb.put(key, toValue(entry.getValue(), qc, info, wrap));
+            }
+            return mb.map();
+          }
+          return Str.get(object.toString(), info);
+        }
       }
     }
     // wrap Java object
@@ -398,7 +297,7 @@ public abstract class JavaCall extends Arr {
           Enums.get(Perm.class, Enums.string(req.value()));
         final boolean updating = meth.getAnnotation(Updating.class) != null;
         if(updating) qc.updating();
-        return new StaticJavaCall(module, meth, args, perm, updating, info);
+        return new StaticJavaCall(module, new JavaSignature(meth, true), args, perm, updating, info);
       }
 
       /* skip Java class lookup if...
@@ -467,8 +366,7 @@ public abstract class JavaCall extends Arr {
       for(final String method : allMethods.keySet()) names.add(method);
       throw noMember(name, types, arity, arities, names.finish(), info, string(qname.string()));
     }
-    if(cs > 1) throw JAVAMULTIPLE_X_X.get(info, qname.string(),
-        paramTypes(candidates.toArray(Executable[]::new), false));
+    if(cs > 1) throw ambiguous(string(qname.string()), candidates.getFirst(), info);
 
     // single method found: add module locks to query context
     final Method method = candidates.getFirst();
@@ -499,7 +397,7 @@ public abstract class JavaCall extends Arr {
     if(similar != null && eq(nm, similar)) {
       // if name is equal, no function was chosen via exact type matching
       final StringJoiner sj = new StringJoiner(", ", "(", ")");
-      for(final String type : types) sj.add(className(type));
+      for(final String type : types) sj.add(type.substring(type.lastIndexOf('.') + 1));
       return JAVAARGS_X_X.get(info, member, sj);
     }
     return JAVAMEMBER_X.get(info, similar(member, similar));
@@ -578,20 +476,27 @@ public abstract class JavaCall extends Arr {
   }
 
   /**
-   * Returns a normalized class name without path to standard package.
-   * @param clazz class
-   * @return normalized name
+   * Returns an error for an ambiguous call, with the parameter types of a candidate as example.
+   * @param name name of the called function
+   * @param exec candidate (constructor, method)
+   * @param info input info (can be {@code null})
+   * @return exception
    */
-  static String className(final Class<?> clazz) {
-    return className(clazz.getCanonicalName());
+  static QueryException ambiguous(final String name, final Executable exec, final InputInfo info) {
+    final StringBuilder sb = new StringBuilder(name);
+    for(final Class<?> param : exec.getParameterTypes()) {
+      sb.append('·').append(shortPath(param).replace("[]", DOTS));
+    }
+    return JAVAMULTIPLE_X_X.get(info, name, sb);
   }
 
   /**
-   * Returns a normalized class name without path to standard package.
-   * @param name class string
-   * @return normalized name
+   * Returns the path to a class, without the path to the standard package.
+   * @param clazz class
+   * @return path
    */
-  static String className(final String name) {
+  static String shortPath(final Class<?> clazz) {
+    final String name = clazz.getCanonicalName();
     return name.startsWith(JAVA_LANG_DOT) ? name.substring(JAVA_LANG_DOT.length()) : name;
   }
 
@@ -615,53 +520,49 @@ public abstract class JavaCall extends Arr {
   }
 
   /**
-   * Returns parameters from the specified executables.
+   * Returns the Java parameter types of the specified executables.
    * @param execs executables
-   * @param xquery xquery include XQuery types
    * @return string
    */
-  static String paramTypes(final Executable[] execs, final boolean xquery) {
+  static String paramTypes(final Executable[] execs) {
     final StringJoiner sj = new StringJoiner(", ");
-    for(final Executable exec : execs) sj.add(paramTypes(exec, xquery));
+    for(final Executable exec : execs) sj.add(paramTypes(exec));
     return sj.toString();
   }
 
   /**
-   * Returns the parameter types from the specified executable.
+   * Returns the Java parameter types of the specified executable.
    * @param exec executable (constructor, method)
-   * @param xquery xquery include XQuery types
    * @return string
    */
-  static String paramTypes(final Executable exec, final boolean xquery) {
+  static String paramTypes(final Executable exec) {
     final StringJoiner sj = new StringJoiner(", ", "(", ")");
-    for(final Class<?> param : exec.getParameterTypes()) {
-      final Type type = xquery ? JavaMapping.type(param, false) : null;
-      sj.add(type != null ? type.toString() : className(param));
-    }
+    for(final Class<?> param : exec.getParameterTypes()) sj.add(Util.className(param));
     return sj.toString();
   }
 
   /**
-   * Returns a string representation of the XQuery or Java types from the specified arguments.
+   * Returns the XQuery types of the specified arguments.
    * @param args arguments
-   * @return types string
+   * @return string
    */
-  static String argTypes(final Object[] args) {
+  static String argTypes(final Value[] args) {
     final StringJoiner sj = new StringJoiner(", ", "(", ")");
-    for(final Object arg : args) sj.add(argType(arg));
+    for(final Value arg : args) sj.add(argType(arg));
     return sj.toString();
   }
 
   /**
-   * Returns a string representation of the XQuery or Java type from the specified argument.
-   * @param argument argument
+   * Returns the XQuery type of the specified argument, or the class of a Java item.
+   * @param arg argument
    * @return type string
    */
-  static String argType(final Object argument) {
-    final Object object = argument instanceof final XQJava java ? java.toJava() : argument;
-    return object instanceof final Value value ? value.seqType().toString() :
-      object == null ? Util.info(null) :
-      Util.className(object);
+  static String argType(final Value arg) {
+    if(arg instanceof final XQJava java) {
+      final Object object = java.toJava();
+      return object != null ? Util.className(object) : Util.info(null);
+    }
+    return arg.seqType().toString();
   }
 
   /**

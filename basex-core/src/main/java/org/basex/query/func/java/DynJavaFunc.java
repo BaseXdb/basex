@@ -25,8 +25,10 @@ import org.basex.util.list.*;
 final class DynJavaFunc extends DynJavaCall {
   /** Name of Java field/method. */
   private final String name;
-  /** Method candidates. */
-  private ArrayList<Method> methods;
+  /** Signatures of the method candidates. */
+  private ArrayList<JavaSignature> methods;
+  /** Indicates if one of the method candidates is an instance method. */
+  private boolean instances;
   /** Field candidate (can be {@code null}). */
   private Field field;
 
@@ -69,7 +71,12 @@ final class DynJavaFunc extends DynJavaCall {
 
     // method candidates
     final HashMap<String, ArrayList<Method>> allMethods = methods(clazz, info);
-    methods = candidates(allMethods, name, types, arity, arities, false);
+    methods = new ArrayList<>(1);
+    for(final Method method : candidates(allMethods, name, types, arity, arities, false)) {
+      final boolean stat = isStatic(method);
+      methods.add(new JavaSignature(method, stat));
+      instances |= !stat;
+    }
 
     if(field != null || !methods.isEmpty()) return true;
     if(!enforce) return false;
@@ -96,13 +103,13 @@ final class DynJavaFunc extends DynJavaCall {
    */
   private Object[] field(final QueryContext qc) throws QueryException {
     final Value[] values = values(qc);
-    final Object instance = instance(values, isStatic(field));
+    final boolean stat = isStatic(field);
+    final Object instance = stat ? null : receiver(values);
+    if(!stat && instance == null) throw instanceExpected(values[0]);
     try {
       return new Object[] { field.get(instance), instance };
-    } catch(final IllegalArgumentException ex) {
-      throw instanceExpected(values[0], ex);
     } catch(final Throwable th) {
-      throw executionError(th);
+      throw executionError(th, null);
     }
   }
 
@@ -114,22 +121,12 @@ final class DynJavaFunc extends DynJavaCall {
    */
   private Object[] method(final QueryContext qc) throws QueryException {
     final Value[] values = values(qc);
-
-    // find the best candidate with matching parameters
-    final ArrayList<JavaCandidate> candidates = new ArrayList<>(1);
-    for(final Method method : methods) {
-      final JavaCandidate jc = candidate(values, method.getParameterTypes(), isStatic(method));
-      if(jc != null) {
-        jc.executable = method;
-        candidates.add(jc);
-      }
-    }
-    final JavaCandidate jc = bestCandidate(candidates);
-    if(jc == null) throw noCandidate(candidates, methods.toArray(Executable[]::new), values);
+    final Object receiver = instances ? receiver(values) : null;
+    final JavaCandidate jc = candidate(values, methods, receiver != null);
 
     // assign query context if module is inheriting the {@link QueryModule} interface
-    final Method method = (Method) jc.executable;
-    final Object instance = instance(values, isStatic(method));
+    final Method method = (Method) jc.signature().executable;
+    final Object instance = jc.signature().stat ? null : receiver;
     if(instance instanceof final QueryModule qm) {
       qm.staticContext = sc();
       qm.queryContext = qc;
@@ -137,11 +134,9 @@ final class DynJavaFunc extends DynJavaCall {
 
     // invoke found method
     try {
-      return new Object[] { method.invoke(instance, jc.arguments), instance };
-    } catch(final IllegalArgumentException ex) {
-      throw instanceExpected(values[0], ex);
+      return new Object[] { method.invoke(instance, jc.arguments()), instance };
     } catch(final Throwable th) {
-      throw executionError(th, jc.arguments);
+      throw executionError(th, method);
     }
   }
 
@@ -150,17 +145,29 @@ final class DynJavaFunc extends DynJavaCall {
     final DynJavaFunc f = new DynJavaFunc(clazz, name, types, copyAll(cc, vm, exprs), info);
     f.field = field;
     f.methods = methods;
+    f.instances = instances;
     return copyType(f);
+  }
+
+  /**
+   * Returns the Java object of the first argument if it is an instance of the class.
+   * @param values argument values
+   * @return class instance (can be {@code null})
+   * @throws QueryException query exception
+   */
+  private Object receiver(final Value[] values) throws QueryException {
+    final Object object = values[0].toJava();
+    return clazz.isInstance(object) ? object : null;
   }
 
   @Override
   String desc() {
-    return QNm.eqName(JAVA_PREFIX_COLON + className(clazz), name);
+    return QNm.eqName(JAVA_PREFIX_COLON + shortPath(clazz), name);
   }
 
   @Override
   String name() {
-    return className(clazz) + ':' + name;
+    return Util.className(clazz) + ':' + name;
   }
 
   @Override

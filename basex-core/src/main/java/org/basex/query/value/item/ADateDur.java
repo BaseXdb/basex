@@ -60,6 +60,15 @@ public abstract class ADateDur extends Item {
   public abstract BigDecimal seconds();
 
   /**
+   * Returns the fractional part of the specified seconds in nanoseconds.
+   * @param seconds seconds
+   * @return nanoseconds
+   */
+  static int nanos(final BigDecimal seconds) {
+    return seconds.remainder(BigDecimal.ONE).movePointRight(9).intValue();
+  }
+
+  /**
    * Returns a date format exception.
    * @param input input
    * @param ex example format
