@@ -23,8 +23,8 @@ import org.basex.util.list.*;
  * @author Christian Gruen
  */
 final class DynJavaConstr extends DynJavaCall {
-  /** Constructor candidates. */
-  private ArrayList<Constructor<?>> constrs;
+  /** Signatures of the constructor candidates. */
+  private ArrayList<JavaSignature> constrs;
 
   /**
    * Constructor.
@@ -53,7 +53,7 @@ final class DynJavaConstr extends DynJavaCall {
       final Class<?>[] params = cnstr.getParameterTypes();
       final int pl = params.length;
       if(pl == arity) {
-        if(typesMatch(params, types)) constrs.add(cnstr);
+        if(typesMatch(params, types)) constrs.add(new JavaSignature(cnstr, true));
       } else {
         arities.add(pl);
       }
@@ -66,25 +66,11 @@ final class DynJavaConstr extends DynJavaCall {
 
   @Override
   protected Value eval(final QueryContext qc, final WrapOptions wrap) throws QueryException {
-    final Value[] values = values(qc);
-
-    // find the best candidate with matching parameters
-    final ArrayList<JavaCandidate> candidates = new ArrayList<>(1);
-    for(final Constructor<?> cnstr : constrs) {
-      final JavaCandidate jc = candidate(values, cnstr.getParameterTypes(), true);
-      if(jc != null) {
-        jc.executable = cnstr;
-        candidates.add(jc);
-      }
-    }
-    final JavaCandidate jc = bestCandidate(candidates);
-    if(jc == null) throw noCandidate(candidates, constrs.toArray(Executable[]::new), values);
-
-    // single constructor found: instantiate class
+    final JavaCandidate jc = candidate(values(qc), constrs, false);
     try {
-      return new XQJava(((Constructor<?>) jc.executable).newInstance(jc.arguments));
+      return new XQJava(((Constructor<?>) jc.signature().executable).newInstance(jc.arguments()));
     } catch(final Throwable th) {
-      throw executionError(th, jc.arguments);
+      throw executionError(th, jc.signature().executable);
     }
   }
 
@@ -97,12 +83,12 @@ final class DynJavaConstr extends DynJavaCall {
 
   @Override
   String desc() {
-    return QNm.eqName(JAVA_PREFIX_COLON + className(clazz), NEW);
+    return QNm.eqName(JAVA_PREFIX_COLON + shortPath(clazz), NEW);
   }
 
   @Override
   String name() {
-    return className(clazz) + ':' + NEW;
+    return Util.className(clazz) + ':' + NEW;
   }
 
   @Override

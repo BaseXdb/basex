@@ -58,7 +58,7 @@ public final class JavaFunctionTest extends SandboxTest {
   @Test public void staticMethod() {
     query("Q{java.lang.Math}sqrt(xs:double(9.0))", 3);
     query("Q{java.lang.Math}sqrt\u00b7double(xs:double(9.0))", 3);
-    error("Q{java:org.basex.query.func.JavaFunctionExample}error()", JAVAEXEC_X_X_X);
+    error("Q{java:org.basex.query.func.JavaFunctionExample}error()", JAVAEXEC_X_X);
     // raised error, not its cause
     error("Q{java:org.basex.query.func.JavaFunctionExample}queryError()", IETF_INV_X);
 
@@ -193,9 +193,6 @@ public final class JavaFunctionTest extends SandboxTest {
 
   /** Error cases. */
   @Test public void errors() {
-    final String mod = "import module namespace n = 'org.basex.query.func.JavaFunctionExample'; ";
-    error(mod + "n:null-array()", JAVANULL);
-
     final String decode = "Q{java.net.URLDecoder}decode('a%00b,c', 'UTF-8')";
     final String wrapped = "(# db:wrapjava all #) { " + decode + " }";
     error(decode, INVCODE_X);
@@ -208,6 +205,46 @@ public final class JavaFunctionTest extends SandboxTest {
   @Test public void instance() {
     error("Q{String}toString(())", JAVANOINSTANCE_X_X);
     error("Q{String}toString(123)", JAVANOINSTANCE_X_X);
+
+    // instance methods of other classes are ignored
+    query("Q{java.util.Arrays}toString(('a', 'b'))", "[a, b]");
+    query("Q{java.util.Arrays}hashCode('abc')", 31 + "abc".hashCode());
+  }
+
+  /** Array parameters: exact matches of the component type are preferred. */
+  @Test public void arrayMatch() {
+    query("Q{java.util.Arrays}toString((1 to 3) ! xs:int(.))", "[1, 2, 3]");
+    query("Q{java.util.Arrays}toString((1 to 3) ! xs:double(.))", "[1.0, 2.0, 3.0]");
+    query("Q{java.util.Arrays}toString((1, 2))", "[1, 2]");
+    // single values: exact scalar matches are preferred
+    query("Q{StringBuilder}new() => Q{StringBuilder}append('x') => string()", "x");
+    // binary items: byte arrays are preferred
+    query("Q{java.util.Arrays}hashCode(xs:base64Binary('AQID'))", 30817);
+    query("Q{java.util.Arrays}hashCode(xs:hexBinary('010203'))", 30817);
+    // sequences are never passed on to scalar parameters
+    error("Q{Integer}bitCount((xs:int(1), xs:int(3)))", JAVAARGS_X_X_X);
+  }
+
+  /** Java exceptions are returned as error values. */
+  @Test public void exceptionValue() {
+    query("try { Q{Integer}parseInt('x') } catch * { " +
+        "Q{Class}getName(Q{Object}getClass($err:value)), Q{Throwable}getMessage($err:value) }",
+        "java.lang.NumberFormatException\nFor input string: \"x\"");
+  }
+
+  /** Wrap option: sequence. */
+  @Test public void wrapSequence() {
+    final String list = "Q{java.util.Arrays}asList(('a', 'b') ! Q{java.io.File}new(.))";
+    query("((# db:wrapjava sequence #) { " + list + " }) ! Q{java.io.File}getName(.)", "a\nb");
+    query("let $list := (# db:wrapjava all #) { " + list + " } " +
+        "return ((# db:wrapjava sequence #) { Q{java.util.List}iterator($list) }) " +
+        "! Q{java.io.File}getName(.)", "a\nb");
+    query("(# db:wrapjava sequence #) { Q{java.util.stream.IntStream}range(xs:int(0), xs:int(3)) }",
+        "0\n1\n2");
+    query("(# db:wrapjava sequence #) { Q{java.util.Collections}emptyList() }", "");
+    query("(# db:wrapjava sequence #) { Q{java.util.Map}of('a', 1) } instance of fn(*)", true);
+    query("(# db:wrapjava none #) { " + list + " }", "a\nb");
+    query("(# db:wrapjava none #) { Q{java.util.Map}of('a', 1) }", "{\"a\":1}");
   }
 
   /** Process arrays. */
@@ -216,7 +253,12 @@ public final class JavaFunctionTest extends SandboxTest {
     query(mod + "n:strings(array {})", "");
     query(mod + "n:strings(array { '1' })", 1);
     query(mod + "n:longs(array { 1 })", 1);
-    query(mod + "n:chars() => codepoints-to-string()", "ab");  }
+    query(mod + "n:chars() => codepoints-to-string()", "ab");
+    // null values are dropped
+    query(mod + "n:null-array()", "");
+    query(mod + "n:null-strings()", "a\nb");
+    query("(# db:wrapjava none #) { Q{java.util.Collections}singletonList(()) }", "");
+  }
 
   /** Character parameters. */
   @Test public void gh2018() {
@@ -309,7 +351,7 @@ public final class JavaFunctionTest extends SandboxTest {
 
   /** Empty sequences. */
   @Test public void emptySequence() {
-    error("Q{java.lang.String}new·java.lang.String(())", JAVAEXEC_X_X_X);
+    error("Q{java.lang.String}new·java.lang.String(())", JAVAEXEC_X_X);
   }
 
   /** Array arguments. */
@@ -400,5 +442,55 @@ public final class JavaFunctionTest extends SandboxTest {
     query(mod + "in-scope-prefixes(n:nested()) => sort()", "p\nxml");
     query(mod + "string(resolve-QName(string(n:nested()), n:nested()))", "p:c");
     query(mod + "namespace-uri-from-QName(resolve-QName(string(n:nested()), n:nested()))", "u");
+  }
+
+  /** Dates, times and durations. */
+  @Test public void temporal() {
+    final String none = "((# db:wrapjava none #) { % }) ! `{ . } { type-of(.) }`";
+    query(Util.info(none, "Q{java.time.LocalDate}of(2026, 11, 30)"), "2026-11-30 xs:date");
+    query(Util.info(none, "Q{java.time.LocalDateTime}of(2026, 11, 30, 10, 15)"),
+        "2026-11-30T10:15:00 xs:dateTime");
+    query(Util.info(none, "Q{java.time.Instant}ofEpochSecond(0)"),
+        "1970-01-01T00:00:00Z xs:dateTime");
+    query(Util.info(none, "Q{java.time.LocalTime}of(1, 2, 3, 4000000)"), "01:02:03.004 xs:time");
+    query(Util.info(none, "Q{java.time.Year}of(5)"), "0005 xs:gYear");
+    query(Util.info(none, "Q{java.time.YearMonth}of(2026, 11)"), "2026-11 xs:gYearMonth");
+    query(Util.info(none, "Q{java.time.Duration}ofMillis(-1500)"),
+        "-PT1.5S xs:dayTimeDuration");
+    query(Util.info(none, "Q{java.time.Period}of(1, 2, 3)"), "P1Y2M3D xs:duration");
+    query(Util.info(none, "Q{java.time.Period}ofMonths(14)"), "P1Y2M xs:yearMonthDuration");
+    error(Util.info(none, "Q{java.time.Period}of(0, 1, -1)"), DATEFORMAT_X_X_X);
+
+    // XQuery to Java
+    query("Q{java.time.Period}between(xs:date('2026-01-01'), xs:date('2026-03-15')) => string()",
+        "P2M14D");
+    query("Q{java.time.Duration}between(xs:dateTime('2026-01-01T00:00:00Z'), " +
+        "xs:dateTime('2026-01-01T01:30:00.5Z')) => string()", "PT1H30M0.5S");
+    query("Q{java.time.OffsetDateTime}from(xs:dateTime('2026-01-01T00:00:00+01:00')) => string()",
+        "2026-01-01T00:00+01:00");
+    query("Q{java.time.LocalDate}from(xs:date('2026-11-30')) => string()", "2026-11-30");
+    query("Q{java.time.YearMonth}from(xs:gYearMonth('2026-11')) => string()", "2026-11");
+    query("Q{java.time.Duration}from(xs:dayTimeDuration('P1DT1S')) => string()", "PT24H1S");
+  }
+
+  /** Enums. */
+  @Test public void enums() {
+    final String unit = "Q{java.util.concurrent.TimeUnit}";
+    query("type-of((# db:wrapjava none #) { " + unit + "valueOf('SECONDS') })", "xs:string");
+    query("(# db:wrapjava none #) { " + unit + "of('MINUTES') }", "MINUTES");
+    query(unit + "of('MINUTES') => " + unit + "toString()", "MINUTES");
+    error(unit + "of('minutes')", JAVAARGS_X_X_X);
+  }
+
+  /** Collections and optionals. */
+  @Test public void collections() {
+    final String string = "Q{java.lang.String}";
+    query(string + "join(',', ('a', 'b', 'c'))", "a,b,c");
+    query(string + "join('-', [ 'x', 'y' ])", "x-y");
+    query("Q{java.util.Collections}max(('b', 'c', 'a'))", "c");
+    query(string + "valueOf·Object({ 'b': 1, 'a': 2 })", "{b=1, a=2}");
+
+    query("(# db:wrapjava none #) { Q{java.util.Optional}of('x') }", "x");
+    query("(# db:wrapjava none #) { Q{java.util.Optional}empty() }", "");
   }
 }

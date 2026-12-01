@@ -30,7 +30,6 @@ final class RESTDelete {
     final String db = conn.db();
     if(db.isEmpty()) throw HTTPStatus.NO_DATABASE_SPECIFIED.get();
 
-    // open database to ensure it exists
     final String path = conn.dbpath();
     session.add(path.isEmpty() ? new DropDB(db) : new Delete(path));
     return new RESTExec(session, false);

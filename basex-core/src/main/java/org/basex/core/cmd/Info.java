@@ -60,7 +60,9 @@ public final class Info extends AInfo {
 
     final StringList found = new StringList(), missing = new StringList();
     for(final ExternalLib lib : ExternalLib.values()) {
-      (lib.available() ? found : missing).add(lib.toString());
+      if(lib.edition()) continue;
+      if(lib.available()) found.add(lib.best().toString());
+      else missing.add(lib.toString());
     }
     tb.add(NL + LIBRARIES + NL);
     info(tb, AVAILABLE, String.join(", ", found.finish()));

@@ -215,7 +215,7 @@ final class NSNode {
    * @param node child node
    */
   void add(final NSNode node) {
-    if(size == nodes.length) nodes = Array.copy(nodes, new NSNode[Array.newCapacity(size)]);
+    if(size == nodes.length) nodes = Arrays.copyOf(nodes, Array.newCapacity(size));
 
     // find inserting position
     int i = find(node.pre);

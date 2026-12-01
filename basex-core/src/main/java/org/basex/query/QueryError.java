@@ -1192,9 +1192,9 @@ public enum QueryError {
   /** Error code. */
   JAVANOINSTANCE_X_X(XPTY, 4, "% instance expected as first argument, % found."),
   /** Error code. */
-  JAVAEXEC_X_X_X(XPTY, 4, "%. Caused by: %%."),
+  JAVAEXEC_X_X(XPTY, 4, "% (%)."),
   /** Error code. */
-  JAVAMULTIPLE_X_X(XPTY, 4, "Multiple % candidates. Parameters: %."),
+  JAVAMULTIPLE_X_X(XPTY, 4, "Ambiguous call of %; add types, e.g. %."),
   /** Error code. */
   JAVANONE_X_X_X(XPTY, 4, "% cannot be called with %. Expected: %."),
   /** Error code. */
@@ -1277,8 +1277,6 @@ public enum QueryError {
   /** Error code. */
   INVCONVERT_X_X(XPTY, 4, "Value cannot be cast to %: %."),
 
-  /** Error code. */
-  JAVANULL(XPTY, 17, "Java array contains null values."),
   /** Error code. */
   MIXEDRESULTS(XPTY, 18, "Path returns both nodes and non-nodes."),
   /** Error code. */

@@ -146,7 +146,7 @@ public class HashItemSet extends ASet implements ItemSet {
 
   @Override
   protected void rehash(final int newSize) {
-    keys = Array.copy(keys, new Item[newSize]);
+    keys = Arrays.copyOf(keys, newSize);
   }
 
   @Override

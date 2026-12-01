@@ -5,17 +5,21 @@ import static org.basex.query.value.type.NodeType.*;
 
 import java.math.*;
 import java.net.*;
+import java.time.*;
+import java.time.format.*;
 import java.util.*;
 import java.util.AbstractMap.*;
 import java.util.Map.*;
 
 import javax.xml.namespace.*;
 
+import org.basex.query.*;
 import org.basex.query.value.array.*;
 import org.basex.query.value.item.*;
 import org.basex.query.value.map.*;
 import org.basex.query.value.node.*;
 import org.basex.query.value.type.*;
+import org.basex.util.*;
 import org.w3c.dom.*;
 
 /**
@@ -103,10 +107,30 @@ final class JavaMapping {
     new SimpleEntry(XQMap.class, Types.MAP),
   };
 
+  /** Date and time pairs. */
+  private static final Entry[] TEMPORAL = {
+    new SimpleEntry(Duration.class, DAY_TIME_DURATION),
+    new SimpleEntry(Instant.class, DATE_TIME),
+    new SimpleEntry(LocalDate.class, DATE),
+    new SimpleEntry(LocalDateTime.class, DATE_TIME),
+    new SimpleEntry(LocalTime.class, TIME),
+    new SimpleEntry(MonthDay.class, G_MONTH_DAY),
+    new SimpleEntry(OffsetDateTime.class, DATE_TIME),
+    new SimpleEntry(OffsetTime.class, TIME),
+    new SimpleEntry(Period.class, DURATION),
+    new SimpleEntry(Year.class, G_YEAR),
+    new SimpleEntry(YearMonth.class, G_YEAR_MONTH),
+    new SimpleEntry(ZonedDateTime.class, DATE_TIME),
+  };
+
   /** Atomic mappings. */
   private static final Map<Class<?>, Type> ATOMIC_MAP = Map.ofEntries(ATOMIC);
   /** XQuery mappings. */
   private static final Map<Class<?>, Type> XQUERY_MAP = Map.ofEntries(XQUERY);
+  /** Date and time mappings. */
+  private static final Map<Class<?>, Type> TEMPORAL_MAP = Map.ofEntries(TEMPORAL);
+  /** Formatter for years. */
+  private static final DateTimeFormatter YEAR = DateTimeFormatter.ofPattern("uuuu");
 
   /**
    * Returns an appropriate XQuery type for the specified Java class.
@@ -118,9 +142,101 @@ final class JavaMapping {
     Type type = ATOMIC_MAP.get(clazz);
     if(type == null && !atomic) {
       type = XQUERY_MAP.get(clazz);
+      if(type == null) type = TEMPORAL_MAP.get(clazz);
       if(type == null) type = nodeType(clazz);
     }
     return type;
+  }
+
+  /**
+   * Indicates if the specified Java class belongs to the Java date and time API.
+   * @param clazz Java class
+   * @return result of check
+   */
+  static boolean temporal(final Class<?> clazz) {
+    return clazz.getPackageName().startsWith("java.time");
+  }
+
+  /**
+   * Converts a Java date, time or duration to an XQuery item.
+   * @param object Java object
+   * @param info input info (can be {@code null})
+   * @return item, or {@code null} if the object is no date, time or duration (can be {@code null})
+   * @throws QueryException query exception
+   */
+  static Item item(final Object object, final InputInfo info) throws QueryException {
+    Type type = TEMPORAL_MAP.get(object.getClass());
+    if(type == null) return null;
+    if(object instanceof final Duration duration) {
+      return new DTDur(BigDecimal.valueOf(duration.getSeconds()).add(
+        BigDecimal.valueOf(duration.getNano(), 9).stripTrailingZeros()), info);
+    }
+
+    final String string = switch(object) {
+      case final Period period -> {
+        final long months = period.toTotalMonths();
+        final int days = period.getDays();
+        if(days == 0) type = YEAR_MONTH_DURATION;
+        // mixed signs: invalid lexical representation, rejected by the cast
+        yield months < 0 && days > 0 || months > 0 && days < 0 ? period.toString() :
+          (months < 0 || days < 0 ? "-P" : "P") + Math.abs(months) + 'M' +
+          (days != 0 ? Math.abs(days) + "D" : "");
+      }
+      case final LocalDateTime dateTime -> DateTimeFormatter.ISO_LOCAL_DATE_TIME.format(dateTime);
+      case final LocalTime time -> DateTimeFormatter.ISO_LOCAL_TIME.format(time);
+      case final OffsetDateTime dateTime -> DateTimeFormatter.ISO_OFFSET_DATE_TIME.format(dateTime);
+      case final OffsetTime time -> DateTimeFormatter.ISO_OFFSET_TIME.format(time);
+      case final ZonedDateTime dateTime -> DateTimeFormatter.ISO_OFFSET_DATE_TIME.format(dateTime);
+      case final Year year -> YEAR.format(year);
+      // Instant, LocalDate, YearMonth, MonthDay: ISO representation
+      default -> object.toString();
+    };
+    return (Item) type.cast(Str.get(string), null, info);
+  }
+
+  /**
+   * Converts an XQuery date, time or duration to a Java object of the specified class.
+   * @param item item
+   * @param clazz Java class
+   * @return Java object, or {@code null} if the item cannot be converted (can be {@code null})
+   * @throws QueryException query exception
+   */
+  static Object java(final Item item, final Class<?> clazz) throws QueryException {
+    try {
+      // natural mapping, alternatives for specific classes
+      final Object natural;
+      Object other = null;
+      if(item instanceof final Dur dur) {
+        natural = dur.type.instanceOf(DAY_TIME_DURATION) && clazz != Period.class ?
+          dur.toDuration() : dur.toPeriod();
+      } else if(item instanceof final ADate date) {
+        final Type type = date.type;
+        final ZoneOffset offset = date.hasTz() ? ZoneOffset.ofTotalSeconds(date.tz() * 60) : null;
+        if(type.instanceOf(DATE_TIME)) {
+          final LocalDateTime dateTime = date.toLocalDateTime();
+          natural = offset != null ? OffsetDateTime.of(dateTime, offset) : dateTime;
+          other = clazz == LocalDateTime.class ? dateTime :
+            clazz == Instant.class ? date.toInstant(null) :
+            clazz == ZonedDateTime.class && offset != null ? ZonedDateTime.of(dateTime, offset) :
+            null;
+        } else if(type == TIME) {
+          final LocalTime time = date.toLocalDateTime().toLocalTime();
+          natural = offset != null ? OffsetTime.of(time, offset) : time;
+          other = clazz == LocalTime.class ? time : null;
+        } else {
+          natural = type == DATE ? date.toLocalDate() :
+            type == G_YEAR ? Year.of(Math.toIntExact(date.yea())) :
+            type == G_YEAR_MONTH ? YearMonth.of(Math.toIntExact(date.yea()), (int) date.mon()) :
+            type == G_MONTH_DAY ? MonthDay.of((int) date.mon(), (int) date.day()) : null;
+        }
+      } else {
+        return null;
+      }
+      return clazz.isInstance(natural) ? natural : other;
+    } catch(final DateTimeException | ArithmeticException ex) {
+      Util.debug(ex);
+      return null;
+    }
   }
 
   /**

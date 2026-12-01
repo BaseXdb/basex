@@ -2,6 +2,7 @@ package org.basex.query.expr;
 
 import static org.basex.query.QueryText.*;
 import static org.basex.query.func.Function.*;
+import static org.basex.query.func.Function.MAX;
 
 import java.util.function.*;
 
@@ -127,10 +128,10 @@ public abstract sealed class SimpleMap extends Mapping
           count = Itr.get(size);
         } else if(expr instanceof Range && expr.arg(0) == Itr.ONE &&
             expr.arg(1).seqType().instanceOf(Types.INTEGER_O)) {
-          count = expr.arg(1);
+          count = cc.function(MAX, info, List.get(cc, info, expr.arg(1), Itr.ZERO));
         }
         // (1 to 2) ! <x/> → replicate(<x/>, 2, true())
-        // (1 to $c) ! 'A' → replicate('A', $c, false())
+        // (1 to $c) ! 'A' → replicate('A', max(($c, 0)))
         if(count != null) return cc.replicate(next, count, info);
       }
 

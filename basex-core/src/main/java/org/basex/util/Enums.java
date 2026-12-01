@@ -1,8 +1,6 @@
 package org.basex.util;
 
 import java.util.*;
-import java.util.concurrent.*;
-import java.util.stream.*;
 
 /**
  * <p>This class provides convenience operations for enums.</p>
@@ -11,9 +9,15 @@ import java.util.stream.*;
  * @author Christian Gruen
  */
 public final class Enums {
-  /** Enum cache. */
-  private static final ConcurrentMap<Class<? extends Enum<?>>, Map<String, ? extends Enum<?>>>
-    CACHE = new ConcurrentHashMap<>();
+  /** Enum values, indexed by their string representation. */
+  private static final ClassValue<Map<String, Object>> VALUES = new ClassValue<>() {
+    @Override
+    protected Map<String, Object> computeValue(final Class<?> type) {
+      final Map<String, Object> map = new HashMap<>();
+      for(final Object value : type.getEnumConstants()) map.putIfAbsent(value.toString(), value);
+      return map;
+    }
+  };
 
   /** Hidden constructor. */
   private Enums() { }
@@ -26,10 +30,7 @@ public final class Enums {
    * @return enum or {@code null}
    */
   public static <V extends Enum<V>> V get(final Class<V> type, final String value) {
-    @SuppressWarnings("unchecked")
-    final Map<String, V> map = (Map<String, V>) CACHE.computeIfAbsent(type, k -> Arrays.stream(
-        type.getEnumConstants()).collect(Collectors.toMap(Enum::toString, t -> t, (f, s) -> f)));
-    return map.get(value);
+    return type.cast(VALUES.get(type).get(value));
   }
 
   /**

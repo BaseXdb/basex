@@ -123,6 +123,14 @@ public final class JavaFunctionExample {
   }
 
   /**
+   * Returns a string array with a null value.
+   * @return array
+   */
+  public String[] nullStrings() {
+    return new String[] { "a", null, "b" };
+  }
+
+  /**
    * Returns an array with a null value.
    * @param strings array argument
    * @return array

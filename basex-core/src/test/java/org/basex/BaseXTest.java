@@ -87,6 +87,7 @@ public abstract class BaseXTest extends SandboxTest {
   @Test public void command() throws IOException {
     equals("1" + Prop.NL, "-cXQUERY 1");
     equals("\t" + Prop.NL, "-cXQUERY '&#x9;'");
+    equals("1" + Prop.NL, "-c", "", "-q1");
   }
 
   /**

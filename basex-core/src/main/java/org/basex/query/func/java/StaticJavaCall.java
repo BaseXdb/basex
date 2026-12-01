@@ -3,7 +3,6 @@ package org.basex.query.func.java;
 import static org.basex.query.QueryError.*;
 
 import java.lang.reflect.*;
-import java.util.*;
 
 import org.basex.core.MainOptions.*;
 import org.basex.core.users.*;
@@ -29,29 +28,25 @@ public final class StaticJavaCall extends JavaCall {
   private final Object module;
   /** Method to be called. */
   private final Method method;
-  /** Method parameter types. */
-  private final Class<?>[] params;
+  /** Method signature. */
+  private final JavaSignature signature;
 
   /**
    * Constructor.
    * @param module Java module
-   * @param method Java method/field
+   * @param signature signature of the method
    * @param args arguments
    * @param perm required permission
    * @param updating updating flag
    * @param info input info (can be {@code null})
    */
-  StaticJavaCall(final Object module, final Method method, final Expr[] args, final Perm perm,
-      final boolean updating, final InputInfo info) {
+  StaticJavaCall(final Object module, final JavaSignature signature, final Expr[] args,
+      final Perm perm, final boolean updating, final InputInfo info) {
 
     super(args, perm, updating, info);
     this.module = module;
-    this.method = method;
-    params = method.getParameterTypes();
-
-    final int pl = params.length;
-    xquery = new boolean[pl];
-    for(int p = 0; p < pl; p++) xquery[p] = Value.class.isAssignableFrom(params[p]);
+    this.signature = signature;
+    method = (Method) signature.executable;
   }
 
   @Override
@@ -63,9 +58,8 @@ public final class StaticJavaCall extends JavaCall {
   protected Value eval(final QueryContext qc, final WrapOptions wrap) throws QueryException {
     // arguments could not be matched: raise error
     final Value[] values = values(qc);
-    final JavaCandidate jc = candidate(values, params, true);
-    if(jc == null) throw JAVAARGS_X_X_X.get(info, name(), paramTypes(method, true),
-        argTypes(values));
+    final JavaCandidate jc = signature.candidate(values, null);
+    if(jc == null) throw JAVAARGS_X_X_X.get(info, name(), paramTypes(method), argTypes(values));
 
     // assign query context if module is inheriting the {@link QueryModule} interface
     if(module instanceof final QueryModule qm) {
@@ -75,18 +69,18 @@ public final class StaticJavaCall extends JavaCall {
 
     // invoke found method
     try {
-      final Object result = method.invoke(module, jc.arguments);
+      final Object result = method.invoke(module, jc.arguments());
       if(wrap == WrapOptions.INSTANCE) return new XQJava(module);
       if(wrap == WrapOptions.VOID) return Empty.VALUE;
       return toValue(result, qc, info, wrap);
     } catch(final Throwable th) {
-      throw executionError(th, jc.arguments);
+      throw executionError(th, method);
     }
   }
 
   @Override
   public StaticJavaCall copy(final CompileContext cc, final IntObjectMap<Var> vm) {
-    return copyType(new StaticJavaCall(module, method, copyAll(cc, vm, exprs), perm, updating,
+    return copyType(new StaticJavaCall(module, signature, copyAll(cc, vm, exprs), perm, updating,
         info));
   }
 
@@ -112,12 +106,12 @@ public final class StaticJavaCall extends JavaCall {
 
   @Override
   String name() {
-    return className(module.getClass()) + ':' + method.getName();
+    return Util.className(module) + ':' + method.getName();
   }
 
   @Override
   public boolean equals(final Object obj) {
     return this == obj || obj instanceof final StaticJavaCall java && module.equals(java.module) &&
-        method.equals(java.method) && Arrays.equals(params, java.params) && super.equals(obj);
+        method.equals(java.method) && super.equals(obj);
   }
 }

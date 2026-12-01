@@ -24,6 +24,7 @@ import org.basex.util.list.*;
 
 /**
  * XSLT transformations.
+ * Refers to an optional external library (see {@link org.basex.util.ExternalLib}).
  *
  * @author BaseX Team, BSD License
  * @author Christian Gruen
@@ -32,12 +33,11 @@ public final class Xslt {
   /** Templates cache. */
   private static final ConcurrentHashMap<String, Templates> CACHE = new ConcurrentHashMap<>();
 
-  /** Saxon implementations. */
+  /** Saxon HE transformer factory, included in all editions. */
+  private static final String SAXON_HE = "net.sf.saxon.TransformerFactoryImpl";
+  /** Saxon transformer factories, best edition first. */
   private static final StringList SAXONS = new StringList(
-    "com.saxonica.config.EnterpriseTransformerFactory",
-    "com.saxonica.config.ProfessionalTransformerFactory",
-    "net.sf.saxon.TransformerFactoryImpl"
-  );
+    ExternalLib.SAXON_EE.clazz(), ExternalLib.SAXON_PE.clazz(), SAXON_HE);
 
   /** Processor. */
   public static final String PROCESSOR;
@@ -61,7 +61,7 @@ public final class Xslt {
       if(Reflect.find(impl) == null) continue;
 
       if(SAXONS.contains(impl)) {
-        // Saxon: assign to system property, retrieve edition
+        // Saxon (any version): assign to system property, retrieve edition via s9api
         processor = "Saxon";
         version = "3.0";
         if(!impl.equals(property)) System.setProperty(clazz, impl);
@@ -71,7 +71,7 @@ public final class Xslt {
           if(edition != null) processor += " " + edition;
         }
       } else {
-        // unknown: assign classpath
+        // custom implementation: assign class name
         processor = impl;
         version = "";
       }

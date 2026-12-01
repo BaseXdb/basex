@@ -612,15 +612,6 @@ public abstract class ADate extends ADateDur {
     return Instant.ofEpochSecond(sc.longValue(), nanos(sc));
   }
 
-  /**
-   * Returns the fractional part of the specified seconds in nanoseconds.
-   * @param seconds seconds
-   * @return nanoseconds
-   */
-  private static int nanos(final BigDecimal seconds) {
-    return seconds.remainder(BigDecimal.ONE).movePointRight(9).intValue();
-  }
-
   @Override
   public final boolean equals(final Object obj) {
     return this == obj || obj instanceof final ADate dat && type.eq(dat.type) &&

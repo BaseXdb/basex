@@ -1,5 +1,6 @@
 package org.basex.query.value.seq;
 
+import java.util.*;
 import java.util.function.*;
 
 import org.basex.core.jobs.*;
@@ -63,7 +64,8 @@ public final class ItemSeq extends Seq {
         BasicType.DOUBLE, BasicType.BOOLEAN)) return rebuild(qc);
     // discard unused entries of the array, which may have been supplied by a builder
     final int sz = (int) size;
-    return items.length == sz ? this : new ItemSeq(Array.copy(items, new Item[sz]), sz, type);
+    return items.length == sz ? this :
+      new ItemSeq(Arrays.copyOf(items, sz, Item[].class), sz, type);
   }
 
   // STATIC METHODS ===============================================================================

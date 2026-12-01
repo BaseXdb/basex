@@ -33,6 +33,8 @@ import org.basex.util.*;
 import org.basex.util.list.*;
 import org.basex.util.options.Options.*;
 
+import com.ibm.icu.lang.*;
+
 /**
  * Driver for the QT4 test suite, located at {@code https://github.com/qt4cg/qt4tests}.
  *
@@ -820,6 +822,10 @@ public final class QT4TS extends Main {
     "'removeType-valskip-ren-003a', " +
     "'')";
 
+  /** Unicode version of ICU, which is used for Unicode-dependent functions. */
+  private static final String UNICODE_VERSION = UCharacter.getUnicodeVersion().getMajor() + "." +
+    UCharacter.getUnicodeVersion().getMinor();
+
   /** Query that generates a result if the context test set or test case is not supported. */
   private static final String UNSUPPORTED = "(*:dependency[" +
     // skip various features
@@ -833,6 +839,9 @@ public final class QT4TS extends Main {
     "@satisfied = 'false' or " +
     // skip tests locked to a historical Unicode version (JDK uses a much newer one)
     "@type = 'unicode-version' and @value = ('5.2', '6.0', '6.2') or " +
+    // skip tests for newer Unicode versions, and tests that ask for non-support of older ones
+    "@type = 'unicode-version' and (xs:decimal(@value) > " + UNICODE_VERSION + ") = " +
+    "(string(@satisfied) != 'false') or " +
     // skip xml 1.1 tests and tests for other xsd versions than the one of the schema processor
     "@type = 'xml-version' and @value = ('1.1', '1.0:4-') or " +
     "@type = 'xsd-version' and @value != '" + ValidateXsd.version() + "' or " +

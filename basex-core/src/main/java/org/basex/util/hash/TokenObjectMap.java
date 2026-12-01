@@ -112,7 +112,7 @@ public final class TokenObjectMap<E> extends TokenSet {
   @Override
   protected void rehash(final int newSize) {
     super.rehash(newSize);
-    values = Array.copy(values, new Object[newSize]);
+    values = Arrays.copyOf(values, newSize);
   }
 
   @Override

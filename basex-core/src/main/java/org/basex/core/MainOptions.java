@@ -244,6 +244,7 @@ public class MainOptions extends Options {
     /** ALL.      */ ALL,
     /** VOID.     */ VOID,
     /** SOME.     */ SOME,
+    /** SEQUENCE. */ SEQUENCE,
     /** NONE.     */ NONE;
 
     @Override

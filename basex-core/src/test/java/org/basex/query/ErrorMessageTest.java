@@ -238,6 +238,13 @@ public final class ErrorMessageTest extends SandboxTest {
         JAVANONE_X_X_X, "(record(a as xs:integer))");
   }
 
+  /** Unexpected trailing input: dots indicate further input after a line break. */
+  @Test public void remaining() {
+    errorMessage("1 2\n3", QUERYEND_X, "'2...'");
+    errorMessage("1 2\n", QUERYEND_X, "'2'");
+    errorMessage("1 2", QUERYEND_X, "'2'");
+  }
+
   /**
    * Checks that the error message includes a similar-name hint.
    * @param query query that should fail

@@ -35,11 +35,6 @@ public abstract class CLI extends Main {
   /** Verbose mode. */
   protected boolean verbose;
 
-  /** Password reader. */
-  private static final PasswordReader PWREADER = () -> {
-    Util.print(PASSWORD + COLS);
-    return Util.password();
-  };
   /** Session (can be {@code null}). */
   private Session session;
 
@@ -65,7 +60,7 @@ public abstract class CLI extends Main {
    */
   protected final boolean execute(final Entry<String, String> command) throws IOException {
     final CommandParser cp = CommandParser.get(command.getValue(), context);
-    return execute(cp.path(command.getKey()).pwReader(PWREADER));
+    return execute(cp.path(command.getKey()).pwReader(ConsoleReader.STDIN_PASSWORD));
   }
 
   /**
@@ -129,11 +124,15 @@ public abstract class CLI extends Main {
     String password = context.soptions.get(StaticOptions.PASSWORD);
     while(username.isEmpty()) {
       Util.print(USERNAME + COLS);
-      username = Util.input();
+      final String input = Util.input();
+      if(input == null) throw new BaseXException(COMMAND_CANCELED);
+      username = input.trim();
     }
     while(password.isEmpty()) {
       Util.print(PASSWORD + COLS);
-      password = Util.password();
+      final String input = Util.password();
+      if(input == null) throw new BaseXException(COMMAND_CANCELED);
+      password = input;
     }
 
     final String host = context.soptions.get(StaticOptions.HOST);

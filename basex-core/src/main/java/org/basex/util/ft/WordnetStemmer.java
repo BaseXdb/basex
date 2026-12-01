@@ -13,6 +13,7 @@ import org.basex.util.*;
  * Stemmer implementation using the WordNet stemmer.
  * The WordNet stemmer is developed by George A. Miller and is based on
  * the WordNet 3.0 License: {@code http://wordnet.princeton.edu/}.
+ * Refers to an optional external library (see {@link org.basex.util.ExternalLib}).
  *
  * @author BaseX Team, BSD License
  * @author Dimitar Popov
@@ -33,14 +34,13 @@ final class WordnetStemmer extends Stemmer {
     Constructor<?> ctr = null;
     Method findStems = null;
     Object dictionary = null;
-    // don't try to find the other classes if Dictionary is not found:
-    final Class<?> dct = Reflect.find(ExternalLib.WORDNET.clazz());
-    if(dct != null) {
+    if(ExternalLib.WORDNET.available()) {
       try {
-        final Class<?> wn = Class.forName(Util.info(PATTERN, "morph.WordnetStemmer"));
-        ctr = wn.getConstructor(Class.forName(Util.info(PATTERN, "IDictionary")));
+        final Class<?> dct = Reflect.forName(ExternalLib.WORDNET.clazz());
+        final Class<?> wn = Reflect.forName(Util.info(PATTERN, "morph.WordnetStemmer"));
+        ctr = wn.getConstructor(Reflect.forName(Util.info(PATTERN, "IDictionary")));
         findStems = wn.getMethod("findStems", String.class,
-            Class.forName(Util.info(PATTERN, "item.POS")));
+            Reflect.forName(Util.info(PATTERN, "item.POS")));
         final URL url = new File(PATH).toURI().toURL();
         final Object dict = dct.getConstructor(URL.class).newInstance(url);
         // open returns a boolean flag; discard dictionary if it could not be opened

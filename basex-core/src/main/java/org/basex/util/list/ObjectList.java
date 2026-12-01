@@ -78,7 +78,7 @@ public abstract class ObjectList<E, L extends ObjectList<E, ?>> extends ElementL
     E[] lst = list;
     final int s = size;
     if(s == lst.length) {
-      lst = Array.copy(lst, newArray(newCapacity()));
+      lst = copyOf(lst, newCapacity());
       list = lst;
     }
     lst[s] = element;
@@ -97,7 +97,7 @@ public abstract class ObjectList<E, L extends ObjectList<E, ?>> extends ElementL
     final int l = elements.length, s = size;
     final long ns = (long) s + l;
     if(ns > lst.length) {
-      lst = Array.copy(lst, newArray(newCapacity(ns)));
+      lst = copyOf(lst, newCapacity(ns));
       list = lst;
     }
     Array.copyFromStart(elements, l, lst, s);
@@ -128,7 +128,7 @@ public abstract class ObjectList<E, L extends ObjectList<E, ?>> extends ElementL
     final int s = size;
     final long ns = index + 1L;
     if(ns > lst.length) {
-      lst = Array.copy(lst, newArray(newCapacity(ns)));
+      lst = copyOf(lst, newCapacity(ns));
       list = lst;
     }
     lst[index] = element;
@@ -160,7 +160,7 @@ public abstract class ObjectList<E, L extends ObjectList<E, ?>> extends ElementL
       final int s = size;
       final long ns = (long) s + l;
       if(ns > lst.length) {
-        lst = Array.copy(lst, newArray(newCapacity(ns)));
+        lst = copyOf(lst, newCapacity(ns));
         list = lst;
       }
       Array.insert(lst, index, l, s, elements);
@@ -258,7 +258,7 @@ public abstract class ObjectList<E, L extends ObjectList<E, ?>> extends ElementL
    * @return array
    */
   public final E[] toArray() {
-    return Array.copy(list, newArray(size));
+    return copyOf(list, size);
   }
 
   /**
@@ -270,7 +270,19 @@ public abstract class ObjectList<E, L extends ObjectList<E, ?>> extends ElementL
     final E[] lst = list;
     list = null;
     final int s = size;
-    return s == lst.length ? lst : Array.copy(lst, newArray(s));
+    return s == lst.length ? lst : copyOf(lst, s);
+  }
+
+  /**
+   * Copies the specified array to a new array created by {@link #newArray(int)}.
+   * @param array array to copy
+   * @param length length of the new array
+   * @return new array
+   */
+  private E[] copyOf(final E[] array, final int length) {
+    final E[] copy = newArray(length);
+    Array.copy(array, Math.min(array.length, length), copy);
+    return copy;
   }
 
   /**

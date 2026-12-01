@@ -137,18 +137,6 @@ public final class Array {
   }
 
   /**
-   * Copies entries from one array to another array.
-   * @param <T> object type
-   * @param source source array
-   * @param target target array
-   * @return object
-   */
-  public static <T> T[] copy(final T[] source, final T[] target) {
-    copy(source, Math.min(source.length, target.length), target);
-    return target;
-  }
-
-  /**
    * Removes an array entry at the specified position.
    * @param array array to be resized
    * @param index index of entry

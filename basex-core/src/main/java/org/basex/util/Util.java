@@ -6,7 +6,6 @@ import static org.basex.util.Token.*;
 import java.io.*;
 import java.net.*;
 import java.nio.file.*;
-import java.util.*;
 import java.util.concurrent.*;
 
 import javax.net.ssl.*;
@@ -29,6 +28,10 @@ import org.basex.util.list.*;
 public final class Util {
   /** Flag for using default standard input. */
   private static final boolean NOCONSOLE = System.console() == null;
+  /** Standard input stream wrapped by {@link #stdin} (can be {@code null}). */
+  private static InputStream stdinStream;
+  /** Standard input reader (can be {@code null}). */
+  private static BufferedReader stdin;
 
   /** Hidden constructor. */
   private Util() { }
@@ -89,23 +92,56 @@ public final class Util {
 
   /**
    * Returns a single line from standard input.
-   * @return string
+   * @return line (can be {@code null})
    */
-  public static String input() {
-    final Scanner sc = new Scanner(System.in, Prop.STDIN_CHARSET);
-    return sc.hasNextLine() ? sc.nextLine().trim() : "";
+  public static synchronized String input() {
+    try {
+      return stdin().readLine();
+    } catch(final IOException ex) {
+      throw notExpected(ex);
+    }
+  }
+
+  /**
+   * Returns the remaining standard input.
+   * @return input
+   */
+  public static synchronized String inputAll() {
+    try {
+      final StringWriter sw = new StringWriter();
+      stdin().transferTo(sw);
+      return sw.toString();
+    } catch(final IOException ex) {
+      throw notExpected(ex);
+    }
+  }
+
+  /**
+   * Returns a reader for the current standard input.
+   * @return reader
+   */
+  private static BufferedReader stdin() {
+    final InputStream in = System.in;
+    if(in != stdinStream) {
+      stdinStream = in;
+      stdin = new BufferedReader(new InputStreamReader(in, Prop.STDIN_CHARSET));
+    }
+    return stdin;
   }
 
   /**
    * Returns a password from standard input.
-   * @return password or empty string
+   * @return password (can be {@code null})
    */
   public static String password() {
     // use standard input if no console is defined (such as in Eclipse)
-    if(NOCONSOLE) return input();
+    if(NOCONSOLE) {
+      final String input = input();
+      return input != null ? input.trim() : null;
+    }
     // hide password
     final char[] pw = System.console().readPassword();
-    return pw != null ? new String(pw) : "";
+    return pw != null ? new String(pw) : null;
   }
 
   /**

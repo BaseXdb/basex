@@ -51,7 +51,7 @@ final class TrieKeys implements Iterable<Item> {
     final int sz = size;
     final Item[] ks;
     if(sz == keys.length) {
-      ks = Array.copy(keys, new Item[Array.newCapacity(sz)]);
+      ks = Arrays.copyOf(keys, Array.newCapacity(sz));
     } else if(copy.compareAndSet(false, true)) {
       ks = keys;
     } else {

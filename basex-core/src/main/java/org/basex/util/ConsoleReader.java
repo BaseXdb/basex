@@ -3,6 +3,7 @@ package org.basex.util;
 import static org.basex.core.Text.*;
 
 import java.io.*;
+import java.util.*;
 
 import org.basex.core.parse.*;
 import org.basex.core.parse.Commands.*;
@@ -13,6 +14,7 @@ import jline.console.history.*;
 
 /**
  * Console reader.
+ * Refers to an optional external library (see {@link org.basex.util.ExternalLib}).
  *
  * @author BaseX Team, BSD License
  * @author Dimitar Popov
@@ -20,6 +22,11 @@ import jline.console.history.*;
 public abstract class ConsoleReader implements AutoCloseable, PasswordReader {
   /** Password prompt. */
   private static final String PW_PROMPT = PASSWORD + COLS;
+  /** Password reader for standard input. */
+  public static final PasswordReader STDIN_PASSWORD = () -> {
+    Util.print(PW_PROMPT);
+    return Objects.requireNonNullElse(Util.password(), "");
+  };
 
   /**
    * Reads next line. If no input, then the method blocks the thread.
@@ -49,28 +56,15 @@ public abstract class ConsoleReader implements AutoCloseable, PasswordReader {
 
   /** Simple console reader implementation. */
   private static final class SimpleConsoleReader extends ConsoleReader {
-    /** Input reader. */
-    private final BufferedReader in;
-
-    /** Constructor. */
-    SimpleConsoleReader() {
-      in = new BufferedReader(new InputStreamReader(System.in, Prop.STDIN_CHARSET));
-    }
-
     @Override
     public String readLine(final String prompt) {
-      try {
-        Util.print(prompt);
-        return in.readLine();
-      } catch(final IOException ex) {
-        throw Util.notExpected(ex);
-      }
+      Util.print(prompt);
+      return Util.input();
     }
 
     @Override
     public String password() {
-      Util.print(PW_PROMPT);
-      return Util.password();
+      return STDIN_PASSWORD.password();
     }
 
     @Override

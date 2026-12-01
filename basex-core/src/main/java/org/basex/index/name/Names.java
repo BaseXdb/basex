@@ -1,6 +1,7 @@
 package org.basex.index.name;
 
 import java.io.*;
+import java.util.*;
 
 import org.basex.core.*;
 import org.basex.data.*;
@@ -201,7 +202,7 @@ public final class Names extends TokenSet implements Index {
   @Override
   protected void rehash(final int newSize) {
     super.rehash(newSize);
-    if(stats != null) stats = Array.copy(stats, new Stats[newSize]);
+    if(stats != null) stats = Arrays.copyOf(stats, newSize);
   }
 
   @Override

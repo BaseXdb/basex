@@ -9,6 +9,7 @@ import org.basex.util.*;
 
 /**
  * Log targets.
+ * Refers to an optional external library (see {@link org.basex.util.ExternalLib}).
  *
  * @author BaseX Team, BSD License
  * @author Christian Gruen
@@ -58,9 +59,10 @@ enum LogTarget {
    * @return logger, or {@code null} if SLF4J is not available
    */
   private static BiConsumer<String, String> slf4j() {
+    if(!ExternalLib.SLF4J.available()) return null;
     try {
-      final Class<?> factory = Class.forName(ExternalLib.SLF4J.clazz());
-      final Class<?> clazz = Class.forName("org.slf4j.Logger");
+      final Class<?> factory = Reflect.forName(ExternalLib.SLF4J.clazz());
+      final Class<?> clazz = Reflect.forName(ExternalLib.SLF4J.clazz(1));
       final Object logger = factory.getMethod("getLogger", String.class).invoke(null, Prop.NAME);
 
       final Map<String, Method> methods = new HashMap<>();

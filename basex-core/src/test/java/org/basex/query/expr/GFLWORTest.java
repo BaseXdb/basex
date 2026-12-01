@@ -887,4 +887,10 @@ public final class GFLWORTest extends SandboxTest {
     query("declare %basex:inline(0) function h($s) { let $a := $s where $a castable as xs:integer "
         + "where xs:integer($a) > 1 return $a }; h('x')", "");
   }
+
+  /** Inlining a value into a non-grouping variable. */
+  @Test public void groupByInlineValue() {
+    query("for $i in 1 to 2 let $d := xs:dayTimeDuration('PT1S') group by $g := $i return $d",
+        "PT1S\nPT1S");
+  }
 }

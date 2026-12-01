@@ -96,7 +96,7 @@ public class QNmSet extends ASet implements Iterable<QNm> {
 
   @Override
   protected void rehash(final int newSize) {
-    keys = Array.copy(keys, new QNm[newSize]);
+    keys = Arrays.copyOf(keys, newSize);
     hash = Arrays.copyOf(hash, newSize);
   }
 

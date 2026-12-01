@@ -32,6 +32,7 @@ import org.basex.util.list.*;
 
 /**
  * XSLT transformations via the Saxon s9api interface.
+ * Separate class: refers to an optional external library (see {@link org.basex.util.ExternalLib}).
  *
  * @author BaseX Team, BSD License
  * @author Christian Gruen

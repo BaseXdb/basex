@@ -4,7 +4,7 @@ import static org.basex.core.Text.*;
 import static org.basex.util.Token.*;
 
 /**
- * Abstract class for parsing various inputs, such as database commands or queries.
+ * Base class for parsing various inputs, such as database commands or queries.
  *
  * @author BaseX Team, BSD License
  * @author Christian Gruen
@@ -151,7 +151,8 @@ public class InputParser {
       if(cp == '\n') break;
       tb.add(cp);
     }
-    return tb + (pl == length ? "" : DOTS);
+    while(p < length && ws(input[p])) p++;
+    return tb + (p == length ? "" : DOTS);
   }
 
   /**

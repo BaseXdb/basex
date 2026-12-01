@@ -1,27 +1,11 @@
 package org.basex.query.func.java;
 
-import java.lang.reflect.*;
-
 /**
  * Candidate with function/constructor arguments.
  *
  * @author BaseX Team, BSD License
  * @author Christian Gruen
+ * @param signature signature
+ * @param arguments converted arguments
  */
-public final class JavaCandidate {
-  /** Arguments. */
-  final Object[] arguments;
-
-  /** Executable. */
-  Executable executable;
-  /** Exact argument matches. */
-  boolean exact = true;
-
-  /**
-   * Constructor.
-   * @param size number of arguments
-   */
-  JavaCandidate(final int size) {
-    arguments = new Object[size];
-  }
-}
+record JavaCandidate(JavaSignature signature, Object[] arguments) { }

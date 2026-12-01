@@ -40,53 +40,67 @@ abstract class DynJavaCall extends JavaCall {
   }
 
   /**
-   * Evaluates the first argument.
-   * @param args arguments
-   * @param stat static flag
-   * @return Java object (can be {@code null})
+   * Returns the candidate whose parameters match the arguments most closely.
+   * @param values argument values
+   * @param signatures signatures of all constructors or methods
+   * @param instance indicates if the first argument is an instance of the class
+   * @return candidate
    * @throws QueryException query exception
    */
-  final Object instance(final Value[] args, final boolean stat) throws QueryException {
-    if(stat) return null;
-    final Object object = args[0].toJava();
-    if(object == null) throw instanceExpected(args[0], null);
-    return object;
-  }
+  final JavaCandidate candidate(final Value[] values, final ArrayList<JavaSignature> signatures,
+      final boolean instance) throws QueryException {
 
-  /**
-   * Returns an error for the specified execution candidates.
-   * @param candidates candidates
-   * @param execs executables (constructors, methods)
-   * @param values argument values
-   * @return exception
-   */
-  final QueryException noCandidate(final ArrayList<JavaCandidate> candidates,
-      final Executable[] execs, final Value[] values) {
-
-    final int cl = candidates.size();
-    if(cl > 1) {
-      final ArrayList<Executable> list = new ArrayList<>(cl);
-      for(final JavaCandidate jc : candidates) list.add(jc.executable);
-      return JAVAMULTIPLE_X_X.get(info, name(), paramTypes(list.toArray(Executable[]::new), false));
+    final int sl = signatures.size();
+    if(sl == 1) {
+      // single signature: convert the arguments
+      final JavaSignature sig = signatures.getFirst();
+      final JavaCandidate jc = sig.stat || instance ? sig.candidate(values, null) : null;
+      if(jc != null) return jc;
+    } else {
+      // rank the signatures by their argument types
+      final int[] matches = new int[sl];
+      int max = -1;
+      for(int s = 0; s < sl; s++) {
+        final JavaSignature sig = signatures.get(s);
+        matches[s] = sig.stat || instance ? sig.match(values) : -1;
+        max = Math.max(max, matches[s]);
+      }
+      // convert the arguments of the closest matches, continue with weaker matches if none fits
+      final ArrayList<JavaCandidate> candidates = new ArrayList<>(1);
+      final Object[] java = new Object[values.length];
+      Arrays.fill(java, JavaParam.INVALID);
+      for(int m = max; m >= 0 && candidates.isEmpty(); m--) {
+        for(int s = 0; s < sl; s++) {
+          if(matches[s] != m) continue;
+          final JavaCandidate jc = signatures.get(s).candidate(values, java);
+          if(jc != null) candidates.add(jc);
+        }
+      }
+      final int cl = candidates.size();
+      if(cl == 1) return candidates.getFirst();
+      if(cl > 1) throw ambiguous(name(), candidates.getFirst().signature().executable, info);
     }
 
-    final Executable single = execs.length == 1 ? execs[0] : null;
+    // raise error
+    if(!instance && Checks.any(signatures, sig -> !sig.stat)) throw instanceExpected(values[0]);
+
+    final JavaSignature single = sl == 1 ? signatures.getFirst() : null;
     final int al = values.length;
-    final int a = single != null && !isStatic(single) || al > 0 &&
-        values[0] instanceof XQJava ? 1 : 0;
+    final int a = single != null && !single.stat || al > 0 && values[0] instanceof XQJava ? 1 : 0;
     final String args = argTypes(Arrays.copyOfRange(values, a, al));
-    return single != null ? JAVAARGS_X_X_X.get(info, name(), paramTypes(single, true), args) :
-      JAVANONE_X_X_X.get(info, name(), args, paramTypes(execs, true));
+    throw single != null ?
+      JAVAARGS_X_X_X.get(info, name(), paramTypes(single.executable), args) :
+      JAVANONE_X_X_X.get(info, name(), args, paramTypes(signatures.stream().
+          map(sig -> sig.executable).toArray(Executable[]::new)));
   }
 
   /**
    * Returns an error for field/method invocations in which first argument is no class instance.
    * @param value value of the first argument
-   * @param ex exception (can be {@code null})
    * @return exception
    */
-  final QueryException instanceExpected(final Value value, final Exception ex) {
-    return JAVANOINSTANCE_X_X.get(info, className(clazz), argType(value)).cause(ex);
+  final QueryException instanceExpected(final Value value) {
+    return JAVANOINSTANCE_X_X.get(info, Util.className(clazz), argType(value));
   }
 
   @Override

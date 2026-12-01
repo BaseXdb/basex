@@ -261,7 +261,7 @@ final class StringParser extends CommandParser {
     consumeWS();
     final int p = parser.pos;
     final boolean ok = (parser.consume(key) || parser.consume(
-        key.toLowerCase(Locale.ENGLISH))) && (parser.current(0) || ws(parser.current()));
+        key.toLowerCase(Locale.ENGLISH))) && (eoc() || ws(parser.current()));
     if(!ok) {
       parser.pos = p;
       if(cmd != null) throw help(null, cmd);

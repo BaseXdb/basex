@@ -622,8 +622,8 @@ public abstract class XQMap extends XQStruct {
   }
 
   @Override
-  public final HashMap<Object, Object> toJava() throws QueryException {
-    final HashMap<Object, Object> map = new HashMap<>((int) structSize());
+  public final LinkedHashMap<Object, Object> toJava() throws QueryException {
+    final LinkedHashMap<Object, Object> map = LinkedHashMap.newLinkedHashMap((int) structSize());
     forEach((key, value) -> map.put(key.toJava(), value.toJava()));
     return map;
   }

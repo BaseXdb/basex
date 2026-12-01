@@ -25,6 +25,7 @@ import de.bottlecaps.markup.blitz.ResultHandler;
 
 /**
  * Function implementation.
+ * Refers to an optional external library (see {@link org.basex.util.ExternalLib}).
  *
  * @author BaseX Team, BSD License
  * @author Gunther Rademacher

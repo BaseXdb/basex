@@ -3,6 +3,8 @@ package org.basex.query.up;
 import static org.basex.query.QueryError.*;
 import static org.basex.util.Token.*;
 
+import java.util.*;
+
 import org.basex.query.*;
 import org.basex.query.value.item.*;
 import org.basex.query.value.node.*;
@@ -92,7 +94,7 @@ public final class NamePool {
       if(nc.name.eq(name) && nc.attr == at) return i;
     }
     if(size == cache.length)
-      cache = Array.copy(cache, new NameCache[Array.newCapacity(size)]);
+      cache = Arrays.copyOf(cache, Array.newCapacity(size));
     final NameCache nc = new NameCache();
     nc.name = name;
     nc.attr = at;

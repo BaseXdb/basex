@@ -1,5 +1,6 @@
 package org.basex.query.util.hash;
 
+import java.util.*;
 import java.util.function.*;
 
 import org.basex.query.value.item.*;
@@ -74,7 +75,7 @@ public final class QNmMap<E> extends QNmSet {
   @Override
   protected void rehash(final int newSize) {
     super.rehash(newSize);
-    values = Array.copy(values, new Object[newSize]);
+    values = Arrays.copyOf(values, newSize);
   }
 
   @Override

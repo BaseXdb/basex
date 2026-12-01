@@ -9,6 +9,7 @@ import net.sf.saxon.jaxp.*;
 
 /**
  * Saxon-specific features of the XSLT functions.
+ * Separate class: refers to an optional external library (see {@link org.basex.util.ExternalLib}).
  *
  * @author BaseX Team, BSD License
  * @author Christian Gruen

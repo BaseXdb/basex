@@ -115,6 +115,12 @@ public final class SimpleMapTest extends SandboxTest {
 
     check("(1 to 2) ! void(.)", "", empty(REPLICATE));
 
+    // dynamic count: negative values yield an empty sequence
+    final String f = "declare function local:f($n as xs:integer) { ";
+    check(f + "(1 to $n) ! 'x' }; local:f(<_>-5</_>)", "", exists(REPLICATE));
+    check(f + "(1 to $n) ! 'x' }; local:f(<_>2</_>)", "x\nx", exists(REPLICATE));
+    check(f + "for $_ in 1 to $n return 'x' }; local:f(<_>-5</_>)", "", exists(REPLICATE));
+
     // replace first or both expressions with singleton sequence
     check("(1 to 2) ! 3", "3\n3", exists(SingletonSeq.class), root(SingletonSeq.class));
     check("(1 to 2) ! 'a'[.]", "a\na", exists(SingletonSeq.class), root(SingletonSeq.class));

@@ -269,6 +269,24 @@ public class Dur extends ADateDur {
     return ADate.DF.newDuration(Token.string(string(null)));
   }
 
+  /**
+   * Returns the day and time components as a Java duration.
+   * @return duration
+   */
+  public final java.time.Duration toDuration() {
+    return java.time.Duration.ofSeconds(seconds.longValue(), nanos(seconds));
+  }
+
+  /**
+   * Returns the duration as a period if it has no time component.
+   * @return period (can be {@code null})
+   */
+  public final java.time.Period toPeriod() {
+    final BigDecimal[] days = seconds.divideAndRemainder(BD_86400);
+    return days[1].signum() != 0 ? null :
+      java.time.Period.of(0, Math.toIntExact(months), days[0].intValueExact()).normalized();
+  }
+
   @Override
   public final int hashCode() {
     return (int) (31 * months + seconds.doubleValue());
