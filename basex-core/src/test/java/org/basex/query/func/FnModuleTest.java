@@ -7904,6 +7904,13 @@ return
         "<a><b>1  2</b></a>");
     query(func.args(" <a><b/></a>", " fn { b }",
         " { 'insert-before': <x/>, 'insert-after': (<y/>, <z/>) }"), "<a><x/><b/><y/><z/></a>");
+    // nodes inserted before nested nodes precede them in document order
+    query(func.args(" <r><a><b/></a></r>", " fn { .//* }", " { 'insert-before': <x/> }") +
+        "//* ! name()", "x\na\nx\nb");
+    query(func.args(" <r><a><b/></a></r>", " fn { .//* }",
+        " { 'insert-before': fn($n) { <x n='{ name($n) }'/> } }") +
+        "//* ! (@n ! string() otherwise name())",
+        "a\na\nb\nb");
     // actions are applied bottom-up
     query(func.args(" <a><b><b/></b></a>", " fn { .//b }", " { 'rename': #c }"),
         "<a><c><c/></c></a>");

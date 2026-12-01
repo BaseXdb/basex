@@ -249,27 +249,24 @@ public final class DataBuilder {
   private int addElem(final XNode node, final int pre, final int par) {
     final int last = data.nodes();
 
-    // add new namespaces
+    // add new namespaces, and namespaces of names that are not in scope
     final QNm qname = node.qname();
     Atts ns = par == -1 ? node.nsScope() : node.namespaces();
     if(noPreserve) ns = node.usedNamespaces(ns);
+    if(par != -1) ns = node.nsUndeclare(ns);
+    ns = declare(ns, qname, true);
+    for(final GNode attr : node.attributeIter()) ns = declare(ns, ((XNode) attr).qname(), false);
+    ns = data.nspaces.newBindings(ns);
     data.nspaces.open(last, ns);
 
     // collect node properties
     final int nameId = data.elemNames.put(qname.string());
     final int size = size(node, false), asize = size(node, true);
-
-    // find or add namespace for element name
     final byte[] uri = qname.uri();
-    int uriId = data.nspaces.uriId(uri);
-    boolean nsFlag = !ns.isEmpty();
-    if(uriId == 0 && uri.length != 0) {
-      uriId = data.nspaces.add(last, qname.prefix(), uri, data);
-      nsFlag = true;
-    }
+    final int uriId = uri.length == 0 ? 0 : data.nspaces.uriId(uri);
 
     // add element node
-    data.elem(pre - par, nameId, asize, size, uriId, nsFlag);
+    data.elem(pre - par, nameId, asize, size, uriId, !ns.isEmpty());
     data.insert(last);
 
     // add attributes and child nodes
@@ -283,6 +280,21 @@ public final class DataBuilder {
     // update size if additional nodes have been added by the descendants
     if(size != cPre - pre) data.size(last, Data.ELEM, cPre - pre);
     return cPre;
+  }
+
+  /**
+   * Adds a declaration for the namespace of a name if its prefix is bound to another URI.
+   * @param ns namespaces declared by the element
+   * @param qname element or attribute name
+   * @param elem element flag
+   * @return namespaces to be declared
+   */
+  private Atts declare(final Atts ns, final QNm qname, final boolean elem) {
+    final byte[] prefix = qname.prefix(), uri = qname.uri();
+    if(!elem && prefix.length == 0 || eq(prefix, XML)) return ns;
+    byte[] bound = ns.value(prefix);
+    if(bound == null) bound = data.nspaces.uri(data.nspaces.uriIdForPrefix(prefix, true));
+    return eq(bound != null ? bound : EMPTY, uri) ? ns : new Atts(ns).add(prefix, uri);
   }
 
   /**
@@ -325,31 +337,33 @@ public final class DataBuilder {
     final DataBuilder db = new DataBuilder(data, null);
     db.build(node);
 
-    // flag indicating if namespace should be completely removed
-    boolean del = true;
-    // loop through all nodes
-    final int size = data.nodes();
-    for(int pre = 0; pre < size; pre++) {
-      // only check elements and attributes
-      final int kind = data.kind(pre);
-      if(kind != Data.ELEM && kind != Data.ATTR) continue;
-      // check if namespace is referenced
-      final byte[] u = data.nspaces.uri(data.uriId(pre, kind));
-      if(u == null || !eq(u, uri)) continue;
+    final int uriId = data.nspaces.uriId(uri);
+    if(uriId == 0) return new DBNode(data);
 
-      final byte[] nm = data.name(pre, kind);
-      if(prefix(nm).length == 0) {
-        // no prefix: remove namespace from element
-        if(kind == Data.ELEM) {
-          data.update(pre, Data.ELEM, nm, EMPTY);
-          data.nsFlag(pre, false);
+    // check if the namespace is referenced by prefixed names
+    final int size = data.nodes();
+    boolean prefixed = false;
+    for(int pre = 0; pre < size && !prefixed; pre++) {
+      final int kind = data.kind(pre);
+      prefixed = (kind == Data.ELEM || kind == Data.ATTR) && data.uriId(pre, kind) == uriId &&
+          prefix(data.name(pre, kind)).length != 0;
+    }
+    for(int pre = 0; pre < size; pre++) {
+      if(data.kind(pre) != Data.ELEM) continue;
+      // remove default declarations (and unused prefixed ones) of the namespace
+      final Atts ns = data.namespaces(pre);
+      final int nl = ns.size();
+      for(int n = 0; n < nl; n++) {
+        final byte[] prefix = ns.name(n);
+        if(eq(ns.value(n), uri) && (prefix.length == 0 || !prefixed)) {
+          data.undeclare(pre, prefix);
         }
-      } else {
-        // prefix: retain namespace
-        del = false;
+      }
+      if(data.uriId(pre, Data.ELEM) == uriId) {
+        final byte[] name = data.name(pre, Data.ELEM);
+        if(prefix(name).length == 0) data.update(pre, Data.ELEM, name, EMPTY);
       }
     }
-    if(del) data.nspaces.delete(uri);
     return new DBNode(data);
   }
 
@@ -370,39 +384,32 @@ public final class DataBuilder {
     final MemData data = new MemData(ctx.sharedMeta());
     final DataBuilder db = new DataBuilder(data, null);
     db.build(node);
+    if(data.nspaces.isEmpty()) return new DBNode(data);
 
-    // loop through all nodes
-    final TokenSet atts = new TokenSet(), uris = new TokenSet(), keep = new TokenSet();
+    final boolean all = prefixes.isEmpty();
+    final TokenSet atts = new TokenSet();
     final int size = data.nodes();
     for(int pre = 0; pre < size; pre++) {
       final int kind = data.kind(pre);
-      final boolean attr = kind == Data.ATTR;
-      if(!attr) atts.clear();
-      if(attr || kind == Data.ELEM) {
-        byte[] name = data.name(pre, kind);
-        final byte[] uri = data.nspaces.uri(data.uriId(pre, kind));
-        if(uri != null) {
-          // node has namespace
-          uris.put(uri);
-          final byte[] prefix = prefix(name);
-          if(prefixes.isEmpty() || prefixes.contains(prefix)) {
-            // remove namespace: modify name and (for elements) namespace flag
-            name = local(name);
-            data.update(pre, kind, name, EMPTY);
-            if(!attr) data.nsFlag(pre, false);
-          } else {
-            // remember unmodified namespace
-            keep.put(uri);
-          }
+      if(kind == Data.ELEM) {
+        atts.clear();
+        final Atts ns = data.namespaces(pre);
+        final int nl = ns.size();
+        for(int n = 0; n < nl; n++) {
+          final byte[] prefix = ns.name(n);
+          if(all || prefixes.contains(prefix)) data.undeclare(pre, prefix);
         }
-        // check if namespace removal leads to duplicate attribute names
-        // <x xmlns:prefix='URU' prefix:name='' name=''/>
-        if(attr && !atts.add(name)) throw QueryError.BASEX_STRIP_X.get(info, local(name));
+      } else if(kind != Data.ATTR) {
+        continue;
       }
-    }
-    // remove unused namespaces, return new node
-    for(final byte[] uri : uris) {
-      if(!keep.contains(uri)) data.nspaces.delete(uri);
+      byte[] name = data.name(pre, kind);
+      if(data.uriId(pre, kind) != 0 && (all || prefixes.contains(prefix(name)))) {
+        name = local(name);
+        data.update(pre, kind, name, EMPTY);
+      }
+      // check if namespace removal leads to duplicate attribute names
+      // <x xmlns:prefix='URU' prefix:name='' name=''/>
+      if(kind == Data.ATTR && !atts.add(name)) throw QueryError.BASEX_STRIP_X.get(info, name);
     }
     return new DBNode(data);
   }

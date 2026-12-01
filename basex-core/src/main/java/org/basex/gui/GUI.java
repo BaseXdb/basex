@@ -308,10 +308,10 @@ public final class GUI extends JFrame implements BaseXWindow {
   public void simpleQuery(final String query) {
     // check and add default namespace
     String q = query.trim().isEmpty() ? "()" : query;
-    final Data data = context.data();
-    final Namespaces ns = data.nspaces;
-    final int uriId = ns.uriIdForPrefix(Token.EMPTY, 0, data);
-    if(uriId != 0) q = Util.info("declare default element namespace \"%\"; %", ns.uri(uriId), q);
+    final byte[] dflt = context.data().defaultNs();
+    if(dflt != null && dflt.length != 0) {
+      q = Util.info("declare default element namespace \"%\"; %", dflt, q);
+    }
     execute(new XQuery(q));
   }
 

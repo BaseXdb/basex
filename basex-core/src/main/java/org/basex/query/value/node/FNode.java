@@ -205,15 +205,27 @@ public abstract class FNode extends XNode {
    * @return copy
    */
   public static FNode fragment(final XNode node) {
+    return fragment(node, true);
+  }
+
+  /**
+   * Creates a copy of the specified node.
+   * @param node node to be copied
+   * @param root indicates if the node is the root of the copy
+   * @return copy
+   */
+  private static FNode fragment(final XNode node, final boolean root) {
     return switch(node.kind()) {
       case ELEMENT -> {
-        final FBuilder elem = FElem.build(node.qname()).ns(node.namespaces());
+        // the root has no parent whose prefixes could be undeclared
+        final Atts ns = node.namespaces();
+        final FBuilder elem = FElem.build(node.qname()).ns(root ? ns.declared() : ns);
         bind(elem, node.qname());
         for(final GNode attr : node.attributeIter()) {
           elem.node(new FAttr(attr.qname(), attr.string()));
           bind(elem, attr.qname());
         }
-        for(final GNode child : node.childIter()) elem.node(fragment((XNode) child));
+        for(final GNode child : node.childIter()) elem.node(fragment((XNode) child, false));
         yield elem.finish();
       }
       case TEXT -> new FTxt(node.string());

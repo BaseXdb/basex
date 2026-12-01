@@ -32,6 +32,8 @@ public final class CElem extends CName {
   private final Atts nspaces;
   /** Namespaces inherited from enclosing direct constructors. */
   private final Atts nsInherited;
+  /** Namespaces inherited by constructors in the content (can be {@code null}). */
+  private final Atts nsContent;
 
   /**
    * Constructor.
@@ -40,13 +42,15 @@ public final class CElem extends CName {
    * @param name name
    * @param nspaces namespaces
    * @param nsInherited namespaces inherited from enclosing direct constructors
+   * @param nsContent namespaces inherited by constructors in the content (can be {@code null})
    * @param exprs element contents
    */
   public CElem(final InputInfo info, final boolean computed, final Expr name, final Atts nspaces,
-      final Atts nsInherited, final Expr... exprs) {
+      final Atts nsInherited, final Atts nsContent, final Expr... exprs) {
     super(info, Types.ELEMENT_O, computed, name, exprs);
     this.nspaces = nspaces;
     this.nsInherited = nsInherited;
+    this.nsContent = nsContent;
   }
 
   @Override
@@ -140,7 +144,7 @@ public final class CElem extends CName {
     final FBuilder elem = FElem.build(nm, sc().baseURI().string());
 
     // add child and attribute nodes
-    final Constr constr = new Constr(elem, skipCopy, info, qc).add(exprs);
+    final Constr constr = new Constr(elem, skipCopy, nsContent, info, qc).add(exprs);
     if(constr.errAtt != null) throw NOATTALL_X.get(info, constr.errAtt);
     if(constr.errNS != null) throw NONSALL_X.get(info, constr.errNS);
     if(constr.duplAtt != null) throw CATTDUPL_X.get(info, constr.duplAtt);
@@ -156,8 +160,9 @@ public final class CElem extends CName {
 
   @Override
   public Expr copy(final CompileContext cc, final IntObjectMap<Var> vm) {
+    // inherited namespaces are shared: constructors in the content are recognized by identity
     return copyNode(new CElem(info, computed, name.copy(cc, vm), new Atts(nspaces),
-        new Atts(nsInherited), copyAll(cc, vm, exprs)));
+        nsInherited, nsContent, copyAll(cc, vm, exprs)));
   }
 
   /**

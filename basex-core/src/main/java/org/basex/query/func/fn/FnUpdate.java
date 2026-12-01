@@ -114,12 +114,36 @@ public final class FnUpdate extends StandardFunc {
 
     // no node in this subtree is selected: copy it in one go. JNodes are views on values;
     // they are consumed by the rebuilt parent and need no copy
-    if(!root && !ancestors.contains(node.id()))
-      return node instanceof JNode ? node : copy(node, qc);
+    if(!root && !ancestors.contains(node.id())) {
+      if(node instanceof JNode) return node;
+      // the rebuilt parent provides the inherited namespaces of an element
+      if(node instanceof final FElem elem && elem.parent() != null) {
+        return elem.materialize(d -> false, false, info, qc, false);
+      }
+      GNode copy = copy(node, qc);
+      // the copy must not inherit prefixes that the original element undeclares
+      if(node.kind() == Kind.ELEMENT) {
+        final XNode xnode = (XNode) node;
+        final Atts ns = xnode.nsUndeclare(xnode.namespaces());
+        final int nl = ns.size();
+        for(int n = 0; n < nl; n++) {
+          if(ns.value(n).length == 0) copy = FElem.declare((XNode) copy, ns.name(n), EMPTY);
+        }
+      }
+      return copy;
+    }
     // nodes that are only removed are not rebuilt
-    if(actions == REMOVE && targets.contains(node.id())) return Empty.VALUE;
+    final boolean target = targets.contains(node.id());
+    if(actions == REMOVE && target) return Empty.VALUE;
 
-    // the builder is created first, so that node IDs are assigned in document order
+    // static nodes inserted before a selected node precede it in document order: create them first
+    ValueBuilder vb = null;
+    if(target) {
+      vb = new ValueBuilder(qc);
+      final Value before = actions.getOrNull(INSERT_BEFORE);
+      if(function(before) == null) supply(before, vb, qc);
+    }
+    // the builder is created next, so that node IDs are assigned in document order
     final FBuilder builder = builder(node, root);
     // content first: a node reaches the actions with its descendants already updated
     final ValueBuilder attributes = new ValueBuilder(qc), children = new ValueBuilder(qc);
@@ -130,24 +154,27 @@ public final class FnUpdate extends StandardFunc {
       children.add(transform(child, targets, ancestors, actions, false, qc));
     }
     final GNode copy = rebuild(node, builder, attributes.value(), children.value(), qc);
-    return targets.contains(node.id()) ? apply(copy, node, actions, qc) : copy;
+    return target ? apply(copy, node, vb, actions, qc) : copy;
   }
 
   /**
    * Returns the nodes that result from applying the actions to a node.
    * @param node node with updated descendants
    * @param orig original node
+   * @param vb value builder with the static nodes to be inserted before the node
    * @param actions actions
    * @param qc query context
    * @return resulting nodes
    * @throws QueryException query exception
    */
-  private Value apply(final GNode node, final GNode orig, final XQMap actions,
-      final QueryContext qc) throws QueryException {
+  private Value apply(final GNode node, final GNode orig, final ValueBuilder vb,
+      final XQMap actions, final QueryContext qc) throws QueryException {
 
     // all actions are evaluated before the content of the node is moved to its successor
-    final ValueBuilder vb = new ValueBuilder(qc), after = new ValueBuilder(qc);
-    supply(action(actions, INSERT_BEFORE, node, qc), vb, qc);
+    final ValueBuilder after = new ValueBuilder(qc);
+    final Value before = function(actions.getOrNull(INSERT_BEFORE)) != null ?
+      action(actions, INSERT_BEFORE, node, qc) : null;
+    supply(before, vb, qc);
     // a deletion is a replacement with no nodes
     final Value delete = action(actions, DELETE, node, qc);
     if(delete != null && !delete.isEmpty())
@@ -156,8 +183,15 @@ public final class FnUpdate extends StandardFunc {
     final Value value = action(actions, REPLACE_VALUE, node, qc);
     final Value name = action(actions, RENAME, node, qc);
     supply(action(actions, INSERT_AFTER, node, qc), after, qc);
-    if(replace != null) supply(replace, vb, qc);
-    else vb.add(change(node, orig, value, name, qc));
+    if(replace != null) {
+      supply(replace, vb, qc);
+    } else {
+      // nodes returned by a function precede the XNode in document order: it is copied again
+      final GNode nd = before == null || before.isEmpty() || !(node instanceof XNode) ? node :
+        node instanceof final FElem elem ? elem.materialize(d -> false, false, info, qc, false) :
+        copy(node, qc);
+      vb.add(change(nd, orig, value, name, qc));
+    }
     vb.add(after.value());
     return vb.value(this);
   }
@@ -175,8 +209,17 @@ public final class FnUpdate extends StandardFunc {
       final QueryContext qc) throws QueryException {
     // a single function item is called with the node
     final Value action = actions.getOrNull(key);
-    return action instanceof final FItem func && !(func instanceof XQStruct) ?
-      checkArity(func, 1, false).invoke(qc, info, node) : action;
+    final FItem func = function(action);
+    return func != null ? checkArity(func, 1, false).invoke(qc, info, node) : action;
+  }
+
+  /**
+   * Returns the function item of an action.
+   * @param action action (can be {@code null})
+   * @return function item, or {@code null} if the action is a value
+   */
+  private static FItem function(final Value action) {
+    return action instanceof final FItem func && !(func instanceof XQStruct) ? func : null;
   }
 
   /**
@@ -218,7 +261,8 @@ public final class FnUpdate extends StandardFunc {
       // the root of the update retains the namespaces inherited from its ancestors
       case ELEMENT -> {
         final XNode xnode = (XNode) node;
-        yield FElem.build(xnode.qname()).ns(root ? xnode.nsScope() : xnode.namespaces());
+        yield FElem.build(xnode.qname()).ns(root ? xnode.nsScope() :
+          xnode.nsUndeclare(xnode.namespaces()));
       }
       case DOCUMENT -> FDoc.build();
       default -> null;
@@ -310,7 +354,8 @@ public final class FnUpdate extends StandardFunc {
       kind != Kind.ELEMENT ? xnode.string() : null;
     return switch(kind) {
       case ELEMENT -> {
-        final FBuilder builder = FElem.build(qname).ns(name != null ?
+        // the element adopts the node ID of the copy, which precedes the IDs of its descendants
+        final FBuilder builder = FElem.build(qname, node).ns(name != null ?
           namespaces(xnode, qname, qc) : xnode.namespaces());
         // the node is not exposed anymore, so its attributes and children are moved
         for(final GNode attribute : node.attributeIter()) builder.node(attribute);

@@ -42,6 +42,12 @@ public final class XsltModuleTest extends SandboxTest {
     style = wrap("<xsl:output method='html'/><xsl:template match='/'><X><br/></X>" +
         "</xsl:template>");
     query("count(" + func.args(doc, ' ' + style) + "//br)", 1);
+
+    // namespace declarations of the result tree
+    style = wrap("<xsl:template match='/'><xsl:copy-of select='.'/></xsl:template>");
+    query(func.args(" <a xmlns:p='urn:p'><p:b/></a>", ' ' + style),
+        "<a xmlns:p=\"urn:p\"><p:b/></a>");
+    query(func.args(" <a xmlns='urn:d'/>", ' ' + style), "<a xmlns=\"urn:d\"/>");
   }
 
   /** Test method. */

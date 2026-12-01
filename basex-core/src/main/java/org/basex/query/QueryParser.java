@@ -3582,8 +3582,9 @@ public class QueryParser extends InputParser {
       }
     }
 
+    final Atts content = nsScope.inherited();
     nsScope = outer;
-    return new CElem(info(), false, name, ns, outer.inherited(), cont.finish());
+    return new CElem(info(), false, name, ns, outer.inherited(), content, cont.finish());
   }
 
   /**
@@ -4061,7 +4062,8 @@ public class QueryParser extends InputParser {
     if(name == null) return null;
     skipWs();
     if(!current('{')) return null;
-    return new CElem(info(), true, name, new Atts(), nsScope.inherited(), enclosedExpr());
+    final Atts inherited = nsScope.inherited();
+    return new CElem(info(), true, name, new Atts(), inherited, inherited, enclosedExpr());
   }
 
   /**

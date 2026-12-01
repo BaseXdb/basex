@@ -56,18 +56,28 @@ public final class Constr {
   private IntList copies;
   /** Namespaces of constructed element, inherited by copied descendants (can be {@code null}). */
   private Atts scope;
+  /** Namespaces inherited by constructors in the content (can be {@code null}). */
+  private final Atts nsContent;
+  /** Indicates if the namespaces inherited by the content include a default namespace. */
+  private final boolean dfltContent;
+  /** Positions of adopted children that inherit the content namespaces (can be {@code null}). */
+  private IntList adopted;
 
   /**
    * Creates the children of the constructor.
    * @param builder node builder
    * @param skipCopy skip copies of enclosed nodes
+   * @param nsContent namespaces inherited by constructors in the content (can be {@code null})
    * @param info input info (can be {@code null})
    * @param qc query context
    */
-  public Constr(final FBuilder builder, final boolean skipCopy, final InputInfo info,
-      final QueryContext qc) {
+  public Constr(final FBuilder builder, final boolean skipCopy, final Atts nsContent,
+      final InputInfo info, final QueryContext qc) {
     this.builder = builder;
     this.skipCopy = skipCopy;
+    this.nsContent = nsContent;
+    final byte[] dflt = nsContent != null ? nsContent.value(EMPTY) : null;
+    dfltContent = dflt != null && dflt.length != 0;
     this.info = info;
     this.qc = qc;
   }
@@ -187,13 +197,34 @@ public final class Constr {
           final boolean keep = direct || !qc.options().get(MainOptions.COPYNODE);
           final boolean inherit = CNode.inheritNS(info);
           final boolean defaultNS = CNode.preserveNS(info) && inherit;
-          // copy database nodes to fragments if they are small or copy-namespaces is not default
-          final XNode copy = !keep && node instanceof final DBNode db &&
-            (!defaultNS || db.data().size(db.pre(), db.dbKind()) <= FRAGMENT_SIZE) ?
-            FNode.fragment(node) : node.materialize(n -> keep, info, qc);
-          // apply copy-namespaces mode to copied element nodes
-          if(!keep && copy instanceof final FElem elem) copyNamespaces(node, elem, true);
+          final boolean content = defaultNS && (direct || !keep) && inheritsContent(node);
+          final XNode copy;
+          if(content) {
+            if(keep) {
+              copy = node;
+            } else {
+              // the copy keeps the inherited namespaces until they are known to be in scope
+              final FElem elem = (FElem) ((FElem) node).materialize(n -> false, false, info, qc,
+                  false);
+              elem.nsInherited(nsContent);
+              copy = elem;
+            }
+          } else {
+            // copy database nodes to fragments if they are small or copy-namespaces is not default
+            copy = !keep && node instanceof final DBNode db &&
+              (!defaultNS || db.data().size(db.pre(), db.dbKind()) <= FRAGMENT_SIZE) ?
+              FNode.fragment(node) : node.materialize(n -> keep, info, qc);
+            // apply copy-namespaces mode to copied element nodes
+            if(!keep && copy instanceof final FElem elem) copyNamespaces(node, elem, true);
+            // an adopted element keeps the namespaces inherited from its current parent
+            if(keep && copy instanceof final FElem elem && elem.nsInherited() == null &&
+                elem.parent() instanceof final XNode par) elem.nsInherited(par.nsScope());
+          }
           builder.node(copy);
+          if(content && keep) {
+            if(adopted == null) adopted = new IntList();
+            adopted.add(builder.children.size() - 1);
+          }
           // remember inheriting copies: the default namespace is known after all children
           if(!keep && inherit && kind == Kind.ELEMENT) {
             if(copies == null) copies = new IntList();
@@ -209,6 +240,17 @@ public final class Constr {
       more = true;
     }
     return true;
+  }
+
+  /**
+   * Checks if a node is an element without parent that inherits the namespaces of the content.
+   * @param node node
+   * @return result of check
+   */
+  private boolean inheritsContent(final XNode node) {
+    // elements in no namespace are excluded if the content has a default namespace
+    return nsContent != null && node instanceof final FElem elem && elem.parent() == null &&
+        elem.nsInherited() == nsContent && (!dfltContent || elem.qname().hasURI());
   }
 
   /**
@@ -308,6 +350,32 @@ public final class Constr {
     if(scope != null) {
       scope.addMissing(inscopeNS);
       if(builder.nsInherited != null) scope.addMissing(builder.nsInherited);
+    }
+    if(nsContent != null && (adopted != null || copies != null)) {
+      // children inherit the content namespaces from the element if it binds no other URIs
+      boolean same = dNs == 0;
+      final int is = inscopeNS.size();
+      for(int n = sNs; same && n < is; n++) {
+        final byte[] uri = nsContent.value(inscopeNS.name(n));
+        same = uri != null && eq(uri, inscopeNS.value(n));
+      }
+      if(same && adopted != null) {
+        final int as = adopted.size();
+        for(int a = 0; a < as; a++) {
+          ((FElem) builder.children.get(adopted.get(a))).nsInherited(null);
+        }
+      }
+      if(copies != null) {
+        final int cs = copies.size();
+        for(int c = 0; c < cs; c++) {
+          // otherwise, copies declare the content namespaces and inherit those of the element
+          if(builder.children.get(copies.get(c)) instanceof final FElem elem &&
+              elem.nsInherited() == nsContent) {
+            if(same) elem.nsInherited(null);
+            else elem.declareInherited();
+          }
+        }
+      }
     }
     if(inscopeNS.isEmpty()) builder.namespaces = null;
   }

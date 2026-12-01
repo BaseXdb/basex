@@ -50,7 +50,8 @@ final class Replace extends StructuralUpdate {
     try {
       // if possible, replace values or overwrite database entries
       final boolean ns = !data.nspaces.isEmpty() || !clip.data.nspaces.isEmpty();
-      if(lazyReplace(data, ns) || !ns && data.replace(location, clip)) return;
+      // no-inherit: the replacing elements may need undeclarations
+      if(clip.inherit() && lazyReplace(data, ns) || !ns && data.replace(location, clip)) return;
 
       // otherwise, delete old entries and insert new ones
       final int kind = data.kind(location), par = data.parent(location, kind);

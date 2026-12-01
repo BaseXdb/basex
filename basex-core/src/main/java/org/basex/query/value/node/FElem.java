@@ -52,9 +52,29 @@ public final class FElem extends FNode {
    * @param uri base URI
    */
   private FElem(final QNm name, final byte[] uri) {
-    super(NodeType.ELEMENT, ids(2));
+    this(name, uri, ids(2));
+  }
+
+  /**
+   * Constructor with pre-allocated node IDs.
+   * @param name element name
+   * @param uri base URI
+   * @param id node ID
+   */
+  private FElem(final QNm name, final byte[] uri, final int id) {
+    super(NodeType.ELEMENT, id);
     this.name = name;
     this.uri = uri;
+  }
+
+  /**
+   * Creates an element that takes the place of a discarded node and adopts its node ID.
+   * @param name element name
+   * @param node discarded node
+   * @return element builder
+   */
+  public static FBuilder build(final QNm name, final GNode node) {
+    return new FBuilder(new FElem(name, Token.EMPTY, node.id));
   }
 
   /**
@@ -234,6 +254,14 @@ public final class FElem extends FNode {
   }
 
   /**
+   * Declares the inherited namespaces and stops inheriting them.
+   */
+  public void declareInherited() {
+    namespaces = nsScope().optimize();
+    nsInherited = null;
+  }
+
+  /**
    * Adds in-scope namespaces of the original element that the copy does not declare
    * (copy-namespaces {@code preserve} mode).
    * @param orig original element
@@ -340,10 +368,26 @@ public final class FElem extends FNode {
   @Override
   public FNode materialize(final Predicate<Data> test, final boolean funcs, final InputInfo ii,
       final QueryContext qc) throws QueryException {
+    return materialize(test, funcs, ii, qc, true);
+  }
+
+  /**
+   * Returns a materialized version of this element.
+   * @param test test to check if a node can be adopted unchanged
+   * @param funcs accept function items without dependencies on the current query
+   * @param ii input info (can be {@code null})
+   * @param qc query context
+   * @param root indicates if the element is the root of the materialized copy
+   * @return materialized element
+   * @throws QueryException query exception
+   */
+  public FNode materialize(final Predicate<Data> test, final boolean funcs, final InputInfo ii,
+      final QueryContext qc, final boolean root) throws QueryException {
 
     if(materialized(test, funcs, ii)) return this;
 
-    final FBuilder elem = build(name).ns(namespaces);
+    // the root retains the namespaces inherited from its ancestors
+    final FBuilder elem = build(name).ns(root ? nsScope() : nsUndeclare(namespaces));
     for(final GNode attribute : attributes) {
       elem.node((GNode) attribute.materialize(test, funcs, ii, qc));
     }
@@ -352,7 +396,8 @@ public final class FElem extends FNode {
       elem.node(new FTxt(value));
     } else {
       for(final GNode child : (GNode[]) cont) {
-        elem.node((GNode) child.materialize(test, funcs, ii, qc));
+        elem.node(child instanceof final FElem fe ? fe.materialize(test, funcs, ii, qc, false) :
+          (GNode) child.materialize(test, funcs, ii, qc));
       }
     }
     return elem.finish();

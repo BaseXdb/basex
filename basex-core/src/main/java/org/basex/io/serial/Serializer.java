@@ -82,6 +82,8 @@ public abstract class Serializer implements Closeable {
   protected boolean opening;
   /** Element whose children are currently being serialized (can be {@code null}). */
   private FNode parent;
+  /** Inherited namespaces of a detached sibling that are all in scope (can be {@code null}). */
+  private Atts bound;
 
   /**
    * Returns a default serializer.
@@ -343,8 +345,7 @@ public abstract class Serializer implements Closeable {
   protected void namespace(final byte[] prefix, final byte[] uri, final boolean standalone)
       throws IOException {
 
-    final byte[] ancUri = nsUri(prefix);
-    if(ancUri == null || !eq(ancUri, uri)) {
+    if(!inScope(prefix, uri)) {
       if(canonical && uri.length > 0 && !Uri.get(uri).isAbsolute()) throw SERCANONURI_X.getIO(uri);
       namespaceAttribute(prefix.length == 0 ? XMLNS : concat(XMLNS_COLON, prefix), uri,
           standalone);
@@ -371,6 +372,17 @@ public abstract class Serializer implements Closeable {
    */
   protected final byte[] nsUri(final byte[] prefix) {
     return nspaces.lastValue(prefix);
+  }
+
+  /**
+   * Checks if a prefix is bound to the given URI, or unbound if the URI is empty (undeclaration).
+   * @param prefix namespace prefix
+   * @param uri namespace URI
+   * @return result of check
+   */
+  private boolean inScope(final byte[] prefix, final byte[] uri) {
+    final byte[] ancUri = nsUri(prefix);
+    return ancUri != null ? eq(ancUri, uri) : uri.length == 0;
   }
 
   /**
@@ -649,14 +661,34 @@ public abstract class Serializer implements Closeable {
     final int ds = declared.size();
     for(int d = 0; d < ds; d++) addNamespace(declared.name(d), declared.value(d));
     if(detached != null) {
-      // the in-scope namespaces start with the declared ones
+      // siblings that inherit the same namespaces in scope are checked only once
+      final Atts inherited = detached.parent() == null ? detached.nsInherited() : null;
+      if(inherited != null && (inherited == bound || inScope(inherited))) {
+        bound = inherited;
+        return;
+      }
       final Atts scope = detached.nsScope();
       final int ss = scope.size();
-      for(int s = ds; s < ss; s++) {
+      for(int s = 0; s < ss; s++) {
         final byte[] pref = scope.name(s);
-        if(!eq(pref, prefix)) addNamespace(pref, scope.value(s));
+        if(!eq(pref, prefix) && !declared.contains(pref)) addNamespace(pref, scope.value(s));
       }
     }
+  }
+
+  /**
+   * Checks if the specified namespace bindings are in scope.
+   * @param ns namespace bindings
+   * @return result of check
+   */
+  private boolean inScope(final Atts ns) {
+    final int nl = ns.size();
+    for(int n = 0; n < nl; n++) {
+      final byte[] prefix = ns.name(n), uri = ns.value(n);
+      // undeclared prefixes (XML 1.1) are not in the scope of the element
+      if((uri.length != 0 || prefix.length == 0) && !inScope(prefix, uri)) return false;
+    }
+    return true;
   }
 
   /**
@@ -695,7 +727,9 @@ public abstract class Serializer implements Closeable {
 
       // detached: root that inherits namespaces, or shared node (skipCopy) with its original parent
       final boolean detached = parent == null ? node.inherits() : node.parent() != parent;
-      addNamespaces(node.namespaces(), name.prefix(), detached ? node : null);
+      final Atts ns = node.namespaces();
+      if(detached) addNamespaces(ns, name.prefix(), node);
+      else addNamespaces(node.nsUndeclare(ns), name.prefix(), null);
       // add new or updated namespace
       addNamespace(name.prefix(), name.uri());
 
@@ -717,9 +751,12 @@ public abstract class Serializer implements Closeable {
         prepareText(text, null);
       } else {
         final FNode par = parent;
+        final Atts bnd = bound;
         parent = node;
+        bound = null;
         for(final GNode n : node.childIter()) node((XNode) n);
         parent = par;
+        bound = bnd;
       }
       closeElement();
       indent = i;

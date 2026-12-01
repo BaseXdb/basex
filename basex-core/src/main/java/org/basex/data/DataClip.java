@@ -24,6 +24,8 @@ public final class DataClip {
   public final int fragments;
   /** Database context (can be {@code null}). */
   private Context ctx;
+  /** Indicates if inserted elements inherit the namespaces of their new parent. */
+  private boolean inherit = true;
 
   /**
    * Constructor.
@@ -73,6 +75,24 @@ public final class DataClip {
   public DataClip context(final Context context) {
     ctx = context;
     return this;
+  }
+
+  /**
+   * Assigns the namespace inheritance of inserted elements.
+   * @param inh inherit namespaces of the new parent
+   * @return self reference
+   */
+  public DataClip inherit(final boolean inh) {
+    inherit = inh;
+    return this;
+  }
+
+  /**
+   * Indicates if inserted elements inherit the namespaces of their new parent.
+   * @return result of check
+   */
+  public boolean inherit() {
+    return inherit;
   }
 
   /**

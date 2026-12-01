@@ -195,7 +195,7 @@ public abstract class CNode extends Arr {
    * @param info input info (can be {@code null})
    * @return result of check
    */
-  static boolean inheritNS(final InputInfo info) {
+  public static boolean inheritNS(final InputInfo info) {
     final StaticContext sc = info != null ? info.sc() : null;
     return sc == null || sc.inheritNS;
   }

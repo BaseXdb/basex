@@ -552,6 +552,17 @@ public abstract class Data {
   }
 
   /**
+   * Returns the namespaces in scope of the specified element, including undeclarations.
+   * @param pre PRE value of an element
+   * @return prefixes and URIs
+   */
+  private Atts nsScope(final int pre) {
+    final Atts ns = new Atts();
+    for(int p = pre; p != -1 && kind(p) == ELEM; p = parent(p, ELEM)) ns.addMissing(namespaces(p));
+    return ns;
+  }
+
+  /**
    * Returns the namespaces defined for the specified element, plus the namespace of its name.
    * @param pre PRE value of an element
    * @return prefixes and URIs
@@ -731,7 +742,8 @@ public abstract class Data {
       // check if namespace has changed
       final byte[] prefix = prefix(name);
       final int oldUriId = nspaces.uriIdForPrefix(prefix, pre, this);
-      final boolean nsFlag = uri.length != 0 && nspaces.declare(oldUriId, uri) && !eq(prefix, XML);
+      final boolean changed = nspaces.declare(oldUriId, uri);
+      final boolean nsFlag = uri.length != 0 && changed && !eq(prefix, XML);
       final int nsPre = kind == ATTR ? parent(pre, kind) : pre;
       final int uriId = nsFlag ? declare(nsPre, prefix, uri) : uri.length == 0 ? 0 : oldUriId;
 
@@ -746,22 +758,26 @@ public abstract class Data {
       } else {
         table.write1(pre, 3, uriId);
         table.write2(pre, 1, (nsFlag(pre) ? 1 << 15 : 0) | elemNames.put(name));
-        // a new default namespace is not propagated to descendants
-        if(nsFlag && prefix.length == 0) undeclare(pre);
+        if(prefix.length == 0 && changed) {
+          // a changed default namespace is not propagated to descendants
+          if(uri.length == 0) declare(pre, EMPTY, EMPTY);
+          inheritDefault(pre, oldUriId != 0 ? nspaces.uri(oldUriId) : EMPTY);
+        }
       }
       for(final ValueIndex index : indexes) index.renamed(pre, kind);
     }
   }
 
   /**
-   * Undeclares the default namespace for child elements without own default namespace.
-   * @param pre PRE value of the element that declares the default namespace
+   * Declares a default namespace for child elements without own default namespace.
+   * @param pre PRE value of the parent element
+   * @param uri namespace URI
    */
-  private void undeclare(final int pre) {
+  private void inheritDefault(final int pre, final byte[] uri) {
     final int end = pre + size(pre, ELEM);
     for(int p = pre + attSize(pre, ELEM); p < end;) {
       final int k = kind(p);
-      if(k == ELEM && !namespaces(p).contains(EMPTY)) declare(p, EMPTY, EMPTY);
+      if(k == ELEM && !namespaces(p).contains(EMPTY)) declare(p, EMPTY, uri);
       p += size(p, k);
     }
   }
@@ -963,6 +979,8 @@ public abstract class Data {
     final Data sData = source.data;
     // indicates if namespaces need to be considered
     final boolean ns = !nspaces.isEmpty() || !sData.nspaces.isEmpty();
+    // namespaces of the new parent that are not inherited (copy-namespaces no-inherit)
+    final Atts parScope = ns && !source.inherit() && par != -1 ? nsScope(par) : null;
     int c = 0, sTopPre = source.start;
     for(int sPre = sTopPre; sPre < source.end; sPre++, c++) {
       if(c != 0 && c % bSize == 0) insert(pre + c - bSize);
@@ -973,7 +991,8 @@ public abstract class Data {
 
       // PRE and DIST value of new node
       final int nPre = pre + c, nDist;
-      if(sPre == sTopPre) {
+      final boolean top = sPre == sTopPre;
+      if(top) {
         // handle top level entry: calculate distance based on target database
         nDist = nPre - par;
         // calculate PRE value of next top level entry
@@ -995,7 +1014,15 @@ public abstract class Data {
         }
         case ELEM -> {
           // add element
-          final boolean nsFlag = nsScope.open(nPre, ns ? sData.elemNamespaces(sPre) : new Atts());
+          final Atts nsp = ns ? sData.elemNamespaces(sPre) : new Atts();
+          if(parScope != null && top) {
+            final int ps = parScope.size();
+            for(int p = 0; p < ps; p++) {
+              final byte[] prefix = parScope.name(p);
+              if(parScope.value(p).length != 0 && !nsp.contains(prefix)) nsp.add(prefix, EMPTY);
+            }
+          }
+          final boolean nsFlag = nsScope.open(nPre, nsp);
           final byte[] name = sData.name(sPre, sKind);
           elem(nDist, elemNames.put(name), sData.attSize(sPre, sKind), sSize,
               nspaces.uriIdForPrefix(prefix(name), true), nsFlag);
@@ -1011,7 +1038,7 @@ public abstract class Data {
           if(uriId != 0) {
             final byte[] prefix = prefix(name), uri = sData.nspaces.uri(uriId);
             uriId = nspaces.uriIdForPrefix(prefix, false);
-            if(uriId == 0 && !eq(prefix, XML)) uriId = declare(nsPre, prefix, uri);
+            if(nspaces.declare(uriId, uri) && !eq(prefix, XML)) uriId = declare(nsPre, prefix, uri);
           }
           attr(nDist, attrNames.put(name), sData.text(sPre, false), uriId, sData.attrType(sPre));
         }
@@ -1133,12 +1160,23 @@ public abstract class Data {
 
   /**
    * Sets the namespace flag.
-   * Should be only called for element nodes.
    * @param pre PRE value
    * @param nsFlag namespace flag
    */
-  public final void nsFlag(final int pre, final boolean nsFlag) {
+  private void nsFlag(final int pre, final boolean nsFlag) {
     table.write1(pre, 1, table.read1(pre, 1) & 0x7F | (nsFlag ? 0x80 : 0));
+  }
+
+  /**
+   * Deletes the namespace declaration of a prefix from the addressed element.
+   * @param pre PRE value
+   * @param prefix prefix
+   */
+  public final void undeclare(final int pre, final byte[] prefix) {
+    if(nsFlag(pre)) {
+      modified(MetaUpdate.NONE);
+      nsFlag(pre, nspaces.deletePrefix(pre, prefix, this));
+    }
   }
 
   /**

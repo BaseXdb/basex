@@ -2,6 +2,7 @@ package org.basex.query.up.primitives.node;
 
 import org.basex.data.*;
 import org.basex.query.*;
+import org.basex.query.expr.constr.*;
 import org.basex.query.up.*;
 import org.basex.query.up.primitives.*;
 import org.basex.query.util.*;
@@ -48,7 +49,8 @@ abstract class NodeCopy extends NodeUpdate {
     // build main memory representation of nodes to be copied
     final int start = memData.nodes();
     new DataBuilder(memData, qc).build(list);
-    insseq = new DataClip(memData, start, memData.nodes(), list.size());
+    insseq = new DataClip(memData, start, memData.nodes(), list.size()).
+        inherit(CNode.inheritNS(info));
   }
 
   @Override
