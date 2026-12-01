@@ -850,7 +850,7 @@ public enum QueryError {
   /** Error code. */
   UPDBERROR_X(FOUP, 2, "%"),
   /** Error code. */
-  UPSELECT_X(FOUP, 3, "Node cannot be replaced: %."),
+  UPSELECT_X(FOUP, 3, "Selected node does not belong to updated value: %."),
   /** Error code. */
   UPREPLACE_X_X(FOUP, 4, "% expected, % found."),
   /** Error code. */
