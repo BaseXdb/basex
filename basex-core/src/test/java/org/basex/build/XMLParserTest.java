@@ -322,6 +322,13 @@ public final class XMLParserTest extends SandboxTest {
     write(file, doc);
     execute(new CreateDB(NAME, file.path()));
     query("(a/@b, a) ! string-to-codepoints(.)", expected);
+
+    // external entity with text declaration
+    set(MainOptions.INTPARSE, true);
+    write(new IOFile(sandbox(), "chars.ent"), "<?xml encoding='UTF-8'?>\u0001\r\nx");
+    write(file, "<!DOCTYPE a [<!ENTITY e SYSTEM 'chars.ent'>]><a>&e;</a>");
+    execute(new CreateDB(NAME, file.path()));
+    query("string-to-codepoints(a)", "65533\n10\n120");
   }
 
   /** Character references to control characters (valid in XML 1.1 only). */
@@ -331,6 +338,34 @@ public final class XMLParserTest extends SandboxTest {
       execute(new CreateDB(NAME, "<?xml version='1.1'?><a>&#1;&#x7F;</a>"));
       query("string-to-codepoints(a)", "1\n127");
       assertNotNull(createError("<?xml version='1.0'?><a>&#1;</a>"));
+    }
+  }
+
+  /** Line ends and restricted characters in XML 1.1. */
+  @Test public void xml11Chars() {
+    final String ls = String.valueOf((char) 0x2028);
+    final String doc = "<a b='x\u0085y\r\u0085z'>x\u0085y" + ls + "z\r\u0085w&#x85;</a>";
+    for(final boolean b : new boolean[] { false, true }) {
+      set(MainOptions.INTPARSE, b);
+      execute(new CreateDB(NAME, "<?xml version='1.1'?>" + doc));
+      query("string-to-codepoints(a/@b)", "120\n32\n121\n32\n122");
+      query("string-to-codepoints(a)", "120\n10\n121\n10\n122\n10\n119\n133");
+      execute(new CreateDB(NAME, "<?xml version='1.0'?>" + doc));
+      query("string-to-codepoints(a)", "120\n133\n121\n8232\n122\n10\n133\n119\n133");
+    }
+    set(MainOptions.INTPARSE, true);
+    execute(new CreateDB(NAME, "<?xml version='1.1'?><a>\u0080\u007F</a>"));
+    query("string-to-codepoints(a)", "65533\n65533");
+  }
+
+  /** Prefix undeclarations (valid in XML 1.1 only). */
+  @Test public void xml11Undeclarations() {
+    for(final boolean b : new boolean[] { false, true }) {
+      set(MainOptions.INTPARSE, b);
+      execute(new CreateDB(NAME, "<?xml version='1.1'?><a xmlns:p='u'><b xmlns:p=''/></a>"));
+      query("in-scope-prefixes(a/b)", "xml");
+      assertNotNull(createError("<?xml version='1.0'?><a xmlns:p='u'><b xmlns:p=''/></a>"));
+      assertNotNull(createError("<a xmlns:p=''/>"));
     }
   }
 

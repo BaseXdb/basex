@@ -7,7 +7,6 @@ import static org.basex.util.Token.*;
 import static org.basex.util.XMLToken.*;
 
 import java.io.*;
-import java.util.*;
 
 import org.basex.build.*;
 import org.basex.build.xml.SAXHandler.*;
@@ -83,7 +82,7 @@ final class XMLScanner extends Job {
   /** Parameter entity parsing. */
   private boolean pe;
   /** XML 1.1 document. */
-  private boolean xml11;
+  boolean xml11;
   /** Text mode. */
   private boolean text = true;
   /** Current quote character. */
@@ -115,6 +114,7 @@ final class XMLScanner extends Job {
           final byte[] version = version();
           if(version == null) throw error(DECLSTART);
           xml11 = version == VERS11;
+          if(xml11) input.xml11();
           boolean s = s();
           encoding = encoding();
           if(encoding != null) {
@@ -604,7 +604,7 @@ final class XMLScanner extends Job {
         check(';');
         if(!input.add(val, true)) throw error(ENTITY);
       } else {
-        return valid10(ch) ? ch : 0xFFFD;
+        return ch;
       }
     }
   }
@@ -742,6 +742,7 @@ final class XMLScanner extends Job {
 
     final XMLInput tin = input;
     input = new XMLInput(new IOContent(content, io.path()));
+    if(xml11) input.xml11();
     if(consume(XDECL)) {
       check(XML); s();
       if(version() != null) checkS();
@@ -749,10 +750,17 @@ final class XMLScanner extends Job {
       if(encoding() == null) throw error(TEXTENC);
       s();
       check(PI_C);
-      content = Arrays.copyOfRange(content, (int) input.pos(), content.length);
+    }
+    // decode the remaining content, with normalized line ends and replaced invalid characters
+    final TokenBuilder tb = new TokenBuilder(content.length);
+    while(true) {
+      input.copyText(tb);
+      final int ch = input.read();
+      if(ch == -1) break;
+      tb.add(ch);
     }
     input = tin;
-    return content;
+    return tb.finish();
   }
 
   /**

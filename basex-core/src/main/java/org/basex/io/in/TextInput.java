@@ -205,8 +205,8 @@ public class TextInput extends BufferInput {
     final int s = bpos, e = bsize;
     int p = s;
     if(xml) {
-      for(byte b; p < e && ((b = buf[p]) >= ' ' || b == '\t') && b != '<' && b != '&' && b != ']';
-        p++);
+      for(byte b; p < e && ((b = buf[p]) >= ' ' && b < 0x7F || b == '\t') && b != '<' &&
+        b != '&' && b != ']'; p++);
     } else {
       for(byte b; p < e && ((b = buf[p]) >= ' ' || b == '\t'); p++);
     }

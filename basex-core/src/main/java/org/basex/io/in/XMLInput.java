@@ -24,6 +24,8 @@ public class XMLInput extends InputStream {
   private int column;
   /** Entity expansion counter. */
   private int exp;
+  /** XML 1.1 input. */
+  private boolean xml11;
 
   /** Buffer with most recent characters. */
   private final int[] last = new int[16];
@@ -51,6 +53,14 @@ public class XMLInput extends InputStream {
   }
 
   /**
+   * Applies the XML 1.1 rules for line ends and restricted characters to the main input.
+   */
+  public void xml11() {
+    xml11 = true;
+    inputs[0].xml11();
+  }
+
+  /**
    * Returns the IO reference.
    * @return file reference
    */
@@ -71,16 +81,20 @@ public class XMLInput extends InputStream {
     if(pp != 0) return last[lp + pp++ & 0x0F];
     int ch = inputs[ip].read();
     while(ch == -1 && ip != 0) ch = inputs[--ip].read();
-    last[lp++] = ch;
-    lp &= 0x0F;
     if(ip == 0) {
       if(ch == '\n') {
         ++line;
         column = 0;
       } else {
         ++column;
+        // invalid characters; XML 1.1: restricted characters must be referenced
+        if(ch != -1 && (!XMLToken.valid10(ch) || xml11 && ch >= 0x7F && ch <= 0x9F)) {
+          ch = Token.REPLACEMENT;
+        }
       }
     }
+    last[lp++] = ch;
+    lp &= 0x0F;
     return ch;
   }
 
