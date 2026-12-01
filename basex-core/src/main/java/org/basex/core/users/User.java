@@ -71,14 +71,6 @@ public final class User {
   }
 
   /**
-   * Indicates if passwords are stored for a user.
-   * @return result of check
-   */
-  public boolean enabled() {
-    return !passwords.isEmpty();
-  }
-
-  /**
    * Parses a single user from the specified node.
    * @param user user node
    * @param file input file
@@ -127,6 +119,14 @@ public final class User {
         throw new BaseXException("%: invalid element <%/>.", file, qname);
       }
     }
+  }
+
+  /**
+   * Indicates if passwords are stored for a user.
+   * @return result of check
+   */
+  public boolean enabled() {
+    return !passwords.isEmpty();
   }
 
   /**

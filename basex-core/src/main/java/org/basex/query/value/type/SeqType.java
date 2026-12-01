@@ -162,7 +162,7 @@ public final class SeqType {
    * @param coerce item coercion
    * @return result of check
    */
-   public boolean instance(final Value value, final boolean coerce) {
+  public boolean instance(final Value value, final boolean coerce) {
     // coerce: a map is an instance of fn(xs:string) as item()* only without coercion (wrapped)
 
     // check cardinality
@@ -579,6 +579,22 @@ public final class SeqType {
    */
   public boolean oneOrMore() {
     return occ.min >= 1;
+  }
+
+  /**
+   * Tests if expressions of this type yield at most one string or untyped item.
+   * @return result of check
+   */
+  public boolean stringOrEmpty() {
+    return zero() || zeroOrOne() && type.isStringOrUntyped();
+  }
+
+  /**
+   * Tests if expressions of this type yield exactly one string or untyped item.
+   * @return result of check
+   */
+  public boolean oneString() {
+    return one() && type.isStringOrUntyped();
   }
 
   /**

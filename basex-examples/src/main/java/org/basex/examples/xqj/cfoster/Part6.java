@@ -62,19 +62,14 @@ public final class Part6 extends Main {
    * @return event string
    */
   static String getEventString(final XMLStreamReader reader) {
-    switch(reader.getEventType()) {
-      case XMLStreamConstants.START_ELEMENT:
-        return "START_ELEMENT:\t\"" + reader.getLocalName() + '"';
-      case XMLStreamConstants.END_ELEMENT:
-        return "END_ELEMENT:\t\"" + reader.getLocalName() + '"';
-      case XMLStreamConstants.START_DOCUMENT:
-        return "START_DOCUMENT";
-      case XMLStreamConstants.END_DOCUMENT:
-        return "END_DOCUMENT";
-      case XMLStreamConstants.CHARACTERS:
-        return "CHARACTERS:\t\"" + reader.getText() + '"';
-    }
-    return "";
+    return switch(reader.getEventType()) {
+      case XMLStreamConstants.START_ELEMENT -> "START_ELEMENT:\t\"" + reader.getLocalName() + '"';
+      case XMLStreamConstants.END_ELEMENT -> "END_ELEMENT:\t\"" + reader.getLocalName() + '"';
+      case XMLStreamConstants.START_DOCUMENT -> "START_DOCUMENT";
+      case XMLStreamConstants.END_DOCUMENT -> "END_DOCUMENT";
+      case XMLStreamConstants.CHARACTERS -> "CHARACTERS:\t\"" + reader.getText() + '"';
+      default -> "";
+    };
   }
 
   /**

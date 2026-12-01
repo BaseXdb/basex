@@ -32,7 +32,7 @@
       <property name="tokens" value="LNOT,DOT,BNOT,DEC,UNARY_MINUS,UNARY_PLUS,INC"/>
     </module>
     <module name="NoWhitespaceBefore">
-      <property name="tokens" value="SEMI,DOT,POST_DEC,POST_INC"/>
+      <property name="tokens" value="SEMI,DOT,POST_DEC,POST_INC,ELLIPSIS,LABELED_STAT,METHOD_REF"/>
     </module>
     <module name="ParenPad"/>
     <module name="TypecastParenPad">
@@ -50,7 +50,7 @@
     <module name="FinalClass"/>
     <module name="HideUtilityClassConstructor"/>
     <module name="FinalParameters">
-      <property name="tokens" value="CTOR_DEF,METHOD_DEF"/>
+      <property name="tokens" value="CTOR_DEF,METHOD_DEF,LITERAL_CATCH"/>
     </module>
     <module name="ArrayTypeStyle"/>
     <module name="CovariantEquals"/>
@@ -91,8 +91,76 @@
       <property name="tokens" value="ASSIGN,BAND,BAND_ASSIGN,BOR,BOR_ASSIGN,BSR,BSR_ASSIGN,BXOR,BXOR_ASSIGN,COLON,DIV,DIV_ASSIGN,EQUAL,GE,GT,LAMBDA,LAND,LCURLY,LE,LITERAL_ASSERT,LITERAL_DO,LITERAL_ELSE,LITERAL_FINALLY,LITERAL_RETURN,LOR,LT,MINUS,MINUS_ASSIGN,MOD,MOD_ASSIGN,NOT_EQUAL,PLUS,PLUS_ASSIGN,QUESTION,SL,SLIST,SL_ASSIGN,SR,SR_ASSIGN,STAR,STAR_ASSIGN,TYPE_EXTENSION_AND"/>
     </module>
     <module name="WhitespaceAfter">
-      <property name="tokens" value="COMMA,SEMI,TYPECAST,LITERAL_ELSE,LITERAL_DO"/>
+      <property name="tokens" value="COMMA,SEMI,TYPECAST,LITERAL_ELSE,LITERAL_DO,LITERAL_CASE,LITERAL_YIELD,LITERAL_WHEN,ELLIPSIS,LITERAL_RETURN"/>
     </module>
+    <module name="LambdaParameterName"/>
+    <module name="PatternVariableName"/>
+    <module name="RecordComponentName"/>
+    <module name="RecordTypeParameterName"/>
+    <module name="MissingOverrideOnRecordAccessor"/>
+    <module name="PatternVariableAssignment"/>
+    <module name="UnnecessaryNullCheckWithInstanceOf"/>
+    <module name="UnnecessaryTypeArgumentsWithRecordPattern"/>
+    <module name="WhenShouldBeUsed"/>
+    <module name="UseEnhancedSwitch"/>
+    <module name="SealedShouldHavePermitsList"/>
+    <module name="AvoidDoubleBraceInitialization"/>
+    <module name="AvoidNoArgumentSuperConstructorCall"/>
+    <module name="ExpressionOverBlockLambda"/>
+    <module name="ConstructorsDeclarationGrouping"/>
+    <module name="UnusedPrivateField"/>
+    <module name="OneTopLevelClass"/>
+    <module name="NoEnumTrailingComma"/>
+    <module name="UnnecessarySemicolonAfterOuterTypeDeclaration"/>
+    <module name="UnnecessarySemicolonAfterTypeMemberDeclaration"/>
+    <module name="UnnecessarySemicolonInEnumeration"/>
+    <module name="UnnecessarySemicolonInTryWithResources"/>
+    <module name="NoWhitespaceBeforeCaseDefaultColon"/>
+    <module name="UpperEll"/>
+    <module name="HexLiteralCase"/>
+    <module name="NumericalPrefixesInfixesSuffixesCharacterCase"/>
+    <module name="InvalidJavadocPosition"/>
+    <module name="AtclauseOrder"/>
+    <module name="JavadocMissingLeadingAsterisk"/>
+    <module name="JavadocEndCommentDelimiter"/>
+    <module name="JavadocMethod"/>
+    <module name="JavadocType"/>
+    <module name="MissingJavadocMethod"/>
+    <module name="MissingJavadocType"/>
+    <module name="NonEmptyAtclauseDescription"/>
+    <module name="JavadocBlockTagLocation"/>
+    <module name="JavadocMissingWhitespaceAfterAsterisk"/>
+    <module name="JavadocLeadingAsteriskAlign"/>
+    <module name="SingleLineJavadoc"/>
+    <module name="SummaryJavadoc"/>
+    <module name="InappropriateJavadocBlockTagsOnField"/>
+    <module name="InappropriateJavadocBlockTagsOnType"/>
+    <module name="MissingDeprecated"/>
+    <module name="AvoidNestedBlocks"/>
+    <module name="EmptyBlock">
+      <property name="option" value="text"/>
+    </module>
+    <module name="EmptyCatchBlock">
+      <property name="exceptionVariableName" value="ignore"/>
+    </module>
+    <module name="RightCurly"/>
+    <module name="CommentsIndentation"/>
+    <module name="UnusedImports"/>
+    <module name="NoLineWrap"/>
+    <module name="WhitespaceBeforeEmptyBody"/>
+    <module name="SeparatorWrap">
+      <property name="tokens" value="COMMA"/>
+      <property name="option" value="eol"/>
+    </module>
+    <module name="OuterTypeNumber"/>
+    <module name="ThrowsCount"/>
   </module>
   <module name="FileTabCharacter"/>
+  <module name="NewlineAtEndOfFile">
+    <property name="fileExtensions" value="java"/>
+  </module>
+  <module name="SuppressionSingleFilter">
+    <property name="checks" value="HideUtilityClassConstructor"/>
+    <property name="files" value="[\\/](basex-examples|java-client)[\\/]"/>
+  </module>
 </module>

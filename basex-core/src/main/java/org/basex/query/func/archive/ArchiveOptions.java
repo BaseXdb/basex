@@ -22,7 +22,7 @@ import org.basex.query.value.seq.*;
 public final class ArchiveOptions extends ArchiveFn {
   @Override
   public XQMap value(final QueryContext qc) throws QueryException {
-    String format = null;
+    String format;
     int level = -1;
     try {
       final Object archive = toInput(arg(0), qc);

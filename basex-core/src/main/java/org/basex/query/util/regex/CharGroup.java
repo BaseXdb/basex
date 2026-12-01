@@ -7,16 +7,19 @@ package org.basex.query.util.regex;
  * @author Leo Woerteler
  */
 public final class CharGroup extends RegExp {
-  /** Negation flag, set after construction. */
-  public boolean negative;
   /** Sub-ranges. */
   private final RegExp[] subs;
+  /** Negation flag. */
+  final boolean negative;
+
   /**
    * Constructor.
    * @param subs sub-ranges
+   * @param negative negation flag
    */
-  public CharGroup(final RegExp[] subs) {
+  public CharGroup(final RegExp[] subs, final boolean negative) {
     this.subs = subs;
+    this.negative = negative;
   }
 
   @Override

@@ -174,19 +174,22 @@ public final class MockDriver implements Driver {
 
     @Override
     public final Object invoke(final Object p, final Method m, final Object[] a) throws Throwable {
-      switch(m.getName()) {
-        case "toString": return getClass().getSimpleName() + '@' + System.identityHashCode(proxy);
-        case "hashCode": return System.identityHashCode(proxy);
-        case "equals": return proxy == a[0];
-        case "isClosed": return false;
-        case "isWrapperFor": return false;
-        case "unwrap": throw new SQLException("Not a wrapper.");
-        case "getWarnings": case "clearWarnings": return null;
-        case "close": closed(); return null;
-        default:
-      }
-      final Object result = call(m, a);
-      return result == UNHANDLED ? def(m.getReturnType()) : result;
+      return switch(m.getName()) {
+        case "toString" -> getClass().getSimpleName() + '@' + System.identityHashCode(proxy);
+        case "hashCode" -> System.identityHashCode(proxy);
+        case "equals" -> proxy == a[0];
+        case "isClosed", "isWrapperFor" -> false;
+        case "unwrap" -> throw new SQLException("Not a wrapper.");
+        case "getWarnings", "clearWarnings" -> null;
+        case "close" -> {
+          closed();
+          yield null;
+        }
+        default -> {
+          final Object result = call(m, a);
+          yield result == UNHANDLED ? def(m.getReturnType()) : result;
+        }
+      };
     }
 
     /**
@@ -222,22 +225,33 @@ public final class MockDriver implements Driver {
   private static final class ConnHandler extends Handler {
     @Override
     Object call(final Method m, final Object[] a) {
-      switch(m.getName()) {
-        case "createStatement":
+      return switch(m.getName()) {
+        case "createStatement" -> {
           openStatements++;
-          return proxy(Statement.class, new StmtHandler(proxy, null));
-        case "prepareStatement":
+          yield proxy(Statement.class, new StmtHandler(proxy, null));
+        }
+        case "prepareStatement" -> {
           final boolean keys = a.length > 1 && a[1] instanceof final Integer i &&
               i == Statement.RETURN_GENERATED_KEYS;
           if(keys) keysRequested = true;
           openStatements++;
-          return proxy(PreparedStatement.class, new StmtHandler(proxy, (String) a[0]));
-        case "setAutoCommit": autoCommit = (Boolean) a[0]; return null;
-        case "getAutoCommit": return autoCommit;
-        case "commit": committed = true; return null;
-        case "rollback": rolledBack = true; return null;
-        default: return UNHANDLED;
-      }
+          yield proxy(PreparedStatement.class, new StmtHandler(proxy, (String) a[0]));
+        }
+        case "setAutoCommit" -> {
+          autoCommit = (Boolean) a[0];
+          yield null;
+        }
+        case "getAutoCommit" -> autoCommit;
+        case "commit" -> {
+          committed = true;
+          yield null;
+        }
+        case "rollback" -> {
+          rolledBack = true;
+          yield null;
+        }
+        default -> UNHANDLED;
+      };
     }
   }
 
@@ -266,39 +280,47 @@ public final class MockDriver implements Driver {
     @Override
     Object call(final Method m, final Object[] a) throws SQLException {
       final String n = m.getName();
-      switch(n) {
-        case "getConnection": return conn;
-        case "setQueryTimeout": queryTimeout = (Integer) a[0]; return null;
-        case "getParameterMetaData": return proxy(ParameterMetaData.class, new ParamMetaHandler());
-        case "getResultSet": return proxy(ResultSet.class, new RowsHandler(columns, rows));
-        case "getUpdateCount": return updateCount;
-        case "getGeneratedKeys":
+      return switch(n) {
+        case "getConnection" -> conn;
+        case "setQueryTimeout" -> {
+          queryTimeout = (Integer) a[0];
+          yield null;
+        }
+        case "getParameterMetaData" -> proxy(ParameterMetaData.class, new ParamMetaHandler());
+        case "getResultSet" -> proxy(ResultSet.class, new RowsHandler(columns, rows));
+        case "getUpdateCount" -> updateCount;
+        case "getGeneratedKeys" -> {
           keysRequested = true;
-          return proxy(ResultSet.class, new RowsHandler(keyColumns, keyRows));
-        case "execute":
+          yield proxy(ResultSet.class, new RowsHandler(keyColumns, keyRows));
+        }
+        case "execute" -> {
           if(failure != null) throw failure;
           final String s = a != null && a.length > 0 && a[0] instanceof final String str ?
               str : sql;
           if(a != null && a.length > 1 && a[1] instanceof final Integer i &&
               i == Statement.RETURN_GENERATED_KEYS) keysRequested = true;
           executed.add(s);
-          return isQuery(s);
-        case "addBatch":
+          yield isQuery(s);
+        }
+        case "addBatch" -> {
           batches.add(new ArrayList<>(bindings));
-          return null;
-        case "executeBatch":
+          yield null;
+        }
+        case "executeBatch" -> {
           if(failure != null) throw failure;
           final int[] counts = new int[batches.size()];
           Arrays.fill(counts, 1);
-          return counts;
-        default:
+          yield counts;
+        }
+        default -> {
           // record parameter binding: setX(int index, value), setNull(int index, int type)
           if(n.startsWith("set") && a != null && a[0] instanceof final Integer index) {
             bind(index, n.equals("setNull") ? NULL : a.length > 1 ? a[1] : null);
-            return null;
+            yield null;
           }
-          return UNHANDLED;
-      }
+          yield UNHANDLED;
+        }
+      };
     }
   }
 

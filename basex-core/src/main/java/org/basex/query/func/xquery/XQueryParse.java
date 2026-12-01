@@ -60,7 +60,7 @@ public final class XQueryParse extends StandardFunc {
     // base-uri: choose URI specified in options, file path, or base-uri from parent query
     // optimization opens databases: share the resources and locks of the parent query
     final boolean optimize = options.get(XQueryParseOptions.OPTIMIZE);
-    try(QueryContext qctx = optimize ? new QueryContext(qc, null) : new QueryContext(qc.context)) {
+    try(QueryContext qctx = optimize ? new QueryContext(qc) : new QueryContext(qc.context)) {
       // compilation may evaluate code: adopt the permissions and options of the calling code
       if(!optimize) qctx.optionsState(qc.optionsState());
       qctx.user = qc.user;

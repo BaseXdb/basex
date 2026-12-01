@@ -39,7 +39,7 @@ final class XMLScanner extends Job {
     /** Content state.   */ CNTNT,
     /** Element state.   */ ELMNT,
     /** Attribute state. */ ATTRBT,
-    /** Quoted state.    */ QUT,
+    /** Quoted state.    */ QUT
   }
 
   /** Character buffer for the current token. */

@@ -688,7 +688,7 @@ public enum BasicType implements Type {
       if(type != STRING && !type.isUntyped()) throw typeError(item, this, info);
       final byte[] name = trim(item.string(info));
       if(XMLToken.isQName(name)) {
-        final QNm qnm = qc.shared.qName(name, qc.ns.resolve(prefix(name), info.sc()));
+        final QNm qnm = qc.shared.qName(name, info.ns().uri(prefix(name)));
         if(!qnm.hasURI() && qnm.hasPrefix()) throw NSDECL_X.get(info, qnm.prefix());
         return qnm;
       }

@@ -32,8 +32,8 @@ public final class FnContainsToken extends StandardFunc {
       final Expr value = arg(0);
       final Iter iter = value.atomIter(qc, info);
       for(Item item; (item = qc.next(iter)) != null;) {
-        for(final byte[] distinct : distinctTokens(toToken(item, value))) {
-          if(eq(token, distinct, collation)) return true;
+        for(final byte[] tok : split(normalize(toToken(item, value)), ' ')) {
+          if(eq(token, tok, collation)) return true;
         }
       }
     }
@@ -49,9 +49,9 @@ public final class FnContainsToken extends StandardFunc {
 
   @Override
   public boolean indexAccessible(final IndexInfo ii) throws QueryException {
-    // support limited to default collation
+    // support limited to codepoint collation
     final Expr value = arg(0), token = arg(1);
-    if(defined(2) || !token.seqType().zeroOrOne()) return false;
+    if(defined(2) || defaultCollation() != null || !token.seqType().oneString()) return false;
     // the runtime trims the lookup token; the same must happen for index access
     final Expr expr = ii.cc.function(Function.NORMALIZE_SPACE, info, token);
     return ii.create(expr, ii.type(value, IndexType.TOKEN), info);

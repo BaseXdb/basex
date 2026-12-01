@@ -8,6 +8,7 @@ import java.sql.*;
 
 import org.basex.io.*;
 import org.basex.query.*;
+import org.basex.query.expr.path.*;
 import org.basex.query.iter.*;
 import org.basex.query.value.item.*;
 import org.basex.query.value.node.*;
@@ -132,7 +133,8 @@ public class SqlExecute extends SqlFn {
               // add XML value as child element
               final String xml = sxml.getString();
               try {
-                column.node(new DBNode(new IOContent(xml)).childIter().next());
+                final DBNode doc = new DBNode(new IOContent(xml));
+                column.node(doc.childIter(NodeTest.ELEMENT, false).next());
               } catch(final IOException ex) {
                 // fallback: add string representation
                 Util.debug(ex);

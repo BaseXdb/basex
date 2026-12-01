@@ -1093,7 +1093,7 @@ public final class EditorView extends View {
     final Visit position = new Visit(edit);
     if(!visits.isEmpty() && visits.getLast().equals(position)) return;
     visits.add(position);
-    if(visits.size() > MAX_VISITS) visits.remove(0);
+    if(visits.size() > MAX_VISITS) visits.removeFirst();
     visit = visits.size();
   }
 

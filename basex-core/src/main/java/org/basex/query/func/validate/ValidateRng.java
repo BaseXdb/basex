@@ -3,7 +3,6 @@ package org.basex.query.func.validate;
 import static org.basex.query.QueryError.*;
 
 import java.io.*;
-import java.lang.reflect.*;
 import java.util.*;
 
 import org.basex.io.*;
@@ -11,7 +10,6 @@ import org.basex.query.*;
 import org.basex.query.value.*;
 import org.basex.query.value.item.*;
 import org.basex.util.*;
-import org.xml.sax.*;
 
 /**
  * Function implementation.
@@ -48,50 +46,7 @@ public class ValidateRng extends ValidateFn {
         }
 
         try {
-          /*
-          PropertyMapBuilder pmb = new PropertyMapBuilder();
-          pmb.put(ValidateProperty.ERROR_HANDLER, handler);
-          pmb.put(RngProperty.CHECK_ID_IDREF, Flag.PRESENT);
-
-          SchemaReader sr = compact ? CompactSchemaReader.getInstance() : null;
-          ValidationDriver vd = new ValidationDriver(pmb.toPropertyMap(), sr);
-
-          if(vd.loadSchema(schema.inputSource())) vd.validate(in.inputSource());
-          */
-          final Class<?>
-            piClass  = Class.forName("com.thaiopensource.util.PropertyId"),
-            pmClass  = Class.forName("com.thaiopensource.util.PropertyMap"),
-            pmbClass = Class.forName("com.thaiopensource.util.PropertyMapBuilder"),
-            flClass  = Class.forName("com.thaiopensource.validate.Flag"),
-            srClass  = Class.forName("com.thaiopensource.validate.SchemaReader"),
-            vpClass  = Class.forName("com.thaiopensource.validate.ValidateProperty"),
-            vdClass  = Class.forName("com.thaiopensource.validate.ValidationDriver"),
-            rpClass  = Class.forName("com.thaiopensource.validate.prop.rng.RngProperty"),
-            csrClass = Class.forName("com.thaiopensource.validate.rng.CompactSchemaReader");
-
-          final Method
-            pmbPut = pmbClass.getMethod("put", piClass, Object.class),
-            vdLoadSchema = vdClass.getMethod("loadSchema", InputSource.class),
-            vdValidate = vdClass.getMethod("validate", InputSource.class);
-
-          // assign error handler
-          final Object pmb = pmbClass.getConstructor().newInstance();
-          pmbPut.invoke(pmb, vpClass.getField("ERROR_HANDLER").get(null), this);
-
-          // enable ID/IDREF checks
-          final Object present = flClass.getField("PRESENT").get(null);
-          pmbPut.invoke(pmb, rpClass.getField("CHECK_ID_IDREF").get(null), present);
-
-          // create driver
-          final Object sr = compact ? csrClass.getMethod("getInstance").invoke(null) : null;
-          final Object pm = pmbClass.getMethod("toPropertyMap").invoke(pmb);
-          final Object vd = vdClass.getConstructor(pmClass, srClass).newInstance(pm, sr);
-
-          // load schema, validate document
-          final Object loaded = vdLoadSchema.invoke(vd, schm.inputSource());
-          if(loaded == Boolean.TRUE) vdValidate.invoke(vd, input.inputSource());
-        } catch(final ClassNotFoundException ex) {
-          throw VALIDATE_NOTFOUND.get(info).cause(ex);
+          RngValidator.validate(input, schm, compact, this);
         } catch(final Exception ex) {
           throw VALIDATE_ERROR_X.get(info, Util.rootException(ex));
         }

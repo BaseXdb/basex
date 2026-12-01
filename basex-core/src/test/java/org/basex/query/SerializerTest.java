@@ -8,6 +8,7 @@ import java.util.*;
 import static org.basex.io.serial.SerializerOptions.*;
 
 import org.basex.*;
+import org.basex.io.*;
 import org.basex.io.serial.*;
 import org.junit.jupiter.api.*;
 
@@ -676,5 +677,14 @@ public final class SerializerTest extends SandboxTest {
     // canonical serialization uses lowercase hexadecimal digits
     query("serialize(char(0xB) || char(0x1F), map { 'method': 'json', 'canonical': true() })",
         "\"\\u000b\\u001f\"");
+  }
+
+  /** Test: parameter document with leading comment and processing instruction. */
+  @Test public void parameterDocument() {
+    final IOFile params = new IOFile(sandbox(), "params.xml");
+    write(params, "<!-- c --><?pi?><output:serialization-parameters "
+        + "xmlns:output='http://www.w3.org/2010/xslt-xquery-serialization'>"
+        + "<output:method value='text'/></output:serialization-parameters>");
+    query(PARAMETER_DOCUMENT.arg(params.url()) + "<x>text</x>", "text");
   }
 }

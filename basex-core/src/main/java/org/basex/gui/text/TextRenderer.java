@@ -360,8 +360,7 @@ final class TextRenderer extends BaseXBack {
     int ln = Math.max(idx, 0) + 1, col = 1;
     if(idx >= 0) iter.pos(cache.pos(idx));
     while(iter.pos() < c) {
-      if(iter.next() == '\n') { ln++; col = 1; }
-      else col++;
+      if(iter.next() == '\n') { ln++; col = 1; } else col++;
     }
     return new int[] { ln, col };
   }

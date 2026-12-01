@@ -1,7 +1,5 @@
 package org.basex.query.func.fn;
 
-import static org.basex.query.QueryText.*;
-
 import org.basex.query.*;
 import org.basex.query.func.*;
 import org.basex.query.value.item.*;
@@ -19,17 +17,14 @@ import org.basex.util.hash.*;
 public final class FnInScopeNamespaces extends StandardFunc {
   @Override
   public XQMap value(final QueryContext qc) throws QueryException {
-    final Atts atts = toElem(arg(0), qc).nsScope(qc).add(Token.XML, XML_URI);
+    final Atts atts = toElem(arg(0), qc).nsScopeXML();
 
     final MapBuilder mb = new MapBuilder();
     final int as = atts.size();
     for(int a = 0; a < as; a++) {
-      final byte[] name = atts.name(a), value = atts.value(a);
-      final int nl = name.length, vl = value.length;
-      if(nl + vl != 0) {
-        final Type nt = nl != 0 ? BasicType.NCNAME : new EnumType(new TokenSet(Token.EMPTY));
-        mb.put(Str.get(name, nt), Uri.get(value));
-      }
+      final byte[] name = atts.name(a);
+      final Type nt = name.length != 0 ? BasicType.NCNAME : new EnumType(new TokenSet(Token.EMPTY));
+      mb.put(Str.get(name, nt), Uri.get(atts.value(a)));
     }
     return mb.map();
   }

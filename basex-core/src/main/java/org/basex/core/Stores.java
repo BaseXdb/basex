@@ -355,7 +355,7 @@ public final class Stores implements Closeable {
   // STATIC FUNCTIONS =============================================================================
 
   /** Format ID of sequences with arbitrary items. */
-  private static final int SEQUENCE = 0x3f;
+  private static final int SEQUENCE = 0x3F;
 
   /**
    * Writes the specified top-level value to an output stream.

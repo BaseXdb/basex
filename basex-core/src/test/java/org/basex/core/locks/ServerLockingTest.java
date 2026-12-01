@@ -137,7 +137,7 @@ public final class ServerLockingTest extends SandboxTest {
     testQueries(Q, Q, true);
   }
 
-    /**
+  /**
    * Read same database.
    * @throws Exception exception
    */

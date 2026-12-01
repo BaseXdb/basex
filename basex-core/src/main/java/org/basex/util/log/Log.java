@@ -49,7 +49,7 @@ public final class Log implements QueryTracer {
   /** Log targets (can be {@code null}). */
   private Set<LogTarget> targets;
   /** Current (daily) log file (can be {@code null}). */
-  LogFile file;
+  volatile LogFile file;
 
   /**
    * Constructor.

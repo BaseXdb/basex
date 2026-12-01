@@ -28,7 +28,7 @@ public final class SearchBar extends BaseXBack {
     /** Next hit. */
     FORWARD,
     /** Previous hit. */
-    BACKWARD,
+    BACKWARD
   }
 
   /** Mode: regular expression. */

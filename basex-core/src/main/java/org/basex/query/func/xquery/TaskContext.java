@@ -71,7 +71,7 @@ final class TaskContext {
       throws QueryException {
     this.info = info;
     this.qc = qc;
-    group = new QueryContext(qc, qc.ns);
+    group = new QueryContext(qc);
     errors = options.get(TaskOptions.ERRORS);
     results = options.get(TaskOptions.RESULTS);
     report = options.get(TaskOptions.REPORT);
@@ -94,8 +94,8 @@ final class TaskContext {
       group.checkStop();
       throw Util.notExpected();
     }
-    // grouped under the job of all branches, with the dynamic namespaces of the original query
-    try(QueryContext bqc = new QueryContext(group, qc.ns); Binding bound = bqc.bind()) {
+    // grouped under the job of all branches
+    try(QueryContext bqc = new QueryContext(group); Binding bound = bqc.bind()) {
       final Value value = fn.apply(bqc);
       if(cache) value.cache(false, info);
       return value;

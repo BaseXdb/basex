@@ -90,7 +90,7 @@ public final class NamespaceTest extends SandboxTest {
     query("<_:_ xmlns:_='_'>{ namespace { '' } { 'b' } }</_:_> ! name()", "_:_");
 
     query("declare namespace p = 'A'; <p:l>{ namespace p { 'B' } }</p:l> => in-scope-prefixes()",
-        "p_1\np\nxml");
+        "p\np_1\nxml");
 
     query("<e xmlns='E'/> -> namespace-uri()", "E");
     query("<a:e xmlns:a='A'/> -> namespace-uri()", "A");
@@ -564,19 +564,19 @@ public final class NamespaceTest extends SandboxTest {
     error(transform("<r a=''/>",
         "replace node $input/@a with " +
         "(attribute { QName('x', 'p:a') } {}, attribute { QName('y', 'p:b') } {})"),
-        UPNSCONFL2_X_X);
+        UPNSCONFL2_X_X_X);
     error(transform("<r/>",
         "insert node attribute { QName('x', 'p:a') } {} into $input, " +
         "insert node attribute { QName('y', 'p:b') } {} into $input"),
-        UPNSCONFL2_X_X);
+        UPNSCONFL2_X_X_X);
     // renamed element and inserted attribute
     error(transform("<r/>",
         "rename node $input as QName('w', 'p:r'), " +
         "insert node attribute { QName('u', 'p:x') } {} into $input"),
-        UPNSCONFL2_X_X);
+        UPNSCONFL2_X_X_X);
     // renamed element without namespace, inherited default namespace
     error(transform("<r xmlns='u'><a/></r>", "rename node $input/*:a as QName('', 'a')"),
-        UPNSCONFL_X_X);
+        UPNSCONFL_X_X_X);
   }
 
   /** Test query. */
@@ -806,7 +806,7 @@ public final class NamespaceTest extends SandboxTest {
       "copy $a := <a xmlns:p='A' a='v'/> " +
       "modify rename node $a/@a as QName('uri', 'p:a') " +
       "return $a",
-      UPNSCONFL_X_X);
+      UPNSCONFL_X_X_X);
   }
 
   /**
@@ -827,7 +827,7 @@ public final class NamespaceTest extends SandboxTest {
       "modify for $el in $a/descendant-or-self::element() return " +
       "rename node $el as QName('',local-name($el)) " +
       "return $a",
-      UPNSCONFL_X_X);
+      UPNSCONFL_X_X_X);
   }
 
   /**
@@ -909,6 +909,69 @@ public final class NamespaceTest extends SandboxTest {
   }
 
   /**
+   * Serializes and copies namespaces inherited from ancestors.
+   */
+  @Test public void inheritedNamespaces() {
+    query("<a xmlns:p='u'><b/></a>/b", "<b xmlns:p=\"u\"/>");
+    query("<n>{ <a xmlns:p='u'><b/></a>/b }</n>", "<n><b xmlns:p=\"u\"/></n>");
+    query("<n>{ <a xmlns:p='u'><b/></a>/b }</n>/b ! in-scope-prefixes(.) => sort()", "p\nxml");
+    query("declare copy-namespaces no-preserve, inherit;"
+        + "<n>{ <a xmlns:p='u'><b/></a>/b }</n>", "<n><b/></n>");
+    query("declare copy-namespaces preserve, no-inherit;"
+        + "let $b := <a xmlns:p='u'><b/></a>/b\n"
+        + "return <n xmlns:q='v'>{ $b }</n>/b ! in-scope-prefixes(.) => sort()",
+        "p\nxml");
+
+    // database nodes
+    final String doc = "parse-xml('<a xmlns:p=\"u\"><b><p:c/></b></a>')/a/b";
+    query("<n xmlns:q='v'>{ " + doc + " }</n>/b ! in-scope-prefixes(.) => sort()",
+        "p\nq\nxml");
+    query("declare copy-namespaces preserve, no-inherit;"
+        + "<n xmlns:q='v'>{ " + doc + " }</n>/b ! in-scope-prefixes(.) => sort()", "p\nxml");
+    query("declare copy-namespaces no-preserve, inherit;"
+        + "<n xmlns:q='v'>{ " + doc + " }</n>/b ! in-scope-prefixes(.) => sort()", "q\nxml");
+    query("declare copy-namespaces no-preserve, no-inherit;"
+        + "<n xmlns:q='v'>{ " + doc + " }</n>/b ! in-scope-prefixes(.) => sort()", "xml");
+    query("declare copy-namespaces no-preserve, no-inherit;"
+        + "<n xmlns:q='v'>{ " + doc + " }</n>/b/* ! in-scope-prefixes(.) => sort()", "p\nxml");
+
+    // prefixed database nodes, which are copied to fragments that declare the prefix
+    final String pref = "parse-xml('<r xmlns:a=\"A\" xmlns:b=\"B\" xmlns:c=\"C\"><x>"
+        + "<a:y b:z=\"\"/></x></r>')//*:y";
+    query("<n>{ " + pref + " }</n>/* ! in-scope-prefixes(.) => sort()", "a\nb\nc\nxml");
+    query("declare copy-namespaces preserve, no-inherit;"
+        + "<n xmlns:q='v'>{ " + pref + " }</n>/* ! in-scope-prefixes(.) => sort()",
+        "a\nb\nc\nxml");
+  }
+
+  /**
+   * Copies elements without default namespace into elements with default namespace.
+   */
+  @Test public void inheritedDefaultNamespace() {
+    final String doc = "parse-xml('<d/>')/*";
+    query("element Q{u}w { " + doc + " }", "<w xmlns=\"u\"><d xmlns=\"\"/></w>");
+    query("element Q{u}w { " + doc + " }/* ! in-scope-prefixes(.)", "xml");
+    query("<x>{ element Q{u}w { " + doc + " } }</x>",
+        "<x><w xmlns=\"u\"><d xmlns=\"\"/></w></x>");
+    query("let $d := <d/> return <w xmlns='u'>{ $d }</w>/* ! in-scope-prefixes(.)", "xml");
+    query("<w xmlns='u'>{ " + doc + " }</w>/* ! in-scope-prefixes(.)", "xml");
+    query("declare namespace p = 'p'; element p:w { namespace { '' } { 'u' }, " + doc + " }"
+        + "/* ! in-scope-prefixes(.) => sort()", "p\nxml");
+    query("<a xmlns='u'>{ element Q{p}p:w { " + doc + " } }</a>/*/* ! in-scope-prefixes(.)"
+        + " => sort()", "p\nxml");
+    query("declare copy-namespaces no-preserve, inherit;"
+        + "<w xmlns='u'>{ " + doc + " }</w>/* ! in-scope-prefixes(.)", "xml");
+    query("<w xmlns='u'>{ parse-xml('<d xmlns=\"v\"/>')/* }</w>/* ! in-scope-prefixes(.)"
+        + " => sort() => string-join(',')", ",xml");
+    // prefixed elements inherit the default namespace
+    query("<w xmlns='u'>{ parse-xml('<p:d xmlns:p=\"p\"/>')/* }</w>/*"
+        + " ! namespace-uri-for-prefix('', .)", "u");
+    query("declare default element namespace 'u';"
+        + "element w { element { QName('p', 'p:d') } {} }/* ! namespace-uri-for-prefix('', .)",
+        "u");
+  }
+
+  /**
    * Tests with default element namespace set to ##any.
    */
   @Test public void defaultElementNamespaceAny() {
@@ -919,7 +982,8 @@ public final class NamespaceTest extends SandboxTest {
     query(defAny + "element Q{a}a {}/self::a", "<a xmlns=\"a\"/>");
     query(defAny + "element Q{a}a {}/self::Q{}a", "");
     query(defAny + "<r xmlns:x='X' xmlns:y='Y'><a/><x:a/><y:a/></r>/a",
-        "<a/>\n<x:a xmlns:x=\"X\"/>\n<y:a xmlns:y=\"Y\"/>");
+        "<a xmlns:x=\"X\" xmlns:y=\"Y\"/>\n<x:a xmlns:x=\"X\" xmlns:y=\"Y\"/>\n"
+        + "<y:a xmlns:y=\"Y\" xmlns:x=\"X\"/>");
     query(defAny + "<r xmlns:x='X'><x:a/></r>/*[self::a]", "<x:a xmlns:x=\"X\"/>");
 
     // attributes are unaffected
@@ -937,10 +1001,11 @@ public final class NamespaceTest extends SandboxTest {
     query(defAny + "42 instance of integer", true);
     query(defAny + "'42' cast as integer", 42);
     error(defAny + "declare type t as xs:integer; 42 instance of t", TYPERESERVED_X);
+    error(defAny + "declare record r(a); 42", TYPERESERVED_X);
 
     // other contexts fall back to no namespace
     query(defAny + "namespace-uri(element a {})", "");
-    query(defAny + "<r xmlns:x='X'><a/><x:a/></r>/Q{}a", "<a/>");
+    query(defAny + "<r xmlns:x='X'><a/><x:a/></r>/Q{}a", "<a xmlns:x=\"X\"/>");
     query(defAny + "declare option output:method 'text';serialize(<x>42</x>, "
         + "{'cdata-section-elements': xs:QName('x')})", "<x><![CDATA[42]]></x>");
 
@@ -1117,7 +1182,7 @@ public final class NamespaceTest extends SandboxTest {
     error("copy $c := <a xmlns='X'/> modify (" +
         "  rename node $c as QName('Y', 'b')," +
         "  insert node attribute c { 'a' } into $c" +
-        ") return $c", UPNSCONFL_X_X);
+        ") return $c", UPNSCONFL_X_X_X);
     query("copy $c := <a/> modify (" +
         "  rename node $c as QName('X', 'b')," +
         "  insert node attribute c { 'a' } into $c" +
@@ -1400,6 +1465,34 @@ public final class NamespaceTest extends SandboxTest {
         "<a xmlns='v'><b xmlns=''><c xmlns='u'/></b></a>");
     query("<a xmlns='v'><b xmlns=''><c/></b></a> update { rename node .//*:b as QName('u', 'b') }",
         "<a xmlns='v'><b xmlns='u'><c xmlns=''/></b></a>");
+  }
+
+  /** Namespace fixup in element constructors. */
+  @Test public void constructorFixup() {
+    // attributes renamed because of a prefix conflict keep their parent
+    query("string-join(element e { <a xmlns:p='u1' p:y=''/>/@*, <a xmlns:p='u2' p:y=''/>/@* }"
+        + "/@* ! count(..))", "11");
+    // namespace nodes for the xml prefix add no binding
+    query("in-scope-prefixes(element e { "
+        + "namespace xml { 'http://www.w3.org/XML/1998/namespace' } })", "xml");
+    // unprefixed attributes do not use the default namespace
+    query("declare copy-namespaces no-preserve, no-inherit; string-join(sort(in-scope-prefixes("
+        + "<w>{ parse-xml(\"<a xmlns='d' xmlns:q='q'><q:b id='1'/></a>\")//*:b }</w>/*)), ',')",
+        "q,xml");
+  }
+
+  /** Namespaces of direct element constructors are statically scoped. */
+  @Test public void constructorScope() {
+    final String f = "declare %basex:inline(0) function f($s) { $s cast as xs:QName };"
+        + "declare %basex:inline(0) function g($s) { element { $s } {} };";
+    error(f + "<x xmlns:p='u'>{ f(string-join(('p', 'c'), ':')) }</x>", NSDECL_X);
+    error(f + "<x xmlns:p='u'>{ g(string-join(('p', 'c'), ':')) }</x>", NOQNNAMENS_X);
+    query("<x xmlns:p='u'>{ in-scope-prefixes(parse-xml('<y/>')/*) }</x>/string()", "xml");
+    // a fixed default element namespace is only ignored by the names of direct constructors
+    query("declare fixed default element namespace 'f';"
+        + "<a xmlns='d'>{ string-join(((element { 'c' } {}, element c {}, element #c {}, <c/>)"
+        + " ! namespace-uri(), namespace-uri-from-QName(xs:QName('c'))), ' ') }</a>/string()",
+        "f f f d f");
   }
 
   /**

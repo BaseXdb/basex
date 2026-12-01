@@ -170,9 +170,6 @@ public final class RExQueryParser extends AQueryParser {
   /** Output declarations. */
   private final HashMap<String, Object> sparams = new HashMap<>();
 
-  /** Namespaces of parsed element constructors, to be enriched by enclosing constructors. */
-  private final ArrayList<ConstrNS> constrNS = new ArrayList<>();
-
   /** Temporary token cache. */
   private final TokenBuilder token = new TokenBuilder();
 
@@ -186,24 +183,6 @@ public final class RExQueryParser extends AQueryParser {
   private int gap;
   /** The input is a sequence type, not a module: syntax errors are probed with that grammar. */
   private boolean typeInput;
-
-  /**
-   * Namespaces of an element constructor.
-   * @param prefixes prefixes of declared and inherited namespaces
-   * @param inherited inherited namespaces
-   */
-  private record ConstrNS(TokenSet prefixes, Atts inherited) {
-    /**
-     * Inherits namespaces whose prefixes are neither declared nor inherited yet.
-     * @param ns namespaces of an enclosing constructor
-     */
-    void inherit(final Atts ns) {
-      final int nl = ns.size();
-      for(int n = 0; n < nl; n++) {
-        if(prefixes.add(ns.name(n))) inherited.add(ns.name(n), ns.value(n));
-      }
-    }
-  }
 
   /**
    * Parses the "MainModule" rule.
@@ -757,7 +736,8 @@ public final class RExQueryParser extends AQueryParser {
     // QName: create EQName and set namespace
     final byte[] nm = token(text);
     if(def == SKIPCHECK) return new QNm(nm);
-    final QNm qnm = new QNm(nm, qc, sc);
+    final QNm qnm = new QNm(nm);
+    if(qnm.hasPrefix()) qnm.uri(nsScope.uri(qnm.prefix()));
     if(!qnm.hasURI()) {
       if(qnm.hasPrefix()) throw error(node, NOURI_X, undeclared(qnm.prefix()));
       qnm.uri(def);
@@ -828,7 +808,7 @@ public final class RExQueryParser extends AQueryParser {
     final byte[] local = name.hasURI() ? null : name.local();
     if(eq(local, token(ENUM))) throw error(node, TYPEUNKNOWN_X, BasicType.similar(name));
     // attach default element namespace, or schema namespace if default element namespace is ##any
-    if(!name.hasURI()) name.uri(sc.elemNsAny ? XS_URI : sc.elemNS);
+    if(!name.hasURI()) name.uri(nsScope.typeNS());
     final Type basic = BasicType.get(name, false);
     if(basic != null) return basic.seqType();
     // declared type: record dependency on a named type (for detecting cyclic type declarations)
@@ -1026,7 +1006,7 @@ public final class RExQueryParser extends AQueryParser {
         if(union == null) yield null;
         final ArrayList<Test> tests = nameTestUnion(union, kind);
         if(typeName == null) yield Test.get(tests);
-        final QNm name = eQName(typeName, sc.elemNS);
+        final QNm name = eQName(typeName, nsScope.elemNS());
         Type ann = ListType.get(name);
         if(ann == null) ann = BasicType.get(name, true);
         if(ann == null) {
@@ -1056,7 +1036,7 @@ public final class RExQueryParser extends AQueryParser {
         final Node name = kind == Kind.SCHEMA_ELEMENT ?
           ((SchemaElementNodeType) node).elementName() :
           ((SchemaAttributeNodeType) node).attributeName();
-        final QNm qn = eQName(name, sc.elemNS);
+        final QNm qn = eQName(name, nsScope.elemNS());
         // like the manual parser, report the error after the closing parenthesis
         pos = node.end();
         throw error(SCHEMAINV_X, qn);
@@ -1123,9 +1103,9 @@ public final class RExQueryParser extends AQueryParser {
     final InputInfo ii = info(test);
     if(test.sym() == Sym.WILDCARD) {
       final String text = text(test);
-      if(text.equals("*")) return Test.get(k, null, NameTest.Scope.ALL, sc.elemNS);
+      if(text.equals("*")) return Test.get(k, null, NameTest.Scope.ALL, nsScope.elemNS());
       if(text.startsWith("*")) {
-        return Test.get(k, new QNm(token(text.substring(2))), NameTest.Scope.LOCAL, sc.elemNS);
+        return Test.get(k, new QNm(token(text.substring(2))), NameTest.Scope.LOCAL, nsScope.elemNS());
       }
       // name test: Q{uri}* or prefix:*
       QNm name;
@@ -1135,9 +1115,9 @@ public final class RExQueryParser extends AQueryParser {
         name = new QNm(cpToken(':'), uri);
       } else {
         name = new QNm(token(text.substring(0, text.length() - 1)));
-        resolveQNm(name, kind == Kind.ELEMENT ? sc.elemNS : null, ii);
+        resolveQNm(name, kind == Kind.ELEMENT ? nsScope.elemNS() : null, ii);
       }
-      return Test.get(k, name, NameTest.Scope.URI, sc.elemNS);
+      return Test.get(k, name, NameTest.Scope.URI, nsScope.elemNS());
     }
 
     // name test: prefix:name, name, Q{uri}name
@@ -1147,8 +1127,8 @@ public final class RExQueryParser extends AQueryParser {
       scope = kind == Kind.ELEMENT && sc.elemNsAny ? NameTest.Scope.LOCAL :
         NameTest.Scope.FLEXIBLE;
     }
-    resolveQNm(name, kind == Kind.ELEMENT ? sc.elemNS : null, ii);
-    return Test.get(k, name, scope, sc.elemNS);
+    resolveQNm(name, kind == Kind.ELEMENT ? nsScope.elemNS() : null, ii);
+    return Test.get(k, name, scope, nsScope.elemNS());
   }
 
   /**
@@ -1169,7 +1149,7 @@ public final class RExQueryParser extends AQueryParser {
         throw error(TYPEUNKNOWN_X, BasicType.similar(name));
       }
       // attach default element namespace, or schema namespace if default is ##any
-      if(!name.hasURI()) name.uri(sc.elemNsAny ? XS_URI : sc.elemNS);
+      if(!name.hasURI()) name.uri(nsScope.typeNS());
       // schema type, list type, or (forward) reference to a named item type
       type = ListType.get(name);
       if(type == null) {
@@ -1301,7 +1281,7 @@ public final class RExQueryParser extends AQueryParser {
           pos = words(node.begin(), 3, true);
           if(!decl.add(COLLATION)) throw error(DUPLCOLL);
           final Node uri = ((DefaultCollationDecl) node).uriLiteral();
-          sc.collation = Collation.get(uriLiteral(uri), qc, infoAt(uri.end()), WHICHDEFCOLL_X);
+          sc.collation = Collations.get(uriLiteral(uri), qc, infoAt(uri.end()), WHICHDEFCOLL_X);
         }
         case Sym.BaseURIDecl -> {
           pos = words(node.begin(), 2, true);
@@ -1427,8 +1407,7 @@ public final class RExQueryParser extends AQueryParser {
       sc.elemNsFixed = node.isFixed();
       sc.elemNsAny = Token.eq(uri, QueryText.ANY_URI);
       sc.elemNS = sc.elemNsAny || uri.length == 0 ? null : uri;
-      sc.dirNS = sc.elemNS;
-    } else {
+          } else {
       if(!decl.add(FUNCTION)) throw error(DUPLNS);
       sc.funcNS = uri;
     }
@@ -1553,6 +1532,8 @@ public final class RExQueryParser extends AQueryParser {
    * @throws QueryException query exception
    */
   private void contextValueDecl(final ContextValueDecl node) throws QueryException {
+    final InputInfo ii = info(node);
+    if(sc.module == null) qc.contextInfo = ii;
     final boolean item = node.isItem();
     pos = words(node.begin(), 3, false);
     if(!decl.add(VALUEE)) throw error(DUPLVALUE);
@@ -1573,7 +1554,7 @@ public final class RExQueryParser extends AQueryParser {
     final Expr expr = single(value);
     final VarScope vs = localVars.popContext();
     comments(node.end());
-    qc.contextValue = new ContextScope(expr, st, vs, sc, info(node), docBuilder.toString());
+    qc.contextValue = new ContextScope(expr, st, vs, sc, ii, docBuilder.toString());
 
     if(sc.module != null) throw error(node, DECITEM);
   }
@@ -1749,7 +1730,7 @@ public final class RExQueryParser extends AQueryParser {
   private void typeDecl(final ItemTypeDecl node, final AnnList anns) throws QueryException {
     final Node eqname = node.eqName();
     final InputInfo ii = info(eqname);
-    final QNm qn = eQName(eqname, sc.elemNsAny ? XS_URI : sc.elemNS);
+    final QNm qn = eQName(eqname, nsScope.typeNS());
     pos = eqname.end();
     checkTypeName(qn);
     // collect referenced type names to detect cyclic or self-referential declarations
@@ -1775,12 +1756,12 @@ public final class RExQueryParser extends AQueryParser {
 
     final Node eqname = node.eqName();
     final InputInfo ii = info(eqname);
-    final QNm qn = eQName(eqname, sc.elemNS);
+    final QNm qn = eQName(eqname, nsScope.typeNS());
     pos = eqname.end();
     checkTypeName(qn);
     QNm base = null;
     if(node.isExtends()) {
-      base = eQName(node.eqName2(), sc.elemNsAny ? XS_URI : sc.elemNS);
+      base = eQName(node.eqName2(), nsScope.typeNS());
       pos = node.eqName2().end();
     }
     final TokenObjectMap<ShapeField> fields = new TokenObjectMap<>();
@@ -2009,7 +1990,7 @@ public final class RExQueryParser extends AQueryParser {
       }
       case Sym.ValidateExpr -> {
         final ValidateExpr validate = (ValidateExpr) node;
-        if(validate.isType()) eQName(validate.typeName(), sc.elemNS);
+        if(validate.isType()) eQName(validate.typeName(), nsScope.elemNS());
         single(validate.expr());
         pos = node.end();
         throw error(IMPLVAL);
@@ -2378,7 +2359,7 @@ public final class RExQueryParser extends AQueryParser {
 
       final Node collation = node.uriLiteral();
       final Collation coll = collation == null ? sc.collation :
-        Collation.get(uriLiteral(collation), qc, infoAt(collation.end()), FLWORCOLL_X);
+        Collations.get(uriLiteral(collation), qc, infoAt(collation.end()), FLWORCOLL_X);
       final GroupSpec spec = new GroupSpec(var.info, localVars.add(var), expr, coll);
       curr.put(var.name.unique(), var);
       final GroupSpec old = names.put(spec.var.name, spec);
@@ -2421,7 +2402,7 @@ public final class RExQueryParser extends AQueryParser {
       !modifier.isGreatest();
     final Node collation = modifier != null ? modifier.uriLiteral() : null;
     final Collation coll = collation == null ? sc.collation :
-      Collation.get(uriLiteral(collation), qc, infoAt(collation.end()), FLWORCOLL_X);
+      Collations.get(uriLiteral(collation), qc, infoAt(collation.end()), FLWORCOLL_X);
     return new OrderKey(infoAfter(spec), expr, desc, least, coll);
   }
 
@@ -3382,22 +3363,21 @@ public final class RExQueryParser extends AQueryParser {
     final InputInfo ii = info(node.qName());
     final byte[] qnm = token(text(node.qName()));
 
-    // cache namespace information
-    final int size = qc.ns.size(), cpos = constrNS.size();
-    final byte[] nse = sc.elemNS, nsd = sc.dirNS;
+    final NSScope outer = nsScope;
     final Atts ns = new Atts();
-    final TokenSet prefixes = new TokenSet();
     final ExprList cont = new ExprList();
 
     // parse attributes: namespace declarations first, as they apply to the other attributes
     final DirAttributeList attributeList = node.dirAttributeList();
     final Node[] attrs = attributeList == null ? NONE : attributeList.children();
-    namespaceDecls(attrs, ns, prefixes);
+    namespaceDecls(attrs, ns);
+    // attribute names and contents are in scope of the declared namespaces
+    nsScope = outer.add(ns);
     final ArrayList<QNm> atts = attributes(attrs, cont);
 
     // resolve element name
     final QNm name = new QNm(qnm);
-    resolveQNm(name, sc.dirNS, ii);
+    resolveQNm(name, nsScope.dirNS(), ii);
 
     // parse content: consecutive text parts are joined
     final TokenBuilder tb = new TokenBuilder();
@@ -3451,18 +3431,8 @@ public final class RExQueryParser extends AQueryParser {
       }
     }
 
-    qc.ns.size(size);
-    sc.elemNS = nse;
-    sc.dirNS = nsd;
-
-    // propagate namespace declarations to enclosed constructors, register own namespaces
-    if(!ns.isEmpty()) {
-      final int cs = constrNS.size();
-      for(int c = cpos; c < cs; c++) constrNS.get(c).inherit(ns);
-    }
-    final Atts inherited = new Atts();
-    constrNS.add(new ConstrNS(prefixes, inherited));
-    return new CElem(infoAt(node.end()), false, name, ns, inherited, cont.finish());
+    nsScope = outer;
+    return new CElem(infoAt(node.end()), false, name, ns, outer.inherited(), cont.finish());
   }
 
   /**
@@ -3478,10 +3448,9 @@ public final class RExQueryParser extends AQueryParser {
    * Processes the namespace declarations among the attributes of a direct element constructor.
    * @param attrs names and values of the attributes
    * @param ns declared namespaces
-   * @param prefixes prefixes of the declared namespaces
    * @throws QueryException query exception
    */
-  private void namespaceDecls(final Node[] attrs, final Atts ns, final TokenSet prefixes)
+  private void namespaceDecls(final Node[] attrs, final Atts ns)
       throws QueryException {
     boolean xmlDecl = false;
     for(int a = 0; a < attrs.length; a += 2) {
@@ -3504,13 +3473,10 @@ public final class RExQueryParser extends AQueryParser {
         if(eq(prefix, XML, XMLNS)) throw error(BINDXML_X, prefix);
         if(eq(uri, XML_URI)) throw error(BINDXMLURI_X_X, uri, XML);
         if(eq(uri, XMLNS_URI)) throw error(BINDXMLURI_X_X, uri, XMLNS);
-        qc.ns.add(prefix, uri);
-      } else {
-        if(eq(uri, XML_URI)) throw error(XMLNSDEF_X, uri);
-        sc.dirNS = uri;
-        if(!sc.elemNsFixed) sc.elemNS = sc.dirNS;
+      } else if(eq(uri, XML_URI)) {
+        throw error(XMLNSDEF_X, uri);
       }
-      if(!prefixes.add(prefix)) throw error(DUPLNSDEF_X, prefix);
+      if(ns.contains(prefix)) throw error(DUPLNSDEF_X, prefix);
       ns.add(prefix, uri);
     }
   }
@@ -3621,12 +3587,9 @@ public final class RExQueryParser extends AQueryParser {
       case CompCommentConstructor(final int begin, final int end, final EnclosedExpr body) ->
         new CComm(info(body), true, enclosedExpr(body));
       case final CompElemConstructor elem -> {
-        final Expr name = compName(elem.compNodeName(), sc.elemNS);
+        final Expr name = compName(elem.compNodeName(), nsScope.elemNS());
         final InputInfo ii = info(elem.enclosedContentExpr());
-        // register namespaces, to be enriched by enclosing direct constructors
-        final Atts inherited = new Atts();
-        constrNS.add(new ConstrNS(new TokenSet(), inherited));
-        yield new CElem(ii, true, name, new Atts(), inherited,
+        yield new CElem(ii, true, name, new Atts(), nsScope.inherited(),
             enclosedExpr(elem.enclosedContentExpr()));
       }
       case final CompAttrConstructor attr -> {

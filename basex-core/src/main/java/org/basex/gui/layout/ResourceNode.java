@@ -53,7 +53,9 @@ public abstract class ResourceNode extends DefaultMutableTreeNode {
    * @return path
    */
   public static byte[] preparePath(final byte[] path) {
-    String p = MetaData.normPath(string(path));
+    final String raw = string(path);
+    String p = MetaData.normPath(raw);
+    if(p == null) p = raw;
     if(Strings.endsWith(p, '/')) p = p.substring(0, p.length() - 1);
     return concat(cpToken('/'), token(p));
   }

@@ -131,8 +131,7 @@ final class Unit {
         if(vs >= 2 && eq(Q_EXPECTED.string(), value.itemAt(0).string(null))) {
           codes = new QNm[(int) vs - 1];
           for(int c = 1; c < vs; c++) {
-            codes[c - 1] = QNm.parse(value.itemAt(c).string(null), QueryText.ERROR_URI, null,
-                sf.sc, sf.info);
+            codes[c - 1] = QNm.parse(value.itemAt(c).string(null), QueryText.ERROR_URI, sf.info);
           }
         } else if(vs != 0) {
           throw BASEX_ANN2_X_X.get(ann.info, ann, arity(arguments(vs), 0));
@@ -215,7 +214,7 @@ final class Unit {
     final Value value = ann.value();
     if(!value.isEmpty()) {
       final byte[] name = value.itemAt(0).string(null);
-      if(name.length != 0) return QNm.parse(name, sf.name.uri(), null, sf.sc, sf.info);
+      if(name.length != 0) return QNm.parse(name, sf.name.uri(), sf.info);
     }
     return null;
   }

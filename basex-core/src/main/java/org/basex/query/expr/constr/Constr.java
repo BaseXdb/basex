@@ -16,6 +16,7 @@ import org.basex.query.value.item.*;
 import org.basex.query.value.node.*;
 import org.basex.query.value.type.*;
 import org.basex.util.*;
+import org.basex.util.list.*;
 
 /**
  * Node constructor.
@@ -24,6 +25,9 @@ import org.basex.util.*;
  * @author Christian Gruen
  */
 public final class Constr {
+  /** Maximum subtree size of database nodes that are copied to fragments. */
+  private static final int FRAGMENT_SIZE = 100;
+
   /** Error: attribute position. */
   public QNm errAtt;
   /** Error: duplicate attribute. */
@@ -48,6 +52,11 @@ public final class Constr {
   /** Current expression is a nested direct constructor. */
   private boolean direct;
 
+  /** Positions of copied child elements that inherit namespaces (can be {@code null}). */
+  private IntList copies;
+  /** Namespaces of constructed element, inherited by copied descendants (can be {@code null}). */
+  private Atts scope;
+
   /**
    * Creates the children of the constructor.
    * @param builder node builder
@@ -70,26 +79,29 @@ public final class Constr {
    * @throws QueryException query exception
    */
   public Constr add(final Expr... exprs) throws QueryException {
-    final NSDynContext ns = qc.ns;
-    final int size = ns.size();
-    try {
-      final QNmSet qnames = new QNmSet();
-      for(final Expr expr : exprs) {
-        more = false;
-        direct = expr instanceof final CNode cnode && cnode.nested;
-        final Iter iter = expr.iter(qc);
-        // atomic items are separated by spaces: reject texts that exceed the maximum size
-        final long is = iter.size();
-        if(is > 1 && expr.seqType().type.instanceOf(BasicType.ANY_ATOMIC_TYPE)) {
-          Array.checkCapacity(text.size() + Math.min(is - 1, Integer.MAX_VALUE));
-        }
-        for(Item item; (item = qc.next(iter)) != null && add(item, qnames););
+    final QNmSet qnames = new QNmSet();
+    for(final Expr expr : exprs) {
+      more = false;
+      direct = expr instanceof final CNode cnode && cnode.nested;
+      // nested constructors are adopted with their node IDs: add preceding text first
+      if(direct) flushText();
+      final Iter iter = expr.iter(qc);
+      // atomic items are separated by spaces: reject texts that exceed the maximum size
+      final long is = iter.size();
+      if(is > 1 && expr.seqType().type.instanceOf(BasicType.ANY_ATOMIC_TYPE)) {
+        Array.checkCapacity(text.size() + Math.min(is - 1, Integer.MAX_VALUE));
       }
-      builder.text(qc.shared.token(text.toArray()));
-      return this;
-    } finally {
-      ns.size(size);
+      for(Item item; (item = qc.next(iter)) != null && add(item, qnames););
     }
+    flushText();
+    return this;
+  }
+
+  /**
+   * Adds a text node for the cached text.
+   */
+  private void flushText() {
+    if(!text.isEmpty()) builder.text(qc.shared.token(text.next()));
   }
 
   /**
@@ -139,8 +151,6 @@ public final class Constr {
         }
         // add attribute
         builder.attr(name, qc.shared.token(node.string()));
-        // add new namespace
-        if(name.hasPrefix()) qc.ns.add(name.prefix(), name.uri());
       } else if(kind == Kind.NAMESPACE) {
         // type: namespace node
 
@@ -155,7 +165,7 @@ public final class Constr {
         final byte[] knownUri = builder.namespaces == null ? null : builder.namespaces.value(name);
         if(knownUri == null) {
           builder.ns(name, uri);
-        } else if(!Token.eq(uri, knownUri)) {
+        } else if(!eq(uri, knownUri)) {
           // duplicate namespace (ignore duplicates with same URI)
           duplNS = name;
           return false;
@@ -168,18 +178,27 @@ public final class Constr {
       } else {
         // type: element/comment/processing instruction node
 
-        // add text node
-        builder.text(qc.shared.token(text.next()));
+        flushText();
         // result will only be serialized: share the node, leaving its parent unchanged
         if(skipCopy && !direct) {
           builder.share(node);
         } else {
           // results of nested direct constructors are fresh nodes: adopt them without copying
           final boolean keep = direct || !qc.options().get(MainOptions.COPYNODE);
-          final XNode copy = node.materialize(n -> keep, info, qc);
+          final boolean inherit = CNode.inheritNS(info);
+          final boolean defaultNS = CNode.preserveNS(info) && inherit;
+          // copy database nodes to fragments if they are small or copy-namespaces is not default
+          final XNode copy = !keep && node instanceof final DBNode db &&
+            (!defaultNS || db.data().size(db.pre(), db.dbKind()) <= FRAGMENT_SIZE) ?
+            FNode.fragment(node) : node.materialize(n -> keep, info, qc);
           // apply copy-namespaces mode to copied element nodes
-          if(!keep && copy instanceof final FElem elem) copyNamespaces(node, elem);
+          if(!keep && copy instanceof final FElem elem) copyNamespaces(node, elem, true);
           builder.node(copy);
+          // remember inheriting copies: the default namespace is known after all children
+          if(!keep && inherit && kind == Kind.ELEMENT) {
+            if(copies == null) copies = new IntList();
+            copies.add(builder.children.size() - 1);
+          }
         }
       }
       more = false;
@@ -196,20 +215,33 @@ public final class Constr {
    * Recursively applies the copy-namespaces mode to a copied element and its descendants.
    * @param orig original element (can be {@code null})
    * @param copy copied element
+   * @param root root of the copy
    */
-  private void copyNamespaces(final XNode orig, final FElem copy) {
+  private void copyNamespaces(final XNode orig, final FElem copy, final boolean root) {
     final boolean preserve = CNode.preserveNS(info), inherit = CNode.inheritNS(info);
-    if(preserve && inherit) return;
+    if(preserve) {
+      // the root of the copy declares all namespaces in scope of the original
+      if(root) copy.preserve(orig);
+      if(inherit) return;
+    } else {
+      // no-preserve: only keep the namespaces used by the element and its attributes;
+      // inheriting descendants must not inherit the default namespace of the constructed element
+      copy.noPreserve(inherit && !root);
+    }
 
-    // no-inherit: restore the original frozen set so the copy does not inherit its new parent
-    if(!inherit) copy.nsInherited(orig.nsInherited());
-    // no-preserve: drop namespaces used neither by the element nor by its attributes
-    if(!preserve) copy.noPreserve();
+    if(!inherit) {
+      // the copy does not inherit its new parent (root: stop at the declared scope)
+      copy.nsInherited(root || !preserve ? FBuilder.NO_NAMESPACES : orig.nsInherited());
+    } else if(!root) {
+      // descendants only inherit the namespaces of the constructed element
+      if(scope == null) scope = new Atts();
+      copy.nsInherited(scope);
+    }
     // recurse into child elements, tracking the original in lockstep if it is still needed
-    final BasicNodeIter ci = copy.childIter(), oi = inherit ? null : orig.childIter();
+    final BasicNodeIter ci = copy.childIter(), oi = preserve ? orig.childIter() : null;
     for(GNode c; (c = ci.next()) != null;) {
       final GNode o = oi != null ? oi.next() : null;
-      if(c instanceof final FElem ce) copyNamespaces((XNode) o, ce);
+      if(c instanceof final FElem ce) copyNamespaces((XNode) o, ce, false);
     }
   }
 
@@ -237,7 +269,7 @@ public final class Constr {
     // add static namespaces
     for(int n = 0; n < sNs; n++) add(inscopeNS, staticNs.name(n), staticNs.value(n));
 
-    final byte[] nmPrefix = nm.prefix(), nmUri = nm.uri();
+    final byte[] nmUri = nm.uri();
     // a default namespace must not be declared for an element in no namespace
     if(nmUri.length == 0 && dNs != 0 && dynamicNs.contains(EMPTY)) throw EMPTYNSCONS.get(info);
 
@@ -253,15 +285,30 @@ public final class Constr {
 
     // bind the prefix of the element name; namespace nodes take precedence, so the element is
     // renamed with a generated prefix if its prefix is already bound to another URI (nscons-011)
-    if(!eq(nmPrefix, XML) && nm.hasURI()) {
-      final byte[] npref = addNS(inscopeNS, nmPrefix, nmUri, qc.shared);
-      if(npref != null) {
-        builder.rename(qc.shared.qName(concat(npref, cpToken(':'), nm.local()), nmUri));
+    if(nm.hasURI()) {
+      final byte[] npref = addNS(inscopeNS, nm.prefix(), nmUri, qc.shared);
+      if(npref != null) builder.rename(qc.shared.qName(npref, nm.local(), nmUri));
+    }
+
+    // copied elements in no namespace must not inherit the default namespace
+    if(copies != null) {
+      byte[] dflt = inscopeNS.value(EMPTY);
+      if(dflt == null && builder.nsInherited != null) dflt = builder.nsInherited.value(EMPTY);
+      if(dflt != null && dflt.length != 0) {
+        final int cs = copies.size();
+        for(int c = 0; c < cs; c++) {
+          final int i = copies.get(c);
+          builder.replace(i, FElem.undeclare((XNode) builder.children.get(i), dflt));
+        }
       }
     }
 
     builder.namespaces = inscopeNS;
     attributeNS(builder, qc);
+    if(scope != null) {
+      scope.addMissing(inscopeNS);
+      if(builder.nsInherited != null) scope.addMissing(builder.nsInherited);
+    }
     if(inscopeNS.isEmpty()) builder.namespaces = null;
   }
 
@@ -279,18 +326,15 @@ public final class Constr {
     for(int a = 0; a < as; a++) {
       final GNode attr = attributes.get(a);
       final QNm qnm = attr.qname();
-      // skip attributes without prefixes or URIs
-      if(!qnm.hasPrefix() || !qnm.hasURI()) continue;
-
-      // skip XML namespace
-      final byte[] prefix = qnm.prefix();
-      if(eq(prefix, XML)) continue;
+      // skip attributes without prefixes or URIs, and the always bound xml prefix
+      if(!qnm.hasPrefix() || !qnm.hasURI() || qnm.eqPrefix(XML)) continue;
 
       if(builder.namespaces == null) builder.namespaces = new Atts();
-      final byte[] auri = qnm.uri(), npref = addNS(builder.namespaces, prefix, auri, qc.shared);
+      final byte[] auri = qnm.uri();
+      final byte[] npref = addNS(builder.namespaces, qnm.prefix(), auri, qc.shared);
       if(npref != null) {
-        final QNm aname = qc.shared.qName(concat(npref, cpToken(':'), qnm.local()), auri);
-        attributes.set(a, new FAttr(aname, qc.shared.token(attr.string())));
+        final QNm aname = qc.shared.qName(npref, qnm.local(), auri);
+        builder.replace(a, new FAttr(aname, qc.shared.token(attr.string())));
       }
     }
   }
@@ -306,6 +350,8 @@ public final class Constr {
    */
   public static byte[] addNS(final Atts inscopeNS, final byte[] prefix, final byte[] uri,
       final SharedData shared) {
+    // the xml binding is always in scope
+    if(eq(prefix, XML)) return null;
     final byte[] u = inscopeNS.value(prefix);
     if(u == null) {
       // add undeclared namespace

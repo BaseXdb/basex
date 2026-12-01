@@ -349,7 +349,7 @@ public final class StaticFuncs extends ExprInfo implements Iterable<StaticFunc> 
    * @return candidate with the most parameters, or {@code null} if the candidates cannot be merged
    */
   private static StaticFunc merge(final ArrayList<StaticFunc> candidates) {
-    StaticFunc longest = candidates.get(0);
+    StaticFunc longest = candidates.getFirst();
     for(final StaticFunc func : candidates) {
       if(func.arity() > longest.arity()) longest = func;
     }

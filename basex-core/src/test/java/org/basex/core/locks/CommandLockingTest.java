@@ -28,7 +28,7 @@ public final class CommandLockingTest extends SandboxTest {
   private static final String FILE = FLDR + '/' + FN;
   /** Test name. */
   private static final String NAME2 = NAME + '2';
-  /** Test repository. **/
+  /** Test repository. */
   private static final String REPO = "src/test/resources/repo/";
   /** Empty StringList. */
   private static final LockList NONE = new LockList();

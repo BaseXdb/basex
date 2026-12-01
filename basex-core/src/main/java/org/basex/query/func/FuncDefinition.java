@@ -160,7 +160,7 @@ public final class FuncDefinition {
    * @param flag flag
    * @return result of check
    * @see Expr#has(Flag...)
-    */
+   */
   public boolean has(final Flag flag) {
     return flags.contains(flag);
   }

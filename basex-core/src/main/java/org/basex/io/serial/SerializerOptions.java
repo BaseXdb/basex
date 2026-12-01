@@ -251,11 +251,11 @@ public final class SerializerOptions extends Options {
       final IO io = IO.get(string(uri.string()));
       final GNode root;
       try {
-        root = new DBNode(io).childIter().next();
+        root = new DBNode(io).childIter(NodeTest.ELEMENT, false).next();
       } catch(final IOException ex) {
         throw PARAMDOC_X.get(info, ex);
       }
-      if(root != null) assign(root, info);
+      assign(root, info);
 
       for(final GNode child : root.childIter()) {
         if(child.kind() != Kind.ELEMENT) continue;
@@ -460,10 +460,9 @@ public final class SerializerOptions extends Options {
       // skip names in EQName notation
       if(indexOf(name, '{') == -1) {
         final int i = indexOf(name, ':');
-        final byte[] uri = elem.nsScope(null).value(i == -1 ? EMPTY : substring(name, 0, i));
         // unprefixed names: default namespace applies (empty if undeclared)
+        final byte[] uri = elem.uri(i == -1 ? EMPTY : substring(name, 0, i));
         if(uri != null) qname = QNm.eqName(uri, substring(name, i + 1));
-        else if(i == -1) qname = QNm.eqName(EMPTY, name);
       }
       tb.add(qname).add(' ');
     }

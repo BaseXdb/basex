@@ -7,29 +7,15 @@ package org.basex.query.util.regex;
  * @author Leo Woerteler
  */
 public final class Wildcard extends RegExp {
-  /** Instance for the dot matching all characters. */
-  private static final Wildcard ALL = new Wildcard(true);
-  /** Instance for the dot matching everything except new-lines. */
-  private static final Wildcard NOLF = new Wildcard(false);
-
   /** If the {@code \n} character is matched. */
   private final boolean nl;
 
   /**
-   * Private constructor.
+   * Constructor.
    * @param nl match-all flag
    */
-  private Wildcard(final boolean nl) {
+  public Wildcard(final boolean nl) {
     this.nl = nl;
-  }
-
-  /**
-   * Returns the wildcard instance for the specified flag.
-   * @param dotAll match-all flag
-   * @return instance
-   */
-  public static Wildcard get(final boolean dotAll) {
-    return dotAll ? ALL : NOLF;
   }
 
   @Override

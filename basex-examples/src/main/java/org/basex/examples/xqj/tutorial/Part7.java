@@ -34,21 +34,12 @@ public final class Part7 extends Main {
       if(xqit.getItemKind() == XQItemType.XQITEMKIND_ATOMIC) {
         // Check atomic type
         switch(xqit.getBaseType()) {
-          // Check for string
-          case XQItemType.XQBASETYPE_INTEGER:
-            long l = xqs.getLong();
-            System.out.println("Integer: " + l);
-            break;
           // Check for integer
-          case XQItemType.XQBASETYPE_STRING:
-            String s = (String) xqs.getObject();
-            System.out.println("String: " + s);
-            break;
+          case XQItemType.XQBASETYPE_INTEGER -> System.out.println("Integer: " + xqs.getLong());
+          // Check for string
+          case XQItemType.XQBASETYPE_STRING -> System.out.println("String: " + xqs.getObject());
           // Any other type
-          default:
-            String a = xqs.getAtomicValue();
-            System.out.println("Atomic Item: " + a);
-            break;
+          default -> System.out.println("Atomic Item: " + xqs.getAtomicValue());
         }
       } else {
         // Node type

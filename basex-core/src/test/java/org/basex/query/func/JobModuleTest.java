@@ -477,6 +477,24 @@ public final class JobModuleTest extends SandboxTest {
     query(_ADMIN_LOGS.args(date) + " = '" + uuid + "'", true);
   }
 
+  /** Errors of uncached jobs are logged without the log option. */
+  @Test public void evalLogError() {
+    final String id = UUID.randomUUID().toString(), date = DateTime.DATE.format(LocalDate.now());
+    query(_JOB_EVAL.args("error(xs:QName('zz'), '" + id + "')", " ()", " { 'id': '" + id + "' }"));
+    query(_JOB_WAIT.args(id));
+    final String entries = _ADMIN_LOGS.args(date) + "[@address = 'JOB:" + id + "']";
+    assertEquals("true", waitUntil("count(" + entries + ") = 1"));
+    query("string(" + entries + "/@type)", "ERROR");
+    query("contains(" + entries + ", '" + id + "')", true);
+
+    // cached errors are not logged
+    final String cid = UUID.randomUUID().toString();
+    query(_JOB_EVAL.args("error()", " ()", " { 'id': '" + cid + "', 'cache': true() }"));
+    query(_JOB_WAIT.args(cid));
+    query("count(" + _ADMIN_LOGS.args(date) + "[@address = 'JOB:" + cid + "'])", 0);
+    error(_JOB_RESULT.args(cid), FUNERR1);
+  }
+
   /** Discarded results are not materialized, but their lazy items are loaded. */
   @Test public void evalDiscarded() {
     // a function item would be rejected when the result is materialized
@@ -607,9 +625,16 @@ public final class JobModuleTest extends SandboxTest {
     // dependencies on the calling query
     error(func.args(" fn() { . }"), BASEX_EVAL_X_X);
     error(func.args(" fn() { position() }"), BASEX_EVAL_X_X);
-    error("declare variable $v := Q{java:java.lang.Math}abs(-1); " + func.args(" fn() { $v }"),
+    final String module =
+        "import module namespace qm = 'java:org.basex.query.func.QueryModuleTest'; ";
+    error(module + "declare variable $v := qm:functionNS(); " + func.args(" fn() { $v }"),
         BASEX_EVAL_X_X);
-    error(func.args(" fn() { Q{java:java.lang.Math}abs(-1) }"), BASEX_EVAL_X_X);
+    error(module + func.args(" fn() { qm:functionNS() }"), BASEX_EVAL_X_X);
+    // deterministic calls are pre-evaluated
+    query(module + "declare variable $v := qm:convenient(1); " + func.args(" fn() { $v }"),
+        "Banana");
+    // Java classes of shared class loaders can be called
+    query(func.args(" fn() { Q{java:java.lang.Math}abs(-1) }"), 1);
     // dependency in a function supplied as argument
     error(func.args(" fn($f) { $f() }", " [ fn() { . } ]"), BASEX_EVAL_X_X);
     // main-memory node in an evaluated static variable

@@ -4,7 +4,6 @@ import java.util.*;
 import java.util.function.*;
 
 import org.basex.core.jobs.*;
-import org.basex.query.*;
 import org.basex.query.value.item.*;
 import org.basex.query.value.type.*;
 import org.basex.util.*;
@@ -30,14 +29,13 @@ public final class SharedData {
    * Parses and returns a shared QName.
    * @param token QName token
    * @param elem always resolve URI
-   * @param qc query context
-   * @param sc static context
+   * @param info input info
    * @return QName, or {@code null} if QName cannot be parsed
-   * @see QNm#parse(byte[], byte[], QueryContext, StaticContext, InputInfo)
+   * @see QNm#parse(byte[], byte[], InputInfo)
    */
-  public QNm parseQName(final byte[] token, final boolean elem, final QueryContext qc,
-      final StaticContext sc) {
-    return parseQName(token, elem, prefix -> qc.ns.resolve(prefix, sc));
+  public QNm parseQName(final byte[] token, final boolean elem, final InputInfo info) {
+    final NSScope ns = info.ns();
+    return parseQName(token, elem, ns != null ? ns::uri : prefix -> null);
   }
 
   /**
@@ -65,6 +63,17 @@ public final class SharedData {
    */
   public QNm qName(final byte[] name) {
     return qName(name, null);
+  }
+
+  /**
+   * Returns a shared QName.
+   * @param prefix prefix (can be empty)
+   * @param local local name
+   * @param uri URI
+   * @return QName
+   */
+  public QNm qName(final byte[] prefix, final byte[] local, final byte[] uri) {
+    return qName(QNm.name(prefix, local), uri);
   }
 
   /**
@@ -111,8 +120,9 @@ public final class SharedData {
    * @return shared token
    */
   public byte[] token(final byte[] token) {
+    if(token.length == 0) return Token.EMPTY;
     synchronized(tokens) {
-      return token.length == 0 ? Token.EMPTY : tokens.put(token);
+      return tokens.put(token);
     }
   }
 

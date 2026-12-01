@@ -327,7 +327,7 @@ public class Dur extends ADateDur {
       d = BigDecimal.valueOf(1 / factor);
       result = mult ? seconds.divide(d, MathContext.DECIMAL64) : seconds.multiply(d);
     }
-    return Math.abs(result.doubleValue()) < 1.0E-13 ? BigDecimal.ZERO : result;
+    return Math.abs(result.doubleValue()) < 1.0e-13 ? BigDecimal.ZERO : result;
   }
 
   @Override

@@ -65,7 +65,7 @@ public final class QueryProcessor extends Job implements Closeable {
   public QueryProcessor(final String query, final String uri, final Context ctx,
       final QueryInfo info, final Perm perm, final QueryOptions.State options) {
     this.query = query;
-    qc = pushJob(new QueryContext(ctx, null, null, info));
+    qc = pushJob(new QueryContext(ctx, null, info));
     if(options != null) qc.optionsState(options);
     if(perm != null) {
       qc.user = new User(qc.user, perm);

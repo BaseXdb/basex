@@ -180,6 +180,8 @@ public enum QueryError {
   /** Error code. */
   CX_INVNM_X(CX, 5, "Invalid name for $digital-certificate root: %."),
   /** Error code. */
+  CX_NOCHILD_X(CX, 6, "Missing $digital-certificate child: %."),
+  /** Error code. */
   CX_KSNULL_X(CX, 7, "Key store is null: %"),
   /** Error code. */
   CX_NOKEY_X(CX, 12, "Cannot find key for alias in given keystore: %"),
@@ -542,8 +544,6 @@ public enum QueryError {
   VALIDATE_ERROR_X(ErrType.VALIDATE, "error", "Validation failed: %"),
   /** Error code. */
   VALIDATE_START_X(ErrType.VALIDATE, "init", "Validation cannot be started: %"),
-  /** Error code. */
-  VALIDATE_NOTFOUND(ErrType.VALIDATE, "not-found", "RelaxNG validation is not available."),
 
   // Web Module
 
@@ -1492,9 +1492,9 @@ public enum QueryError {
   /** Error code. */
   UPATTDUPL_X(XUDY, 21, "Duplicate attribute name: %."),
   /** Error code. */
-  UPNSCONFL_X_X(XUDY, 23, "Namespace conflicts: % vs. %."),
+  UPNSCONFL_X_X_X(XUDY, 23, "Namespace conflict for prefix '%': % vs. %."),
   /** Error code. */
-  UPNSCONFL2_X_X(XUDY, 24, "Namespace conflicts: % vs. %."),
+  UPNSCONFL2_X_X_X(XUDY, 24, "Namespace conflict for prefix '%': % vs. %."),
   /** Error code. */
   UPPAREMPTY_X(XUDY, 29, "Target has no parent: %."),
   /** Error code. */

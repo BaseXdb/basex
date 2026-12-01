@@ -161,7 +161,7 @@ public final class Inspection {
     run(this::documents);
     if(checks.contains(Check.ID_PRE)) run(this::idPre);
     if(stats) run(this::statistics);
-    if(pathCounts != null) run(() -> paths(data.paths().root().get(0)));
+    if(pathCounts != null) run(() -> paths(data.paths().root().getFirst()));
     if(checks.contains(Check.TEXT_INDEX)) run(() -> index(IndexType.TEXT, Check.TEXT_INDEX));
     if(checks.contains(Check.ATTRIBUTE_INDEX)) {
       run(() -> index(IndexType.ATTRIBUTE, Check.ATTRIBUTE_INDEX));

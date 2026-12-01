@@ -26,7 +26,8 @@ import java.util.function.*;
  */
 public enum ExternalLib {
   /** Aircompressor: Zstandard compression. */
-  AIRCOMPRESSOR("Aircompressor", "io.airlift.compress.zstd.ZstdInputStream"),
+  AIRCOMPRESSOR("Aircompressor", "io.airlift.compress.zstd.ZstdInputStream",
+      "io.airlift.compress.zstd.ZstdOutputStream"),
   /** chardet: charset detection heuristics of the Validator.nu HTML parser. */
   CHARDET("chardet", "org.mozilla.intl.chardet.nsICharsetDetectionObserver"),
   /** ICU4J: Unicode collations, graphemes, language-specific formatting. */
@@ -43,8 +44,9 @@ public enum ExternalLib {
   MARKUP_BLITZ("Markup Blitz", ExternalLib::markupBlitz, "de.bottlecaps.markup.Blitz",
       "de.bottlecaps.markup.BlitzException", "de.bottlecaps.markup.BlitzParseException",
       "de.bottlecaps.markup.blitz.ResultHandler", "de.bottlecaps.markup.blitz.Version"),
-  /** Saxon: XSLT 3.0 transformations via the s9api interface. */
-  SAXON("Saxon", "net.sf.saxon.s9api.Xslt30Transformer"),
+  /** Saxon 11 or later: XSLT 3.0 transformations via the s9api interface. */
+  SAXON("Saxon", "net.sf.saxon.s9api.Xslt30Transformer", "net.sf.saxon.s9api.Message",
+      "net.sf.saxon.lib.ResourceResolver"),
   /** SLF4J: logging facade. */
   SLF4J("SLF4J", "org.slf4j.LoggerFactory"),
   /** Snowball: full-text stemming. */

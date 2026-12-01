@@ -69,5 +69,5 @@ public enum UpdateType {
   /** Alter database.       */ DBALTER,
   /** Create database.      */ DBCREATE,
   /** Restore database.     */ DBRESTORE,
-  /** Drop backup.          */ BACKUPDROP,
+  /** Drop backup.          */ BACKUPDROP
 }

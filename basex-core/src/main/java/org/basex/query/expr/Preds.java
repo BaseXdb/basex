@@ -138,7 +138,7 @@ public abstract class Preds extends Arr {
         // replace original expression with error
         expr = FnError.get(ex);
       }
-      // the inlining changes the predicate in place and logs its own infos
+      // the inlining changes the predicate in place and logs its own info
       input = expr;
     }
 

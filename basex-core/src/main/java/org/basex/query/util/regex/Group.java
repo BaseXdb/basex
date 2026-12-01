@@ -16,7 +16,7 @@ public final class Group extends RegExp {
   /** Back-reference flag. */
   private boolean hasBackRef;
   /** Atom path of this group: sequence numbers of ancestor branches and atoms. */
-  private final Integer[] atomPath;
+  private final int[] atomPath;
   /** Java number of this group. */
   private int number;
   /** Java number of the marker group ({@code 0} if there is no back-reference). */
@@ -26,21 +26,11 @@ public final class Group extends RegExp {
    * Constructor.
    * @param encl enclosed expression
    * @param capture capture flag
-   * @param atomPath atom path of this group
-   */
-  public Group(final RegExp encl, final boolean capture, final Integer[] atomPath) {
-    this(encl, capture, null, atomPath);
-  }
-
-  /**
-   * Constructor.
-   * @param encl enclosed expression
-   * @param capture capture flag
    * @param name group name (can be {@code null})
    * @param atomPath atom path of this group
    */
   public Group(final RegExp encl, final boolean capture, final String name,
-      final Integer[] atomPath) {
+      final int[] atomPath) {
     this.encl = encl;
     this.capture = capture;
     this.name = name;
@@ -66,7 +56,7 @@ public final class Group extends RegExp {
    * Gets the atom path of this group.
    * @return atom path
    */
-  public Integer[] getAtomPath() {
+  public int[] getAtomPath() {
     return atomPath;
   }
 

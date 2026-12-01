@@ -220,7 +220,7 @@ public final class HTTPConnection implements ClientInfo {
       throws IOException {
     discardBody();
     log(code, log);
-    status(code, body, type);
+    if(!response.isCommitted()) status(code, body, type);
   }
 
   /**

@@ -68,7 +68,7 @@ public final class Part4 extends Main {
       System.out.println(ex.getMessage());
     }
 
-    for(XQItem item : items) {
+    for(final XQItem item : items) {
       if(item != null) item.writeItem(System.out, null);
       System.out.print(' ');
     }
@@ -104,7 +104,7 @@ public final class Part4 extends Main {
     // Create an XQItem with a type of xs:hexBinary
     items[2] = conn.createItemFromObject(new byte[] { 1, 2, 3, 4 }, null);
 
-    for(XQItem item : items) {
+    for(final XQItem item : items) {
       if(item != null) System.out.println(item.getAtomicValue());
     }
 

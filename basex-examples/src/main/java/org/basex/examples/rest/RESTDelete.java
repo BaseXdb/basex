@@ -24,7 +24,7 @@ public final class RESTDelete {
 
     try(HttpClient client = HttpClient.newHttpClient()) {
       // Delete a single document, and the database
-      for(String url : List.of(
+      for(final String url : List.of(
         "http://localhost:8080/rest/factbook/factbook.xml",
         "http://localhost:8080/rest/factbook"
       )) {

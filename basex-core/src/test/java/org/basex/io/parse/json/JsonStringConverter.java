@@ -106,26 +106,13 @@ final class JsonStringConverter extends JsonConverter {
     while(tp.more()) {
       final int cp = tp.next();
       switch(cp) {
-        case '\\':
-        case '"':
-          tb.add('\\').add(cp);
-          break;
-        case '\b':
-          tb.add("\\b");
-          break;
-        case '\f':
-          tb.add("\\f");
-          break;
-        case '\t':
-          tb.add("\\t");
-          break;
-        case '\r':
-          tb.add("\\r");
-          break;
-        case '\n':
-          tb.add("\\n");
-          break;
-        default:
+        case '\\', '"' -> tb.add('\\').add(cp);
+        case '\b' -> tb.add("\\b");
+        case '\f' -> tb.add("\\f");
+        case '\t' -> tb.add("\\t");
+        case '\r' -> tb.add("\\r");
+        case '\n' -> tb.add("\\n");
+        default -> {
           if(Character.isISOControl(cp)) {
             tb.add('\\').add('u');
             for(int j = 4; --j >= 0;) {
@@ -135,6 +122,7 @@ final class JsonStringConverter extends JsonConverter {
           } else {
             tb.add(cp);
           }
+        }
       }
     }
     tb.add('"');

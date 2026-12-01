@@ -479,7 +479,7 @@ public final class StoreModuleTest extends SandboxTest {
    */
   @Test public void newerFormat() throws IOException {
     // reserved format ID of versioned values
-    newerFormat(BasicType.STRING.id().asByte(), 2, 0x3e);
+    newerFormat(BasicType.STRING.id().asByte(), 2, 0x3E);
     // unknown type index
     newerFormat(100000, 1);
   }

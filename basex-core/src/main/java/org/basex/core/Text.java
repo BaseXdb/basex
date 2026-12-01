@@ -516,7 +516,7 @@ public interface Text {
     "", lang("c_exit1"), lang("c_exit2", Prop.NAME)
   };
 
-  // COMMAND INFOS ================================================================================
+  // COMMAND INFO =================================================================================
 
   /** Command timing information. */
   String TIME_REQUIRED = lang("time_required");

@@ -51,7 +51,7 @@ public final class LogTest extends SandboxTest {
   }
 
   /**
-   * Whitespaces in user names are normalized.
+   * Whitespace in user names is normalized.
    * @throws IOException I/O exception
    */
   @Test public void user() throws IOException {
@@ -61,7 +61,7 @@ public final class LogTest extends SandboxTest {
 
     final String[] lines = lines(log);
     assertEquals(1, lines.length);
-    assertEquals(7, lines[0].split("\t", -1).length);
+    assertEquals(6, lines[0].split("\t", -1).length);
     assertTrue(lines[0].contains("\tA\ta b c\tINFO\tx\t"));
   }
 

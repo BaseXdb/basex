@@ -49,6 +49,9 @@ public abstract class AQueryParser extends InputParser {
   /** Static context. */
   public final StaticContext sc;
 
+  /** Statically known namespaces at the current parsing position. */
+  NSScope nsScope;
+
   /** Parsed functions. */
   final ArrayList<StaticFunc> funcs = new ArrayList<>();
 
@@ -132,6 +135,7 @@ public abstract class AQueryParser extends InputParser {
     super(query);
     qc = qctx;
     sc = sctx != null ? sctx : new StaticContext(qctx);
+    nsScope = new NSScope(sc);
     if(uri != null) sc.baseURI(uri);
     this.state = state;
   }
@@ -767,7 +771,7 @@ public abstract class AQueryParser extends InputParser {
   void resolveQNm(final QNm name, final byte[] elemNS, final InputInfo info)
       throws QueryException {
     if(name.hasPrefix()) {
-      name.uri(qc.ns.resolve(name.prefix(), sc));
+      name.uri(nsScope.uri(name.prefix()));
       if(!name.hasURI()) throw error(NOURI_X, info, undeclared(name.prefix()));
     } else if(elemNS != null) {
       name.uri(elemNS);
@@ -1254,7 +1258,7 @@ public abstract class AQueryParser extends InputParser {
 
   @Override
   public final InputInfo info() {
-    return new InputInfo(this, sc, declaration);
+    return new InputInfo(this, nsScope, declaration);
   }
 
 }

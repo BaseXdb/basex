@@ -16,7 +16,7 @@
 
   <properties>
     <!-- version of all modules -->
-    <revision>13.1-SNAPSHOT</revision>
+    <revision>13.2-SNAPSHOT</revision>
     <maven.compiler.release>21</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
@@ -46,42 +46,36 @@
         <groupId>jp.sourceforge.igo</groupId>
         <artifactId>igo</artifactId>
         <version>0.4.3</version>
-        <scope>runtime</scope>
         <optional>true</optional>
       </dependency>
       <dependency>
         <groupId>org.apache</groupId>
         <artifactId>lucene-stemmers</artifactId>
         <version>3.4.0</version>
-        <scope>runtime</scope>
         <optional>true</optional>
       </dependency>
       <dependency>
         <groupId>org.ccil.cowan.tagsoup</groupId>
         <artifactId>tagsoup</artifactId>
         <version>1.2.1</version>
-        <scope>runtime</scope>
         <optional>true</optional>
       </dependency>
       <dependency>
         <groupId>nu.validator</groupId>
         <artifactId>htmlparser</artifactId>
         <version>1.4.16</version>
-        <scope>runtime</scope>
         <optional>true</optional>
       </dependency>
       <dependency>
         <groupId>jline</groupId>
         <artifactId>jline</artifactId>
         <version>2.14.6</version>
-        <scope>runtime</scope>
         <optional>true</optional>
       </dependency>
       <dependency>
         <groupId>org.relaxng</groupId>
         <artifactId>jing</artifactId>
         <version>20241231</version>
-        <scope>runtime</scope>
         <optional>true</optional>
         <exclusions>
           <exclusion>
@@ -159,7 +153,6 @@
         <groupId>de.bottlecaps</groupId>
         <artifactId>markup-blitz</artifactId>
         <version>1.13</version>
-        <scope>runtime</scope>
         <optional>true</optional>
       </dependency>
       <dependency>
@@ -350,24 +343,6 @@
     <pluginManagement>
       <plugins>
         <plugin>
-          <groupId>org.codehaus.mojo</groupId>
-          <artifactId>javacc-maven-plugin</artifactId>
-          <version>3.3.0</version>
-          <executions>
-            <execution>
-              <id>generate-all-parsers</id>
-              <phase>generate-sources</phase>
-              <goals>
-                <goal>javacc</goal>
-              </goals>
-            </execution>
-          </executions>
-          <configuration>
-            <outputDirectory>src/main/java</outputDirectory>
-          </configuration>
-        </plugin>
-
-        <plugin>
           <groupId>org.apache.maven.plugins</groupId>
           <artifactId>maven-compiler-plugin</artifactId>
           <version>3.16.0</version>
@@ -494,8 +469,9 @@
             </execution>
           </executions>
           <configuration>
-            <configLocation>${project.basedir}/.settings/checkstyle.xml</configLocation>
-            <failsOnError>true</failsOnError>
+            <!-- the root directory is found via .mvn, also for modules outside the reactor -->
+            <configLocation>${maven.multiModuleProjectDirectory}/basex-core/.settings/checkstyle.xml</configLocation>
+            <failOnViolation>false</failOnViolation>
             <includeTestSourceDirectory>true</includeTestSourceDirectory>
             <linkXRef>false</linkXRef>
             <consoleOutput>true</consoleOutput>
@@ -507,6 +483,10 @@
     </pluginManagement>
 
     <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-checkstyle-plugin</artifactId>
+      </plugin>
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-enforcer-plugin</artifactId>
@@ -534,7 +514,7 @@
       <plugin>
         <groupId>org.codehaus.mojo</groupId>
         <artifactId>flatten-maven-plugin</artifactId>
-        <version>1.9.0</version>
+        <version>1.10.0</version>
         <configuration>
           <flattenMode>resolveCiFriendliesOnly</flattenMode>
           <outputDirectory>${project.build.directory}</outputDirectory>

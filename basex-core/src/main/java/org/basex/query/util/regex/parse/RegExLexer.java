@@ -1,12 +1,12 @@
 package org.basex.query.util.regex.parse;
 
+import static org.basex.query.util.regex.parse.RegExLexer.Kind.*;
 import static org.basex.util.Token.*;
 
 import java.util.regex.*;
 
 import org.basex.query.util.regex.*;
 import org.basex.util.*;
-import org.basex.util.list.*;
 
 /**
  * A simple lexer for XML Schema regular expressions.
@@ -14,31 +14,61 @@ import org.basex.util.list.*;
  * @author BaseX Team, BSD License
  * @author Leo Woerteler
  */
-public final class RegExLexer implements TokenManager, RegExParserConstants {
+final class RegExLexer {
+  /** Token kinds. */
+  enum Kind {
+    /** End of input. */ EOF,
+    /** Branch separator. */ OR,
+    /** Question mark. */ Q_MARK,
+    /** Star. */ STAR,
+    /** Plus. */ PLUS,
+    /** Opening quantifier brace. */ QUANT_OPEN,
+    /** Closing quantifier brace. */ QUANT_CLOSE,
+    /** Number in a quantifier. */ NUMBER,
+    /** Comma in a quantifier. */ COMMA,
+    /** Opening non-capturing group. */ NPAR_OPEN,
+    /** Closing parenthesis. */ PAR_CLOSE,
+    /** Opening capturing group. */ PAR_OPEN,
+    /** Opening named capturing group. */ NAMED_PAR_OPEN,
+    /** Character. */ CHAR,
+    /** Back-reference. */ BACK_REF,
+    /** Named back-reference. */ NAMED_BACK_REF,
+    /** Wildcard. */ WILDCARD,
+    /** Single-character escape. */ SINGLE_ESC,
+    /** Multi-character escape. */ MULTI_ESC,
+    /** Category escape. */ CAT_ESC,
+    /** Opening bracket. */ BR_OPEN,
+    /** Subtraction of a character class. */ TO,
+    /** Closing bracket. */ BR_CLOSE,
+    /** Start of line. */ LINE_START,
+    /** End of line. */ LINE_END,
+    /** Word boundary. */ WORD_BOUNDARY,
+    /** Positive lookahead. */ POS_LOOKAHEAD,
+    /** Negative lookahead. */ NEG_LOOKAHEAD,
+    /** Positive lookbehind. */ POS_LOOKBEHIND,
+    /** Negative lookbehind. */ NEG_LOOKBEHIND
+  }
+
+  /**
+   * Lexed token.
+   * @param kind kind
+   * @param image image string
+   */
+  record Symbol(Kind kind, String image) { }
+
   /** The input string. */
   private final byte[] input;
   /** Input position. */
   private int pos;
-  /** Start-of-line marks, beginning with the second one. {@code null} if only one. */
-  private final IntList lines;
 
   /** Number of nested character classes. */
   private int state;
-  /** Flag for first character in a character class. */
-  private byte first;
   /** Token builder. */
   private final TokenBuilder tb = new TokenBuilder();
-  /** Token's payload. */
-  private Object payload;
   /** Skip whitespace. */
   private final boolean skipWs;
   /** Skip comments. */
   private final boolean skipCmt;
-
-  /** Unicode category regex. */
-  private static final Pattern CAT_REGEX = Pattern.compile("^L[ultmo]?|M[nce]?|N[dlo]?" +
-      "|P[cdseifo]?|Z[slp]?|S[mcko]?|C[cfon]?|Is[a-zA-Z\\d\\-]+" +
-      "|Script(?:_Extensions)?=([A-Z][a-z]*(?:_[A-Z][a-z]*)*|SignWriting)$");
 
   /**
    * Constructor.
@@ -46,22 +76,8 @@ public final class RegExLexer implements TokenManager, RegExParserConstants {
    * @param strip strip whitespace
    * @param comments allow and strip comments
    */
-  public RegExLexer(final byte[] input, final boolean strip, final boolean comments) {
+  RegExLexer(final byte[] input, final boolean strip, final boolean comments) {
     this.input = input;
-    IntList ls = null;
-    final int il = input.length;
-    for(int i = 0; i < il; i++) {
-      final byte c = input[i];
-      if(c == '\r' || c == '\n') {
-        i++;
-        if(c == '\r' && i < il && input[i] == '\n') i++;
-        if(i < il) {
-          if(ls == null) ls = new IntList();
-          ls.add(i);
-        }
-      }
-    }
-    lines = ls;
     skipWs = strip;
     skipCmt = comments;
   }
@@ -99,77 +115,87 @@ public final class RegExLexer implements TokenManager, RegExParserConstants {
    * Default state.
    * @return token kind
    */
-  private int normal() {
+  private Kind normal() {
     final int curr = next(skipCmt);
-    if(curr == -1) return 0;
-    switch(curr) {
-      case '^':  return LINE_START;
-      case '$':  return LINE_END;
-      case '?':  return Q_MARK;
-      case '*':  return STAR;
-      case '+':  return PLUS;
-      case '.':  return WILDCARD;
-      case '|':  return OR;
-      case '(':
-        final int p = pos, ts = tb.size();
-        switch(next(skipCmt)) {
-          case '?':
-            switch(next(skipCmt)) {
-              case ':': return NPAR_OPEN;
-              case '=': return POS_LOOKAHEAD;
-              case '!': return NEG_LOOKAHEAD;
-              case '<':
-                final int la = next(skipCmt);
-                switch(la) {
-                  case '=': return POS_LOOKBEHIND;
-                  case '!': return NEG_LOOKBEHIND;
-                  default:
-                    // named capturing group: (?<name>...)
-                    if(la >= 'a' && la <= 'z' || la >= 'A' && la <= 'Z') {
-                      final TokenBuilder name = new TokenBuilder().add(la);
-                      for(int nc = next(skipCmt);; nc = next(skipCmt)) {
-                        if(nc == '>') break;
-                        if(nc >= 'a' && nc <= 'z' || nc >= 'A' && nc <= 'Z' ||
-                           nc >= '0' && nc <= '9') name.add(nc);
-                        else throw error("(?<" + name + ">", nc);
-                      }
-                      payload = name.toString();
-                      return NAMED_PAR_OPEN;
-                    }
-                }
-            }
-            break;
-          case '*':
-            Boolean neg = null;
-            switch(next(skipCmt)) {
-              case 'p': if(matches("ositive_look")) neg = false; break;
-              case 'n': if(matches("egative_look")) neg = true; break;
-            }
-            if(neg != null) {
-              switch(next(skipCmt)) {
-                case 'a': if(matches("head:")) return neg ? NEG_LOOKAHEAD : POS_LOOKAHEAD; break;
-                case 'b': if(matches("ehind:")) return neg ? NEG_LOOKBEHIND : POS_LOOKBEHIND; break;
-              }
-            }
-        }
-        pos = p;
-        tb.size(ts);
-        return PAR_OPEN;
-      case ')':  return PAR_CLOSE;
-      case '{':
+    return switch(curr) {
+      case -1 -> EOF;
+      case '^' -> LINE_START;
+      case '$' -> LINE_END;
+      case '?' -> Q_MARK;
+      case '*' -> STAR;
+      case '+' -> PLUS;
+      case '.' -> WILDCARD;
+      case '|' -> OR;
+      case '(' -> parenthesis();
+      case ')' -> PAR_CLOSE;
+      case '{' -> {
         state = -1;
-        return QUANT_OPEN;
-      case '\\': return escape();
-      case '[':
+        yield QUANT_OPEN;
+      }
+      case '\\' -> escape();
+      case '[' -> {
         state++;
-        first = 1;
-        return BR_OPEN;
-      case ']':
-      case '}':
-        throw error("", curr);
+        yield BR_OPEN;
+      }
+      case ']', '}' -> throw error(curr);
+      default -> CHAR;
+    };
+  }
+
+  /**
+   * Opening parenthesis of a group or an assertion.
+   * @return token kind
+   */
+  private Kind parenthesis() {
+    final int p = pos, ts = tb.size();
+    final Kind kind = switch(next(skipCmt)) {
+      case '?' -> switch(next(skipCmt)) {
+        case ':' -> NPAR_OPEN;
+        case '=' -> POS_LOOKAHEAD;
+        case '!' -> NEG_LOOKAHEAD;
+        case '<' -> {
+          final int la = next(skipCmt);
+          // named capturing group: (?<name>...)
+          yield la == '=' ? POS_LOOKBEHIND : la == '!' ? NEG_LOOKBEHIND :
+            asciiLetter(la) ? name(NAMED_PAR_OPEN) : null;
+        }
+        default -> null;
+      };
+      case '*' -> {
+        final int pn = next(skipCmt);
+        final boolean neg = pn == 'n';
+        if(!(neg ? matches("egative_look") : pn == 'p' && matches("ositive_look"))) yield null;
+        final int ab = next(skipCmt);
+        yield ab == 'a' && matches("head:") ? neg ? NEG_LOOKAHEAD : POS_LOOKAHEAD :
+              ab == 'b' && matches("ehind:") ? neg ? NEG_LOOKBEHIND : POS_LOOKBEHIND : null;
+      }
+      default -> null;
+    };
+    if(kind != null) return kind;
+    pos = p;
+    tb.size(ts);
+    return PAR_OPEN;
+  }
+
+  /**
+   * Scans the remaining characters of a group name, up to the closing angle bracket.
+   * @param kind token kind to return
+   * @return token kind
+   */
+  private Kind name(final Kind kind) {
+    for(int cp = next(skipCmt); cp != '>'; cp = next(skipCmt)) {
+      if(!asciiLetter(cp) && !digit(cp)) throw error(cp);
     }
-    if(curr >= '0' && curr <= '9') return DIGIT;
-    return CHAR;
+    return kind;
+  }
+
+  /**
+   * Checks if the specified character is an ASCII letter.
+   * @param cp character
+   * @return result of check
+   */
+  private static boolean asciiLetter(final int cp) {
+    return cp >= 'a' && cp <= 'z' || cp >= 'A' && cp <= 'Z';
   }
 
   /**
@@ -186,206 +212,107 @@ public final class RegExLexer implements TokenManager, RegExParserConstants {
    * Escape sequence.
    * @return token kind
    */
-  private int escape() {
+  private Kind escape() {
     final int curr = next(false);
-    switch(curr) {
-      case 'b':
-      case 'B':
-        return WORD_BOUNDARY;
-      case 'n':
-      case 'r':
-      case 't':
-      case '\\':
-      case '|':
-      case '.':
-      case '?':
-      case '*':
-      case '+':
-      case '(':
-      case ')':
-      case '{':
-      case '}':
-      case '$':
-      case '-':
-      case '[':
-      case ']':
-      case '^':
-      case '#':
-        return SINGLE_ESC;
-      case 's':
-      case 'S':
-      case 'i':
-      case 'I':
-      case 'c':
-      case 'C':
-      case 'd':
-      case 'D':
-      case 'w':
-      case 'W':
-        return MULTI_ESC;
-      case 'k':
+    return switch(curr) {
+      case 'b', 'B' -> WORD_BOUNDARY;
+      case 'n', 'r', 't', '\\', '|', '.', '?', '*', '+', '(', ')', '{', '}', '$', '-', '[', ']',
+        '^', '#' -> SINGLE_ESC;
+      case 's', 'S', 'i', 'I', 'c', 'C', 'd', 'D', 'w', 'W' -> MULTI_ESC;
+      case 'k' -> {
         // named back-reference: \k<name> (not allowed in character classes)
-        if(state > 0) throw error("\\", curr);
+        if(state > 0) throw error(curr);
         int nc = next(skipCmt);
-        if(nc != '<') throw error("\\k", nc);
+        if(nc != '<') throw error(nc);
         nc = next(skipCmt);
-        if(!(nc >= 'a' && nc <= 'z' || nc >= 'A' && nc <= 'Z')) throw error("\\k<", nc);
-        final TokenBuilder name = new TokenBuilder().add(nc);
-        for(nc = next(skipCmt); nc != '>'; nc = next(skipCmt)) {
-          if(nc >= 'a' && nc <= 'z' || nc >= 'A' && nc <= 'Z' ||
-             nc >= '0' && nc <= '9') name.add(nc);
-          else throw error("\\k<" + name, nc);
-        }
-        payload = name.toString();
-        return NAMED_BACK_REF;
-      case 'p':
-      case 'P':
-        final String p = "\\" + (char) curr;
+        if(!asciiLetter(nc)) throw error(nc);
+        yield name(NAMED_BACK_REF);
+      }
+      case 'p', 'P' -> {
         final int nxt = next(skipCmt);
-        if(nxt != '{') throw error(p, nxt);
-        for(int cp = next(skipCmt); cp != '}'; cp = next(skipCmt))
-          if(cp == -1) throw error(tb.toString(), -1);
-        final String in = tb.toString().substring(3, tb.size() - 1);
-        final Matcher m = CAT_REGEX.matcher(in);
-        if(!m.matches() || m.group(1) != null && Escape.javaScript(m.group(1)) == null) {
-          throw error("{", nxt);
+        if(nxt != '{') throw error(nxt);
+        for(int cp = next(skipCmt); cp != '}'; cp = next(skipCmt)) {
+          if(cp == -1) throw error(cp);
         }
-        payload = in;
-        return CAT_ESC;
-      default:
-        if(curr < '0' || curr > '9') throw error("\\", (char) curr);
-        return BACK_REF;
-    }
+        final String image = tb.toString();
+        if(!Escape.valid(image)) throw error("Invalid category: " + image);
+        yield CAT_ESC;
+      }
+      default -> {
+        if(!digit(curr)) throw error(curr);
+        yield BACK_REF;
+      }
+    };
   }
 
   /**
-   * Creates an error with line and column information.
-   * @param before description of preceding token
-   * @param curr current character
+   * Creates an error for an unexpected character of the current token.
+   * @param curr current character ({@code -1} for the end of input)
    * @return error
    */
-  private TokenMgrError error(final String before, final int curr) {
-    final int[] lc = lineCol(pos);
-    return new TokenMgrError(curr < 0, lc[1], lc[3],
-        before, (char) curr, TokenMgrError.LEXICAL_ERROR);
+  private PatternSyntaxException error(final int curr) {
+    String before = tb.toString();
+    if(curr != -1) before = before.substring(0, before.length() - Character.charCount(curr));
+    return error((curr == -1 ? "Unexpected end" : "Unexpected character '" +
+        Character.toString(curr) + '\'') + (before.isEmpty() ? "" : " after '" + before + '\''));
+  }
+
+  /**
+   * Creates an error at the current input position.
+   * @param message error message
+   * @return error
+   */
+  PatternSyntaxException error(final String message) {
+    final int p = Math.min(pos, input.length);
+    return new PatternSyntaxException(message, string(input), string(input, 0, p).length());
   }
 
   /**
    * Character-class state.
    * @return token kind
    */
-  private int inClass() {
-    final byte fst = first;
-    first = 0;
-    final int curr = next(skipCmt);
-    switch(curr) {
-      case '\\': return escape();
-      case '^':
-        if(fst == 1) {
-          first = -1;
-          return NEG;
-        }
-        return CHAR;
-      case '[':
+  private Kind inClass() {
+    return switch(next(skipCmt)) {
+      case '\\' -> escape();
+      case '[' -> {
         state++;
-        first = 1;
-        return BR_OPEN;
-      case ']':
+        yield BR_OPEN;
+      }
+      case ']' -> {
         state--;
-        return BR_CLOSE;
-      case '-':
-        return pos < input.length && input[pos] == '[' ? TO : CHAR;
-    }
-    return CHAR;
+        yield BR_CLOSE;
+      }
+      case '-' -> pos < input.length && input[pos] == '[' ? TO : CHAR;
+      default -> CHAR;
+    };
   }
 
   /**
    * Quantifier state.
    * @return token kind
    */
-  private int inQuantifier() {
+  private Kind inQuantifier() {
     final int curr = next(skipCmt);
     if(curr == ',') return COMMA;
     if(curr == '}') {
       state = 0;
       return QUANT_CLOSE;
     }
-    if(curr < '0' || curr > '9') throw error("{", curr);
+    if(!digit(curr)) throw error(curr);
     final int il = input.length;
-    while(pos < il) {
-      final byte b = input[pos];
-      if(b < '0' || b > '9') break;
-      tb.add(b);
-      pos++;
-    }
-    payload = tb.toString();
+    while(pos < il && digit(input[pos])) tb.add(input[pos++]);
     return NUMBER;
   }
 
   /**
-   * Calculates line and column position of the current match.
-   * @param start start position
-   * @return line and column positions
+   * Returns the next token.
+   * @return token
    */
-  private int[] lineCol(final int start) {
-    final int[] lc = new int[4];
-    if(lines != null) {
-      final int ls = lines.size();
-      int ln = 0, st = 0;
-      for(int i = 0; i < 2; i++) {
-        final int curr = i == 0 ? start : pos;
-        while(ln < ls && lines.get(ln) < curr) {
-          st = lines.get(ln);
-          ln++;
-        }
-        lc[i] = ln + 1;
-        lc[i + 2] = curr - st + 1;
-      }
-    } else {
-      lc[0] = lc[1] = 1;
-      lc[2] = start;
-      lc[3] = pos;
-    }
-    return lc;
-  }
-
-  @Override
-  public Token getNextToken() {
-    if(pos >= input.length) return new Token(EOF);
-    final int start = pos;
-    payload = null;
-    final int type = state > 0 ? inClass() : state < 0 ? inQuantifier() : normal();
-    final Token tok = new RegExToken(type, start, tb.toString());
+  Symbol token() {
+    if(pos >= input.length) return new Symbol(EOF, "");
+    final Kind kind = state > 0 ? inClass() : state < 0 ? inQuantifier() : normal();
+    final Symbol symbol = new Symbol(kind, tb.toString());
     tb.size(0);
-    return tok;
-  }
-
-  /**
-   * Parser token.
-   * @author Leo Woerteler
-   */
-  class RegExToken extends Token {
-    /** the token's payload. */
-    private final Object obj = payload;
-    /**
-     * Constructor.
-     * @param k token kind
-     * @param start start of the token
-     * @param img image string
-     */
-    RegExToken(final int k, final int start, final String img) {
-      kind = k;
-      image = img;
-      final int[] lc = lineCol(start);
-      beginLine = lc[0];
-      endLine = lc[1];
-      beginColumn = lc[2];
-      endColumn = lc[3];
-    }
-
-    @Override
-    public Object getValue() {
-      return obj;
-    }
+    return symbol;
   }
 }

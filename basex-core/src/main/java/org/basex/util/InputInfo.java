@@ -3,6 +3,7 @@ package org.basex.util;
 import java.util.*;
 
 import org.basex.query.*;
+import org.basex.query.util.*;
 import org.basex.query.value.type.*;
 
 /**
@@ -19,8 +20,8 @@ public final class InputInfo {
   private final String path;
   /** Enclosing declaration (can be {@code null}). */
   private final String decl;
-  /** Static context (can be {@code null}). */
-  private StaticContext sc;
+  /** Statically known namespaces (can be {@code null}). */
+  private final NSScope ns;
   /** Input string as codepoints (can be {@code null}). */
   private int[] input;
   /** Line number ({@code 0} if not initialized). */
@@ -39,14 +40,14 @@ public final class InputInfo {
   /**
    * Constructor.
    * @param parser input parser, containing information on the current parsing state
-   * @param sc static context (can be {@code null})
+   * @param ns statically known namespaces (can be {@code null})
    * @param decl enclosing declaration (can be {@code null})
    */
-  public InputInfo(final InputParser parser, final StaticContext sc, final String decl) {
+  public InputInfo(final InputParser parser, final NSScope ns, final String decl) {
     input = parser.input;
     path = parser.path;
     column = parser.pos;
-    this.sc = sc;
+    this.ns = ns;
     this.decl = decl;
     internal = false;
   }
@@ -73,6 +74,7 @@ public final class InputInfo {
     this.line = line;
     column = col;
     this.decl = decl;
+    ns = null;
     internal = false;
   }
 
@@ -84,7 +86,7 @@ public final class InputInfo {
     // no lock: positions of light-weight errors are never reported
     path = info.path;
     decl = info.decl;
-    sc = info.sc;
+    ns = info.ns;
     input = info.input;
     line = info.line;
     column = info.column;
@@ -122,7 +124,15 @@ public final class InputInfo {
    * @return static context (can be {@code null})
    */
   public StaticContext sc() {
-    return sc;
+    return ns != null ? ns.sc : null;
+  }
+
+  /**
+   * Returns the statically known namespaces.
+   * @return namespaces (can be {@code null})
+   */
+  public NSScope ns() {
+    return ns;
   }
 
   /**

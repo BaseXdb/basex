@@ -24,7 +24,7 @@ public final class BaseXFileChooser {
     /** Open file.              */ FOPEN,
     /** Open file or directory. */ FDOPEN,
     /** Open directory.         */ DOPEN,
-    /** Save file.              */ FSAVE,
+    /** Save file.              */ FSAVE
   }
 
   /** Reference to parent window (of type {@link BaseXDialog} or {@link GUI}). */

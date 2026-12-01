@@ -1,8 +1,5 @@
 package org.basex.query.func.fn;
 
-import static org.basex.query.QueryText.*;
-import static org.basex.util.Token.*;
-
 import org.basex.query.*;
 import org.basex.query.func.*;
 import org.basex.query.value.*;
@@ -19,14 +16,11 @@ import org.basex.util.list.*;
 public final class FnInScopePrefixes extends StandardFunc {
   @Override
   public Value value(final QueryContext qc) throws QueryException {
-    final Atts atts = toElem(arg(0), qc).nsScope(qc).add(XML, XML_URI);
+    final Atts atts = toElem(arg(0), qc).nsScopeXML();
 
     final int as = atts.size();
     final TokenList tl = new TokenList();
-    for(int a = 0; a < as; a++) {
-      final byte[] key = atts.name(a);
-      if(key.length + atts.value(a).length != 0) tl.add(key);
-    }
+    for(int a = 0; a < as; a++) tl.add(atts.name(a));
     return StrSeq.get(tl);
   }
 }

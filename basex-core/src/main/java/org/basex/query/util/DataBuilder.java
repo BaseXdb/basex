@@ -251,8 +251,8 @@ public final class DataBuilder {
 
     // add new namespaces
     final QNm qname = node.qname();
-    Atts ns = par == -1 ? node.nsScope(null) : node.namespaces();
-    if(noPreserve) ns = used(node, qname, ns);
+    Atts ns = par == -1 ? node.nsScope() : node.namespaces();
+    if(noPreserve) ns = node.usedNamespaces(ns);
     data.nspaces.open(last, ns);
 
     // collect node properties
@@ -283,25 +283,6 @@ public final class DataBuilder {
     // update size if additional nodes have been added by the descendants
     if(size != cPre - pre) data.size(last, Data.ELEM, cPre - pre);
     return cPre;
-  }
-
-  /**
-   * Returns the namespaces that are used by the name of an element or its attributes.
-   * @param node element
-   * @param qname name of the element
-   * @param ns namespaces
-   * @return used namespaces
-   */
-  private static Atts used(final XNode node, final QNm qname, final Atts ns) {
-    final Atts used = new Atts();
-    final int size = ns.size();
-    for(int n = 0; n < size; n++) {
-      final byte[] prefix = ns.name(n);
-      boolean use = qname.eqPrefix(prefix);
-      for(final GNode attr : node.attributeIter()) use |= attr.qname().eqPrefix(prefix);
-      if(use) used.add(prefix, ns.value(n));
-    }
-    return used;
   }
 
   /**

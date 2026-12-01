@@ -35,7 +35,7 @@ final class DialogFT extends DialogIndex {
 
   /** Full-text indexing. */
   private final BaseXCheckBox[] check = new BaseXCheckBox[FLAGS];
-    /** Full-text language. */
+  /** Full-text language. */
   private final BaseXCombo language;
   /** Path to Full-text stopword list. */
   private final BaseXTextField swpath;

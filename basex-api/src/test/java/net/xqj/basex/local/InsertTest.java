@@ -41,7 +41,7 @@ public final class InsertTest extends XQJBaseTest {
   /**
    * Testing regular insert.
    * @throws XQException query exception
-   **/
+   */
   @Test public void testInsert() throws XQException {
     final XQConnection2 xqc2 = (XQConnection2) xqc;
 
@@ -53,7 +53,7 @@ public final class InsertTest extends XQJBaseTest {
   /**
    * Testing insert via ADD strategy.
    * @throws XQException query exception
-   **/
+   */
   @Test public void testAdd() throws XQException {
     final XQConnection2 xqc2 = (XQConnection2) xqc;
     xqc2.insertItem(URI, createDocument("<e>a</e>"), options(ADD));
@@ -68,7 +68,7 @@ public final class InsertTest extends XQJBaseTest {
   /**
    * Testing insert via PUT strategy.
    * @throws XQException query exception
-   **/
+   */
   @Test public void testPut() throws XQException {
     final XQConnection2 xqc2 = (XQConnection2) xqc;
     xqc2.insertItem(URI, createDocument("<e>a</e>"), options(PUT));
@@ -83,7 +83,7 @@ public final class InsertTest extends XQJBaseTest {
   /**
    * Testing insert via PUT BINARY strategy.
    * @throws XQException query exception
-   **/
+   */
   @Test public void testPutBinary() throws XQException {
     final XQConnection2 xqc2 = (XQConnection2) xqc;
     xqc2.insertItem(URI, createDocument("<e>a</e>"), options(BINARYPUT));

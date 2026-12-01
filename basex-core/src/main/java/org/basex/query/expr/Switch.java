@@ -38,8 +38,13 @@ public final class Switch extends ASwitch<SwitchGroup> {
   }
 
   @Override
-  Switch rebuild() {
-    return new Switch(info, cond, groups);
+  Switch rebuild(final SwitchGroup[] grps) {
+    return new Switch(info, cond, grps);
+  }
+
+  @Override
+  SwitchGroup copy(final SwitchGroup group, final Expr expr) {
+    return group.copy(expr);
   }
 
   @Override
@@ -88,7 +93,7 @@ public final class Switch extends ASwitch<SwitchGroup> {
    * @return map from strings to group indexes, or {@code null}
    */
   private TokenIntMap index() {
-    if(info == null || sc().collation != null) return null;
+    if(defaultCollation() != null) return null;
     int size = 0;
     for(final SwitchGroup group : groups) {
       final Expr[] exprs = group.exprs;

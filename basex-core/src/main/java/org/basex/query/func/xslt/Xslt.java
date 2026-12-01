@@ -61,20 +61,15 @@ public final class Xslt {
       if(Reflect.find(impl) == null) continue;
 
       if(SAXONS.contains(impl)) {
-        // Saxon: assign to system property, retrieve edition and XSL version
+        // Saxon: assign to system property, retrieve edition
         processor = "Saxon";
         version = "3.0";
         if(!impl.equals(property)) System.setProperty(clazz, impl);
-        try {
-          final Class<?> vrsn = Class.forName("net.sf.saxon.Version");
-          final Object se = vrsn.getField("softwareEdition").get(null);
-          if(se != null) processor += " " + se;
-          final Object xsl = vrsn.getMethod("getXSLVersionString").invoke(null);
-          if(xsl != null) version = xsl.toString();
-        } catch(final ReflectiveOperationException ex) {
-          Util.debug(ex);
-        }
         s9api = ExternalLib.SAXON.available();
+        if(s9api) {
+          final String edition = XsltSaxon.edition();
+          if(edition != null) processor += " " + edition;
+        }
       } else {
         // unknown: assign classpath
         processor = impl;

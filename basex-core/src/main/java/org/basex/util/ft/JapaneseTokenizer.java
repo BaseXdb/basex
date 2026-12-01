@@ -4,7 +4,6 @@ import static org.basex.util.Token.*;
 import static org.basex.util.FTToken.*;
 import static org.basex.util.ft.FTFlag.*;
 
-import java.lang.reflect.*;
 import java.util.*;
 
 import org.basex.io.*;
@@ -17,9 +16,6 @@ import org.basex.util.*;
  * @author Toshio HIRAI
  */
 final class JapaneseTokenizer extends Tokenizer {
-  /** Flag available. */
-  private static boolean available;
-
   /** Name of Japanese dictionary. */
   private static final String LANG = "ja";
 
@@ -53,16 +49,8 @@ final class JapaneseTokenizer extends Tokenizer {
   /** Constant of Feature(Noun). */
   private static final String MEISHI_FEATURE = "\u540D\u8A5E,*,*,*,*,*,*,*,*";
 
-  /** Igo instance. */
-  private static Object tagger;
-  /** Parse method. */
-  private static Method parse;
-  /** Surface field. */
-  private static Field surfaceField;
-  /** Feature field. */
-  private static Field featureField;
-  /** Start field. */
-  private static Field startField;
+  /** Igo tagger (can be {@code null}). */
+  private static IgoTagger tagger;
 
   /** Token iterator. */
   private Iterator<Morpheme> tokens;
@@ -87,19 +75,12 @@ final class JapaneseTokenizer extends Tokenizer {
   private boolean sc;
 
   static {
-    final Class<?> clz = Reflect.find(ExternalLib.IGO.clazz());
-    if(clz != null) {
+    if(ExternalLib.IGO.available()) {
       IOFile dic = new IOFile(LANG);
       if(!dic.exists()) dic = new IOFile(Prop.HOMEDIR, "etc/" + LANG);
       if(dic.exists()) {
         try {
-          tagger = clz.getConstructor(String.class).newInstance(dic.path());
-          parse = clz.getMethod("parse", CharSequence.class);
-          final Class<?> morpheme = Class.forName("net.reduls.igo.Morpheme");
-          surfaceField = morpheme.getField("surface");
-          featureField = morpheme.getField("feature");
-          startField = morpheme.getField("start");
-          available = true;
+          tagger = new IgoTagger(dic.path());
         } catch(final Exception ex) {
           Util.debug(ex);
           Util.debugln("Could not initialize Igo Japanese lexer.");
@@ -113,7 +94,7 @@ final class JapaneseTokenizer extends Tokenizer {
    * @return result of check
    */
   static boolean available() {
-    return available;
+    return tagger != null;
   }
 
   /**
@@ -138,42 +119,37 @@ final class JapaneseTokenizer extends Tokenizer {
     if(wc) { // convert wide-space to space
       source = source.replace('\u3000', '\u0020');
     }
-    final ArrayList<?> morpheme = (ArrayList<?>) Reflect.invoke(parse, tagger, source);
+    final ArrayList<IgoTagger.Token> morpheme = tagger.parse(source);
     final ArrayList<Morpheme> list = new ArrayList<>();
-    try {
-      int prev = 0;
-      final int ms = morpheme.size();
-      for(int i = 0; i < ms; i++) {
-        final Object m = morpheme.get(i);
-        final String srfc = surfaceField.get(m).toString();
-        final String ftr = featureField.get(m).toString();
-        final int strt = startField.getInt(m);
-        if(i != 0) {
-          final int l = strt - prev;
-          if(l != 0) {
-            list.add(new Morpheme(
-                source.substring(strt - 1, strt + l - 1), KIGOU_FEATURE)
-            );
-          }
+    int prev = 0;
+    final int ms = morpheme.size();
+    for(int i = 0; i < ms; i++) {
+      final IgoTagger.Token m = morpheme.get(i);
+      final String srfc = m.surface();
+      final int strt = m.start();
+      if(i != 0) {
+        final int l = strt - prev;
+        if(l != 0) {
+          list.add(new Morpheme(
+              source.substring(strt - 1, strt + l - 1), KIGOU_FEATURE)
+          );
         }
-        prev = srfc.length() + strt;
-
-        // separates continuous mark (ASCII)
-        boolean cont = true;
-        final ArrayList<Morpheme> marks = new ArrayList<>();
-        final int sl = srfc.length();
-        for(int s = 0; s < sl; s++) {
-          final String c = String.valueOf(srfc.charAt(s));
-          final byte[] t = token(c);
-          if(t.length != 1 || letter(t[0]) || digit(t[0])) cont = false;
-          else marks.add(new Morpheme(c, KIGOU_FEATURE));
-        }
-
-        if(cont) list.addAll(marks);
-        else list.add(new Morpheme(srfc, ftr));
       }
-    } catch(final Exception ex) {
-      Util.errln(Util.className(this) + ": " + ex);
+      prev = srfc.length() + strt;
+
+      // separates continuous mark (ASCII)
+      boolean cont = true;
+      final ArrayList<Morpheme> marks = new ArrayList<>();
+      final int sl = srfc.length();
+      for(int s = 0; s < sl; s++) {
+        final String c = String.valueOf(srfc.charAt(s));
+        final byte[] t = token(c);
+        if(t.length != 1 || letter(t[0]) || digit(t[0])) cont = false;
+        else marks.add(new Morpheme(c, KIGOU_FEATURE));
+      }
+
+      if(cont) list.addAll(marks);
+      else list.add(new Morpheme(srfc, m.feature()));
     }
     tokenList = list;
     tokens = list.iterator();

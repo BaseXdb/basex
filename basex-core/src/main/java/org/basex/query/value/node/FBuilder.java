@@ -16,9 +16,7 @@ import org.basex.util.options.*;
  */
 public final class FBuilder {
   /** Empty namespace array. */
-  private static final Atts NO_NAMESPACES = new Atts(0);
-  /** Empty node array. */
-  private static final FNode[] NO_NODES = {};
+  public static final Atts NO_NAMESPACES = new Atts(0);
 
   /** Parent node (can be {@code null}). */
   public FNode root;
@@ -82,6 +80,16 @@ public final class FBuilder {
   }
 
   /**
+   * Replaces an attribute or child node and assigns the new parent.
+   * @param index index of the node to be replaced
+   * @param node new node
+   */
+  public void replace(final int index, final GNode node) {
+    (node.kind() == Kind.ATTRIBUTE ? attributes : children).set(index, node);
+    ((XNode) node).parent(root);
+  }
+
+  /**
    * Creates and adds a text node if the specified value is not {@code null} and non-empty.
    * @param value value of text node (can be {@code null})
    * @return self reference
@@ -126,6 +134,8 @@ public final class FBuilder {
    * @return self reference
    */
   public FBuilder ns(final byte[] prefix, final byte[] uri) {
+    // the xml binding is always in scope
+    if(eq(prefix, XML)) return this;
     if(namespaces == null) namespaces = new Atts();
     namespaces.add(prefix, uri);
     return this;
@@ -173,8 +183,8 @@ public final class FBuilder {
    */
   public FNode finish() {
     final Atts ns = namespaces != null ? namespaces.optimize() : NO_NAMESPACES;
-    final GNode[] at = attributes != null ? attributes.finish() : NO_NODES;
-    final GNode[] ch = children != null ? children.finish() : NO_NODES;
+    final GNode[] at = attributes != null ? attributes.finish() : FNode.NO_NODES;
+    final GNode[] ch = children != null ? children.finish() : FNode.NO_NODES;
     return root instanceof final FElem felem ? felem.finish(ns, nsInherited, at, ch) :
       ((FDoc) root).finish(ch);
   }

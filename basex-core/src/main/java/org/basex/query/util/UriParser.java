@@ -128,6 +128,7 @@ public final class UriParser {
   private static final String FRAGMENT = "(?<fragment>" + chars(PCHAR_CHARS + "/?") + "*+)";
 
   /**
+   * Pattern for URI references.
    * <pre>
    * URI-reference = URI / relative-ref
    * URI           = scheme ":" hier-part [ "?" query ] [ "#" fragment ]
@@ -147,11 +148,11 @@ public final class UriParser {
    * URI-Reference = ( scheme ":" hier-part / relative-part )
    *                 [ "?" query ] [ "#" fragment ]
    *               = [ scheme ":" ]
-   *                 ( (?<=:) hier-part / (?<!:) relative-part )
+   *                 ( (?&lt;=:) hier-part / (?&lt;!:) relative-part )
    *                 [ "?" query ] [ "#" fragment ]
    *               = [ scheme ":" ]
-   *                 [ "//" authority path-abempty / path-absolute / ( (?<=:) path-rootless /
-   *                   (?<!:) path-noscheme ) ]
+   *                 [ "//" authority path-abempty / path-absolute / ( (?&lt;=:) path-rootless /
+   *                   (?&lt;!:) path-noscheme ) ]
    *                 [ "?" query ] [ "#" fragment ]
    * </pre>
    */

@@ -6,11 +6,8 @@ import java.util.function.*;
 
 import org.basex.data.*;
 import org.basex.query.*;
-import org.basex.query.expr.path.*;
-import org.basex.query.iter.*;
 import org.basex.query.value.type.*;
 import org.basex.util.*;
-import org.basex.util.hash.*;
 import org.basex.util.list.*;
 import org.w3c.dom.*;
 
@@ -75,7 +72,7 @@ public final class FDoc extends FNode {
    */
   public static FBuilder build(final String uri, final DocumentFragment doc) {
     final FBuilder builder = build(Token.token(uri));
-    children(doc, builder, new TokenObjectMap<>());
+    children(doc, builder, new Atts());
     return builder;
   }
 
@@ -95,8 +92,8 @@ public final class FDoc extends FNode {
   }
 
   @Override
-  public BasicNodeIter childIter(final Test test, final boolean descendant) {
-    return iter(children, descendant ? null : test);
+  GNode[] children() {
+    return children;
   }
 
   @Override

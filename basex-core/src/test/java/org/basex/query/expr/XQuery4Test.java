@@ -44,6 +44,12 @@ public final class XQuery4Test extends SandboxTest {
     error("declare context value := 1; declare context item := 2; .", DUPLVALUE);
     error("declare context item := 1; declare context item := 2; .", DUPLVALUE);
     error("declare context item := 1; declare context item := 2; .", DUPLVALUE);
+
+    // coercion of external values: static context of the declaration
+    query("xquery:eval('declare context value as xs:numeric external; . + 1', "
+        + "{ '': xs:untypedAtomic('1') })", 2);
+    query("xquery:eval('declare context value as fn(xs:integer) as item()* external; "
+        + "inspect:static-context(., \"ordering\")', { '': { 1: 'a' } })", "ordered");
   }
 
   /** Lookup operator. */

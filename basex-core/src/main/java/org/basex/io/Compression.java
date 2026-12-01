@@ -1,7 +1,6 @@
 package org.basex.io;
 
 import java.io.*;
-import java.lang.reflect.*;
 import java.util.*;
 import java.util.zip.*;
 
@@ -125,8 +124,12 @@ public enum Compression {
    * @throws IOException I/O exception
    */
   public InputStream input(final InputStream is) throws IOException {
-    return this == GZIP ? new GZIPInputStream(is) :
-      (InputStream) create(lib.clazz(), new Class<?>[] { InputStream.class }, is);
+    check();
+    return switch(this) {
+      case GZIP -> new GZIPInputStream(is);
+      case ZSTD -> ZstdStreams.input(is);
+      case XZ -> XzStreams.input(is);
+    };
   }
 
   /**
@@ -136,42 +139,22 @@ public enum Compression {
    * @throws IOException I/O exception
    */
   public OutputStream output(final OutputStream os) throws IOException {
+    check();
     return switch(this) {
       case GZIP -> new GZIPOutputStream(os);
-      case ZSTD -> (OutputStream) create("io.airlift.compress.zstd.ZstdOutputStream",
-          new Class<?>[] { OutputStream.class }, os);
-      case XZ -> {
-        final Object options = create("org.tukaani.xz.LZMA2Options", new Class<?>[0]);
-        yield (OutputStream) create("org.tukaani.xz.XZOutputStream",
-            new Class<?>[] { OutputStream.class, options.getClass().getSuperclass() }, os, options);
-      }
+      case ZSTD -> ZstdStreams.output(os);
+      case XZ -> XzStreams.output(os);
     };
   }
 
   /**
-   * Creates an instance of a library class.
-   * @param name class name
-   * @param types constructor parameter types
-   * @param args constructor arguments
-   * @return instance
+   * Checks if the required library is available.
    * @throws IOException I/O exception
    */
-  private Object create(final String name, final Class<?>[] types, final Object... args)
-      throws IOException {
+  private void check() throws IOException {
     final String missing = missing();
     if(missing != null) throw new IOException(Util.info("% compression has unmet requirement: %",
         this, missing));
-    final Class<?> clazz = Reflect.find(name);
-    if(clazz == null) throw new IOException(Util.info("% compression requires missing class: %",
-        this, name));
-    try {
-      return clazz.getConstructor(types).newInstance(args);
-    } catch(final InvocationTargetException ex) {
-      final Throwable cause = ex.getCause();
-      throw cause instanceof final IOException io ? io : new IOException(cause);
-    } catch(final ReflectiveOperationException ex) {
-      throw new IOException(ex);
-    }
   }
 
   @Override

@@ -6,6 +6,7 @@ import static org.basex.util.Token.normalize;
 
 import java.io.*;
 import java.util.*;
+import java.util.function.*;
 import java.util.regex.*;
 
 import javax.xml.namespace.*;
@@ -100,7 +101,7 @@ public final class QNm extends Item {
    * @param uri namespace URI (can be {@code null}, or an empty or non-empty string)
    */
   public QNm(final byte[] prefix, final byte[] local, final byte[] uri) {
-    this(prefix.length > 0 ? concat(prefix, cpToken(':'), token(local)) : local, uri);
+    this(name(prefix, local), uri);
   }
 
   /**
@@ -115,24 +116,11 @@ public final class QNm extends Item {
   }
 
   /**
-   * Constructor, binding a statically or dynamically known namespace.
-   * If no namespace is found, the namespace URI is set to {@code null}.
-   * @param name name (possibly prefixed)
-   * @param qc query context
-   * @param sc static context
-   */
-  public QNm(final byte[] name, final QueryContext qc, final StaticContext sc) {
-    this(name);
-    uri(qc.ns.resolve(prefix(), sc));
-  }
-
-  /**
    * Constructor for converting a Java QName.
    * @param name qname
    */
   public QNm(final QName name) {
-    this(token(name.getPrefix().isEmpty() ? name.getLocalPart() :
-      concat(name.getPrefix(), cpToken(':'), name.getLocalPart())), token(name.getNamespaceURI()));
+    this(token(name.getPrefix()), name.getLocalPart(), token(name.getNamespaceURI()));
   }
 
   @Override
@@ -274,13 +262,12 @@ public final class QNm extends Item {
   public int compare(final Item item, final Collation coll, final boolean transitive,
       final QueryContext qc, final InputInfo ii) throws QueryException {
     final QNm qnm;
-    final StaticContext sc = ii != null ? ii.sc() : null;
     if(item instanceof final QNm q) {
       qnm = q;
-    } else if(item.type.isUntyped() && sc != null) {
+    } else if(item.type.isUntyped() && ii != null && ii.ns() != null) {
       final byte[] nm = trim(item.string(ii));
       if(!XMLToken.isQName(nm)) throw FUNCCAST_X_X_X.get(ii, item.type, type, item);
-      qnm = qc != null ? new QNm(nm, qc, sc) : new QNm(nm, sc);
+      qnm = new QNm(nm, ii.ns().uri(Token.prefix(nm)));
       if(!qnm.hasURI() && qnm.hasPrefix()) throw NSDECL_X.get(ii, qnm.prefix());
     } else {
       throw compareError(this, item, ii);
@@ -319,7 +306,7 @@ public final class QNm extends Item {
    * @return name as token
    */
   public byte[] withLocal(final byte[] lcl) {
-    return prefix == -1 ? lcl : concat(prefix(), cpToken(':'), lcl);
+    return name(prefix(), lcl);
   }
 
   /**
@@ -365,7 +352,7 @@ public final class QNm extends Item {
     final byte[] u = uri();
     if(ns != null && Token.eq(u, ns)) return local();
     final byte[] p = NSGlobal.prefix(u);
-    return p.length != 0 ? concat(p, cpToken(':'), local()) : unique();
+    return p.length != 0 ? name(p, local()) : unique();
   }
 
   /**
@@ -422,47 +409,65 @@ public final class QNm extends Item {
   // STATIC METHODS ===============================================================================
 
   /**
-   * Converts a value to a QName.
+   * Converts a value to a QName, binding statically declared namespaces.
    * @param value value to parse
-   * @param qc query context (can be {@code null})
+   * @param dflt default namespace (can be {@code null})
    * @param sc static context (can be {@code null})
    * @return QName
    * @throws QueryException query exception
    */
-  public static QNm parse(final byte[] value, final QueryContext qc, final StaticContext sc)
+  public static QNm parse(final byte[] value, final byte[] dflt, final StaticContext sc)
       throws QueryException {
-    return parse(value, null, qc, sc, null);
+    return parse(value, dflt, sc != null ? sc.ns::resolveStatic : prefix -> null, null);
+  }
+
+  /**
+   * Converts a value to a QName, binding namespaces known at the input position.
+   * @param value value to parse
+   * @param dflt default namespace (can be {@code null})
+   * @param info input info
+   * @return QName
+   * @throws QueryException query exception
+   */
+  public static QNm parse(final byte[] value, final byte[] dflt, final InputInfo info)
+      throws QueryException {
+    final NSScope ns = info.ns();
+    return parse(value, dflt, ns != null ? ns::uri : prefix -> null, info);
   }
 
   /**
    * Converts a value to a QName.
    * @param value value to parse
    * @param dflt default namespace (can be {@code null})
-   * @param qc query context (can be {@code null})
-   * @param sc static context (can be {@code null})
+   * @param uris resolves the URI of a namespace prefix ({@code null} if the prefix is unbound)
    * @param info input info (can be {@code null})
    * @return QName
    * @throws QueryException query exception
    */
-  public static QNm parse(final byte[] value, final byte[] dflt, final QueryContext qc,
-      final StaticContext sc, final InputInfo info) throws QueryException {
+  private static QNm parse(final byte[] value, final byte[] dflt,
+      final UnaryOperator<byte[]> uris, final InputInfo info) throws QueryException {
 
     final byte[][] parsed = parseExpanded(value, false);
     if(parsed != null) return new QNm(parsed[0], parsed[1]);
 
-    byte[] uri = null;
-    final int i = indexOf(value, ':');
-    if(i == -1) {
-      uri = dflt;
-    } else {
-      final byte[] prefix = substring(value, 0, i);
-      if(qc != null) uri = qc.ns.resolve(prefix, sc);
-      else if(sc != null) uri = sc.ns.resolveStatic(prefix);
+    final byte[] prefix = Token.prefix(value);
+    byte[] uri = dflt;
+    if(prefix.length != 0) {
+      uri = uris.apply(prefix);
       if(uri == null) throw NOURI_X.get(info, prefix);
     }
-    if(XMLToken.isQName(value)) return new QNm(value, uri);
+    if(!XMLToken.isQName(value)) throw INVNAME_X.get(info, value);
+    return new QNm(value, uri);
+  }
 
-    throw INVNAME_X.get(info, value);
+  /**
+   * Returns a name with an optional prefix.
+   * @param prefix prefix (can be empty)
+   * @param local local name
+   * @return name
+   */
+  public static byte[] name(final byte[] prefix, final byte[] local) {
+    return prefix.length > 0 ? concat(prefix, cpToken(':'), local) : local;
   }
 
   /**
