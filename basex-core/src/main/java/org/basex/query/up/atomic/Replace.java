@@ -94,9 +94,9 @@ final class Replace extends StructuralUpdate {
         final byte[] srcName = src.name(s, sk);
         final byte[] trgName = data.name(t, tk);
         if(!eq(srcName, trgName)) {
-          // with namespaces, only processing instructions can be renamed
-          if(ns && sk != Data.PI) return false;
-          valueUpdates.add(Rename.getInstance(data, t, srcName, EMPTY));
+          // the namespace URIs of elements and attributes are checked below
+          valueUpdates.add(Rename.getInstance(data, t, srcName,
+              sk == Data.PI ? EMPTY : src.qname(s, sk)[1]));
         }
         switch(sk) {
           case Data.ELEM -> {
