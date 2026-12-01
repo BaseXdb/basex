@@ -1065,7 +1065,7 @@ public final class NamespaceTest extends SandboxTest {
         "</b></a>");
   }
 
-  /** Undeclared prefixes (XML 1.1) and elements that do not inherit the prefixes of their parent. */
+  /** Undeclared prefixes (XML 1.1) and elements that do not inherit parent prefixes. */
   @Test public void undeclarations() {
     final String parsed = PARSE_XML.args("<?xml version='1.1'?>"
         + "<a xmlns:p='urn:p'><b xmlns:p=''><c/></b></a>");
