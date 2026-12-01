@@ -102,7 +102,7 @@ public final class MapTest extends SandboxTest {
     query(f + "record()) { $m instance of map(xs:integer, xs:integer) }; local:f({})", true);
 
     // maps and records are functions that take an atomic argument
-    final String fn = ") { $m instance of fn(xs:string) as xs:integer? }; "
+    final String fn = ") { $m instance of fn(xs:anyAtomicType) as xs:integer? }; "
         + "local:f({ 'a': 1 }), local:f({ 'a': 1e0 })";
     query(f + "map(xs:string, xs:numeric)" + fn, "true\nfalse");
     query(f + "record(a as xs:numeric)" + fn, "true\nfalse");
