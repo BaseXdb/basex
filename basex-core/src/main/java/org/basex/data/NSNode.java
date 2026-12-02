@@ -266,13 +266,14 @@ final class NSNode {
   }
 
   /**
-   * Recursively deletes the specified namespace URI reference.
+   * Deletes the binding of the specified prefix.
    * @param sets sets of prefix/namespace URI pairs
-   * @param uriId namespace URI reference
+   * @param prefixId prefix reference
+   * @return {@code true} if bindings remain
    */
-  void delete(final NSSets sets, final int uriId) {
-    for(int c = 0; c < size; c++) nodes[c].delete(sets, uriId);
-    setId = sets.delete(setId, uriId);
+  boolean deletePrefix(final NSSets sets, final int prefixId) {
+    setId = sets.deletePrefix(setId, prefixId);
+    return setId != 0;
   }
 
   /**
@@ -281,8 +282,10 @@ final class NSNode {
    * @param diff value to subtract from PRE value
    */
   void decrementPre(final int start, final int diff) {
-    if(pre >= start + diff) pre -= diff;
-    for(int c = 0; c < size; c++) nodes[c].decrementPre(start, diff);
+    final int end = start + diff;
+    if(pre >= end) pre -= diff;
+    // skip children whose subtrees precede the next child that is not shifted
+    for(int c = Math.max(0, find(end)); c < size; c++) nodes[c].decrementPre(start, diff);
   }
 
   /**

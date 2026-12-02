@@ -1656,6 +1656,36 @@ public final class UpdateTest extends SandboxTest {
     query("/t/@* ! name()", "ns0_1:a");
   }
 
+  /** Copies with copy-namespaces no-preserve declare the namespaces of their names. */
+  @Test public void copyNoPreserve() {
+    final String no = "declare copy-namespaces no-preserve, inherit; copy $c := ";
+    query(no + PARSE_XML.args("<r xmlns:p='P'><a><p:b/><d p:x='1'/></a></r>")
+        + "/r/a modify () return $c", "<a><p:b xmlns:p=\"P\"/><d xmlns:p=\"P\" p:x=\"1\"/></a>");
+    query(no + PARSE_XML.args("<r xmlns:p='P'><a><p:b/><p:c/></a></r>")
+        + "/r/a modify () return in-scope-prefixes($c/*[2])", "p\nxml");
+    query(no + PARSE_XML.args("<r xmlns:p='P'><a><p:b/><x><p:c/></x></a></r>")
+        + "/r/a modify () return in-scope-prefixes($c/x/*)", "p\nxml");
+    query(no + PARSE_XML.args("<r xmlns:p='P' xmlns:q='P'><a><p:b/><q:c/></a></r>")
+        + "/r/a modify () return in-scope-prefixes($c/*[2])", "q\nxml");
+  }
+
+  /** Inserted nodes do not inherit the namespaces of their new parent with no-inherit. */
+  @Test public void insertNoInherit() {
+    final String no = "declare copy-namespaces preserve, no-inherit; "
+        + "let $t := <t xmlns:p='urn:p' xmlns='urn:d'><u/></t> return ";
+    query(no + "(copy $c := $t modify insert node <x><y/></x> into $c return $c)//*:y "
+        + "! in-scope-prefixes(.)", "xml");
+    query(no + "(copy $c := $t modify replace node $c/*:u with <x/> return $c)/*:x "
+        + "! in-scope-prefixes(.)", "xml");
+    query(no + "copy $c := $t modify insert node <x/> into $c return $c",
+        "<t xmlns=\"urn:d\" xmlns:p=\"urn:p\"><u/><x xmlns=\"\"/></t>");
+    query("declare copy-namespaces preserve, no-inherit; "
+        + "(copy $c := <t xmlns:p='urn:p'><u/></t> modify replace node $c/u with <u/> "
+        + "return $c)/u ! in-scope-prefixes(.)", "xml");
+    query("(copy $c := <t xmlns:p='urn:p'/> modify insert node <x/> into $c return $c)/x "
+        + "! sort(in-scope-prefixes(.))", "p\nxml");
+  }
+
   /** Parentless copies keep the base URI of the original node. */
   @Test public void copyBaseUri() {
     final String uri = "http://x/y/doc.xml";

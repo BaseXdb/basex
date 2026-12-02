@@ -107,12 +107,6 @@ public final class FuncItem extends FItem implements Scope {
   }
 
   @Override
-  public boolean instanceOf(final Type tp, final boolean coerce) {
-    // the type of a function item is exact: functions of the same type are kept
-    return type.keptExact(tp, coerce);
-  }
-
-  @Override
   public int arity() {
     return params.length;
   }
@@ -129,7 +123,7 @@ public final class FuncItem extends FItem implements Scope {
 
   @Override
   public String paramString() {
-    return XQFunctionExpr.paramString(this, params.length);
+    return XQFunctionExpr.paramString(this, a -> false);
   }
 
   @Override
@@ -481,7 +475,7 @@ public final class FuncItem extends FItem implements Scope {
     final SeqType[] oldArgTypes = oldType.argTypes, newArgTypes = new SeqType[arity];
     for(int a = 0; a < arity; a++) {
       final SeqType at = argTypes[a], oat = oldArgTypes[a];
-      newArgTypes[a] = at.refines(oat) ? at : oat;
+      newArgTypes[a] = at.instanceOf(oat) ? at : oat;
     }
     final FuncType newType = FuncType.get(oldType.declType, newArgTypes);
     // coerce to refined function type

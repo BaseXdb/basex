@@ -59,6 +59,14 @@ public final class StaticVarRef extends ParseExpr {
   }
 
   /**
+   * Assigns a declared type to the referenced variable.
+   * @param st declared type
+   */
+  public void declType(final SeqType st) {
+    var.declType(st);
+  }
+
+  /**
    * Indicates if the referenced variable is bound to a value.
    * @return result of check
    */

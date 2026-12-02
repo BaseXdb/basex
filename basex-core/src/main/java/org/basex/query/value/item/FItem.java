@@ -7,7 +7,6 @@ import java.util.function.*;
 
 import org.basex.data.*;
 import org.basex.query.*;
-import org.basex.query.ann.*;
 import org.basex.query.expr.*;
 import org.basex.query.func.*;
 import org.basex.query.util.*;
@@ -83,17 +82,15 @@ public abstract class FItem extends Item implements XQFunction {
       final InputInfo ii) throws QueryException {
 
     final InputInfo info = info(ii);
-    if(ft.updating() && !annotations().contains(Annotation.UPDATING)) {
-      throw typeError(this, ft, info);
-    }
+    if(!ft.satisfiedBy(annotations())) throw typeError(this, ft, info);
     final SeqType[] argTypes = ft.argTypes;
     if(argTypes == null) return this;
 
     final int arity = arity(), nargs = argTypes.length;
     if(nargs < arity) throw arityError(this, arity, nargs, true, info);
 
-    // skip coercion if the function is kept
-    if(instanceOf(ft, true)) return this;
+    // matching functions are kept
+    if(instanceOf(ft)) return this;
 
     // create new compilation context and variable scope
     final VarScope vs = new VarScope();
@@ -138,7 +135,7 @@ public abstract class FItem extends Item implements XQFunction {
       Expr body = cc != null ? call.optimize(unlimited, cc) : call;
 
       // add type check if return types differ
-      if(declType != null && !body.seqType().keptBy(declType)) {
+      if(declType != null && !body.seqType().instanceOf(declType)) {
         body = new TypeCheck(ii, body, declType);
         if(cc != null) body = body.optimize(cc);
       }

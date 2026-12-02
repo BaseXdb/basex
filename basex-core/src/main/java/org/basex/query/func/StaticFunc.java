@@ -214,7 +214,7 @@ public final class StaticFunc extends StaticDecl implements XQFunction {
         for(int p = 0; p < pl; p++) {
           final Var param = params[p];
           final SeqType cst = callTypes[p], pst = param.seqType();
-          if(!cst.eq(pst) && cst.refines(pst)) {
+          if(!cst.eq(pst) && cst.instanceOf(pst)) {
             param.declType = cst;
             refined = true;
           }
@@ -246,7 +246,7 @@ public final class StaticFunc extends StaticDecl implements XQFunction {
       if(callTypes != null) {
         for(int p = 0; p < pl; p++) {
           final Var param = params[p];
-          if(callTypes[p].keptBy(param.seqType())) param.declType = null;
+          if(callTypes[p].instanceOf(param.seqType())) param.declType = null;
         }
       }
     }
@@ -273,11 +273,14 @@ public final class StaticFunc extends StaticDecl implements XQFunction {
   }
 
   /**
-   * Returns the minimum arity.
+   * Returns the minimum arity of function items that can be created from this function.
    * @return minimum arity
    */
-  public int minArity() {
-    return min;
+  public int minItemArity() {
+    // parameters after the arity of a function item must be optional
+    int a = defaults.length;
+    while(a > 0 && defaults[a - 1] != null) a--;
+    return a;
   }
 
   /**
@@ -311,7 +314,7 @@ public final class StaticFunc extends StaticDecl implements XQFunction {
 
   @Override
   public String paramString() {
-    return XQFunctionExpr.paramString(this, min);
+    return XQFunctionExpr.paramString(this, a -> defaults[a] != null);
   }
 
   @Override

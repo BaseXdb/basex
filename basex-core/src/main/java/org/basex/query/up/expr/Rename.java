@@ -52,7 +52,7 @@ public final class Rename extends Update {
 
       QNm newName = names.get(kind);
       if(newName == null) {
-        final CNode cname = element ? new CElem(info, false, name, new Atts(), new Atts()) :
+        final CNode cname = element ? new CElem(info, false, name, new Atts(), new Atts(), null) :
           attribute ? new CAttr(info, true, name, Empty.VALUE) :
           new CPI(info, false, name, Empty.VALUE);
         newName = ((XNode) cname.item(qc, info)).qname();

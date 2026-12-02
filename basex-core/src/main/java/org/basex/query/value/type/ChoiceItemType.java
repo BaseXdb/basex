@@ -50,13 +50,6 @@ public final class ChoiceItemType implements Type {
   }
 
   @Override
-  public Coercion coercion() {
-    Coercion coercion = Coercion.KEEP;
-    for(final Type tp : types) coercion = coercion.max(tp.coercion());
-    return coercion;
-  }
-
-  @Override
   public boolean attachable() {
     return false;
   }
@@ -102,9 +95,9 @@ public final class ChoiceItemType implements Type {
   }
 
   @Override
-  public boolean instance(final Item item, final boolean coerce) {
+  public boolean instance(final Item item) {
     for(final Type tp : types) {
-      if(tp.instance(item, coerce)) return true;
+      if(tp.instance(item)) return true;
     }
     return false;
   }

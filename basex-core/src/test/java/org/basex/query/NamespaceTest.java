@@ -134,6 +134,13 @@ public final class NamespaceTest extends SandboxTest {
       "<e a='{{lit}}'/>",
       "<e a=\"say \"\"hi\"\"\"/>",
       "<e a='{1}' xmlns:m='http://www.w3.org/2005/xpath-functions' b='{m:abs(-2)}'/>",
+      "<e a=\"{ for $i in 1 return <c>it's</c> }\"/>",
+      "<e a=\"{ if(true()) then <c>{{</c> else () }\"/>",
+      "<e a='{ <x><b>2</b></x>/(1 <b) }'/>",
+      "<e a='{ <x><b>1</b></x>/(1 instance of xs:integer? <b) }'/>",
+      "<e a='{ <x><b>1</b></x>/(1 instance of xs:integer+ <b) }'/>",
+      "<e a='{ <x><b>1</b></x>/(<b>0</b> <b) }'/>",
+      "<e a='{ 1 + <b>1</b> }'/>",
     }) query(query);
   }
 
@@ -945,6 +952,28 @@ public final class NamespaceTest extends SandboxTest {
   }
 
   /**
+   * Copies and adopts elements that inherit the namespaces of the enclosing constructor.
+   */
+  @Test public void contentNamespaces() {
+    final String scope = " ! string-join(sort(in-scope-prefixes(.)[. ne 'xml']) ! "
+        + "`{ . }={ namespace-uri-for-prefix(., $e) }`, ' ')";
+    query("<r xmlns:p='u'>{ (1, 2) ! <x/> }</r>", "<r xmlns:p=\"u\"><x/><x/></r>");
+    query("for $e in <r xmlns:p='u'>{ (1, 2) ! <x/> }</r>/x return $e" + scope, "p=u\np=u");
+    query("for $e in <r xmlns:p='u'><x/></r>/x return $e" + scope, "p=u");
+    // additional namespaces of the parent are inherited
+    query("for $e in <r xmlns:p='u'>{ namespace q { 'v' }, <x/> }</r>/x return $e" + scope,
+        "p=u q=v");
+    query("for $e in <r xmlns:p='u'>{ attribute { QName('v', 'q:a') } { }, <x/> }</r>/x "
+        + "return $e" + scope, "p=u q=v");
+    // the copy retains a prefix that is bound to another URI by the parent
+    query("for $e in <r xmlns:p='u'>{ element { QName('v', 'p:e') } { <x/> } }</r>/*/x "
+        + "return $e" + scope, "p=u");
+    // an adopted node keeps the namespaces of its original parent
+    query("let $x := <r xmlns:p='u'><x/></r>/x "
+        + "for $e in ((# db:copynode false #) { <w>{ $x }</w> })/x return $e" + scope, "p=u");
+  }
+
+  /**
    * Copies elements without default namespace into elements with default namespace.
    */
   @Test public void inheritedDefaultNamespace() {
@@ -1043,6 +1072,58 @@ public final class NamespaceTest extends SandboxTest {
         "</b></a>");
   }
 
+  /** Undeclared prefixes (XML 1.1) and elements that do not inherit parent prefixes. */
+  @Test public void undeclarations() {
+    final String parsed = PARSE_XML.args("<?xml version='1.1'?>"
+        + "<a xmlns:p='urn:p'><b xmlns:p=''><c/></b></a>");
+    query("in-scope-prefixes(" + parsed + "//c)", "xml");
+    query("namespace-uri-for-prefix('p', " + parsed + "//c)", "");
+    error("resolve-QName('p:x', " + parsed + "//c)", NSDECL_X);
+    query("(" + parsed + " update { insert node attribute { QName('urn:q', 'p:x') } { '' } "
+        + "into .//b })//b/@* ! namespace-uri()", "urn:q");
+    query("in-scope-prefixes(<x xmlns:p='urn:x'>{ " + parsed + "//b }</x>/b)", "p\nxml");
+
+    final String opts = " { 'version': '1.1', 'undeclare-prefixes': true() }";
+    final String noInherit = "declare copy-namespaces preserve, no-inherit; "
+        + "let $b := <b><c/></b> let $r := <a xmlns:p='urn:p'>{ $b }</a> return ";
+    query(noInherit + "in-scope-prefixes($r/b)", "xml");
+    query(noInherit + "in-scope-prefixes(($r update { })/b)", "xml");
+    query(noInherit + "in-scope-prefixes((copy $c := $r modify () return $c)/b)", "xml");
+    query(noInherit + "serialize($r," + opts + ")",
+        "<a xmlns:p=\"urn:p\"><b xmlns:p=\"\"><c/></b></a>");
+    query(noInherit + "serialize($r update { }," + opts + ")",
+        "<a xmlns:p=\"urn:p\"><b xmlns:p=\"\"><c/></b></a>");
+    query(noInherit + "serialize($r)", "<a xmlns:p=\"urn:p\"><b><c/></b></a>");
+    query("declare copy-namespaces preserve, no-inherit; let $x := <p:x xmlns:p='urn:p'/> "
+        + "return <a xmlns='urn:a'>{ $x }</a>",
+        "<a xmlns=\"urn:a\"><p:x xmlns:p=\"urn:p\" xmlns=\"\"/></a>");
+  }
+
+  /** Materialized copies of constructed elements keep their inherited namespaces. */
+  @Test public void materialize() {
+    final String upd = "update(<t><u/></t>, fn { ./u }, { 'replace': "
+        + "<a xmlns:p='urn:p'><b><c/></b></a>/b })/b";
+    query("sort(in-scope-prefixes(" + upd + "))", "p\nxml");
+    query("sort(in-scope-prefixes(" + upd + "/c))", "p\nxml");
+
+    // untouched subtrees keep their undeclarations
+    final String parsed = PARSE_XML.args("<?xml version='1.1'?>"
+        + "<r xmlns:p='urn:p'><a xmlns:p=''><b/></a><c/></r>") + "/*";
+    query("in-scope-prefixes(update(" + parsed + ", fn { ./c }, { 'delete': () })/a/b)", "xml");
+    query("declare copy-namespaces preserve, no-inherit; let $b := <b><c/></b> "
+        + "return in-scope-prefixes(update(<a xmlns:p='urn:p'>{ $b }<d/></a>, fn { ./d }, "
+        + "{ 'delete': () })/b/c)", "xml");
+  }
+
+  /** Updated trees retain document order. */
+  @Test public void updateOrder() {
+    final String r = " <r><a><b/></a><c/></r>";
+    query("let $u := update(" + r + ", fn { ./a }, { 'rename': QName('', 'x') }) "
+        + "return $u/x << $u/x/b", true);
+    query("let $u := update(" + r + ", fn { ./a }, { 'insert-before': <x/> }) "
+        + "return ($u/x << $u/a, $u/x << $u/a/b)", "true\ntrue");
+  }
+
   /**
    * Test query for stripping existing namespaces.
    * @throws Exception exception
@@ -1053,6 +1134,15 @@ public final class NamespaceTest extends SandboxTest {
       final XNode sub = (XNode) qp.iter().next();
       query(DataBuilder.stripNamespace(sub, token("a"), context).serialize().toString(),
           "<b><c/><c/><c/></b>");
+    }
+    for(final String[] test : new String[][] {
+      { "<a xmlns='a' xmlns:q='q'><b/></a>", "<a xmlns:q=\"q\"><b/></a>" },
+      { "<a xmlns='a'><p:b xmlns:p='a'/></a>", "<a><p:b xmlns:p=\"a\"/></a>" },
+      { "<a xmlns='k'><b xmlns='a'><c/></b></a>", "<a xmlns=\"k\"><b xmlns=\"\"><c/></b></a>" }
+    }) {
+      final XNode node = DataBuilder.stripNamespace(new DBNode(IO.get(test[0])), token("a"),
+          context);
+      assertEquals(test[1], node.serialize().toString());
     }
   }
 
@@ -1493,6 +1583,100 @@ public final class NamespaceTest extends SandboxTest {
         + "<a xmlns='d'>{ string-join(((element { 'c' } {}, element c {}, element #c {}, <c/>)"
         + " ! namespace-uri(), namespace-uri-from-QName(xs:QName('c'))), ' ') }</a>/string()",
         "f f f d f");
+  }
+
+  /**
+   * Copies and transfers retain names, namespaces, in-scope namespaces and document order.
+   * Each source tree is passed through each mechanism, and differences are returned.
+   */
+  @Test public void transfers() {
+    query("""
+      let $sig := fn($n) {
+        for $e in $n/descendant-or-self::*
+        let $scope := sort(in-scope-prefixes($e)[. ne 'xml']) !
+          `{ . }={ namespace-uri-for-prefix(., $e) }`
+        return `{ name($e) }[{ namespace-uri($e) }]{{{ string-join($scope, ' ') }}}{
+          string-join($e/@* ! ` @{ name() }[{ namespace-uri() }]`) }{
+          if(every $c in $e/* satisfies $e << $c) then '' else ' ORDER' }`
+      }
+      let $sources := {
+        'parsed': parse-xml('<r xmlns="urn:d" xmlns:p="urn:p"><a xmlns="">' ||
+          '<p:b xmlns:q="urn:q" q:x="1"/></a><c/></r>')/*,
+        'constructed': <r xmlns="urn:d" xmlns:p="urn:p"><a xmlns="">
+          <p:b xmlns:q="urn:q" q:x="1"/></a><c/></r>,
+        'parsed-sub': parse-xml('<r xmlns="urn:d" xmlns:p="urn:p"><a xmlns:z="urn:z">' ||
+          '<p:b/></a></r>')/*/*,
+        'constructed-sub': <r xmlns="urn:d" xmlns:p="urn:p"><a xmlns:z="urn:z"><p:b/></a></r>/*,
+        'xml11': parse-xml('<?xml version="1.1"?><r xmlns:p="urn:p"><a xmlns:p=""><b/></a>' ||
+          '</r>')/*,
+        'computed': element { QName('urn:x', 'x:r') } {
+          namespace y { 'urn:y' }, attribute { QName('urn:z', 'z:a') } { 1 }, element c { }
+        },
+        'noinherit': xquery:eval('declare copy-namespaces preserve, no-inherit; ' ||
+          'let $b := <b><c/></b> return <a xmlns:p="urn:p">{ $b }</a>'),
+        'noinherit-default': xquery:eval('declare copy-namespaces preserve, no-inherit; ' ||
+          'let $b := <p:b xmlns:p="urn:p"><c/></p:b> return <a xmlns="urn:a">{ $b }</a>'),
+        'nopreserve': xquery:eval('declare copy-namespaces no-preserve, inherit; let $b := ' ||
+          '<r xmlns:u="urn:u"><b><c xmlns:v="urn:v"/></b></r>/b ' ||
+          'return <a xmlns:p="urn:p">{ $b }</a>'),
+        'rebound': parse-xml('<r xmlns:p="urn:1"><a xmlns:p="urn:2"><p:b/></a><p:c/></r>')/*,
+        'attr-ancestor': parse-xml('<r xmlns:p="urn:p"><a><b p:x="1"/></a></r>')/*/*,
+        'json': json-to-xml('{"a":[1,{"b":true}]}')/*
+      }
+      (: sources with prefix undeclarations, which cannot be serialized as XML 1.0 :)
+      let $undeclared := ('xml11', 'noinherit')
+      let $mechanisms := {
+        'constructor': fn($n) { <w>{ $n }</w>/* },
+        'copy-modify': fn($n) { copy $c := $n modify () return $c },
+        'update': fn($n) { $n update { } },
+        'transform-with': fn($n) { $n transform with { } },
+        'fn:update-replace': fn($n) {
+          update(<t><u/></t>, fn { ./u }, { 'replace': $n })/*
+        },
+        'fn:update-insert-after': fn($n) {
+          update(<t><u/></t>, fn { ./u }, { 'insert-after': $n })/*[2]
+        },
+        'fn:update-untouched': fn($n) { update($n, fn { ./*[0] }, { 'delete': () }) },
+        'fn:update-rename-child': fn($n) {
+          update($n, fn { ./*[1] }, { 'rename': fn { node-name(.) } })
+        },
+        'fn:update-rename-leaf': fn($n) {
+          update($n, fn { (.//*)[last()] }, { 'rename': fn { node-name(.) } })
+        },
+        'xquf-rename-leaf': fn($n) {
+          $n update { for $c in (.//*)[last()] return rename node $c as node-name($c) }
+        },
+        'xquf-insert': fn($n) { (copy $c := <t/> modify insert node $n into $c return $c)/* },
+        'xquf-replace': fn($n) {
+          (copy $c := <t><u/></t> modify replace node $c/u with $n return $c)/*
+        },
+        'fork-join': fn($n) { xquery:fork-join(fn() { $n }) },
+        'eval-binding': fn($n) {
+          xquery:eval('declare variable $n external; $n', { 'n': $n })
+        },
+        'eval-copy': fn($n) {
+          xquery:eval('declare variable $n external; <w>{ $n }</w>/*', { 'n': $n })
+        },
+        'copynode-false': fn($n) { ((# db:copynode false #) { <w>{ $n }</w> })/* },
+        'strip-unused': fn($n) { util:strip-namespaces($n, 'unused') },
+        'serialize-parse': fn($n) {
+          parse-xml(serialize($n, { 'version': '1.1', 'undeclare-prefixes': true(),
+            'omit-xml-declaration': false() }))/*
+        },
+        'xslt-identity': fn($n) {
+          xslt:transform($n, <xsl:stylesheet version="1.0"
+            xmlns:xsl="http://www.w3.org/1999/XSL/Transform"><xsl:template match="/">
+            <xsl:copy-of select="."/></xsl:template></xsl:stylesheet>)/*
+        }
+      }
+      for $s in map:keys($sources)
+      let $source := $sources($s), $expected := $sig($source)
+      for $m in map:keys($mechanisms)
+      where not($m = 'xslt-identity' and $s = $undeclared)
+      let $result := try { $sig($mechanisms($m)($source)) } catch * { $err:description }
+      where not(deep-equal($expected, $result))
+      return `{ $s } / { $m }: { string-join($result, ', ') }`
+      """, "");
   }
 
   /**

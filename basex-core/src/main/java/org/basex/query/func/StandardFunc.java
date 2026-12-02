@@ -617,6 +617,23 @@ public abstract class StandardFunc extends Arr {
   }
 
   /**
+   * Checks if the function can be pre-evaluated despite a collation argument.
+   * @param c position of the collation argument
+   * @param cc compile context
+   * @return {@code true} if no collation is defined or if it is a valid static value
+   * @throws QueryException query exception
+   */
+  protected final boolean validCollation(final int c, final CompileContext cc)
+      throws QueryException {
+    if(!defined(c)) return true;
+    if(arg(c) instanceof final Value collation) {
+      toCollation(collation, cc.qc);
+      return true;
+    }
+    return false;
+  }
+
+  /**
    * Evaluates an expression to a file path.
    * @param expr expression
    * @param qc query context

@@ -166,7 +166,8 @@ public class XMLParser extends SingleParser {
       consume(Type.QUOTE);
 
       if(startsWith(an, XMLNS_COLON)) {
-        // open namespace...
+        // prefixes can only be undeclared in XML 1.1
+        if(av.length == 0 && !scanner.xml11) throw new BuildException(EMPTYNS, detailedInfo(), an);
         if(!stripNS) nsp.add(local(an), av);
       } else if(eq(an, XMLNS)) {
         // open namespace...

@@ -88,6 +88,14 @@ public final class ReplaceTest extends SandboxTest {
     // undeclared default namespace
     lazyReplace("<a xmlns='u'><b xmlns=''>x</b></a>", b + "<b>y</b>",
         "<a xmlns=\"u\"><b xmlns=\"\">y</b></a>", true);
+    // renamed elements and attributes in the same namespace
+    lazyReplace(doc, b + "<c xmlns='u'>x</c>", ns + "<c>x</c></a>", true);
+    lazyReplace("<a xmlns:p='v'><p:b/></a>", b + "<p:c xmlns:p='v'/>",
+        "<a xmlns:p=\"v\"><p:c/></a>", true);
+    lazyReplace("<a xmlns:p='v'><b p:x='1'/></a>", b + "<c xmlns:p='v' p:y='1'/>",
+        "<a xmlns:p=\"v\"><c p:y=\"1\"/></a>", true);
+    lazyReplace("<a xmlns:p='v' xmlns:q='v'><p:b/></a>", b + "<q:b xmlns:q='v'/>",
+        "<a xmlns:p=\"v\" xmlns:q=\"v\"><q:b/></a>", true);
 
     // different namespace URI
     lazyReplace(doc, put.apply("<a xmlns='w' xmlns:p='v' p:x='1'><b>x</b></a>"),
@@ -102,6 +110,8 @@ public final class ReplaceTest extends SandboxTest {
     lazyReplace("<a><b/></a>", b + "<b xmlns='u'/>", "<a><b xmlns=\"u\"/></a>", false);
     // no namespace
     lazyReplace(doc, b + "<b>x</b>", ns + "<b xmlns=\"\">x</b></a>", false);
+    // renamed element in another namespace
+    lazyReplace(doc, b + "<c xmlns='w'>x</c>", ns + "<c xmlns=\"w\">x</c></a>", false);
   }
 
   /**

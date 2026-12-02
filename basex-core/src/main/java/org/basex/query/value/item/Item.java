@@ -153,14 +153,12 @@ public abstract class Item extends Value {
 
   /**
    * Checks if this item is instance of the specified type.
-   * Overridden by {@link XQMap}, {@link XQArray}, {@link FuncItem} and {@link GNode}.
+   * Overridden by {@link XQMap}, {@link XQArray} and {@link GNode}.
    * @param tp type
-   * @param coerce item coercion
    * @return result of check
    */
-  @SuppressWarnings("unused")
-  public boolean instanceOf(final Type tp, final boolean coerce) {
-    return type.instanceOf(tp);
+  public boolean instanceOf(final Type tp) {
+    return type.subtypeOf(tp);
   }
 
   /**

@@ -281,6 +281,25 @@ public final class UtilModuleTest extends SandboxTest {
     query(func.args(" <x xmlns=''><l:y xmlns:l='L'/></x>", ""), "<x><l:y xmlns:l=\"L\"/></x>");
     query(func.args(" <x xmlns:x='L' x:a=''><y x:a=''/></x>") + "/y", "<y a=\"\"/>");
 
+    // declarations of other prefixes are retained
+    query(func.args(" <p:x xmlns:p='P' xmlns:q='Q' q:a=''><q:y/></p:x>", "p"),
+        "<x xmlns:q=\"Q\" q:a=\"\"><q:y/></x>");
+    query(func.args(" <p:x xmlns:p='P' xmlns:q='Q'/>", "p") + " => in-scope-prefixes()",
+        "q\nxml");
+    query(func.args(" <x xmlns='P' xmlns:q='Q'/>", "") + " => in-scope-prefixes()", "q\nxml");
+    query(func.args(" <x xmlns='P'><p:y xmlns:p='P'/></x>", ""),
+        "<x><p:y xmlns:p=\"P\"/></x>");
+    query(func.args(" <x xmlns:p='P' xmlns:r='P'><p:y/></x>", "p"), "<x xmlns:r=\"P\"><y/></x>");
+
+    // stripped elements undeclare the default namespace, which is retained by child elements
+    query(func.args(" <l:x xmlns='G' xmlns:l='L'><y/></l:x>", "l"), "<x><y xmlns=\"G\"/></x>");
+    query(func.args(" <l:x xmlns='G' xmlns:l='L'><y/></l:x>", "l") + "/*:y => in-scope-prefixes()",
+        "\nxml");
+    query(func.args(" <x xmlns='K'><p:y xmlns:p='P'><z/></p:y></x>", "p"),
+        "<x xmlns=\"K\"><y xmlns=\"\"><z xmlns=\"K\"/></y></x>");
+    query(func.args(" <x xmlns='K'><p:y xmlns:p='P'/></x>", "p") + "/*:y => in-scope-prefixes()",
+        "xml");
+
     error(func.args(" <_ xmlns:l='L' l:a='' a=''/>"), BASEX_STRIP_X);
     error(func.args(" <_ xmlns:l='L' a='' l:a=''/>"), BASEX_STRIP_X);
   }

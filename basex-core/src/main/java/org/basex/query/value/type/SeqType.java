@@ -153,18 +153,6 @@ public final class SeqType {
    * @return result of check
    */
   public boolean instance(final Value value) {
-    return instance(value, false);
-  }
-
-  /**
-   * Checks if the specified value is an instance of this sequence type.
-   * @param value value to check
-   * @param coerce item coercion
-   * @return result of check
-   */
-  public boolean instance(final Value value, final boolean coerce) {
-    // coerce: a map is an instance of fn(xs:string) as item()* only without coercion (wrapped)
-
     // check cardinality
     final long size = value.size();
     if(!occ.check(size)) return false;
@@ -172,15 +160,15 @@ public final class SeqType {
 
     // try shortcut (type of value may be specific enough)
     final Type dt = type.deref(), vt = value.type.deref();
-    if(vt.keptStatic(dt, coerce)) return true;
+    if(vt.instanceOf(dt)) return true;
     // check single item
-    if(size == 1) return dt.instance((Item) value, coerce);
+    if(size == 1) return dt.instance((Item) value);
     // check each item
     for(final Item item : value) {
-      if(!dt.instance(item, coerce)) return false;
+      if(!dt.instance(item)) return false;
     }
     // remember the more specific type to skip subsequent checks
-    if(dt.attachable(coerce) && dt.instanceOf(vt)) value.type = dt;
+    if(dt.attachable() && dt.instanceOf(vt)) value.type = dt;
     return true;
   }
 
@@ -271,7 +259,7 @@ public final class SeqType {
     final ValueBuilder vb = new ValueBuilder(qc, value.size());
     for(final Item item : value) {
       qc.checkStop();
-      if(type.instance(item, false)) {
+      if(type.instance(item)) {
         vb.add(item);
       } else if(castable) {
         final Value cast = st.cast(item, error, qc, info);
@@ -377,7 +365,7 @@ public final class SeqType {
       final QNm name, final CompileContext cc) throws QueryException {
 
     // instance check
-    if(instance(value, true)) return value;
+    if(instance(value)) return value;
 
     // coerce items if required
     final ValueBuilder vb = new ValueBuilder(qc, value.size());
@@ -428,7 +416,7 @@ public final class SeqType {
     if(dt instanceof final ChoiceItemType cit) {
       // coerce to the first matching alternative
       for(final Type tp : cit.types) {
-        if(tp.instance(item, false)) return tp.seqType().coerce(item, name, qc, cc, info);
+        if(tp.instance(item)) return tp.seqType().coerce(item, name, qc, cc, info);
       }
       for(final Type tp : cit.types) {
         try {
@@ -454,7 +442,7 @@ public final class SeqType {
     } else if(item instanceof final JNode jnode) {
       return coerce(jnode.value.unwrappedItem(qc, info), name, qc, cc, info);
     }
-    return type.instance(item, false) ? item : null;
+    return type.instance(item) ? item : null;
   }
 
   /**
@@ -787,29 +775,7 @@ public final class SeqType {
     // empty category (empty-sequence(), xs:error?, xs:error*): subtype of every optional type
     if(itemless()) return !st.oneOrMore();
     if(!occ.instanceOf(st.occ)) return false;
-    return type.deref().instanceOf(st.type.deref());
-  }
-
-  /**
-   * Checks if values of this type are kept unchanged when coerced to the specified type.
-   * @param st sequence type to check
-   * @return result of check
-   */
-  public boolean keptBy(final SeqType st) {
-    // identical records are kept, typed functions are always wrapped
-    return instanceOf(st) &&
-      (st.type.coercion() == Coercion.KEEP || type.keptStatic(st.type, true));
-  }
-
-  /**
-   * Checks if this inferred type can replace the specified declared type.
-   * @param st declared type
-   * @return result of check
-   */
-  public boolean refines(final SeqType st) {
-    // inferred function types are upper bounds and must not be enforced
-    // inferred xs:integer for xs:decimal: true; inferred fn(xs:integer) for fn(*): false
-    return keptBy(st) && type.coercion() != Coercion.WRAP;
+    return type.subtypeOf(st.type);
   }
 
   /**

@@ -2506,7 +2506,7 @@ public final class FnModuleTest extends SandboxTest {
 
     query(func.args(5, " op('*')"), 5);
     query(func.args(" reverse(1 to 6)", " op('*')"), "6\n10\n12\n12\n10\n6");
-    check(func.args(" 1 to 2", " (string#1, fn($x) { string($x) }) => items-at(" +
+    check(func.args(" 1 to 2", " (string#1, fn($x as item()?) { string($x) }) => items-at(" +
         _RANDOM_INTEGER.args(2) + " + 1)"), "1\n2", root(GFLWOR.class),
         type(GFLWOR.class, "xs:string+"));
 
@@ -7904,6 +7904,13 @@ return
         "<a><b>1  2</b></a>");
     query(func.args(" <a><b/></a>", " fn { b }",
         " { 'insert-before': <x/>, 'insert-after': (<y/>, <z/>) }"), "<a><x/><b/><y/><z/></a>");
+    // nodes inserted before nested nodes precede them in document order
+    query(func.args(" <r><a><b/></a></r>", " fn { .//* }", " { 'insert-before': <x/> }") +
+        "//* ! name()", "x\na\nx\nb");
+    query(func.args(" <r><a><b/></a></r>", " fn { .//* }",
+        " { 'insert-before': fn($n) { <x n='{ name($n) }'/> } }") +
+        "//* ! (@n ! string() otherwise name())",
+        "a\na\nb\nb");
     // actions are applied bottom-up
     query(func.args(" <a><b><b/></b></a>", " fn { .//b }", " { 'rename': #c }"),
         "<a><c><c/></c></a>");
@@ -8047,6 +8054,19 @@ return
     // leading whitespace is retained in processing instructions, as in XQuery Update
     query(func.args(" <a><?pi v?></a>", " fn { .//processing-instruction() }",
         " { 'replace-value': '  y' }") + "//processing-instruction() ! string-length()", 3);
+
+    // base URI is retained, document URI is dropped
+    final String parsed = " parse-xml('<a><b/><c/></a>', { 'base-uri': 'http://x/d.xml' })";
+    query(func.args(parsed, " fn { .//b }", " { 'delete': () }") + " ! base-uri()",
+        "http://x/d.xml");
+    query(func.args(parsed + "/a", " fn { b }", " { 'rename': #e }") + "/c ! base-uri()",
+        "http://x/d.xml");
+    query(func.args(" parse-xml('<a xml:base=\"s/\"><b/></a>', { 'base-uri': 'http://x/d.xml' })" +
+        "/a", " fn { b }", " { 'delete': () }") + " ! base-uri()", "http://x/s/");
+    query(func.args(" <a xml:base='http://x/'><b xml:base='s/'><c/></b></a>/b", " fn { c }",
+        " { 'rename': #e }") + "/e ! base-uri()", "http://x/s/");
+    query(func.args(" doc('" + DOC + "')", " fn { .//*[1] }", " { 'delete': () }") +
+        " ! document-uri()", "");
   }
 
   /** Test method. */

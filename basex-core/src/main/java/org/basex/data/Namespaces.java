@@ -189,6 +189,22 @@ public final class Namespaces {
   }
 
   /**
+   * Returns the specified bindings that are not in scope of the namespace cursor yet.
+   * @param nsp bindings
+   * @return new bindings (the input if all bindings are new)
+   */
+  public Atts newBindings(final Atts nsp) {
+    Atts ns = nsp;
+    for(int a = nsp.size() - 1; a >= 0; a--) {
+      if(!declare(uriIdForPrefix(nsp.name(a), true), nsp.value(a))) {
+        if(ns == nsp) ns = new Atts(nsp);
+        ns.remove(a);
+      }
+    }
+    return ns;
+  }
+
+  /**
    * Returns the ID of the specified namespace URI.
    * @param uri namespace URI
    * @return ID, or {@code 0} if no entry is found
@@ -418,7 +434,7 @@ public final class Namespaces {
   private static void addNodes(final NSNode node, final List<NSNode> list, final int pre) {
     final int size = node.children();
     int n = Math.max(0, node.find(pre));
-    while(n > 0 && (n == size || node.child(n).pre() >= pre)) n--;
+    while(n > 0 && node.child(n).pre() >= pre) n--;
     for(; n < size; n++) {
       final NSNode child = node.child(n);
       if(child.pre() >= pre) list.add(child);
@@ -517,16 +533,15 @@ public final class Namespaces {
   }
 
   /**
-   * Deletes the specified namespace URI from the root node.
-   * @param uri namespace URI reference
+   * Deletes the binding of a prefix that is declared by the specified element.
+   * @param pre PRE value of the element
+   * @param prefix prefix
+   * @param data data reference
+   * @return {@code true} if the element declares other namespaces
    */
-  public void delete(final byte[] uri) {
-    final int id = uris.index(uri);
-    if(id != 0) {
-      cachedDocs = -1;
-      tree();
-      current.delete(sets, id);
-    }
+  boolean deletePrefix(final int pre, final byte[] prefix, final Data data) {
+    final NSNode nd = tree().find(pre, data);
+    return nd.pre() == pre && nd.deletePrefix(sets, prefixes.index(prefix));
   }
 
   /**

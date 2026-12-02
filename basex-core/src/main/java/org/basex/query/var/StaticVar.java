@@ -10,6 +10,7 @@ import org.basex.query.scope.*;
 import org.basex.query.util.*;
 import org.basex.query.util.list.*;
 import org.basex.query.value.*;
+import org.basex.query.value.type.*;
 import org.basex.util.*;
 
 /**
@@ -79,6 +80,14 @@ public final class StaticVar extends StaticDecl {
   }
 
   /**
+   * Assigns a declared type to this variable.
+   * @param st declared type
+   */
+  void declType(final SeqType st) {
+    declType = st;
+  }
+
+  /**
    * Returns the value of this variable.
    * @param qc query context
    * @return value
@@ -139,7 +148,7 @@ public final class StaticVar extends StaticDecl {
    */
   void bind(final Value val, final QueryContext qc, final boolean cast) throws QueryException {
     if(external && !compiled) {
-      if(declType == null || declType.instance(val, true)) {
+      if(declType == null || declType.instance(val)) {
         value = val;
       } else {
         try {

@@ -336,6 +336,20 @@ public final class XQuery4Test extends SandboxTest {
         + "<a/> ! function-lookup(xs:QName('local:f'), 0)()", "a");
     query("declare function local:f($x := name()) { $x }; "
         + "let $f := <a/> ! function-lookup(xs:QName('local:f'), 0) return <b/> ! $f()", "a");
+
+    // optional parameters followed by required parameters
+    final String f = "declare function local:f($a := 1, $b, $c := 3) { $a * 100 + $b * 10 + $c }; ";
+    query(f + "local:f(4, 5, 6)", 456);
+    query(f + "local:f(4, 5)", 453);
+    query(f + "local:f(b := 5)", 153);
+    query(f + "local:f(b := 5, c := 6)", 156);
+    error(f + "local:f(4)", PARAMMISSING_X_X);
+    error(f + "local:f()", PARAMMISSING_X_X);
+    query(f + "local:f#2(4, 5)", 453);
+    query(f + "local:f(b := ?)(5)", 153);
+    error(f + "local:f#1", PARAMMISSING_X_X);
+    query(f + "function-lookup(xs:QName('local:f'), 1)", "");
+    query(f + "function-lookup(xs:QName('local:f'), 2)(4, 5)", 453);
   }
 
   /** fn:current is not available in XQuery. */

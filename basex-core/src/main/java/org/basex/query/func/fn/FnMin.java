@@ -101,8 +101,11 @@ public class FnMin extends StandardFunc {
    * @throws QueryException query exception
    */
   final Expr opt(final boolean min, final CompileContext cc) throws QueryException {
-    final Expr expr = optFirst();
-    if(expr != this) return expr;
+    final boolean coll = validCollation(1, cc);
+    if(coll) {
+      final Expr expr = optFirst();
+      if(expr != this) return expr;
+    }
 
     final boolean noColl = !defined(1);
     final Expr values = arg(0);
@@ -116,7 +119,7 @@ public class FnMin extends StandardFunc {
     if(type != null) {
       if(type.isUntyped()) {
         type = preferred;
-      } else if(st.zeroOrOne() && noColl && type != ANY_ATOMIC_TYPE &&
+      } else if(st.zeroOrOne() && coll && type != ANY_ATOMIC_TYPE &&
           st.type.instanceOf(ANY_ATOMIC_TYPE)) {
         // min($item) → $item, max($item?) → $item?
         return values;

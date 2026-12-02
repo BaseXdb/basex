@@ -32,6 +32,8 @@ public interface BuildText {
   String MOREROOTS = "%: No elements allowed after closed root element.";
   /** Parser error. */
   String DUPLATT = "%: Duplicate attribute '%'.";
+  /** Parser error. */
+  String EMPTYNS = "%: Prefixed namespace binding '%' must not be empty in XML 1.0.";
 
   /** Scanner error. */
   String BEFOREROOT = "No text allowed before root element.";

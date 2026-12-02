@@ -50,7 +50,8 @@ final class Replace extends StructuralUpdate {
     try {
       // if possible, replace values or overwrite database entries
       final boolean ns = !data.nspaces.isEmpty() || !clip.data.nspaces.isEmpty();
-      if(lazyReplace(data, ns) || !ns && data.replace(location, clip)) return;
+      // no-inherit: the replacing elements may need undeclarations
+      if(clip.inherit() && lazyReplace(data, ns) || !ns && data.replace(location, clip)) return;
 
       // otherwise, delete old entries and insert new ones
       final int kind = data.kind(location), par = data.parent(location, kind);
@@ -93,9 +94,9 @@ final class Replace extends StructuralUpdate {
         final byte[] srcName = src.name(s, sk);
         final byte[] trgName = data.name(t, tk);
         if(!eq(srcName, trgName)) {
-          // with namespaces, only processing instructions can be renamed
-          if(ns && sk != Data.PI) return false;
-          valueUpdates.add(Rename.getInstance(data, t, srcName, EMPTY));
+          // the namespace URIs of elements and attributes are checked below
+          valueUpdates.add(Rename.getInstance(data, t, srcName,
+              sk == Data.PI ? EMPTY : src.qname(s, sk)[1]));
         }
         switch(sk) {
           case Data.ELEM -> {

@@ -85,8 +85,6 @@ public class QueryParser extends AQueryParser {
   private Expr minInteger;
 
   /**
-
-  /**
    * Constructor.
    * @param query query string
    * @param uri base URI (can be {@code null}; only passed on if not bound to static context yet)
@@ -850,7 +848,6 @@ public class QueryParser extends AQueryParser {
     final TokenObjectMap<ShapeField> fields = new TokenObjectMap<>();
     final TokenSet untyped = new TokenSet();
     if(!wsConsume(")")) {
-      boolean defaults = false;
       do {
         final boolean fixed = wsConsume("%");
         if(fixed && !wsConsumeWs(FIXED)) throw error(WRONGCHAR_X_X, FIXED, found());
@@ -867,12 +864,8 @@ public class QueryParser extends AQueryParser {
           final VarScope vs = localVars.popContext();
           final QNm vn = new QNm(concat(qn.string(), cpToken('?'), name), qn.uri());
           init = qc.vars.declareField(new Var(vn, seqType, qc, fi), expr, vs);
-          // fixed fields are not parameters of the constructor function
-          if(!fixed) defaults = true;
         } else if(fixed) {
           wsCheck(":=");
-        } else if(defaults) {
-          throw error(PARAMOPTIONAL_X, name);
         }
         if(seqType == null) untyped.add(name);
         fields.put(name, new ShapeField(seqType, init, fixed));
@@ -902,20 +895,13 @@ public class QueryParser extends AQueryParser {
    */
   private Params paramList(final boolean dflt) throws QueryException {
     final Params params = new Params();
-    boolean defaults = false;
     do {
       skipWs();
       if(current() != '$' && params.size() == 0) break;
       final InputInfo ii = info();
       final QNm name = varName();
       final SeqType type = optAsType();
-      Expr expr = null;
-      if(dflt && wsConsume(":=")) {
-        defaults = true;
-        expr = single();
-      } else if(defaults) {
-        throw error(PARAMOPTIONAL_X, name.varString());
-      }
+      final Expr expr = dflt && wsConsume(":=") ? single() : null;
       params.add(name, type, expr, ii);
     } while(consume(','));
 
@@ -2973,8 +2959,9 @@ public class QueryParser extends AQueryParser {
       }
     }
 
+    final Atts content = nsScope.inherited();
     nsScope = outer;
-    return new CElem(info(), false, name, ns, outer.inherited(), cont.finish());
+    return new CElem(info(), false, name, ns, outer.inherited(), content, cont.finish());
   }
 
   /**
@@ -3100,6 +3087,9 @@ public class QueryParser extends AQueryParser {
         } else if(nx == '!' || nx == '?' || !valueChar(last) && XMLToken.isNCStartChar(nx)) {
           skipConstructor();
           last = '>';
+        } else if(XMLToken.isNCStartChar(nx) && trySkipDirElement()) {
+          // name before '<' may be a keyword ('return <x/>')
+          last = '>';
         } else {
           // less-than comparison
           consume();
@@ -3172,6 +3162,22 @@ public class QueryParser extends AQueryParser {
       } else {
         consume();
       }
+    }
+  }
+
+  /**
+   * Tries to skip a direct element constructor, or restores the position if none is found.
+   * @return {@code true} if a constructor was skipped
+   */
+  private boolean trySkipDirElement() {
+    final int p = pos;
+    try {
+      skipDirElement();
+      return true;
+    } catch(final QueryException ex) {
+      Util.debug(ex);
+      pos = p;
+      return false;
     }
   }
 
@@ -3339,7 +3345,8 @@ public class QueryParser extends AQueryParser {
     if(name == null) return null;
     skipWs();
     if(!current('{')) return null;
-    return new CElem(info(), true, name, new Atts(), nsScope.inherited(), enclosedExpr());
+    final Atts inherited = nsScope.inherited();
+    return new CElem(info(), true, name, new Atts(), inherited, inherited, enclosedExpr());
   }
 
   /**
@@ -3451,7 +3458,7 @@ public class QueryParser extends AQueryParser {
         type = enumerationType();
       } else if(ft != null && wsConsume("(")) {
         // array(...), map(...), record(...); function(...) is rejected in checkCastTarget
-        type = functionTest(false, ft);
+        type = functionTest(AnnList.EMPTY, ft);
       } else {
         // attach default element namespace, or schema namespace if default is ##any
         if(!name.hasURI()) name.uri(nsScope.typeNS());
@@ -3535,8 +3542,7 @@ public class QueryParser extends AQueryParser {
       // function type
       type = FuncType.get(name);
       if(type != null) {
-        // only %updating is relevant for function tests; other annotations are ignored
-        st = functionTest(anns.contains(Annotation.UPDATING), type).seqType();
+        st = functionTest(anns, type).seqType();
         function = type == Types.FUNCTION;
       } else {
         final Kind kind = Kind.get(name);
@@ -3598,12 +3604,13 @@ public class QueryParser extends AQueryParser {
 
   /**
    * Parses the "FunctionType" rule.
-   * @param updating updating annotation
+   * @param anns annotations
    * @param type function type
    * @return resulting type
    * @throws QueryException query exception
    */
-  private Type functionTest(final boolean updating, final Type type) throws QueryException {
+  private Type functionTest(final AnnList anns, final Type type) throws QueryException {
+    final AnnList assertions = anns.assertions();
     if(type == Types.RECORD) {
       // record(*): any record
       if(wsConsume("*")) {
@@ -3615,7 +3622,8 @@ public class QueryParser extends AQueryParser {
     } else if(wsConsume("*")) {
       // wildcard
       wsCheck(")");
-      return updating && type == Types.FUNCTION ? Types.UPDATING_FUNCTION : type;
+      return type != Types.FUNCTION || assertions.isEmpty() ? type :
+        FuncType.get(assertions, null, (SeqType[]) null);
     }
 
     // record
@@ -3669,8 +3677,7 @@ public class QueryParser extends AQueryParser {
       wsCheck(")");
     }
     wsCheck(AS);
-    return FuncType.get(updating ? Types.UPDATING_FUNCTION.anns : AnnList.EMPTY, sequenceType(),
-        args);
+    return FuncType.get(assertions, sequenceType(), args);
   }
 
   /**

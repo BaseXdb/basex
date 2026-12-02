@@ -329,19 +329,17 @@ public abstract class AQueryParser extends InputParser {
   final void declareShapeConstructor(final RecordType rt, final String doc, final InputInfo ii)
       throws QueryException {
 
-    // fixed fields are no parameters; fields without initializer come first
+    // fixed fields are no parameters
     final TokenObjectMap<ShapeField> fields = rt.fields();
     final int fs = fields.size();
     final int[] indexes = new int[fs + 1];
     localVars.pushContext(false);
     final Params params = new Params();
-    for(final boolean defaults : new boolean[] { false, true }) {
-      for(int f = 1; f <= fs; f++) {
-        final ShapeField rf = fields.value(f);
-        if(!rf.isFixed() && (rf.init() != null) == defaults) {
-          indexes[f] = params.size();
-          params.add(new QNm(fields.key(f)), rf.seqType(), rf.init(), ii);
-        }
+    for(int f = 1; f <= fs; f++) {
+      final ShapeField rf = fields.value(f);
+      if(!rf.isFixed()) {
+        indexes[f] = params.size();
+        params.add(new QNm(fields.key(f)), rf.seqType(), rf.init(), ii);
       }
     }
     params.seqType(rt.seqType()).finish(qc, localVars);
@@ -409,8 +407,7 @@ public abstract class AQueryParser extends InputParser {
     final byte[] tUri = token(uri), pUri = qc.modules.uri(tPath);
     if(pUri != null) {
       if(!eq(tUri, pUri)) throw error(WRONGMODULE_X_X_X, info, io.name(), uri, pUri);
-    }
-    else {
+    } else {
       qc.modules.uri(tPath, tUri);
 
       // read module
@@ -575,8 +572,13 @@ public abstract class AQueryParser extends InputParser {
       if(ef != null) {
         if(!ef.isFixed() || !field.isFixed()) throw DUPFIELD_X.get(rd.info, key);
         final SeqType fst = field.seqType(), est = ef.seqType();
-        if(rd.untyped.contains(key)) field = field.with(est);
-        else if(!fst.instanceOf(est)) throw RECORDFIELD_X_X_X.get(rd.info, key, est, fst);
+        if(rd.untyped.contains(key)) {
+          // the initializing expression is coerced to the inherited type
+          ((StaticVarRef) field.init()).declType(est);
+          field = field.with(est);
+        } else if(!fst.instanceOf(est)) {
+          throw RECORDFIELD_X_X_X.get(rd.info, key, est, fst);
+        }
       }
       fields.put(key, field);
     }
@@ -853,14 +855,14 @@ public abstract class AQueryParser extends InputParser {
   }
 
   /**
-   * Checks if the specified character ends a value, so that a following {@code <} is a comparison
-   * operator rather than the start of a direct constructor.
+   * Checks if the specified character may end a value, so that a following {@code <} may be a
+   * comparison operator rather than the start of a direct constructor.
    * @param cp character
    * @return result of check
    */
   static boolean valueChar(final int cp) {
-    return cp == ')' || cp == ']' || cp == '}' || cp == '*' || cp == '"' || cp == '\'' ||
-        cp == '`' || XMLToken.isNCChar(cp);
+    return cp == ')' || cp == ']' || cp == '}' || cp == '*' || cp == '?' || cp == '+' ||
+        cp == '>' || cp == '"' || cp == '\'' || cp == '`' || XMLToken.isNCChar(cp);
   }
 
   /**

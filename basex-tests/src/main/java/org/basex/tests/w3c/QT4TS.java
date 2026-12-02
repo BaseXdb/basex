@@ -782,6 +782,8 @@ public final class QT4TS extends Main {
     "'Keywords-array-fold-left-1', 'Keywords-array-fold-right-1', " +
     "'Keywords-fn-fold-left-1', 'Keywords-fn-fold-right-1', " +
     "'fold-left-010', 'fold-right-008', " +
+    // BaseX extensions: binary input, legacy replacement function
+    "'Keywords-fn-parse-csv-1', 'Keywords-fn-parse-json-1', 'Keywords-fn-replace-1', " +
     // else of braced if - removed in https://github.com/qt4cg/qtspecs/pull/1712
     "'CondExpr-Braced-002', 'CondExpr-Braced-003', 'CondExpr-Braced-004', 'CondExpr-Braced-005', " +
     "'CondExpr-Braced-006', 'CondExpr-Braced-007', 'CondExpr-Braced-008', 'CondExpr-Braced-009', " +

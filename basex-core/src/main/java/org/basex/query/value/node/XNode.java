@@ -359,9 +359,39 @@ public abstract class XNode extends GNode {
       if(nsp != null) ns.addMissing(nsp);
       // frozen inherited set: add it and stop ascending (constructed/no-inherit boundary)
       final Atts inherited = node.nsInherited();
-      if(inherited != null) return ns.addMissing(inherited);
+      if(inherited != null) {
+        ns.addMissing(inherited);
+        break;
+      }
     }
-    return ns;
+    return ns.declared();
+  }
+
+  /**
+   * Adds undeclarations for the namespaces of the parent that are not in scope of this element.
+   * @param ns namespaces declared by this element
+   * @return namespaces, or a copy with the undeclarations
+   */
+  public final Atts nsUndeclare(final Atts ns) {
+    final XNode parent = parent();
+    final Atts inherited = nsInherited();
+    if(parent == null || inherited == null) return ns;
+    // nothing to undeclare if the parent shares the inherited namespaces and declares none
+    final Atts declared = parent.namespaces();
+    if(declared == null || declared.isEmpty() && inherited == parent.nsInherited()) return ns;
+    final Atts pscope = parent.nsScope();
+    Atts atts = ns;
+    final int ps = pscope.size();
+    for(int p = 0; p < ps; p++) {
+      final byte[] prefix = pscope.name(p), uri = pscope.value(p);
+      if(uri.length == 0 || atts.contains(prefix)) continue;
+      final byte[] own = uri(prefix);
+      if(own == null || own.length == 0) {
+        if(atts == ns) atts = new Atts(ns);
+        atts.add(prefix, Token.EMPTY);
+      }
+    }
+    return atts;
   }
 
   /**
@@ -428,13 +458,12 @@ public abstract class XNode extends GNode {
   public final byte[] uri(final byte[] prefix) {
     final Atts ns = namespaces();
     if(ns != null) {
-      final byte[] s = ns.value(prefix);
-      if(s != null) return s;
+      byte[] u = ns.value(prefix);
       final Atts inherited = nsInherited();
-      if(inherited != null) {
-        final byte[] u = inherited.value(prefix);
-        if(u != null) return u;
-      } else {
+      if(u == null && inherited != null) u = inherited.value(prefix);
+      // undeclared prefix (XML 1.1)
+      if(u != null) return u.length == 0 && prefix.length != 0 ? null : u;
+      if(inherited == null) {
         final XNode n = parent();
         if(n != null) return n.uri(prefix);
       }

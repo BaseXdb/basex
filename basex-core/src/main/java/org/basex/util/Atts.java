@@ -96,12 +96,35 @@ public final class Atts extends ElementList {
    * @return self reference
    */
   public Atts addMissing(final Atts atts) {
+    if(atts.size == 0) return this;
+    // no pairs yet: copy all pairs at once (the names of the added pairs are unique)
+    if(size == 0) {
+      list = atts.list.clone();
+      types = atts.types != null ? atts.types.clone() : null;
+      size = atts.size;
+      return this;
+    }
     final int as = atts.size();
     for(int a = 0; a < as; a++) {
       final byte[] name = atts.name(a);
       if(!contains(name)) add(name, atts.value(a));
     }
     return this;
+  }
+
+  /**
+   * Returns the namespace bindings without undeclared prefixes (XML 1.1).
+   * @return self reference, or a copy without the undeclarations
+   */
+  public Atts declared() {
+    Atts atts = this;
+    for(int a = size() - 1; a >= 0; a--) {
+      if(value(a).length == 0 && name(a).length != 0) {
+        if(atts == this) atts = new Atts(this);
+        atts.remove(a);
+      }
+    }
+    return atts;
   }
 
   /**

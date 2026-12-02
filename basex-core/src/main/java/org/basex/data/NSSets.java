@@ -118,22 +118,21 @@ final class NSSets {
   }
 
   /**
-   * Returns the ID of a set from which the specified namespace URI has been removed.
+   * Returns the ID of a set from which the binding of the specified prefix has been removed.
    * @param id set ID
-   * @param uriId namespace URI reference
-   * @return new set ID, or the old one if the URI was not found
+   * @param prefixId prefix reference
+   * @return new set ID, or the old one if the prefix was not found
    */
-  int delete(final int id, final int uriId) {
+  int deletePrefix(final int id, final int prefixId) {
     final int[] values = sets[id];
     final int vl = values.length;
-    for(int v = 0; v < vl; v += 2) {
-      if(values[v + 1] != uriId) continue;
-      final int[] vals = new int[vl - 2];
-      Array.copy(values, v, vals);
-      Array.copy(values, v + 2, vl - v - 2, vals, v);
-      return put(vals);
-    }
-    return id;
+    int v = 0;
+    while(v < vl && values[v] != prefixId) v += 2;
+    if(v == vl) return id;
+    final int[] vals = new int[vl - 2];
+    Array.copy(values, v, vals);
+    Array.copy(values, v + 2, vl - v - 2, vals, v);
+    return put(vals);
   }
 
   /**

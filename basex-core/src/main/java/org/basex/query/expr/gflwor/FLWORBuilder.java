@@ -93,20 +93,34 @@ public final class FLWORBuilder {
     Expr func = sf.coerceFunc(i, cc, Math.min(2, arity));
     // coerce function once, not in each iteration
     if(!func.duplicable()) {
-      // closure of the required type: coercion is redundant, inline the function body
+      // coercion is redundant if the arguments and results already match: inline the closure
       // some($e, fn($i) { $i = $x }) → (for $item in $e return $item = $x) = true()
-      if(sf.arg(i) instanceof final Closure closure) {
-        final FuncType ft = closure.funcType();
-        if(FuncType.get(ft.anns, ft.refinedType, ft.argTypes).instanceOf(func.funcType())) {
-          final Expr call = new DynFuncCall(info, updating, false, closure, refs()).optimize(cc);
-          if(!(call instanceof DynFuncCall)) return call;
-        }
+      if(sf.arg(i) instanceof final Closure closure && redundant(closure, func.funcType())) {
+        final Expr call = new DynFuncCall(info, updating, false, closure, refs()).optimize(cc);
+        if(!(call instanceof DynFuncCall)) return call;
       }
       final Var var = cc.var("action", info);
       lets.add(new Let(var, func).optimize(cc));
       func = VarRef.get(info, var);
     }
     return new DynFuncCall(info, updating, false, func, refs()).optimize(cc);
+  }
+
+  /**
+   * Checks if coercing the closure to the specified type has no effect on the generated calls.
+   * @param closure closure
+   * @param ft coerced function type (can be {@code null})
+   * @return result of check
+   */
+  private boolean redundant(final Closure closure, final FuncType ft) {
+    // arguments: item, position (see refs())
+    final int al = Math.min(arity, 2);
+    final FuncType cft = closure.funcType();
+    return ft != null && ft.argTypes != null && ft.argTypes.length == al &&
+      closure.arity() == al && !(ft.updating() && !cft.updating()) &&
+      cft.refinedType.instanceOf(ft.declType) &&
+      (al < 1 || item.seqType().instanceOf(ft.argTypes[0])) &&
+      (al < 2 || Types.INTEGER_O.instanceOf(ft.argTypes[1]));
   }
 
   /**

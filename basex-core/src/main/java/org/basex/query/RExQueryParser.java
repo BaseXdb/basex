@@ -856,11 +856,10 @@ public final class RExQueryParser extends AQueryParser {
    * @throws QueryException query exception
    */
   private SeqType functionType(final Nodes.FunctionType node) throws QueryException {
-    // only %updating is relevant for function tests; other annotations are ignored
-    final AnnList anns = annotations(node.children()).check(false, false);
-    final boolean updating = anns.contains(Annotation.UPDATING);
+    final AnnList anns = annotations(node.children()).check(false, false).assertions();
     if(node.anyFunctionType() != null) {
-      return (updating ? Types.UPDATING_FUNCTION : Types.FUNCTION).seqType();
+      return (anns.isEmpty() ? Types.FUNCTION : FuncType.get(anns, null, (SeqType[]) null)).
+          seqType();
     }
 
     final TypedFunctionType function = node.typedFunctionType();
@@ -873,8 +872,7 @@ public final class RExQueryParser extends AQueryParser {
       }
       args = Array.add(args, sequenceType(param.sequenceType()));
     }
-    return FuncType.get(updating ? Types.UPDATING_FUNCTION.anns : AnnList.EMPTY,
-        sequenceType(function.sequenceType()), args).seqType();
+    return FuncType.get(anns, sequenceType(function.sequenceType()), args).seqType();
   }
 
   /**
@@ -1105,7 +1103,8 @@ public final class RExQueryParser extends AQueryParser {
       final String text = text(test);
       if(text.equals("*")) return Test.get(k, null, NameTest.Scope.ALL, nsScope.elemNS());
       if(text.startsWith("*")) {
-        return Test.get(k, new QNm(token(text.substring(2))), NameTest.Scope.LOCAL, nsScope.elemNS());
+        return Test.get(k, new QNm(token(text.substring(2))), NameTest.Scope.LOCAL,
+            nsScope.elemNS());
       }
       // name test: Q{uri}* or prefix:*
       QNm name;
@@ -1766,7 +1765,6 @@ public final class RExQueryParser extends AQueryParser {
     }
     final TokenObjectMap<ShapeField> fields = new TokenObjectMap<>();
     final TokenSet untyped = new TokenSet();
-    boolean defaults = false;
     for(final Node child : children) {
       if(!(child instanceof final LabeledFieldDecl field)) continue;
       final FieldNameAndType fd = field.fieldNameAndType();
@@ -1787,11 +1785,6 @@ public final class RExQueryParser extends AQueryParser {
         final VarScope vs = localVars.popContext();
         final QNm vn = new QNm(concat(qn.string(), cpToken('?'), name), qn.uri());
         init = qc.vars.declareField(new Var(vn, seqType, qc, fi), expr, vs);
-        // fixed fields are not parameters of the constructor function
-        if(!field.isFixed()) defaults = true;
-      } else if(defaults) {
-        pos = after(field.end());
-        throw error(PARAMOPTIONAL_X, name);
       }
       if(seqType == null) untyped.add(name);
       fields.put(name, new ShapeField(seqType, init, field.isFixed()));
@@ -1821,7 +1814,6 @@ public final class RExQueryParser extends AQueryParser {
    */
   private Params paramList(final Node[] list, final TypeDeclaration type) throws QueryException {
     final Params params = new Params();
-    boolean defaults = false;
     for(final Node param : list) {
       final ParamWithDefault pd = param instanceof final ParamWithDefault p ? p : null;
       final VarNameAndType var = pd != null ? pd.varNameAndType() : (VarNameAndType) param;
@@ -1829,14 +1821,7 @@ public final class RExQueryParser extends AQueryParser {
       final QNm name = eQName(var.eqName(), null);
       final TypeDeclaration td = var.typeDeclaration();
       final SeqType st = td == null ? null : sequenceType(td.sequenceType());
-      Expr expr = null;
-      if(pd != null && pd.exprSingle() != null) {
-        defaults = true;
-        expr = single(pd.exprSingle());
-      } else if(defaults) {
-        pos = after(var.end());
-        throw error(PARAMOPTIONAL_X, name.varString());
-      }
+      final Expr expr = pd != null && pd.exprSingle() != null ? single(pd.exprSingle()) : null;
       params.add(name, st, expr, ii);
     }
     return params.seqType(type == null ? null : sequenceType(type.sequenceType())).
@@ -3431,8 +3416,10 @@ public final class RExQueryParser extends AQueryParser {
       }
     }
 
+    final Atts content = nsScope.inherited();
     nsScope = outer;
-    return new CElem(infoAt(node.end()), false, name, ns, outer.inherited(), cont.finish());
+    return new CElem(infoAt(node.end()), false, name, ns, outer.inherited(), content,
+        cont.finish());
   }
 
   /**
@@ -3589,7 +3576,8 @@ public final class RExQueryParser extends AQueryParser {
       case final CompElemConstructor elem -> {
         final Expr name = compName(elem.compNodeName(), nsScope.elemNS());
         final InputInfo ii = info(elem.enclosedContentExpr());
-        yield new CElem(ii, true, name, new Atts(), nsScope.inherited(),
+        final Atts inherited = nsScope.inherited();
+        yield new CElem(ii, true, name, new Atts(), inherited, inherited,
             enclosedExpr(elem.enclosedContentExpr()));
       }
       case final CompAttrConstructor attr -> {

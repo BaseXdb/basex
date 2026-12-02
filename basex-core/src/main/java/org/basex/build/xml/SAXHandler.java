@@ -126,12 +126,19 @@ public final class SAXHandler extends DefaultHandler2 {
 
       final int al = attr.getLength();
       for(int a = 0; a < al; a++) {
+        final byte[] an = token(attr.getQName(a)), av = token(attr.getValue(a));
+        // namespace declarations may be reported as attributes (e.g. by XSLT processors)
+        if(eq(an, XMLNS) || startsWith(an, XMLNS_COLON)) {
+          final byte[] prefix = eq(an, XMLNS) ? EMPTY : local(an);
+          if(!stripNS && !nsp.contains(prefix)) nsp.add(prefix, av);
+          continue;
+        }
         final int type = switch(attr.getType(a)) {
           case "ID" -> Data.IS_ID;
           case "IDREF", "IDREFS" -> Data.IS_IDREFS;
           default -> 0;
         };
-        atts.add(token(attr.getQName(a)), token(attr.getValue(a)), stripNS).type(a, type);
+        atts.add(an, av, stripNS).type(atts.size() - 1, type);
       }
       final byte[] en = token(name);
       location();

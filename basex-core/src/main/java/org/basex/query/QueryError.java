@@ -850,7 +850,7 @@ public enum QueryError {
   /** Error code. */
   UPDBERROR_X(FOUP, 2, "%"),
   /** Error code. */
-  UPSELECT_X(FOUP, 3, "Node cannot be replaced: %."),
+  UPSELECT_X(FOUP, 3, "Selected node does not belong to updated value: %."),
   /** Error code. */
   UPREPLACE_X_X(FOUP, 4, "% expected, % found."),
   /** Error code. */
@@ -987,6 +987,8 @@ public enum QueryError {
   NOTREAT_X_X_X(XPDY, 50, "Cannot treat % as %: %."),
   /** Error code. */
   MAX_SIZE_X_X(XPDY, 130, "Maximum size (%) exceeded: %."),
+  /** Error code. */
+  RECORDCONSTRAINT_X_X(XPDY, 157, "Integrity constraint of % is violated: %."),
 
   /** Error code. */
   QUERYEMPTY(XPST, 3, "Empty query."),
@@ -1218,8 +1220,6 @@ public enum QueryError {
   INVTYPE_X(XPTY, 4, "%."),
   /** Error code. */
   RECORDFIELD_X(XPTY, 4, "Undeclared field: %."),
-  /** Error code. */
-  RECORDCONSTRAINT_X_X(XPTY, 4, "Integrity constraint of % is violated: %."),
   /** Error code. */
   INVKEY_X_X(XPTY, 4, "Single key expected for % lookup: %."),
   /** Error code. */
@@ -1457,8 +1457,6 @@ public enum QueryError {
   CIRCTYPE_X(XQST, 140, "Type depends on itself: %."),
   /** Error code. */
   DUPLTYPE_X(XQST, 146, "Duplicate type declaration: %."),
-  /** Error code. */
-  PARAMOPTIONAL_X(XQST, 148, "Parameter must be declared as optional: %."),
   /** Error code. */
   RECORDBASE_X(XQST, 155, "Invalid base record type: %."),
   /** Error code. */

@@ -42,21 +42,24 @@ public final class FnAllEqual extends StandardFunc {
   @Override
   protected Expr opt(final CompileContext cc) throws QueryException {
     final Expr values = arg(0);
-    if(!defined(1)) {
+    if(validCollation(1, cc)) {
       final SeqType st = values.seqType();
       final BasicType type = st.type.atomic();
       // all-equal(()) → true(), all-equal($string) → true()
       if(st.zero() || st.atomOcc().max <= 1 && type != null)
         return cc.voidAndReturn(values, Bln.TRUE, info);
-
       // all-equal(1 to 10) → false()
       if(values instanceof RangeSeq) return Bln.FALSE;
-      // all-equal(reverse($data)) → all-equal($data)
-      final Expr reordered = reordered(values);
-      if(reordered != null) return cc.function(ALL_EQUAL, info, reordered);
-      // all-equal(replicate($data, 2)) → all-equal($data)
-      if(REPLICATE.is(values) && values.arg(1) instanceof Itr && ((FnReplicate) values).
-          singleEval(false)) return cc.function(ALL_EQUAL, info, values.arg(0));
+    }
+    // all-equal(reverse($data)) → all-equal($data)
+    Expr input = reordered(values);
+    // all-equal(replicate($data, 2)) → all-equal($data)
+    if(input == null && REPLICATE.is(values) && values.arg(1) instanceof Itr &&
+        ((FnReplicate) values).singleEval(false)) input = values.arg(0);
+    if(input != null) {
+      final Expr[] args = exprs.clone();
+      args[0] = input;
+      return cc.function(ALL_EQUAL, info, args);
     }
     return this;
   }

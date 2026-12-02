@@ -454,6 +454,10 @@ public final class JavaFunctionTest extends SandboxTest {
         "1970-01-01T00:00:00Z xs:dateTime");
     query(Util.info(none, "Q{java.time.LocalTime}of(1, 2, 3, 4000000)"), "01:02:03.004 xs:time");
     query(Util.info(none, "Q{java.time.Year}of(5)"), "0005 xs:gYear");
+    query(Util.info(none, "Q{java.time.Year}of(10000)"), "10000 xs:gYear");
+    query(Util.info(none, "Q{java.time.LocalDate}of(10000, 1, 1)"), "10000-01-01 xs:date");
+    query(Util.info(none, "Q{java.time.Instant}parse('+10000-01-01T00:00:00Z')"),
+        "10000-01-01T00:00:00Z xs:dateTime");
     query(Util.info(none, "Q{java.time.YearMonth}of(2026, 11)"), "2026-11 xs:gYearMonth");
     query(Util.info(none, "Q{java.time.Duration}ofMillis(-1500)"),
         "-PT1.5S xs:dayTimeDuration");

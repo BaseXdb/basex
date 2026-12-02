@@ -59,13 +59,7 @@ final class NSScope {
    * @return {@code true} if new namespaces were added
    */
   boolean open(final int pre, final Atts nsp) {
-    // collect new namespaces
-    final Atts ns = new Atts();
-    final int as = nsp.size();
-    for(int a = 0; a < as; a++) {
-      final byte[] prefix = nsp.name(a), uri = nsp.value(a);
-      if(nspaces.declare(nspaces.uriIdForPrefix(prefix, true), uri)) ns.add(prefix, uri);
-    }
+    final Atts ns = nspaces.newBindings(nsp);
     nspaces.open(pre, ns);
     preStack.push(pre);
     return !ns.isEmpty();

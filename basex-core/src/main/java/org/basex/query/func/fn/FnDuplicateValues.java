@@ -38,14 +38,15 @@ public class FnDuplicateValues extends StandardFunc {
     final Expr values = arg(0);
     final SeqType st = values.seqType();
     // duplicate-values(()) → ()
-    if(st.zero()) return values;
+    final boolean coll = validCollation(1, cc);
+    if(st.zero() && coll) return values;
 
     final BasicType type = st.type.atomic();
     if(type != null) {
       // assign atomic type of argument
       exprType.assign(type);
 
-      if(!defined(1)) {
+      if(coll) {
         // duplicate-values(1 to 10) → ()
         if(values instanceof RangeSeq || values instanceof Range || st.atomOcc().max <= 1)
           return cc.voidAndReturn(values, Empty.VALUE, info);

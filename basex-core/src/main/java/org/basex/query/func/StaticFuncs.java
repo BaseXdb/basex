@@ -337,10 +337,13 @@ public final class StaticFuncs extends ExprInfo implements Iterable<StaticFunc> 
     // required parameters: smallest accepted arity that is not below the supplied one
     final int i = arities.ddo().sortedIndexOf(arity), p = i >= 0 ? i : -i - 1;
     final int min = arities.get(p < arities.size() ? p : 0);
-    final String label = XQFunctionExpr.paramString(merged, min);
-    return !literal && arity < min ?
-      PARAMMISSING_X_X.get(info, label, merged.paramName(arity).prefixString()) :
-      wrongArity(label, arity, arities, literal, info);
+    final String label = candidates.size() == 1 ? merged.paramString() :
+      XQFunctionExpr.paramString(merged, a -> a >= min);
+    if(literal || arity >= min) return wrongArity(label, arity, arities, literal, info);
+    // first required parameter without argument
+    int m = arity;
+    while(merged.defaults[m] != null) m++;
+    return PARAMMISSING_X_X.get(info, label, merged.paramName(m).prefixString());
   }
 
   /**

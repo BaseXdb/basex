@@ -191,7 +191,9 @@ final class JavaMapping {
       // Instant, LocalDate, YearMonth, MonthDay: ISO representation
       default -> object.toString();
     };
-    return (Item) type.cast(Str.get(string), null, info);
+    // years with more than four digits: drop the sign that Java prepends
+    return (Item) type.cast(Str.get(string.startsWith("+") ? string.substring(1) : string),
+        null, info);
   }
 
   /**

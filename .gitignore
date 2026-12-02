@@ -5,5 +5,7 @@
 *.swp
 *.out
 .claude/
+.vibe/
+AGENTS.md
 .idea/
 target/

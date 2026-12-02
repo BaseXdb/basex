@@ -297,7 +297,8 @@ public abstract class JavaCall extends Arr {
           Enums.get(Perm.class, Enums.string(req.value()));
         final boolean updating = meth.getAnnotation(Updating.class) != null;
         if(updating) qc.updating();
-        return new StaticJavaCall(module, new JavaSignature(meth, true), args, perm, updating, info);
+        return new StaticJavaCall(module, new JavaSignature(meth, true), args, perm, updating,
+            info);
       }
 
       /* skip Java class lookup if...

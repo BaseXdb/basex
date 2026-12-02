@@ -129,6 +129,45 @@ public final class FuncType extends FType {
   }
 
   @Override
+  public boolean instance(final Item item) {
+    if(anns.isEmpty()) return item.instanceOf(this);
+    // function assertions are checked against the annotations of the function item
+    return item instanceof final FItem func && satisfiedBy(func.annotations()) &&
+      item.instanceOf(argTypes == null ? FUNCTION : get(declType, argTypes));
+  }
+
+  /**
+   * Checks if the annotations of a function item satisfy the function assertions of this type.
+   * @param list annotations of the function item
+   * @return result of check
+   */
+  public boolean satisfiedBy(final AnnList list) {
+    for(final Ann ann : anns) {
+      if(ann.definition == Annotation.PUBLIC ? list.contains(Annotation.PRIVATE) :
+        !list.contains(ann)) return false;
+    }
+    return true;
+  }
+
+  /**
+   * Checks if maps or arrays with the given argument and return type are instances of this type.
+   * @param arg argument type
+   * @param ret return type
+   * @return result of check
+   */
+  boolean accepts(final SeqType arg, final SeqType ret) {
+    return argTypes == null ? unannotated() : ret.instanceOf(declType) && unary(arg);
+  }
+
+  /**
+   * Checks if functions without annotations, such as maps and arrays, satisfy the assertions.
+   * @return result of check
+   */
+  private boolean unannotated() {
+    return satisfiedBy(AnnList.EMPTY);
+  }
+
+  @Override
   public boolean eq(final Type type) {
     if(this == type) return true;
     if(!(type instanceof final FuncType ft)) return false;
@@ -155,12 +194,32 @@ public final class FuncType extends FType {
     if(ft.argTypes == null) return true;
     if(argTypes == null) return false;
 
-    final int arity = argTypes.length, nargs = ft.argTypes.length;
-    if(arity != nargs) return false;
+    return declType.instanceOf(ft.declType) && sameArgs(ft);
+  }
+
+  /**
+   * Checks if the specified typed function type has the same arity and equivalent argument types.
+   * @param ft function type
+   * @return result of check
+   */
+  private boolean sameArgs(final FuncType ft) {
+    // argument types are invariant
+    final int arity = argTypes.length;
+    if(arity != ft.argTypes.length) return false;
     for(int a = 0; a < arity; a++) {
-      if(!ft.argTypes[a].instanceOf(argTypes[a])) return false;
+      if(!equivalent(argTypes[a], ft.argTypes[a])) return false;
     }
-    return declType.instanceOf(ft.declType);
+    return true;
+  }
+
+  /**
+   * Checks if two sequence types are subtypes of each other.
+   * @param st1 first type
+   * @param st2 second type
+   * @return result of check
+   */
+  private static boolean equivalent(final SeqType st1, final SeqType st2) {
+    return st1.instanceOf(st2) && st2.instanceOf(st1);
   }
 
   @Override
@@ -169,20 +228,13 @@ public final class FuncType extends FType {
     if(type instanceof ChoiceItemType) return type.union(this);
     final FuncType ft = type.funcType();
 
-    // typed function types of equal arity: covering operand (including the refined type), or
-    // structural union
-    if(argTypes != null && ft != null && ft.argTypes != null &&
-        argTypes.length == ft.argTypes.length) {
+    // typed function types with equivalent arguments: covering operand (including the refined
+    // type), or structural union
+    if(argTypes != null && ft != null && ft.argTypes != null && sameArgs(ft)) {
       if(ft.instanceOf(this) && ft.refinedType.instanceOf(refinedType)) return this;
       if(instanceOf(ft) && refinedType.instanceOf(ft.refinedType)) return ft;
-      final int arity = argTypes.length;
-      final SeqType[] arg = new SeqType[arity];
-      for(int a = 0; a < arity; a++) {
-        arg[a] = argTypes[a].intersect(ft.argTypes[a]);
-        if(arg[a] == null) return wildcard(ft);
-      }
       return new FuncType(anns.union(ft.anns), declType.union(ft.declType),
-          refinedType.union(ft.refinedType), arg);
+          refinedType.union(ft.refinedType), argTypes);
     }
 
     if(type.instanceOf(this)) return this;
@@ -231,21 +283,13 @@ public final class FuncType extends FType {
       return new FuncType(an, typed.declType, typed.refinedType, typed.argTypes);
     }
 
-    final int arity = argTypes.length, nargs = ft.argTypes.length;
-    if(arity != nargs) return null;
+    // argument types are invariant: functions with different arguments are disjoint
+    if(!sameArgs(ft)) return null;
 
     final SeqType dt = declType.intersect(ft.declType);
     if(dt == null) return null;
     final SeqType rf = refinedType.intersect(ft.refinedType);
-
-    final SeqType[] arg = new SeqType[arity];
-    for(int a = 0; a < arity; a++) arg[a] = argTypes[a].union(ft.argTypes[a]);
-    return new FuncType(an, dt, rf, arg);
-  }
-
-  @Override
-  public Coercion coercion() {
-    return typedArgs() ? Coercion.WRAP : declType.type.coercion();
+    return new FuncType(an, dt, rf, argTypes);
   }
 
   /**
@@ -257,20 +301,13 @@ public final class FuncType extends FType {
   }
 
   /**
-   * Checks if one of the parameters is typed.
-   * @return result of check
-   */
-  private boolean typedArgs() {
-    return argTypes != null && Checks.any(argTypes, st -> !st.eq(ITEM_ZM));
-  }
-
-  /**
-   * Checks if this is a non-updating type with a single argument of the given type.
+   * Checks if this type has a single argument of the given type and accepts unannotated functions.
    * @param arg argument type
    * @return result of check
    */
   public boolean unary(final SeqType arg) {
-    return argTypes != null && argTypes.length == 1 && argTypes[0].instanceOf(arg) && !updating();
+    return argTypes != null && argTypes.length == 1 && unannotated() &&
+        equivalent(argTypes[0], arg);
   }
 
   /**

@@ -185,13 +185,13 @@ public final class RExQueryTest {
         + "local:r()?a"));
     assertEquals("5", run("declare context value as xs:integer := 5; ."));
     assertEquals("5", run("declare context item as (xs:integer | xs:string) := 5; ."));
-    assertThrows(QueryException.class,
-        () -> run("declare function local:f($a := 1, $b) { 1 }; 1"));
+    // optional parameters and fields may be followed by required ones
+    assertEquals("1", run("declare function local:f($a := 1, $b) { 1 }; 1"));
+    assertEquals("1", run("declare record local:r(a := 1, b); 1"));
     assertThrows(QueryException.class,
         () -> run("declare function local:f($a as xs:foo) { 1 }; 1"));
     assertThrows(QueryException.class, () -> run("declare type local:t as local:t; 1"));
     assertThrows(QueryException.class, () -> run("declare record local:r(a, a); 1"));
-    assertThrows(QueryException.class, () -> run("declare record local:r(a := 1, b); 1"));
     assertThrows(QueryException.class, () -> run("declare record local:r(a := $x); 1"));
     assertThrows(QueryException.class, () -> run("declare record local:r('a'); 1"));
   }

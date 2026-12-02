@@ -100,11 +100,6 @@ public final class TypeRef implements Type {
   }
 
   @Override
-  public Coercion coercion() {
-    return deref().coercion();
-  }
-
-  @Override
   public boolean attachable() {
     return deref().attachable();
   }
@@ -143,8 +138,8 @@ public final class TypeRef implements Type {
   }
 
   @Override
-  public boolean instance(final Item item, final boolean coerce) {
-    return deref().instance(item, coerce);
+  public boolean instance(final Item item) {
+    return deref().instance(item);
   }
 
   @Override

@@ -17,6 +17,8 @@ import org.basex.util.*;
 public final class NewlineInput extends TextInput {
   /** Next value ({@code -2} means no caching). */
   private int next = -2;
+  /** Normalize XML 1.1 line ends. */
+  private boolean xml11;
 
   /**
    * Constructor.
@@ -62,6 +64,13 @@ public final class NewlineInput extends TextInput {
     return this;
   }
 
+  /**
+   * Normalizes the XML 1.1 line ends NEL and LS.
+   */
+  void xml11() {
+    xml11 = true;
+  }
+
   @Override
   public byte[] content() throws IOException {
     return cache().finish();
@@ -75,10 +84,12 @@ public final class NewlineInput extends TextInput {
     } else {
       next = -2;
     }
-    if(n != '\r') return n;
-    n = super.read();
-    if(n != '\n') next = n;
-    return '\n';
+    if(n == '\r') {
+      n = super.read();
+      if(n != '\n' && !(xml11 && n == 0x85)) next = n;
+      return '\n';
+    }
+    return xml11 && (n == 0x85 || n == 0x2028) ? '\n' : n;
   }
 
   @Override

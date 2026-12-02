@@ -342,20 +342,20 @@ public abstract class XQMap extends XQStruct {
   }
 
   @Override
-  public final boolean instanceOf(final Type tp, final boolean coerce) {
+  public final boolean instanceOf(final Type tp) {
     if(type == tp) return true;
 
     try {
-      if(tp instanceof final ShapeType sh) return sh.matches(this, coerce);
-      if(type.keptStatic(tp, coerce)) return true;
+      if(tp instanceof final ShapeType sh) return sh.matches(this);
+      if(type.subtypeOf(tp)) return true;
 
       final Type kt;
       final SeqType vt;
       if(tp instanceof final MapType mt) {
         kt = mt.keyType() == BasicType.ANY_ATOMIC_TYPE ? null : mt.keyType();
         vt = mt.valueType().eq(Types.ITEM_ZM) ? null : mt.valueType();
-      } else if(!coerce && tp instanceof final FuncType ft) {
-        // without coercion: maps are functions; with coercion, they are wrapped
+      } else if(tp instanceof final FuncType ft) {
+        // maps are functions with a single atomic argument
         if(ft.declType.occ.min != 0 || !ft.unary(Types.ANY_ATOMIC_TYPE_O)) return false;
         kt = null;
         vt = ft.declType.eq(Types.ITEM_ZM) ? null : ft.declType;
@@ -363,10 +363,10 @@ public abstract class XQMap extends XQStruct {
         return false;
       }
       if(kt == null && vt == null) return true;
-      if(!test((key, value) -> (kt == null || kt.instance(key, coerce)) &&
-          (vt == null || vt.instance(value, coerce)))) return false;
+      if(!test((key, value) -> (kt == null || kt.instance(key)) &&
+          (vt == null || vt.instance(value)))) return false;
       // remember the more specific type to skip subsequent checks (records keep their type)
-      if(tp instanceof MapType && !(type instanceof ShapeType) && tp.attachable(coerce)) {
+      if(tp instanceof MapType && !(type instanceof ShapeType) && tp.attachable()) {
         refineType(tp);
       }
       return true;
@@ -451,7 +451,7 @@ public abstract class XQMap extends XQStruct {
     // record(*) is abstract: it is matched, but never constructed, by coercion
     if(rt.any()) throw typeError(this, rt, ii);
 
-    return rt.build(this, new Value[rt.fields().size()], qc, ii, cc);
+    return rt.build(this, new Value[rt.fields().size()], rt.acceptsFixed(this), qc, ii, cc);
   }
 
   /**
@@ -573,10 +573,11 @@ public abstract class XQMap extends XQStruct {
   public final XQMap castTo(final RecordType rt, final boolean error, final QueryContext qc,
       final InputInfo info) throws QueryException {
     // record(*) is abstract: only records can be cast to it
-    if(rt.any()) return instanceOf(rt, false) ? this : null;
+    if(rt.any()) return instanceOf(rt) ? this : null;
     final TokenObjectMap<ShapeField> fields = rt.fields();
     final int fs = fields.size();
     final Value[] values = new Value[fs];
+    final boolean fixed = rt.acceptsFixed(this);
     for(int f = 0; f < fs; f++) {
       qc.checkStop();
       final ShapeField rf = fields.value(f + 1);
@@ -585,8 +586,8 @@ public abstract class XQMap extends XQStruct {
       final Value cast;
       if(value != null) {
         if(!rf.isFixed()) cast = ft.convert(value, error, qc, info);
-        // fixed fields can only be supplied by records of the target type or a derived type
-        else if(instanceOf(rt, false)) cast = RecordType.derives(type, rt) ? rf.init(qc) : value;
+        // fixed fields can only be supplied by instances of the target type or a base type
+        else if(fixed) cast = rf.init(qc);
         else if(error) throw typeError(this, rt, info);
         else cast = null;
       } else if(rf.optional()) {

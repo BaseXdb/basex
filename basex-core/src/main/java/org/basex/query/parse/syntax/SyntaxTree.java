@@ -7,12 +7,12 @@ import org.basex.query.parse.gen.*;
 /**
  * Syntax tree.
  *
+ * @author BaseX Team, BSD License
+ * @author Gunther Rademacher
  * @param input input: code points, with normalized line endings (borrowed, not copied)
  * @param root root node, a {@code Module} or a sequence type
  * @param gaps gaps between tokens: pairs of begin and end offsets, which contain whitespace and
  *   comments
- * @author BaseX Team, BSD License
- * @author Gunther Rademacher
  */
 public record SyntaxTree(int[] input, Node root, int[] gaps) {
   /**

@@ -319,9 +319,12 @@ public final class FuncItemTest extends SandboxTest {
     error("let $f := function($g as function() as item()) { $g() }" +
         "return $f(function() { 1, 2 })", INVTYPE_X);
     error("let $x as fn (xs:byte) as item() := fn($x as item()) { $x } return $x(384)", INVTYPE_X);
-    error("let $x as fn(xs:anyAtomicType) as xs:string? := { 1:'A', 'x':'B' } return $x?*",
-        LOOKUP_X);
-    error("let $x as fn(xs:integer) as xs:integer := [1, 2] return $x?*", LOOKUP_X);
+    // matching maps and arrays are kept, others are wrapped
+    query("let $x as fn(xs:anyAtomicType) as xs:string? := { 1:'A', 'x':'B' } return $x?*",
+        "A\nB");
+    error("let $x as fn(xs:string) as xs:string? := { 1:'A', 'x':'B' } return $x?*", LOOKUP_X);
+    query("let $x as fn(xs:integer) as xs:integer := [1, 2] return $x?*", "1\n2");
+    error("let $x as fn(xs:integer) as xs:byte := [1, 2] return $x?*", LOOKUP_X);
     error("declare variable $f as fn(xs:integer) as xs:string := string#1; $f('x')",
         INVTYPE_X);
 
@@ -647,7 +650,7 @@ public final class FuncItemTest extends SandboxTest {
     error(funcs + "(local:one#1, local:many#1)[xs:integer(<_>1</_>)]((1, 2))", INVTYPE_X);
   }
 
-  /** Function coercion wraps functions with typed parameters, even if they match. */
+  /** Function coercion wraps functions that do not match, and keeps matching ones. */
   @Test public void coerceWrap() {
     final String type = "fn(xs:int) as item()*";
     error("(identity#1 treat as item()) ! (. coerce as " + type + ")('a')", INVTYPE_X);
@@ -656,16 +659,20 @@ public final class FuncItemTest extends SandboxTest {
     error("({ 0: identity#1 } coerce as map(xs:anyAtomicType, " + type + "))(0)('a')", INVTYPE_X);
     query("(identity#1 coerce as fn(item()*) as item()*)('a')", "a");
     query("(identity#1 coerce as " + type + ")(1)", 1);
+    query("(fn($x as xs:int) as xs:int { $x } coerce as " + type + ") "
+        + "instance of fn(xs:int) as xs:int", true);
 
-    // choice: coerce to the first matching alternative
+    // choice: coerce to the first alternative
     final String choice = "(fn(xs:string) as xs:boolean | fn(xs:integer) as xs:boolean)";
-    query("let $f as " + choice + "* := fn($x as xs:decimal) as xs:boolean { $x gt 3 } "
+    error("let $f as " + choice + "* := fn($x as xs:decimal) as xs:boolean { $x gt 3 } "
+        + "return $f(12)", INVTYPE_X);
+    error("(fn($x as xs:decimal) as xs:boolean { $x gt 3 } treat as item()) ! "
+        + "(. coerce as " + choice + ")(12)", INVTYPE_X);
+    query("let $f as " + choice + "* := fn($x as xs:integer) as xs:boolean { $x gt 3 } "
         + "return $f(12)", true);
-    query("(fn($x as xs:decimal) as xs:boolean { $x gt 3 } treat as item()) ! "
-        + "(. coerce as " + choice + ")(12)", true);
   }
 
-  /** Function coercion: static function types are upper bounds. */
+  /** Function coercion of functions with merged or inferred types. */
   @Test public void coerceMergedType() {
     final String funcs = "declare function local:many($ts as item()*) { count($ts) };"
         + "declare function local:one($t as item()) { $t };";
@@ -677,7 +684,8 @@ public final class FuncItemTest extends SandboxTest {
         INVTYPE_X);
     error(funcs + "(map:merge(for $f at $p in (local:many#1, local:one#1) return { $p: $f }) "
         + "coerce as map(xs:integer, fn(item()) as item()*))(1)((1, 2))", INVTYPE_X);
-    error("let $f := (identity#1, 1)[random:integer(1) + 1] treat as fn(xs:int) as item()* "
+    error("let $f := (fn($x as xs:int) { $x }, 1)[random:integer(1) + 1] "
+        + "treat as fn(xs:int) as item()* "
         + "return ($f coerce as fn(xs:int) as item()*)('a')", INVTYPE_X);
 
     // returned functions, nested coercions

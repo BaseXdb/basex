@@ -131,19 +131,22 @@ public final class LookupTest extends SandboxTest {
   @Test public void choiceTyping() {
     final String decl = "declare record local:a(x as xs:integer, y as xs:string); "
         + "declare record local:b(x as xs:double); declare %basex:inline(0) function local:f(";
-    check(decl + "$r as (local:a|local:b)) { $r?x }; local:f(local:a(1, 's'))", 1,
+    // arguments with a choice type: the parameter type is not refined
+    final String choice = "local:f(if(" + wrap(1) + " = '%') then local:a(1, 's') "
+        + "else local:b(1))", a = choice.replace("%", "1"), b = choice.replace("%", "2");
+    check(decl + "$r as (local:a|local:b)) { $r?x }; " + a, 1,
         type(Lookup.class, "xs:numeric"));
-    check(decl + "$r as (local:a|local:b)) { $r?y }; local:f(local:a(1, 's'))", "s",
+    check(decl + "$r as (local:a|local:b)) { $r?y }; " + a, "s",
         type(Lookup.class, "xs:string?"));
-    check(decl + "$r as (local:a|xs:integer)) { $r?y }; local:f(local:a(1, 's'))", "s",
+    check(decl + "$r as (local:a|xs:integer)) { $r?y }; " + a.replace("local:b(1)", "1"), "s",
         type(Lookup.class, "xs:string"));
     check(decl + "$r as (local:a|local:b)*) { $r?x }; local:f((local:a(1, 's'), local:b(2)))",
         "1\n2", type(Lookup.class, "xs:numeric*"));
-    check(decl + "$r as (local:a|local:b)) { map:get($r, 'x') }; local:f(local:a(1, 's'))", 1,
+    check(decl + "$r as (local:a|local:b)) { map:get($r, 'x') }; " + a, 1,
         type(_MAP_GET, "xs:numeric"));
-    check(decl + "$r as (local:a|local:b)) { map:get($r, 'y') }; local:f(local:b(1))", "",
+    check(decl + "$r as (local:a|local:b)) { map:get($r, 'y') }; " + b, "",
         type(_MAP_GET, "xs:string?"));
-    check(decl + "$r as (local:a|local:b)) { map:get($r, 'y', 'z') }; local:f(local:b(1))", "z",
+    check(decl + "$r as (local:a|local:b)) { map:get($r, 'y', 'z') }; " + b, "z",
         type(_MAP_GET, "xs:string"));
 
     error(decl + "$r as (local:a|local:b)) { $r?z }; local:f(local:a(1, 's'))",

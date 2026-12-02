@@ -75,7 +75,7 @@ public final class ShapeConstructor extends StandardFunc {
     // skip runtime coercion of values that already match the field type
     final TokenObjectMap<ShapeField> fields = shapeType.fields();
     for(int e = 0; e < el; e++) {
-      typed[e] = exprs[e].seqType().keptBy(fields.value(e + 1).seqType());
+      typed[e] = exprs[e].seqType().instanceOf(fields.value(e + 1).seqType());
     }
     return this;
   }

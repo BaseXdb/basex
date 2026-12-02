@@ -100,24 +100,38 @@ public final class RecordType extends ShapeType {
   }
 
   /**
+   * Checks if a map may supply the fixed fields of this type.
+   * @param map map
+   * @return result of check
+   */
+  public boolean acceptsFixed(final XQMap map) {
+    // instances of this type or a base type are instances of the root type
+    RecordType root = this;
+    while(root.base != null) root = root.base;
+    return map.type instanceof final RecordType rt && rt.ancestor(root) != null;
+  }
+
+  /**
    * Builds a record from field values that are overwritten by the coerced entries of a map.
    * @param map map
    * @param values field values (missing values are {@code null})
+   * @param fixed accept entries for fixed fields (their values are replaced)
    * @param qc query context
    * @param ii input info (can be {@code null})
    * @param cc compilation context, unless called at runtime (can be {@code null})
    * @return record
    * @throws QueryException query exception
    */
-  public XQMap build(final XQMap map, final Value[] values, final QueryContext qc,
-      final InputInfo ii, final CompileContext cc) throws QueryException {
+  public XQMap build(final XQMap map, final Value[] values, final boolean fixed,
+      final QueryContext qc, final InputInfo ii, final CompileContext cc) throws QueryException {
     final TokenObjectMap<ShapeField> fields = fields();
     map.forEach((key, value) -> {
       qc.checkStop();
-      // undeclared keys and fixed fields are rejected
+      // undeclared keys are rejected; fixed fields are assigned the values of this type
       final int f = index(key);
-      if(f == 0 || fields.value(f).isFixed()) throw typeError(map, this, ii);
-      values[f - 1] = coerce(f, value, qc, ii, cc);
+      if(f == 0) throw typeError(map, this, ii);
+      if(!fields.value(f).isFixed()) values[f - 1] = coerce(f, value, qc, ii, cc);
+      else if(!fixed) throw typeError(map, this, ii);
     });
     final int fs = values.length;
     for(int f = 0; f < fs; f++) {
@@ -136,15 +150,9 @@ public final class RecordType extends ShapeType {
   }
 
   @Override
-  public boolean matches(final XQMap map, final boolean coerce) {
+  public boolean matches(final XQMap map) {
     // the map must be a record with a matching label
-    return map.type instanceof final RecordType rt && rt.keptExact(this, coerce);
-  }
-
-  @Override
-  public Coercion coercion() {
-    // the fields of records are coerced when the records are constructed
-    return any() ? Coercion.KEEP : Coercion.REBUILD;
+    return map.type instanceof final RecordType rt && rt.subtypeOf(this);
   }
 
   @Override

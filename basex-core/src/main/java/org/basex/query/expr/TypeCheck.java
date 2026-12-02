@@ -74,7 +74,7 @@ public final class TypeCheck extends Single {
     }
 
     final SeqType et = expr.seqType();
-    cardinality = et.with(st.occ).keptBy(st);
+    cardinality = et.with(st.occ).instanceOf(st);
 
     // refine type check (atomic target type: atomized input, arrays may change the size)
     final SeqType it = atomic ? SeqType.get(et.type.atomicOrAny(), et.atomOcc()) : et;
@@ -96,7 +96,7 @@ public final class TypeCheck extends Single {
     //   INTEGERS coerce as item() → INTEGERS coerce as xs:integer
     //   ARRAY(xs:integer) coerce as xs:decimal* → ARRAY coerce as xs:integer*
     final SeqType rst = it.with(st.occ);
-    if(rst.refines(st)) st = rst;
+    if(rst.instanceOf(st)) st = rst;
     // adopt the refined return type of a coerced function:
     //   CLOSURE coerce as fn(item()*) as item()* → refined return type of CLOSURE
     else if(st.type.deref() instanceof final FuncType ft && ft.argTypes != null &&
@@ -109,16 +109,13 @@ public final class TypeCheck extends Single {
     exprType.assign(st, nocc, size).data(dataExpr);
 
     // remove redundant type check
-    if(expr instanceof final TypeCheck tc && st.keptBy(et)) {
+    if(expr instanceof final TypeCheck tc && st.instanceOf(et)) {
       // (E coerce as xs:integer) coerce as xs:int → E coerce as xs:int
       return cc.replaceWith(this, new TypeCheck(info, tc.expr, st, name).optimize(cc));
     }
 
     // skip check if return type is correct
-    //   (E coerce as fn(xs:int) as item()*) coerce as fn(xs:int) as item()* → inner check
-    //   fn($i as xs:int) { $i } coerce as fn(xs:int) as item()* → closure (exact type)
-    if(et.keptBy(st) || expr instanceof TypeCheck && et.eq(st) ||
-        expr instanceof Closure && et.instanceOf(st) && et.type.keptExact(st.type, true)) {
+    if(et.instanceOf(st)) {
       // (1, 3) coerce as xs:integer* → (1, 3)
       cc.info(OPTTYPE_X_X, st, expr);
       return expr;
@@ -176,7 +173,7 @@ public final class TypeCheck extends Single {
    * @return resulting expression, or {@code null} if no type check is necessary
    */
   public Expr check(final Expr ex, final SeqType st, final CompileContext cc) {
-    return ex.seqType().keptBy(st) ? null : get(info, ex, st, name, cc);
+    return ex.seqType().instanceOf(st) ? null : get(info, ex, st, name, cc);
   }
 
   /**

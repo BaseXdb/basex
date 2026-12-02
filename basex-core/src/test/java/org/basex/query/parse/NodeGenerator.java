@@ -59,7 +59,7 @@ public final class NodeGenerator {
       "toString", "equals", "getClass", "notify", "notifyAll", "wait");
 
   /** Regular expression of a production. */
-  private sealed interface Rx { }
+  private sealed interface Rx permits Seq, Alt, Opt, Rep, Use { }
   /**
    * Sequence.
    * @param items items
@@ -297,13 +297,12 @@ public final class NodeGenerator {
    * @return expression, or {@code null} if the element is of no interest
    */
   private Rx convert(final Element e) {
-    final String name = e.getLocalName();
-    switch(name) {
-      case "string": {
+    return switch(e.getLocalName()) {
+      case "string" -> {
         final Symbol sym = terminalOrNull(quote(e.getTextContent()));
-        return sym == null ? null : new Use(sym);
+        yield sym == null ? null : new Use(sym);
       }
-      case "ref": {
+      case "ref" -> {
         String ref = e.getAttribute("name");
         if(ref.equals("UnreservedFunctionEQName")) ref = "EQName";
         final Symbol nt = nonterminalOrNull(ref);
@@ -316,28 +315,22 @@ public final class NodeGenerator {
             sym = terminalOrNull(quote(list.get(0).getTextContent()));
           }
         }
-        return sym == null ? null : new Use(sym);
+        yield sym == null ? null : new Use(sym);
       }
-      case "choice":
-      case "orderedChoice": {
+      case "choice", "orderedChoice" -> {
         final List<Rx> alts = new ArrayList<>();
         for(final Element c : children(e)) {
           if(c.getLocalName().equals("sequence")) alts.add(seq(children(c)));
           else alts.add(seq(List.of(c)));
         }
-        return new Alt(alts);
+        yield new Alt(alts);
       }
-      case "sequence":
-        return seq(children(e));
-      case "optional":
-        return new Opt(seq(children(e)));
-      case "zeroOrMore":
-        return new Rep(seq(children(e)), false);
-      case "oneOrMore":
-        return new Rep(seq(children(e)), true);
-      default:
-        return null;
-    }
+      case "sequence" -> seq(children(e));
+      case "optional" -> new Opt(seq(children(e)));
+      case "zeroOrMore" -> new Rep(seq(children(e)), false);
+      case "oneOrMore" -> new Rep(seq(children(e)), true);
+      default -> null;
+    };
   }
 
   /**
