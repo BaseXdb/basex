@@ -39,7 +39,9 @@ public abstract class SubstringFn extends StandardFunc {
   @Override
   protected final Expr opt(final CompileContext cc) throws QueryException {
     final Expr value = arg(0), substring = arg(1);
-    if(value.seqType().stringOrEmpty() && substring.seqType().stringOrEmpty() && !defined(2)) {
+    // the results below are independent of the collation, but a static collation must be valid
+    if(value.seqType().stringOrEmpty() && substring.seqType().stringOrEmpty() &&
+        validCollation(2, cc)) {
       // substring-before('', $b) → '', substring-before($a, $a) → ''
       if(value == Empty.VALUE || value == Str.EMPTY ||
           value.equals(substring) && !value.has(Flag.NDT))

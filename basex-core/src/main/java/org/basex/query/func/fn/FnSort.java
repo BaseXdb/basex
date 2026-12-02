@@ -20,24 +20,25 @@ public final class FnSort extends FnSortBy {
     // optimize sort on sequences
     final Expr input = arg(0);
     final SeqType st = input.seqType();
-    if(st.zero()) return input;
+    final boolean coll = validCollation(1, cc);
+    if(st.zero() && coll) return input;
 
     if(defined(2)) {
       arg(2, arg -> arg.refineFunc(cc, st.with(Occ.EXACTLY_ONE)));
+    } else if(coll && st.zeroOrOne() && st.type.atomic() != null) {
+      // sort($sortable) → $sortable  (at most one sortable item)
+      return input;
+    } else if(coll && REPLICATE.is(input) && ((FnReplicate) input).singleEval(false)) {
+      // sort(replicate(10, 5)) → replicate(10, 5)
+      final SeqType rst = input.arg(0).seqType();
+      if(rst.zeroOrOne() && rst.type.atomic() != null) return input;
     } else if(!defined(1)) {
-      if(st.zeroOrOne() && st.type.atomic() != null) {
-        // sort($sortable) → $sortable  (at most one sortable item)
-        return input;
-      } else if(input instanceof final Value value) {
+      if(input instanceof final Value value) {
         final Value quick = quickValue(value);
         if(quick != null) return quick;
       } else if(SORT.is(input) && input.args().length == 1) {
         // sort(sort(E)) → sort(E)
         return cc.function(SORT, info, input.arg(0));
-      } else if(REPLICATE.is(input) && ((FnReplicate) input).singleEval(false)) {
-        // sort(replicate(10, 5)) → replicate(10, 5)
-        final SeqType rst = input.arg(0).seqType();
-        if(rst.zeroOrOne() && rst.type.atomic() != null) return input;
       } else if(_DB_NODE_PRE.is(input) && input.arg(0).ddo()) {
         // sort(db:node-pre(db:text(...))) → db:node-pre(db:text(...))
         return input;

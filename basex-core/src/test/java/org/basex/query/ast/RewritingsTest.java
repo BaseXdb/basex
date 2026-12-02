@@ -50,6 +50,98 @@ public final class RewritingsTest extends SandboxTest {
     check("sum(" + _DB_GET.args(NAME) + ")", 3, empty(_DB_GET));
   }
 
+  /** Trivial substring matches under any collation, but a static collation must be valid. */
+  @Test public void emptySubstring() {
+    final String cp = "'http://www.w3.org/2005/xpath-functions/collation/codepoint'";
+    for(final String f : new String[] { "contains", "starts-with", "ends-with" }) {
+      check(f + "('abc', '')", true, root(Bln.class));
+      check(f + "('abc', '', " + cp + ")", true, root(Bln.class));
+      check(f + "('abc', (), " + cp + ")", true, root(Bln.class));
+      check("let $a := 'abc' return " + f + "($a, '', " + cp + ")", true, root(Bln.class));
+      check("let $a := <_>abc</_> ! string() return " + f + "($a, $a, " + cp + ")", true,
+          root(Bln.class));
+      error(f + "('abc', '', 'unknown-collation')", WHICHCOLL_X);
+      error(f + "('abc', '', string(random:double()))", WHICHCOLL_X);
+      error(f + "('abc', ('abc', 'x')[1], ('x', trace('unknown'))[2])", WHICHCOLL_X);
+    }
+  }
+
+  /** Substring functions with trivial matches under any collation. */
+  @Test public void substringTrivial() {
+    final String cp = "'http://www.w3.org/2005/xpath-functions/collation/codepoint'";
+    // substring-before('', $b) → '', substring-before($a, $a) → ''
+    check("substring-before('', 'x', " + cp + ")", "", root(Str.class));
+    check("substring-before-last('abc', 'abc', " + cp + ")", "", root(Str.class));
+    check("let $a := 'abc' return substring-after($a, $a, " + cp + ")", "", root(Str.class));
+    // substring-after($a, '') → string($a), substring-before($a, '') → ''
+    check("substring-before('abc', '', " + cp + ")", "", root(Str.class));
+    check("substring-after('abc', '', " + cp + ")", "abc", root(Str.class));
+    check("substring-before-last('abc', '', " + cp + ")", "abc", root(Str.class));
+    check("substring-after-last('abc', '', " + cp + ")", "", root(Str.class));
+    // a static collation must be valid, a dynamic collation is checked at runtime
+    error("substring-after('abc', '', 'unknown-collation')", WHICHCOLL_X);
+    error("substring-after('abc', '', string(random:double()))", WHICHCOLL_X);
+  }
+
+  /** Subsequence matches with statically known input or sizes. */
+  @Test public void subsequenceTrivial() {
+    final String[] f = { "contains-subsequence", "starts-with-subsequence",
+        "ends-with-subsequence" };
+    for(final String fn : f) {
+      check(fn + "((), (1))", false, root(Bln.class));
+      check(fn + "((1, 2), (1, 2, 3))", false, root(Bln.class));
+      check(fn + "((1, 2), ())", true, root(Bln.class));
+      check("let $s := (1, 2) return " + fn + "($s, $s)", true, root(Bln.class));
+      // arguments with side effects are still evaluated
+      check(fn + "((), (1, trace(2)))", false, exists(TRACE));
+      check(fn + "((trace(1)), ())", true, exists(TRACE));    }
+  }
+
+  /** Token search with empty input or empty token. */
+  @Test public void containsTokenTrivial() {
+    final String cp = "'http://www.w3.org/2005/xpath-functions/collation/codepoint'";
+    check("contains-token((), 'a')", false, root(Bln.class));
+    check("contains-token('a b', '')", false, root(Bln.class));
+    check("contains-token('a b', ' ')", false, root(Bln.class));
+    check("contains-token('a b', '', " + cp + ")", false, root(Bln.class));
+    // arguments with side effects are still evaluated
+    check("contains-token((), trace('a'))", false, exists(TRACE));
+    check("contains-token(trace('a b'), '')", false, root(Bln.class));
+    error("contains-token('a b', '', 'unknown-collation')", WHICHCOLL_X);
+    error("contains-token((), 'a', string(random:double()))", WHICHCOLL_X);
+  }
+
+  /** Collation-independent rewrites, static collations must be valid. */
+  @Test public void collationIndependent() {
+    final String cp = "'http://www.w3.org/2005/xpath-functions/collation/codepoint'";
+    final String primary = "'http://www.w3.org/2013/collation/UCA?strength=primary'";
+    check("all-equal('a', " + cp + ")", true, root(Bln.class));
+    check("all-different((), " + cp + ")", true, root(Bln.class));
+    check("distinct-values(1 to 3, " + cp + ")", "1\n2\n3", empty(DISTINCT_VALUES));
+    check("duplicate-values(1 to 3, " + cp + ")", "", empty());
+    check("lowest(1 to 3, " + cp + ")", 1, empty(LOWEST));
+    check("sort(1, " + cp + ")", 1, empty(SORT));
+    check("min('a', " + cp + ")", "a", empty(MIN));
+    check("compare((), 'a', " + cp + ")", "", empty());
+    check("index-of((), 1, " + cp + ")", "", empty());
+    check("array:index-of([], 1, " + cp + ")", "", empty());
+    // rewrites that keep the collation
+    check("all-equal(reverse(('a', 'A')), " + primary + ")", true, empty(REVERSE));
+
+    for(final String coll : new String[] { "'unknown'", "string(random:double())" }) {
+      for(final String query : new String[] { "all-equal('a', C)", "all-different((), C)",
+          "distinct-values(1 to 3, C)", "duplicate-values((), C)", "lowest((), C)",
+          "sort((), C)", "min((), C)", "compare((), 'a', C)", "index-of((), 1, C)",
+          "array:index-of([], 1, C)", "contains-token((), 'a', C)",
+          "substring-after('a', '', C)", "contains('a', '', C)" }) {
+        // the runtime does not evaluate the collation for sorting empty input
+        if(!query.startsWith("sort") || coll.startsWith("'")) {
+          error(query.replace("C", coll), WHICHCOLL_X);
+        }
+      }
+    }
+  }
+
   /** Static types of additions and subtractions with operands of unknown type. */
   @Test public void arithUnknownOperand() {
     final String input = "for $x in (1, <a>2</a>, [ 3 ]) return ";

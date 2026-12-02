@@ -33,6 +33,6 @@ public final class FnCompare extends StandardFunc {
   @Override
   protected Expr opt(final CompileContext cc) throws QueryException {
     // compare((), $b) → (), compare($a, ()) → ()
-    return optPair(arg(0), arg(1), cc);
+    return validCollation(2, cc) ? optPair(arg(0), arg(1), cc) : this;
   }
 }

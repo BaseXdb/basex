@@ -50,10 +50,11 @@ public final class FnIndexOf extends StandardFunc {
   }
 
   @Override
-  protected Expr opt(final CompileContext cc) {
+  protected Expr opt(final CompileContext cc) throws QueryException {
     final Expr input = arg(0);
     final SeqType st = input.seqType();
-    if(st.zero()) return input;
+    // index-of((), $target) → ()
+    if(st.zero() && validCollation(2, cc)) return cc.voidAndReturn(arg(1), input, info);
     if(st.atomOcc().max <= 1) exprType.assign(Occ.ZERO_OR_ONE);
     return this;
   }

@@ -39,18 +39,21 @@ public final class FnAllDifferent extends StandardFunc {
   @Override
   protected Expr opt(final CompileContext cc) throws QueryException {
     final Expr values = arg(0);
-    if(!defined(1)) {
+    if(validCollation(1, cc)) {
       final SeqType st = values.seqType();
       final BasicType type = st.type.atomic();
       // all-different(()) → true(), all-different($string) → true()
       if(st.zero() || st.atomOcc().max <= 1 && type != null)
         return cc.voidAndReturn(values, Bln.TRUE, info);
-
       // all-different(1 to 10) → true()
       if(values instanceof RangeSeq) return Bln.TRUE;
-      // all-different(reverse($data)) → all-different($data)
-      final Expr reordered = reordered(values);
-      if(reordered != null) return cc.function(ALL_DIFFERENT, info, reordered);
+    }
+    // all-different(reverse($data)) → all-different($data)
+    final Expr reordered = reordered(values);
+    if(reordered != null) {
+      final Expr[] args = exprs.clone();
+      args[0] = reordered;
+      return cc.function(ALL_DIFFERENT, info, args);
     }
     return this;
   }

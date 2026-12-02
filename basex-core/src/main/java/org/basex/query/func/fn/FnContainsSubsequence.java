@@ -95,8 +95,15 @@ public class FnContainsSubsequence extends StandardFunc {
   protected final Expr opt(final CompileContext cc) throws QueryException {
     final Expr input = arg(0), subsequence = arg(1);
     final SeqType ist = input.seqType(), sst = subsequence.seqType();
-    // contains-subsequence($seq, ()) → true()
-    if(sst.zero()) return cc.voidAndReturn(input, Bln.TRUE, info);
+    final long is = input.size(), ss = subsequence.size();
+    // contains-subsequence($seq, ()) → true(), contains-subsequence($seq, $seq) → true()
+    // contains-subsequence((), $seq) → false(), contains-subsequence($seq1, $seq2) → false()
+    final Bln result = sst.zero() ||
+      !defined(2) && !input.has(Flag.NDT) && input.equals(subsequence) ? Bln.TRUE :
+      ist.zero() && sst.oneOrMore() || is != -1 && ss != -1 && is < ss ? Bln.FALSE : null;
+    if(result != null) {
+      return cc.voidAndReturn(List.get(cc, info, input, subsequence), result, info);
+    }
 
     if(defined(2)) {
       arg(2, arg -> arg.refineFunc(cc, ist.with(Occ.EXACTLY_ONE), sst.with(Occ.EXACTLY_ONE)));

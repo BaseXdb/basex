@@ -54,7 +54,8 @@ public final class FnDistinctValues extends FnDuplicateValues {
     final Expr values = arg(0);
     final SeqType st = values.seqType();
     // distinct-values(()) → ()
-    if(st.zero()) return values;
+    final boolean coll = validCollation(1, cc);
+    if(st.zero() && coll) return values;
 
     // X => sort() => distinct-values() → X => distinct-values() => sort()
     if(SORT.is(values) && !values.has(Flag.NDT) && (values.args().length == 1 ||
@@ -73,7 +74,7 @@ public final class FnDistinctValues extends FnDuplicateValues {
 
     final BasicType type = st.type.atomic();
     if(type != null) {
-      if(!defined(1)) {
+      if(coll) {
         // distinct-values(1 to 10) → 1 to 10
         if(values instanceof Range || values instanceof RangeSeq) return values;
         // distinct-values($string) → $string

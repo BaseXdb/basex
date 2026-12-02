@@ -73,11 +73,12 @@ public class FnLowest extends StandardFunc {
     // optimize sort on sequences
     final Expr input = arg(0);
     final SeqType st = input.seqType();
-    if(st.zero()) return input;
+    final boolean coll = validCollation(1, cc);
+    if(st.zero() && coll) return input;
 
     if(defined(2)) {
       arg(2, arg -> arg.refineFunc(cc, st.with(Occ.EXACTLY_ONE)));
-    } else if(!defined(1)) {
+    } else if(coll) {
       // lowest($x) → $x, lowest((ITEM, ITEM)) → (ITEM, ITEM)
       if(!st.type.mayBeUntyped() && (st.zeroOrOne() ||
           input instanceof final SingletonSeq ss && ss.singleItem())) return input;

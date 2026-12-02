@@ -41,6 +41,21 @@ public final class FnContainsToken extends StandardFunc {
   }
 
   @Override
+  protected Expr opt(final CompileContext cc) throws QueryException {
+    // both rewrites require that a static collation is valid
+    if(validCollation(2, cc)) {
+      final Expr input = arg(0), token = arg(1);
+      // contains-token((), $token) → false()
+      if(input.seqType().zero()) {
+        return cc.voidAndReturn(List.get(cc, info, input, token), Bln.FALSE, info);
+      }
+      // contains-token($input, '') → false() (input is not evaluated at runtime either)
+      if(token instanceof final Str str && trim(str.string()).length == 0) return Bln.FALSE;
+    }
+    return this;
+  }
+
+  @Override
   protected void simplifyArgs(final CompileContext cc) throws QueryException {
     super.simplifyArgs(cc);
     // contains-token(replicate($x, 2), $t) → contains-token($x, $t)
