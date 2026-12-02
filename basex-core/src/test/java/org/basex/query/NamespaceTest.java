@@ -134,6 +134,13 @@ public final class NamespaceTest extends SandboxTest {
       "<e a='{{lit}}'/>",
       "<e a=\"say \"\"hi\"\"\"/>",
       "<e a='{1}' xmlns:m='http://www.w3.org/2005/xpath-functions' b='{m:abs(-2)}'/>",
+      "<e a=\"{ for $i in 1 return <c>it's</c> }\"/>",
+      "<e a=\"{ if(true()) then <c>{{</c> else () }\"/>",
+      "<e a='{ <x><b>2</b></x>/(1 <b) }'/>",
+      "<e a='{ <x><b>1</b></x>/(1 instance of xs:integer? <b) }'/>",
+      "<e a='{ <x><b>1</b></x>/(1 instance of xs:integer+ <b) }'/>",
+      "<e a='{ <x><b>1</b></x>/(<b>0</b> <b) }'/>",
+      "<e a='{ 1 + <b>1</b> }'/>",
     }) query(query);
   }
 

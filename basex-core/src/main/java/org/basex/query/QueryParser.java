@@ -3728,6 +3728,9 @@ public class QueryParser extends InputParser {
         } else if(nx == '!' || nx == '?' || !valueChar(last) && XMLToken.isNCStartChar(nx)) {
           skipConstructor();
           last = '>';
+        } else if(XMLToken.isNCStartChar(nx) && trySkipDirElement()) {
+          // name before '<' may be a keyword ('return <x/>')
+          last = '>';
         } else {
           // less-than comparison
           consume();
@@ -3800,6 +3803,22 @@ public class QueryParser extends InputParser {
       } else {
         consume();
       }
+    }
+  }
+
+  /**
+   * Tries to skip a direct element constructor, or restores the position if none is found.
+   * @return {@code true} if a constructor was skipped
+   */
+  private boolean trySkipDirElement() {
+    final int p = pos;
+    try {
+      skipDirElement();
+      return true;
+    } catch(final QueryException ex) {
+      Util.debug(ex);
+      pos = p;
+      return false;
     }
   }
 
@@ -3894,14 +3913,14 @@ public class QueryParser extends InputParser {
   }
 
   /**
-   * Checks if the specified character ends a value, so that a following {@code <} is a comparison
-   * operator rather than the start of a direct constructor.
+   * Checks if the specified character may end a value, so that a following {@code <} may be a
+   * comparison operator rather than the start of a direct constructor.
    * @param cp character
    * @return result of check
    */
   private static boolean valueChar(final int cp) {
-    return cp == ')' || cp == ']' || cp == '}' || cp == '*' || cp == '"' || cp == '\'' ||
-        cp == '`' || XMLToken.isNCChar(cp);
+    return cp == ')' || cp == ']' || cp == '}' || cp == '*' || cp == '?' || cp == '+' ||
+        cp == '>' || cp == '"' || cp == '\'' || cp == '`' || XMLToken.isNCChar(cp);
   }
 
   /**
