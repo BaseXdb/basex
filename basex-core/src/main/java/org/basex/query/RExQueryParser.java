@@ -336,7 +336,9 @@ public final class RExQueryParser extends AQueryParser {
       if(sym == Sym.S || sym == Sym.COMMENT_OPEN) continue;
       expected.set(sym);
       final String name = Sym.symbol(sym);
-      if(name.charAt(0) == '\'') tokens.add(name.substring(1, name.length() - 1).replace("''", "'"));
+      if(name.charAt(0) == '\'') {
+        tokens.add(name.substring(1, name.length() - 1).replace("''", "'"));
+      }
     }
     try {
       lexical(expected);
@@ -527,16 +529,9 @@ public final class RExQueryParser extends AQueryParser {
    */
   private void comments(final int end, final boolean trailing) throws QueryException {
     while(gap < gaps.length && (trailing ? gaps[gap] <= end : gaps[gap + 1] <= end)) {
-      final int begin = gaps[gap], close = gaps[gap + 1];
+      pos = gaps[gap];
       gap += 2;
-      // gaps without comments do not need to be scanned
-      for(int p = begin; p + 1 < close; p++) {
-        if(input[p] == '(' && input[p + 1] == ':') {
-          pos = begin;
-          skipWs();
-          break;
-        }
-      }
+      skipWs();
     }
   }
 
