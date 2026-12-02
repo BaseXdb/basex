@@ -329,17 +329,17 @@ public final class RExQueryParser extends AQueryParser {
     }
 
     // expected tokens: literals and others (whitespace and comments are always allowed)
-    final ArrayList<String> tokens = new ArrayList<>(), others = new ArrayList<>();
-    for(final String t : XQuerySyntaxParser.getExpectedTokenSet(ex)) {
-      if(t.equals("S") || t.equals("'(:'")) continue;
-      if(t.length() > 2 && t.charAt(0) == '\'') {
-        tokens.add(t.substring(1, t.length() - 1).replace("''", "'"));
-      } else {
-        others.add(t);
-      }
+    final BitSet expected = new BitSet();
+    final ArrayList<String> tokens = new ArrayList<>();
+    for(final int code : XQuerySyntaxParser.getExpectedTokenCodes(ex)) {
+      final int sym = Sym.ofTerminal(code);
+      if(sym == Sym.S || sym == Sym.COMMENT_OPEN) continue;
+      expected.set(sym);
+      final String name = Sym.symbol(sym);
+      if(name.charAt(0) == '\'') tokens.add(name.substring(1, name.length() - 1).replace("''", "'"));
     }
     try {
-      lexical(others);
+      lexical(expected);
     } catch(final QueryException qe) {
       return qe;
     }
@@ -365,11 +365,11 @@ public final class RExQueryParser extends AQueryParser {
       return rest.startsWith(";") ? error(QUERYSEMI) : error(QUERYEND_X, rest);
     }
 
-    if(tokens.contains(":=") && (current('=') || current(':'))) {
+    if(expected.get(Sym.ASSIGN) && (current('=') || current(':'))) {
       return error(WRONGCHAR_X_X, ":=", found());
     }
     // incomplete FLWOR expression
-    if(probe && tokens.contains(RETURN) && tokens.size() > 1 &&
+    if(probe && expected.get(Sym.RETURN) && tokens.size() > 1 &&
         accepts(append(RETURN + " 1"), false)) {
       return error(FLWORRETURN);
     }
@@ -380,21 +380,23 @@ public final class RExQueryParser extends AQueryParser {
     // the innermost open parenthesis, bracket or brace (keywords are also valid names)
     String closing = null;
     int count = 0;
-    for(final String delimiter : new String[] { ")", "]", "}" }) {
-      if(probe && tokens.contains(delimiter) && accepts(append(delimiter), true)) {
+    for(final int sym : new int[] { Sym.RPAREN, Sym.RBRACKET, Sym.RBRACE }) {
+      final String delimiter = Sym.symbol(sym).substring(1, 2);
+      if(probe && expected.get(sym) && accepts(append(delimiter), true)) {
         closing = delimiter;
         count++;
       }
     }
     if(count == 1) return error(WRONGCHAR_X_X, closing, found());
-    if(tokens.isEmpty() && others.equals(Arrays.asList("StringLiteral"))) {
+    if(expected.equals(Sym.set(Sym.STRING_LITERAL))) {
       return error(NOQUOTE_X, found());
     }
-    if(tokens.equals(Arrays.asList(":)")) && others.equals(Arrays.asList("CommentContents"))) {
+    if(expected.equals(Sym.set(Sym.COMMENT_CLOSE, Sym.COMMENT_CONTENTS))) {
       pos = length;
       return error(COMCLOSE);
     }
-    if(others.isEmpty() && !tokens.isEmpty() && tokens.size() <= MAX_EXPECTED) {
+    if(tokens.size() == expected.cardinality() && !tokens.isEmpty() &&
+        tokens.size() <= MAX_EXPECTED) {
       return error(WRONGCHAR_X_X, String.join("' or '", tokens), found());
     }
     // the input ends before the expression is complete
@@ -404,12 +406,12 @@ public final class RExQueryParser extends AQueryParser {
 
   /**
    * Raises the lexical errors of the hand-written parser (invalid entities, incomplete numbers).
-   * @param others expected tokens that are no literals
+   * @param expected expected symbols
    * @throws QueryException query exception
    */
-  private void lexical(final ArrayList<String> others) throws QueryException {
+  private void lexical(final BitSet expected) throws QueryException {
     final int quote = current();
-    if(current('&') && others.contains("PredefinedEntityRef")) {
+    if(current('&') && expected.get(Sym.PREDEFINED_ENTITY_REF)) {
       entity(new TokenBuilder());
     } else if(quote == '"' || quote == '\'') {
       // string literal: entities are replaced, a doubled quote is an escaped quote
@@ -419,7 +421,7 @@ public final class RExQueryParser extends AQueryParser {
         else if(pos + 1 < length && input[pos + 1] == quote) pos += 2;
         else break;
       }
-    } else if(digit(quote) && others.contains("IntegerLiteral")) {
+    } else if(digit(quote) && expected.get(Sym.INTEGER_LITERAL)) {
       int e = pos;
       while(e < length && digit(input[e])) e++;
       if(e < length && input[e] == '.') for(e++; e < length && digit(input[e]); e++);

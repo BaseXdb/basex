@@ -1,4 +1,4 @@
-// This file was generated on Tue Nov 24, 2026 20:59 (UTC+01) by REx v7.1-SNAPSHOT which is Copyright (c) 1979-2026 by Gunther Rademacher <grd@gmx.net>
+// This file was generated on Wed Dec 2, 2026 18:42 (UTC+01) by REx v7.1-SNAPSHOT which is Copyright (c) 1979-2026 by Gunther Rademacher <grd@gmx.net>
 // REx command line: -glalr 2 -ambiguity minimal -java -codepoints -tree -nobuilder -name org.basex.query.parse.gen.XQuerySyntaxParser ../../../../../../../test/resources/org/basex/query/parse/XQuery-Full-Text-Update-BaseX-40.ebnf
 
 package org.basex.query.parse.gen;
@@ -70,6 +70,11 @@ public class XQuerySyntaxParser
     thread.reset(0, 0, 0);
   }
 
+  public void reset(int l, int b, int e)
+  {
+    thread.reset(l, b, e);
+  }
+
   public static String getOffendingToken(ParseException e)
   {
     return e.getOffending() < 0 ? null : TOKEN[e.getOffending()];
@@ -83,6 +88,20 @@ public class XQuerySyntaxParser
   public static String getNonterminalName(int id)
   {
     return NONTERMINAL[id];
+  }
+
+  public static int[] getExpectedTokenCodes(ParseException e)
+  {
+    int[] expected;
+    if (e.getExpected() >= 0)
+    {
+      expected = new int[]{e.getExpected()};
+    }
+    else
+    {
+      expected = getTokenSetCodes(- e.getState());
+    }
+    return expected;
   }
 
   public static String[] getExpectedTokenSet(ParseException e)
@@ -802,9 +821,10 @@ public class XQuerySyntaxParser
     return GOTO[(i0 & 7) + GOTO[(i1 & 7) + GOTO[i1 >> 3]]];
   }
 
-  private static String[] getTokenSet(int tokenSetId)
+  private static int[] getTokenSetCodes(int tokenSetId)
   {
-    java.util.ArrayList<String> expected = new java.util.ArrayList<>();
+    int[] expected = new int[307];
+    int count = 0;
     int s = tokenSetId < 0 ? - tokenSetId : INITIAL[tokenSetId] & 8191;
     for (int i = 0; i < 307; i += 32)
     {
@@ -817,11 +837,22 @@ public class XQuerySyntaxParser
       {
         if ((f & 1) != 0)
         {
-          expected.add(TOKEN[j]);
+          expected[count++] = j;
         }
       }
     }
-    return expected.toArray(new String[]{});
+    return java.util.Arrays.copyOf(expected, count);
+  }
+
+  private static String[] getTokenSet(int tokenSetId)
+  {
+    int[] codes = getTokenSetCodes(tokenSetId);
+    String[] names = new String[codes.length];
+    for (int i = 0; i < codes.length; ++i)
+    {
+      names[i] = TOKEN[codes[i]];
+    }
+    return names;
   }
 
   private static void decode(String[] chunks, int[] target)
