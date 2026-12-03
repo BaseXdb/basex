@@ -861,4 +861,12 @@ public final class FuncItemTest extends SandboxTest {
     check(loop + "fn($x as xs:integer) { $x + $y } coerce as fn(xs:decimal) as item()*", null,
         exists(TypeCheck.class));
   }
+
+  /** Function references with captured focus: inlined context expressions. */
+  @Test public void capturedFocusInline() {
+    final String loop = "for $i in (1, 2)[random:double() < 2] return ";
+    query(loop + "($i ! [ string#0 ])?1()", "1\n2");
+    query(loop + "($i ! string#0)()", "1\n2");
+    query(loop + "($i ! string-length#0)()", "1\n1");
+  }
 }

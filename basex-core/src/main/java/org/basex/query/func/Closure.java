@@ -232,8 +232,7 @@ public final class Closure extends Single implements Scope, XQFunctionExpr {
   @Override
   public VarUsage count(final Var var) {
     // captured focus: the context value is bound to the function body
-    if(focus && var == null) return expr.count(null);
-    VarUsage all = VarUsage.NEVER;
+    VarUsage all = focus && var == null ? expr.count(null) : VarUsage.NEVER;
     for(final Expr ex : global.values()) {
       if((all = all.plus(ex.count(var))) == VarUsage.MORE_THAN_ONCE) break;
     }
@@ -325,27 +324,35 @@ public final class Closure extends Single implements Scope, XQFunctionExpr {
 
   @Override
   public Expr inline(final InlineContext ic) throws QueryException {
-    // captured focus: the context value is bound to the function body
-    if(focus && ic.var == null) {
-      final Expr inlined;
-      ic.cc.pushScope(vs, anns);
-      try {
-        inlined = expr.inline(ic);
-      } finally {
-        ic.cc.removeScope(this, anns);
-      }
-      if(inlined == null) return null;
-      expr = inlined;
-      props.clear();
-      return optimize(ic.cc);
-    }
-
     boolean changed = false;
     for(final Entry<Var, Expr> entry : global.entrySet()) {
       final Expr inlined = entry.getValue().inline(ic);
       if(inlined != null) {
         changed = true;
         entry.setValue(inlined);
+      }
+    }
+
+    // captured focus: the context value is bound to the function body
+    if(focus && ic.var == null && expr.count(null) != VarUsage.NEVER) {
+      ic.cc.pushScope(vs, anns);
+      try {
+        // non-values are bound to a closure variable: references to outer variables stay visible
+        InlineContext ctx = ic;
+        Var var = null;
+        if(!(ic.expr instanceof Value || ic.expr instanceof ContextValue)) {
+          var = ic.cc.var(CONTEXT, info);
+          var.refineType(ic.expr.seqType(), ic.cc);
+          ctx = new InlineContext(null, VarRef.get(info, var), ic.cc);
+        }
+        final Expr inlined = expr.inline(ctx);
+        if(inlined != null) {
+          if(var != null) global.put(var, ic.copy());
+          expr = inlined;
+          changed = true;
+        }
+      } finally {
+        ic.cc.removeScope(this, anns);
       }
     }
     if(!changed) return null;
@@ -462,7 +469,7 @@ public final class Closure extends Single implements Scope, XQFunctionExpr {
 
   @Override
   public boolean inlineable(final InlineContext ic) {
-    if(focus && ic.var == null) return expr.inlineable(ic);
+    if(focus && ic.var == null && !expr.inlineable(ic)) return false;
     for(final Expr ex : global.values()) {
       if(!ex.inlineable(ic)) return false;
     }
