@@ -387,6 +387,7 @@ public interface QueryText {
   /** Optimization info. */ String OPTREFINED_X = "refine parameter types: %";
   /** Optimization info. */ String OPTTYPE_X = "remove type check: %";
   /** Optimization info. */ String OPTTYPE_X_X = "remove % type check: %";
+  /** Optimization info. */ String OPTNARROW_X_X = "narrow % to %";
   /** Optimization info. */ String OPTFLAT_X_X = "flatten nested %: %";
   /** Optimization info. */ String OPTTCE_X = "mark as tail call: %";
   /** Optimization info. */ String OPTLET_X = "hoist let clause: %";

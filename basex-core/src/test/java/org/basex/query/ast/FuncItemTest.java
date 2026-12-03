@@ -868,5 +868,8 @@ public final class FuncItemTest extends SandboxTest {
     query(loop + "($i ! [ string#0 ])?1()", "1\n2");
     query(loop + "($i ! string#0)()", "1\n2");
     query(loop + "($i ! string-length#0)()", "1\n1");
+    // context expressions with local variables are bound in the outer scope
+    query(loop + "((for $j in $i return $j + 1) ! string#0)()", "2\n3");
+    query(loop + "((let $j := $i return $j * 10) ! string-length#0)()", "2\n2");
   }
 }

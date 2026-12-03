@@ -335,11 +335,12 @@ public final class Closure extends Single implements Scope, XQFunctionExpr {
 
     // captured focus: the context value is bound to the function body
     if(focus && ic.var == null && expr.count(null) != VarUsage.NEVER) {
+      // non-values are bound to a closure variable
+      Var var = null;
+      boolean bound = false;
       ic.cc.pushScope(vs, anns);
       try {
-        // non-values are bound to a closure variable: references to outer variables stay visible
         InlineContext ctx = ic;
-        Var var = null;
         if(!(ic.expr instanceof Value || ic.expr instanceof ContextValue)) {
           var = ic.cc.var(CONTEXT, info);
           var.refineType(ic.expr.seqType(), ic.cc);
@@ -347,13 +348,17 @@ public final class Closure extends Single implements Scope, XQFunctionExpr {
         }
         final Expr inlined = expr.inline(ctx);
         if(inlined != null) {
-          if(var != null) global.put(var, ic.copy());
+          // declare the binding before the scope is cleaned up
+          if(var != null) global.put(var, ic.expr);
+          bound = var != null;
           expr = inlined;
           changed = true;
         }
       } finally {
         ic.cc.removeScope(this, anns);
       }
+      // the binding is evaluated in the outer scope: copy it there (unless it was cleaned up)
+      if(bound && global.containsKey(var)) global.put(var, ic.copy());
     }
     if(!changed) return null;
 

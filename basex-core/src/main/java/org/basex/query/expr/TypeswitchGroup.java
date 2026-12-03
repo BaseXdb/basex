@@ -216,17 +216,38 @@ public final class TypeswitchGroup extends Single {
   }
 
   /**
+   * Optimizes the return expression with the operand type that is guaranteed by this case.
+   * @param cond operand (variable or context reference)
+   * @param cc compilation context
+   */
+  void narrow(final Expr cond, final CompileContext cc) {
+    final SeqType st = matched();
+    if(var != null || st == null) return;
+
+    expr = new Narrowing(cond, st).apply(expr, info, cc);
+    adoptType(expr);
+  }
+
+  /**
    * Refines the variable type, based on the available sequence types.
    * @param cc compilation context
    * @throws QueryException query exception
    */
   private void refineType(final CompileContext cc) throws QueryException {
-    final int sl = seqTypes.length;
-    if(var == null || sl == 0) return;
+    final SeqType st = matched();
+    if(var != null && st != null) var.refineType(st, cc);
+  }
 
+  /**
+   * Returns the union of the types of items that match the sequence types of this case.
+   * @return type (can be {@code null})
+   */
+  private SeqType matched() {
+    final int sl = seqTypes.length;
+    if(sl == 0) return null;
     SeqType st = seqTypes[0].matched();
     for(int s = 1; s < sl; s++) st = st.union(seqTypes[s].matched());
-    var.refineType(st, cc);
+    return st;
   }
 
   @Override

@@ -205,10 +205,9 @@ public final class GFLWOR extends ParseExpr {
     flattenAnd();
 
     // apply all optimizations in a row until nothing changes anymore
-    while(flattenReturn(cc) | flattenFor(cc) | unnestFLWR(cc) | unnestLets(cc) | ifToWhere(cc) |
-        forToLet(cc) | slideLetsOut(cc) | inlineForLet(cc) | unusedClauses(cc) | unusedVars(cc) |
-        cleanDeadVars() | optimizeCond(cc, true) | optimizeCond(cc, false) | posToPred(cc) |
-        optimizeOrderBy(cc) | windowToSubsequence(cc) | countToWhile(cc));
+    optimizeClauses(cc);
+    // narrow types after where clauses once (repetitions are not guaranteed to terminate)
+    if(narrowWheres(cc)) optimizeClauses(cc);
 
     mergeWheres(cc, true);
     mergeWheres(cc, false);
@@ -221,6 +220,18 @@ public final class GFLWOR extends ParseExpr {
 
     exprType.assign(rtrn, calcSize(true));
     return this;
+  }
+
+  /**
+   * Applies all clause optimizations until nothing changes anymore.
+   * @param cc compilation context
+   * @throws QueryException query exception
+   */
+  private void optimizeClauses(final CompileContext cc) throws QueryException {
+    while(flattenReturn(cc) | flattenFor(cc) | unnestFLWR(cc) | unnestLets(cc) | ifToWhere(cc) |
+        forToLet(cc) | slideLetsOut(cc) | inlineForLet(cc) | unusedClauses(cc) | unusedVars(cc) |
+        cleanDeadVars() | optimizeCond(cc, true) | optimizeCond(cc, false) | posToPred(cc) |
+        optimizeOrderBy(cc) | windowToSubsequence(cc) | countToWhile(cc));
   }
 
   @Override
@@ -845,6 +856,39 @@ public final class GFLWOR extends ParseExpr {
     }
     // optimize on rewritten expressions (only once per clause)
     for(final ForLet fl : optimized) fl.expr = fl.expr.optimize(cc);
+    return changed;
+  }
+
+  /**
+   * Optimizes the clauses after ‘where’ clauses with the operand types guaranteed by them.
+   * @param cc compilation context
+   * @return change flag
+   */
+  private boolean narrowWheres(final CompileContext cc) {
+    // let $x := E where $x instance of xs:integer return $x + 0 → ... return $x
+    boolean changed = false;
+    Narrowing nr = null;
+    for(final Clause clause : clauses) {
+      if(clause instanceof GroupBy) {
+        // the grouped variables are rebound
+        nr = null;
+      } else if(clause instanceof final SingleClause sc) {
+        if(nr != null) {
+          final Expr ex = nr.apply(sc.expr, info, cc);
+          changed |= ex != sc.expr;
+          sc.expr = ex;
+        }
+        if(sc instanceof Where) {
+          if(nr == null) nr = new Narrowing();
+          nr.add(sc.expr, true);
+        }
+      }
+    }
+    if(nr != null) {
+      final Expr ex = nr.apply(rtrn, info, cc);
+      changed |= ex != rtrn;
+      rtrn = ex;
+    }
     return changed;
   }
 
