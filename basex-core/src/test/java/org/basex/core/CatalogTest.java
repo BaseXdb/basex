@@ -116,6 +116,7 @@ public final class CatalogTest extends SandboxTest {
         "<doc>\uFFFD</doc>");
     // untrusted calls ignore the catalog
     error(func.args("http://doc.xml"), EXTERNALRESOURCE_X);
+    error(func.args("http://doc.xml", " { 'dtd': true() }"), EXTERNALRESOURCE_X);
     error(func.args("urn:x:unknown"), WHICHRES_X);
   }
 
@@ -147,6 +148,8 @@ public final class CatalogTest extends SandboxTest {
     // untrusted calls ignore the catalog
     error(func.args("<!DOCTYPE xml SYSTEM 'http://dtd.dtd'><doc>&amp;x;</doc>"),
         EXTERNALRESOURCE_X);
+    error(func.args("<!DOCTYPE xml SYSTEM 'http://dtd.dtd'><doc>&amp;x;</doc>",
+        " { 'dtd': true() }"), EXTERNALRESOURCE_X);
     error(func.args("<!DOCTYPE xml SYSTEM 'http://dtd.dtd'><doc/>", " { 'intparse': true() }"),
         EXTERNALRESOURCE_X);
 
