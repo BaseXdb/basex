@@ -17,9 +17,10 @@ import org.basex.util.*;
  */
 public final class FnNormalizeSpace extends ContextFn {
   @Override
-  public Str value(final QueryContext qc) throws QueryException {
+  public Item value(final QueryContext qc) throws QueryException {
     final Item item = atomArg(qc);
-    return item == Empty.VALUE ? Str.EMPTY : Str.get(Token.normalize(item.string(info)));
+    final byte[] token = item == Empty.VALUE ? Token.EMPTY : item.string(info);
+    return Str.get(item, token, Token.normalize(token));
   }
 
   @Override

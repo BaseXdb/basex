@@ -31,7 +31,7 @@ public final class FnString extends ContextFn {
    */
   static Item string(final Item value, final InputInfo info) throws QueryException {
     if(value.isEmpty()) return Str.EMPTY;
-    if(value.type == BasicType.STRING) return value;
+    if(value.type.instanceOf(BasicType.STRING)) return value;
     if(!(value instanceof FItem) || value instanceof XQJava) return Str.get(value.string(info));
 
     throw FISTRING_X.get(info, value);
@@ -56,7 +56,7 @@ public final class FnString extends ContextFn {
   @Override
   protected Expr opt(final CompileContext cc) {
     final Expr value = contextArg(cc);
-    if(value != null && value.seqType().eq(Types.STRING_O)) {
+    if(value != null && value.seqType().instanceOf(Types.STRING_O)) {
       // string('x') → 'x'
       // $string[string() = 'a'] → $string[. = 'a']
       return contextExpr(value, cc);

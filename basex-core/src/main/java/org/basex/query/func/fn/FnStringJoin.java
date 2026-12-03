@@ -18,7 +18,7 @@ import org.basex.util.*;
  */
 public final class FnStringJoin extends StandardFunc {
   @Override
-  public Str value(final QueryContext qc) throws QueryException {
+  public Item value(final QueryContext qc) throws QueryException {
     final Iter values = arg(0).atomIter(qc, info);
     final byte[] separator = toZeroToken(arg(1), qc);
 
@@ -27,8 +27,9 @@ public final class FnStringJoin extends StandardFunc {
     if(item == null) return Str.EMPTY;
 
     // single result
+    final Item head = item;
     final byte[] first = item.string(info);
-    if((item = values.next()) == null) return Str.get(first);
+    if((item = values.next()) == null) return Str.get(head, first, first);
 
     // join multiple strings; reject results whose separators exceed the maximum size
     final long size = values.size();

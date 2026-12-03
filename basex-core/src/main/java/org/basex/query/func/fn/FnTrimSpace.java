@@ -26,7 +26,7 @@ public final class FnTrimSpace extends ContextFn {
   }
 
   @Override
-  public Str value(final QueryContext qc) throws QueryException {
+  public Item value(final QueryContext qc) throws QueryException {
     final Item item = atomArg(qc);
     final byte[] value = item == Empty.VALUE ? EMPTY : item.string(info);
     final Side side = toOptions(qc).get(TrimOptions.SIDE);
@@ -38,7 +38,7 @@ public final class FnTrimSpace extends ContextFn {
     if(side != Side.START) {
       while(e > s && ws(value[e - 1])) e--;
     }
-    return Str.get(substring(value, s, e));
+    return Str.get(item, value, substring(value, s, e));
   }
 
   @Override
