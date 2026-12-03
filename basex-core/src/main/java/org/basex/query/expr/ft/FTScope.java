@@ -18,17 +18,20 @@ import org.basex.util.hash.*;
 public final class FTScope extends FTFilter {
   /** Same/different flag. */
   private final boolean same;
+  /** Big unit. */
+  private final FTBigUnit big;
 
   /**
    * Constructor.
    * @param info input info (can be {@code null})
    * @param expr expression
    * @param same same flag
-   * @param unit unit
+   * @param big big unit
    */
-  public FTScope(final InputInfo info, final FTExpr expr, final boolean same, final FTUnit unit) {
-    super(info, expr, unit);
+  public FTScope(final InputInfo info, final FTExpr expr, final boolean same, final FTBigUnit big) {
+    super(info, expr, big.unit());
     this.same = same;
+    this.big = big;
   }
 
   @Override
@@ -100,7 +103,7 @@ public final class FTScope extends FTFilter {
 
   @Override
   public FTExpr copy(final CompileContext cc, final IntObjectMap<Var> vm) {
-    return copyType(new FTScope(info, exprs[0].copy(cc, vm), same, unit));
+    return copyType(new FTScope(info, exprs[0].copy(cc, vm), same, big));
   }
 
   @Override
@@ -115,6 +118,6 @@ public final class FTScope extends FTFilter {
 
   @Override
   public void toString(final QueryString qs) {
-    qs.token(exprs[0]).token(same ? SAME : DIFFERENT).token(unit);
+    qs.token(exprs[0]).token(same ? SAME : DIFFERENT).token(big);
   }
 }

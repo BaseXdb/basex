@@ -166,14 +166,14 @@ public final class ShapeConstructor extends StandardFunc {
     if(shapeType.name() != null) {
       super.toString(qs);
     } else {
-      qs.token("{ ");
+      qs.token("{");
       final TokenObjectMap<ShapeField> fields = shapeType.fields();
       int f = 0;
       for(final Expr expr : exprs) {
         if(++f > 1) qs.token(',');
         qs.quoted(fields.key(f)).token(':').token(expr);
       }
-      qs.token(" }");
+      qs.token("}");
     }
   }
 

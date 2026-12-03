@@ -144,7 +144,7 @@ public final class EnumType implements Type {
   @Override
   public String toString() {
     final TokenList list = new TokenList();
-    for(final byte[] v : values) list.add(QueryString.toQuoted(v));
+    for(final byte[] v : values) list.add(QueryString.toLiteral(v, false));
     return toString(", ", (Object[]) list.finish());
   }
 }

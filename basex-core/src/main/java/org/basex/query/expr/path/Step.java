@@ -717,7 +717,7 @@ public abstract class Step extends Preds {
   @Override
   protected final void rootToString(final QueryString qs) {
     if(selector != null) {
-      qs.token(axis.name + "::").token("{").token(selector).token("}");
+      qs.token(axis.name + "::").brace(selector);
       return;
     }
     final TokenBuilder tb = new TokenBuilder();

@@ -227,12 +227,8 @@ public final class Catch extends Single {
 
   @Override
   public void toString(final QueryString qs) {
-    qs.token(CATCH);
-    int c = 0;
-    for(final Test test : tests) {
-      if(c++ > 0) qs.token('|');
-      qs.token(test.toString(false));
-    }
-    qs.brace(expr);
+    final ArrayList<Object> list = new ArrayList<>();
+    for(final Test test : tests) list.add(test.toString(false));
+    qs.token(CATCH).tokens(list.toArray(), "|").brace(expr);
   }
 }

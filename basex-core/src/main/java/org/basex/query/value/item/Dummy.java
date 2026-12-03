@@ -1,5 +1,6 @@
 package org.basex.query.value.item;
 
+import java.util.*;
 import java.util.function.*;
 
 import org.basex.core.jobs.*;
@@ -11,7 +12,6 @@ import org.basex.query.iter.*;
 import org.basex.query.value.*;
 import org.basex.query.value.type.*;
 import org.basex.util.*;
-import org.basex.util.list.*;
 
 /**
  * Dummy value (only used at compile time).
@@ -164,8 +164,9 @@ public final class Dummy extends Value {
 
   @Override
   public void toString(final QueryString qs) {
-    final TokenList list = new TokenList().add(seqType().toString());
+    final ArrayList<Object> list = new ArrayList<>();
+    list.add(seqType());
     if(data() != null) list.add(data().meta.name);
-    qs.token(getClass()).params(list.finish());
+    qs.token(getClass()).params(list.toArray());
   }
 }

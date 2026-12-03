@@ -1,5 +1,7 @@
 package org.basex.query.scope;
 
+import static org.basex.query.QueryText.*;
+
 import java.util.*;
 import java.util.List;
 
@@ -117,6 +119,32 @@ public class MainModule extends AModule {
   @Override
   public final void toXml(final QueryPlan plan) {
     expr.toXml(plan);
+  }
+
+  /**
+   * Adds the namespace declarations of the prolog to a query string.
+   * @param qs query string builder
+   * @return query string builder
+   */
+  public final QueryString namespaces(final QueryString qs) {
+    final Atts list = sc.ns.list;
+    final int ls = list.size();
+    for(int l = 0; l < ls; l++) namespace(qs, list.name(l), list.value(l));
+    if(sc.elemNsAny) namespace(qs, Token.EMPTY, ANY_URI);
+    return qs;
+  }
+
+  /**
+   * Adds a namespace declaration to a query string.
+   * @param qs query string builder
+   * @param prefix prefix (empty for the default element namespace)
+   * @param uri namespace URI
+   */
+  private static void namespace(final QueryString qs, final byte[] prefix, final byte[] uri) {
+    qs.token(DECLARE);
+    if(prefix.length == 0) qs.token(DEFAULT).token(ELEMENT).token(NAMESPACE);
+    else qs.token(NAMESPACE).token(prefix).token("=");
+    qs.quoted(uri).token(';').newline();
   }
 
   @Override

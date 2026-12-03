@@ -10,8 +10,6 @@ import org.basex.core.*;
 import org.basex.core.locks.*;
 import org.basex.io.*;
 import org.basex.io.serial.*;
-import org.basex.query.scope.*;
-import org.basex.query.util.parse.*;
 import org.basex.query.value.*;
 import org.basex.query.value.array.*;
 import org.basex.query.value.item.*;
@@ -253,7 +251,9 @@ public final class QueryInfo {
     }
     map.put(RESULT, new Section(false, result));
 
-    map.put(OPTIMIZED_QUERY, text(optimized(qp)));
+    // without main module (e.g. if parsing failed), type declarations may be unresolved
+    map.put(OPTIMIZED_QUERY, text(qp.qc.main != null ? qp.qc.toString() :
+      qp.qc.functions.toString()));
     if(!optimize.isEmpty()) map.put(OPTIMIZATION, new Section(false, optimize.entries()));
     if(!compile.isEmpty()) map.put(COMPILATION, new Section(false, compile.entries()));
     if(query != null) {
@@ -304,20 +304,6 @@ public final class QueryInfo {
    */
   private static Section text(final String text) {
     return new Section(true, List.of(new Entry(null, text)));
-  }
-
-  /**
-   * Returns the optimized query.
-   * @param qp query processor
-   * @return optimized query
-   */
-  private static String optimized(final QueryProcessor qp) {
-    // type declarations may contain unresolved references if parsing failed
-    final MainModule main = qp.qc.main;
-    if(main == null) return qp.qc.functions.toString();
-    final QueryString qs = new QueryString();
-    for(final TypeDecl td : qp.qc.modules.types()) td.declaration(qs).newline();
-    return qs.token(main).toString();
   }
 
   /**

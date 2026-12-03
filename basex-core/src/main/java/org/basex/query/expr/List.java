@@ -336,11 +336,6 @@ public final class List extends Arr {
   }
 
   @Override
-  public String description() {
-    return "list";
-  }
-
-  @Override
   public void toString(final QueryString qs) {
     qs.params(exprs);
   }

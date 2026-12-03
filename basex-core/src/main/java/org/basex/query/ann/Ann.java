@@ -2,11 +2,12 @@ package org.basex.query.ann;
 
 import static org.basex.query.QueryText.*;
 
+import java.util.*;
+
 import org.basex.query.*;
 import org.basex.query.value.*;
 import org.basex.query.value.item.*;
 import org.basex.util.*;
-import org.basex.util.list.*;
 
 /**
  * Annotation.
@@ -78,11 +79,14 @@ public final class Ann {
    */
   public void toString(final QueryString qs) {
     qs.concat("%", name().prefixId(XQ_URI));
-    if(!value.isEmpty()) {
-      final StringList list = new StringList(value.size());
-      for(final Item item : value) list.add(item.toString());
-      qs.params(list.finish());
+    if(value.isEmpty()) return;
+    // strings are not chopped: annotations are declarations (e.g. in xqdoc signatures)
+    final ArrayList<Object> args = new ArrayList<>();
+    for(final Item item : value) {
+      args.add(item instanceof final Str str ? QueryString.toLiteral(str.string(), !qs.error()) :
+        item);
     }
+    qs.params(args.toArray());
   }
 
   @Override

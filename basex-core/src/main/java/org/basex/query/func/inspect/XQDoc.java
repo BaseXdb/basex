@@ -118,7 +118,7 @@ final class XQDoc extends Inspect {
       qs.token(DECLARE).token(sf.anns).token(FUNCTION).token(name).token('(');
       for(int a = 0; a < al; a++) {
         final Var var = sf.params[a];
-        if(a > 0) qs.token(SEP);
+        if(a > 0) qs.token(',');
         qs.concat("$", var.name.string()).token(AS).token(tp.argTypes[a]);
       }
       qs.token(')').token(AS).token(tp.declType);

@@ -587,7 +587,7 @@ public class DBNode extends XNode {
         case ELEMENT ->
           qs.concat("<", name(), hasChildren() || hasAttributes() ? DOTS : "", "/>");
         case DOCUMENT ->
-          qs.token(DOCUMENT).brace(QueryString.toQuoted(baseURI()));
+          qs.token(DOCUMENT).brace(Str.get(baseURI()));
         case COMMENT ->
           qs.comment(string());
         default ->

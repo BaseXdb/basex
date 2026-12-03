@@ -91,6 +91,6 @@ public final class GroupSpec extends Single {
   @Override
   public void toString(final QueryString qs) {
     qs.token(var).token(":=").single(expr);
-    if(coll != null) qs.token(COLLATION).token("\"").token(coll.uri()).token('"');
+    if(coll != null) qs.token(COLLATION).quoted(coll.uri());
   }
 }

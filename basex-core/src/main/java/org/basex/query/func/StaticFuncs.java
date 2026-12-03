@@ -6,7 +6,6 @@ import static org.basex.query.QueryText.*;
 import java.util.*;
 import java.util.List;
 
-import org.basex.core.*;
 import org.basex.query.*;
 import org.basex.query.ann.*;
 import org.basex.query.expr.*;
@@ -428,7 +427,7 @@ public final class StaticFuncs extends ExprInfo implements Iterable<StaticFunc> 
 
   @Override
   public void toString(final QueryString qs) {
-    for(final StaticFunc func : this) if(func.compiled()) qs.token(func).token(Text.NL);
+    for(final StaticFunc func : this) if(func.compiled()) qs.token(func).newline();
   }
 
   /**

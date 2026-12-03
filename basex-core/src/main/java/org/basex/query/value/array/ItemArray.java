@@ -114,8 +114,6 @@ public final class ItemArray extends XQArray {
 
   @Override
   public void toString(final QueryString qs) {
-    qs.token("array { ");
-    members.toString(qs);
-    qs.token(" }");
+    qs.token(ARRAY).brace(members);
   }
 }

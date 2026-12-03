@@ -272,8 +272,7 @@ public abstract class Seq extends Value {
     final TokenBuilder tb = new TokenBuilder().add('(');
     for(int i = 0; i < size && tb.moreInfo(); i++) {
       if(i > 0) tb.add(SEP);
-      final Item item = itemAt(i);
-      tb.add(qs.error() ? item.toErrorString() : item.toString());
+      tb.add(qs.toString(itemAt(i)));
     }
     qs.token(tb.add(')').finish());
   }

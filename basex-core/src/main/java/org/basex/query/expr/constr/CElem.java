@@ -189,6 +189,10 @@ public final class CElem extends CName {
     } else {
       final byte[] nm = ((QNm) name).string();
       qs.token('<').token(nm);
+      final int ns = nspaces.size();
+      for(int n = 0; n < ns; n++) {
+        qs.token(QueryString.toNamespace(nspaces.name(n), nspaces.value(n)));
+      }
       final int el = exprs.length;
       for(int e = 0; e < el; e++) {
         final Expr expr = exprs[e];

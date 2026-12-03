@@ -4640,11 +4640,11 @@ public class QueryParser extends InputParser {
         final boolean same = wsConsumeWs(SAME);
         final boolean diff = !same && wsConsumeWs(DIFFERENT);
         if(same || diff) {
-          final FTUnit unit;
-          if(wsConsumeWs(SENTENCE)) unit = FTUnit.SENTENCES;
-          else if(wsConsumeWs(PARAGRAPH)) unit = FTUnit.PARAGRAPHS;
+          final FTBigUnit big;
+          if(wsConsumeWs(SENTENCE)) big = FTBigUnit.SENTENCE;
+          else if(wsConsumeWs(PARAGRAPH)) big = FTBigUnit.PARAGRAPH;
           else throw error(INCOMPLETE);
-          expr = new FTScope(info(), expr, same, unit);
+          expr = new FTScope(info(), expr, same, big);
         }
       }
       if(first == null && old != null && old != expr) first = expr;

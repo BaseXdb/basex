@@ -668,17 +668,7 @@ public class CmpG extends Cmp {
   }
 
   @Override
-  public String description() {
-    return op + " comparison";
-  }
-
-  @Override
-  public final void toXml(final QueryPlan plan) {
-    plan.add(plan.create(this, QueryText.OP, op), exprs);
-  }
-
-  @Override
-  public final void toString(final QueryString qs) {
-    qs.operands(exprs, " " + op + ' ');
+  final String operator() {
+    return op.toString();
   }
 }

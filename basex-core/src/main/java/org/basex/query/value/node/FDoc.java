@@ -6,6 +6,7 @@ import java.util.function.*;
 
 import org.basex.data.*;
 import org.basex.query.*;
+import org.basex.query.value.item.*;
 import org.basex.query.value.type.*;
 import org.basex.util.*;
 import org.basex.util.list.*;
@@ -134,6 +135,6 @@ public final class FDoc extends FNode {
 
   @Override
   public void toString(final QueryString qs) {
-    qs.token(DOCUMENT).brace(uri.length == 0 ? DOTS : QueryString.toQuoted(uri));
+    qs.token(DOCUMENT).brace(uri.length == 0 ? DOTS : Str.get(uri));
   }
 }

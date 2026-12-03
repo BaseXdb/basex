@@ -3,7 +3,10 @@ package org.basex.query.func;
 import static org.basex.query.QueryError.*;
 import static org.basex.query.func.Function.*;
 
+import java.util.*;
+
 import org.basex.*;
+import org.basex.io.*;
 import org.basex.query.func.prof.ProfType.*;
 import org.basex.query.value.item.*;
 import org.basex.query.value.seq.*;
@@ -253,6 +256,17 @@ public final class InspectModuleTest extends SandboxTest {
     query(func.args(expr, " { 'mode': 'value' }"), result);
     query(func.args(expr, " { 'mode': 'expression' }"), result);
 
+    // long types are not chopped
+    final String x = "x".repeat(300);
+    query(func.args(" '" + x + "' cast as enum('" + x + "')"), "enum(\"" + x + "\")");
+    final StringJoiner entries = new StringJoiner(", "), fields = new StringJoiner(", ");
+    for(int f = 1; f <= 8; f++) {
+      final String name = x.substring(0, 40) + f;
+      entries.add('\'' + name + "': 1");
+      fields.add(name + " as xs:integer");
+    }
+    query(func.args(" { " + entries + " }"), "record(" + fields + ")");
+
     checkType("()", new TypeInfo(Empty.class, "empty-sequence()", 0));
     checkType("1", new TypeInfo(Itr.class, "xs:integer", 1));
     checkType("1 to 6", new TypeInfo(RangeSeq.class, "xs:integer+", 6));
@@ -267,6 +281,13 @@ public final class InspectModuleTest extends SandboxTest {
     query(_VALIDATE_XSD.args(' ' + result, "src/test/resources/xqdoc.xsd"));
     query(func.args("src/test/resources/hello-ext.xqm") + "//*:function/*:name/string()",
         "hello:ext");
+
+    // long annotation values are not chopped
+    final String y = "y".repeat(300);
+    final IOFile module = new IOFile(sandbox(), "ann.xqm");
+    write(module, "module namespace m = 'm'; declare %Q{x}a('" + y + "') function m:f() { };");
+    query(func.args(module.path()) + "//*:signature/string()",
+        "declare %Q{x}a(\"" + y + "\") function m:f() as item()*");
 
     error(func.args("non-existent"), RESWHICH_X);
     error(func.args("src/test/resources/error.xqm"), INSPECT_PARSE_X);

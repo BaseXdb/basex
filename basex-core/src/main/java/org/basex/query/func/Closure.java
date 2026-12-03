@@ -559,7 +559,7 @@ public final class Closure extends Single implements Scope, XQFunctionExpr {
         final boolean inlined = !global.isEmpty();
         if(inlined) {
           qs.token("((: closure :) ");
-          global.forEach((k, v) -> qs.token(LET).token(k).token(":=").token(v));
+          global.forEach((k, v) -> qs.token(LET).token(k).token(":=").single(v));
           qs.token(RETURN);
         }
         // a named reference captures the query focus: it is not equivalent to an inline function

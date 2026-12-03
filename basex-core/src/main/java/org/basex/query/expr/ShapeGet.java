@@ -77,7 +77,6 @@ public final class ShapeGet extends Single {
 
   @Override
   public void toString(final QueryString qs) {
-    qs.token(_MAP_GET.definition().name.prefixId());
-    qs.params(new Expr[] { expr, Str.get(type.fields().key(index)) });
+    qs.function(_MAP_GET, expr, Str.get(type.fields().key(index)));
   }
 }

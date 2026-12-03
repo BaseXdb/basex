@@ -558,9 +558,8 @@ public class ShapeType extends MapType {
     final int fs = fields.size();
     for(int f = 1; f <= fs; f++) {
       if(!tb.isEmpty()) tb.add(", ");
-      if(!tb.moreInfo()) break;
       final byte[] key = fields.key(f);
-      tb.add(XMLToken.isNCName(key) ? key : QueryString.toQuoted(key));
+      tb.add(XMLToken.isNCName(key) ? key : QueryString.toLiteral(key, false));
       final ShapeField field = fields.value(f);
       if(types && !field.seqType().eq(Types.ITEM_ZM)) tb.add(' ').add(field.toString());
     }
@@ -569,7 +568,7 @@ public class ShapeType extends MapType {
 
   @Override
   public String toString() {
-    return new QueryString().token(QueryText.RECORD).token('(').
-        token(any() ? "*" : fieldNames(true)).token(')').toString();
+    return new QueryString().token(QueryText.RECORD).paren(any() ? "*" : fieldNames(true)).
+        toString();
   }
 }

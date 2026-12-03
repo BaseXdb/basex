@@ -77,6 +77,6 @@ public final class OrderKey extends Single {
     qs.single(expr);
     if(desc) qs.token(DESCENDING);
     qs.token(EMPTYY).token(least ? LEAST : GREATEST);
-    if(coll != null) qs.token(COLLATION).token("\"").token(coll.uri()).token('"');
+    if(coll != null) qs.token(COLLATION).quoted(coll.uri());
   }
 }

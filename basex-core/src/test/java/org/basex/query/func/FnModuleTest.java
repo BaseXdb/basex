@@ -5429,6 +5429,11 @@ return
     query(func.args(" <a><b/></a>/b", " { 'namespaces': () }") + " = " +
         func.args(" <a><b/></a>/b", " { 'namespaces': {} }"), true);
 
+    // JNode keys: neither chopped nor escaped
+    final String key = "string-join((1 to 300) ! 'x') || ' &amp;\"'";
+    query(func.args(" jtree({ " + key + ": 1 })/*") + " = '/\"' || replace(" + key
+        + ", '\"', '\"\"') || '\"'", true);
+
     // sibling indexes: reuse of the last index, in document and reverse order
     final String sibs =
         " parse-xml('<r>' || string-join((1 to 4) ! '<e/>t<f/>') || '</r>')/r/node()";
