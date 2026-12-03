@@ -174,6 +174,10 @@ public final class CastTest extends SandboxTest {
         + " instance of array(record(b as xs:integer))", true);
     // a cast never returns a subtype of the target type
     query("(1 cast as xs:decimal) instance of xs:integer", false);
+    query("declare %basex:inline(0) function f($x as xs:integer) { xs:integer($x) };"
+        + "f(xs:byte(1)) instance of xs:byte", false);
+    query("declare %basex:inline(0) function f($x as xs:decimal) { $x + 0.0 };"
+        + "f(1) instance of xs:integer", false);
   }
 
   /** Castable mirrors cast, but reports failures as false. */

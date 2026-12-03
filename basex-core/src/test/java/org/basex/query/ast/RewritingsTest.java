@@ -153,9 +153,9 @@ public final class RewritingsTest extends SandboxTest {
 
   /** Casts. */
   @Test public void gh1795() {
-    check("for $n in 1 to 3 return xs:integer($n)[. = 1]", 1, empty(Cast.class));
-    check("('a', 'b') ! xs:string(.)", "a\nb", empty(Cast.class), root(StrSeq.class));
-    check("xs:string(''[. = <_/>])", "", empty(Cast.class), root(If.class));
+    check("for $n in 1 to 3 return xs:integer($n)[. = 1]", 1, count(Cast.class, 1));
+    check("('a', 'b') ! xs:string(.)", "a\nb", count(Cast.class, 1));
+    check("xs:string(''[. = <_/>])", "", count(Cast.class, 1));
 
     check("xs:string(<_/>[. = '']) = ''", true, empty(Cast.class), root(CmpSimpleG.class));
     check("xs:double(" + wrap(1) + ") + 2", 3,
@@ -1897,7 +1897,7 @@ public final class RewritingsTest extends SandboxTest {
     check(loop + "xs:double(.) ! xs:int(xs:string(.))", string, count(Cast.class, 1));
     check(loop + "xs:double(.) ! xs:int(xs:untypedAtomic(.))", string, count(Cast.class, 1));
 
-    check(loop + "xs:integer(xs:decimal(.))", string, root(RangeSeq.class));
+    check(loop + "xs:integer(xs:decimal(.))", string, count(Cast.class, 1));
     check(loop + "xs:int(xs:double(.))", string, count(Cast.class, 1));
     check(loop + "xs:short(xs:float(.))", string, count(Cast.class, 1));
 
