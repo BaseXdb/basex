@@ -66,11 +66,11 @@ public final class TypeCheck extends Single {
       // exactly-one(ITEM) coerce as item() → ITEM coerce as item()
       expr = cc.replaceWith(expr, expr.arg(0));
     }
-    // coerced closure: arguments are coerced to the target types before being passed on
+    // coerced closure: adopt the target signature, or refine the parameter types
     //   fn($a) { $a + 1 } coerce as fn(xs:int) as item()* → $a is typed as xs:int in the body
-    if(expr instanceof Closure && type.deref() instanceof final FuncType ft &&
+    if(expr instanceof final Closure cl && type.deref() instanceof final FuncType ft &&
         ft.argTypes != null) {
-      expr = expr.refineFunc(cc, ft.argTypes);
+      expr = cl.coerceFunc(ft, cc);
     }
 
     final SeqType et = expr.seqType();

@@ -9,6 +9,7 @@ import org.basex.query.*;
 import org.basex.query.expr.*;
 import org.basex.query.func.*;
 import org.basex.query.value.item.*;
+import org.basex.query.value.seq.*;
 import org.basex.query.var.*;
 import org.basex.util.*;
 import org.junit.jupiter.api.*;
@@ -838,9 +839,26 @@ public final class FuncItemTest extends SandboxTest {
     // closure of the exact type: no wrapping
     check(f + "fn($i as xs:integer) as xs:boolean { $i > $n }, $a) }; local:g(0, 1)", true,
         empty(TypeCheck.class));
-    // untyped closure: parameter is typed by the coerced arguments
+    // untyped closure: adopts the target signature
     check(f + "fn($i) { $i > $n }, $a) }; local:g(0, 1)", true,
-        exists(TypeCheck.class), exists("VarRef[@name = '$i'][@type = 'xs:integer']"));
+        empty(TypeCheck.class), exists("VarRef[@name = '$i'][@type = 'xs:integer']"));
     error(f + "fn($i) { $i > $n }, $a) }; local:g(0, 1.5)", INVTYPE_X);
+
+    final String loop = "for $y in 1 to 10 return ";
+    final String type = "fn(xs:integer) as xs:integer";
+    check(loop + "fn($x) { $x + $y } coerce as " + type, null,
+        empty(TypeCheck.class), type(Closure.class, type));
+    check("declare function g($f as " + type + ") { $f(1) };" + loop + "g(fn($x) { $x + $y })",
+        "2\n3\n4\n5\n6\n7\n8\n9\n10\n11", root(RangeSeq.class));
+
+    // declared return type is applied first
+    query(loop + "(fn($x) as xs:double { $x + $y } coerce as fn(xs:integer) as item())(1)"
+        + " instance of xs:double", "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue");
+    error(loop + "(fn($x) { 'a' } coerce as " + type + ")(1)", INVTYPE_X);
+    error(loop + "(fn($x) { $x + $y } coerce as " + type + ")('a')", INVTYPE_X);
+
+    // narrower parameter types: check is kept
+    check(loop + "fn($x as xs:integer) { $x + $y } coerce as fn(xs:decimal) as item()*", null,
+        exists(TypeCheck.class));
   }
 }

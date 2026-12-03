@@ -38,7 +38,7 @@ public final class Closure extends Single implements Scope, XQFunctionExpr {
   /** Parameters. */
   private final Var[] params;
   /** Value type, {@code null} if not specified. */
-  private final SeqType declType;
+  private SeqType declType;
   /** Annotations. */
   private AnnList anns;
   /** Updating flag. */
@@ -243,10 +243,52 @@ public final class Closure extends Single implements Scope, XQFunctionExpr {
   @Override
   public Expr refineFunc(final CompileContext cc, final SeqType... argTypes) throws QueryException {
     // skip refinement if argument types are missing, or if no type can be narrowed
-    if(!Var.narrows(params, argTypes)) return this;
-    final int arity = arity();
+    return Var.narrows(params, argTypes) ? refine(cc, argTypes).optimize(cc) : this;
+  }
 
-    // clone the closure and narrow the cloned parameters
+  /**
+   * Coerces the closure to the specified function type.
+   * @param ft function type
+   * @param cc compilation context
+   * @return closure with the signature of the function type, or refined closure
+   * @throws QueryException query exception
+   */
+  public Expr coerceFunc(final FuncType ft, final CompileContext cc) throws QueryException {
+    final int arity = arity();
+    if(name != null || anns.contains(Annotation.UPDATING) || !ft.anns.isEmpty() ||
+        ft.argTypes.length != arity || funcType().instanceOf(ft)) {
+      return refineFunc(cc, ft.argTypes);
+    }
+    // parameter types of refined closures are not declared, but narrowed
+    for(int a = 0; a < arity; a++) {
+      if(!ft.argTypes[a].instanceOf(params[a].seqType())) return refineFunc(cc, ft.argTypes);
+    }
+
+    // fn($x) { $x + 1 } coerce as fn(xs:int) as xs:int → fn($x as xs:int) as xs:int { $x + 1 }
+    final Closure copy = refine(cc, ft.argTypes);
+    for(int a = 0; a < arity; a++) copy.params[a].adoptCheck(ft.argTypes[a]);
+    if(declType != null) {
+      cc.pushScope(copy.vs, copy.anns);
+      try {
+        copy.expr = new TypeCheck(info, copy.expr, declType).optimize(cc);
+      } finally {
+        cc.removeScope(copy, copy.anns);
+      }
+    }
+    copy.declType = ft.declType.eq(Types.ITEM_ZM) ? null : ft.declType;
+    return copy.optimize(cc);
+  }
+
+  /**
+   * Returns a copy of this closure with parameters narrowed to the specified types.
+   * @param cc compilation context
+   * @param argTypes argument types
+   * @return copy
+   * @throws QueryException query exception
+   */
+  private Closure refine(final CompileContext cc, final SeqType... argTypes)
+      throws QueryException {
+    final int arity = arity();
     final Closure copy = (Closure) copy(cc, new IntObjectMap<>());
     for(int a = 0; a < arity; a++) {
       final Var param = copy.params[a];
@@ -265,7 +307,7 @@ public final class Closure extends Single implements Scope, XQFunctionExpr {
         }
       }
     }
-    return copy.optimize(cc);
+    return copy;
   }
 
   @Override
