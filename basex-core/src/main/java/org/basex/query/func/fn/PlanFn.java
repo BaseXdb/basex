@@ -15,6 +15,7 @@ import org.basex.query.value.map.*;
 import org.basex.query.value.node.*;
 import org.basex.query.value.type.*;
 import org.basex.util.*;
+import org.basex.util.list.*;
 import org.basex.util.options.*;
 
 /**
@@ -318,11 +319,21 @@ public abstract class PlanFn extends StandardFunc {
     final int ll = local.length;
     if(ll == 0) return ESC_EMPTY;
     if(XMLToken.isNCName(local) && Token.indexOf(local, ESC) == -1) return local;
-    final TokenBuilder tb = new TokenBuilder(ll);
-    for(int l = 0; l < ll; l += Token.cl(local, l)) {
-      final int cp = Token.cp(local, l);
-      final boolean underscore = cp == '_' && l + 1 < ll && local[l + 1] == 'x';
-      if(!underscore && (l == 0 ? XMLToken.isNCStartChar(cp) : XMLToken.isNCChar(cp))) {
+    return encode(Token.cps(local));
+  }
+
+  /**
+   * Encodes the codepoints of a non-empty local name with SQL/XML name escaping.
+   * @param cps codepoints
+   * @return encoded name
+   */
+  private static byte[] encode(final int[] cps) {
+    final int cl = cps.length;
+    final TokenBuilder tb = new TokenBuilder(cl);
+    for(int c = 0; c < cl; c++) {
+      final int cp = cps[c];
+      final boolean underscore = cp == '_' && c + 1 < cl && cps[c + 1] == 'x';
+      if(!underscore && (c == 0 ? XMLToken.isNCStartChar(cp) : XMLToken.isNCChar(cp))) {
         tb.add(cp);
       } else {
         tb.add(ESC).add(Token.hex(cp, cp > 0xFFFF ? 6 : 4)).add('_');
@@ -342,7 +353,7 @@ public abstract class PlanFn extends StandardFunc {
     if(Token.eq(local, ESC_EMPTY)) return Token.EMPTY;
     if(Token.indexOf(local, ESC) == -1) return local;
     final int ll = local.length;
-    final TokenBuilder tb = new TokenBuilder(ll);
+    final IntList cps = new IntList(ll);
     for(int l = 0; l < ll;) {
       // escape sequence: _x, 4 or 6 hex digits, _
       if(local[l] == '_' && l + 1 < ll && local[l + 1] == 'x') {
@@ -352,15 +363,21 @@ public abstract class PlanFn extends StandardFunc {
         }
         final int hl = e - l - 2;
         if((hl == 4 || hl == 6) && e < ll && local[e] == '_') {
-          if(!XMLToken.valid11(cp)) {
-            throw INVCODE_X.get(info, "&#x" + Integer.toHexString(cp) + ';');
-          }
-          tb.add(cp);
+          cps.add(cp);
           l = e + 1;
           continue;
         }
       }
-      tb.addByte(local[l++]);
+      cps.add(Token.cp(local, l));
+      l += Token.cl(local, l);
+    }
+    // only decode names that the encoding rules would produce for the resulting key
+    final int[] key = cps.finish();
+    if(!Token.eq(encode(key), local)) return local;
+    final TokenBuilder tb = new TokenBuilder(ll);
+    for(final int cp : key) {
+      if(!XMLToken.valid11(cp)) throw INVCODE_X.get(info, "&#x" + Integer.toHexString(cp) + ';');
+      tb.add(cp);
     }
     return tb.finish();
   }
