@@ -177,12 +177,14 @@ public final class ElementMapRoundtripTest extends SandboxTest {
         + "?a => map:keys() => sort()", "@x\n@y\nx");
     query("element-to-map(<a xmlns:p='u' p:x='1'><p:x>2</p:x></a>, { 'attribute-marker': '' })"
         + "?a => map:keys() => sort()", "@Q{u}x\nQ{u}x");
+    query("element-to-map(<a x='1'>t<x/></a>, { 'attribute-marker': '', "
+        + "'plan': { 'a': { 'layout': 'mixed' } } })?a?1 => map:keys()", "@x");
     // an attribute entry must not be applied to an element of the same name, and vice versa
     query("element-to-map(<a x='1'><x>2</x></a>, { 'plan': { '@x': { 'type': 'integer' } } })"
         + "?a?('@x') instance of xs:integer", true);
     query("element-to-map(<a x='1'><x>2</x></a>, { 'plan': { '@x': { 'type': 'integer' } } })"
         + "?a?x instance of xs:integer", true);
-    query("element-to-map(<a x='1'/>, { 'plan': { 'x': { 'layout': 'simple', "
+    query("element-to-map(<a x='01'/>, { 'plan': { 'x': { 'layout': 'simple', "
         + "'type': 'integer' } } })?a?('@x') instance of xs:untypedAtomic", true);
   }
 
@@ -208,8 +210,8 @@ public final class ElementMapRoundtripTest extends SandboxTest {
     roundtrip("<a/>", " { 'plan': { 'a': { 'layout': 'xml' } } }");
     // attribute types
     roundtrip("<a x='1'/>", " { 'plan': { '@x': { 'type': 'integer' } } }");
-    // attributes without a plan entry are untyped
-    query("element-to-map(<a x='1'/>)?a?('@x') instance of xs:untypedAtomic", true);
+    // attributes without a plan entry are typed by their values
+    query("element-to-map(<a x='1'/>)?a?('@x') instance of xs:integer", true);
     query("element-to-map(<a x='1'/>, { 'plan': { '@x': { 'type': 'string' } } })"
         + "?a?('@x') instance of xs:untypedAtomic", true);
     roundtrip("<a x='1'>t</a>",
@@ -252,6 +254,12 @@ public final class ElementMapRoundtripTest extends SandboxTest {
     // values beyond the range of xs:integer are treated in the same way
     roundtrip("<a>123456789012345678901234567890</a>",
         " { 'liberal': true(), 'plan': { 'a': { 'layout': 'simple', 'type': 'integer' } } }");
+    // integers beyond the range of xs:long are inferred as decimals
+    query("let $e := <a x='99999999999999999999'><b>99999999999999999999</b></a> "
+        + "return element-to-map($e, { 'plan': element-to-map-plan($e) })?a?* ! "
+        + "(. instance of xs:decimal)", "true\ntrue");
+    query("element-to-map(<a>-9223372036854775808</a>)?a instance of xs:integer", true);
+    query("element-to-map(<a>012345678901234567890123</a>)?a instance of xs:untypedAtomic", true);
     // a plan may be applied to other documents
     query("let $o := { 'plan': element-to-map-plan(<a><b>1</b><b>2</b></a>) } "
         + "return serialize(" + convert("<a><b>1</b></a>", " $o") + ")", "<a><b>1</b></a>");
@@ -571,10 +579,10 @@ public final class ElementMapRoundtripTest extends SandboxTest {
         + options + ") => serialize({ 'method': 'json' })",
         "{\"a b\":{\"@1\":\"x\",\"\":\"\",\"_x0020_\":\"\",\"x_x0zz_\":\"\"}}");
     query("element-to-map(<a_x0020_b/>) => map:keys()", "a_x0020_b");
-    // escaped codepoints must be valid XML characters
-    error("element-to-map(<_x0000_/>," + options + ")", INVCODE_X);
-    error("element-to-map(<a><_xD800_/></a>," + options + ")", INVCODE_X);
-    error("element-to-map(<a _xFFFFFF_='x'/>," + options + ")", INVCODE_X);
+    // escaped codepoints of invalid XML characters are not decoded
+    query("element-to-map(<_x0000_/>," + options + ") => map:keys()", "_x0000_");
+    query("element-to-map(<a><_xD800_/></a>," + options + ")?a => map:keys()", "_xD800_");
+    query("element-to-map(<a _xFFFFFF_='x'/>," + options + ")?a => map:keys()", "@_xFFFFFF_");
     query("element-to-map(<_x0000_/>) => map:keys()", "_x0000_");
     // round trips
     for(final String key : new String[] { "first name", "1f600", "$schema", "", "_", "_x",
@@ -622,8 +630,9 @@ public final class ElementMapRoundtripTest extends SandboxTest {
     serialized("<a> 1 </a>", null, "<a>1</a>");
     serialized("<a> true </a>", null, "<a>true</a>");
     // typed attribute values are restored in canonical form as well
-    roundtrip("<a x=' 1 '/>");
+    serialized("<a x=' 1 '/>", null, "<a x=\"1\"/>");
     serialized("<a x=' 1 '/>", " { 'plan': { '@x': { 'type': 'integer' } } }", "<a x=\"1\"/>");
+    roundtrip("<a x=' 1 '/>", " { 'plan': { '@x': { 'type': 'string' } } }");
     // attributes in the xsi namespace are not represented in the map
     serialized("<a xmlns:xsi='http://www.w3.org/2001/XMLSchema-instance' xsi:nil='true'/>", null,
         "<a/>");

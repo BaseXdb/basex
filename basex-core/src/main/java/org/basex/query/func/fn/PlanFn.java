@@ -110,6 +110,7 @@ public abstract class PlanFn extends StandardFunc {
      */
     static PlanType get(final GNode... nodes) {
       boolean dbl = true, integer = true, decimal = true, leadingZero = false, bool = true;
+      boolean large = false;
       for(final GNode node : nodes) {
         final byte[] value = node.string(), trimmed = Token.trim(value);
         if(dbl) {
@@ -117,13 +118,19 @@ public abstract class PlanFn extends StandardFunc {
           if(Double.isNaN(d) || Double.isInfinite(d)) dbl = false;
         }
         if(integer) {
-          if(integerLexical(trimmed)) leadingZero |= leadingZero(trimmed);
-          else integer = false;
+          if(integerLexical(trimmed)) {
+            leadingZero |= leadingZero(trimmed);
+            large |= Token.toLong(trimmed) == Long.MIN_VALUE && !Token.eq(trimmed, Token.MIN_LONG);
+          } else {
+            integer = false;
+          }
         }
         if(decimal && !decimalLexical(trimmed)) decimal = false;
         if(bool && Bln.parse(trimmed) == null) bool = false;
       }
-      if(dbl) return integer ? leadingZero ? STRING : INTEGER : decimal ? DECIMAL : DOUBLE;
+      // integers beyond the range of xs:long are inferred as decimals
+      if(dbl) return integer ? leadingZero ? STRING : large ? DECIMAL : INTEGER :
+        decimal ? DECIMAL : DOUBLE;
       return bool ? BOOLEAN : STRING;
     }
 
@@ -345,11 +352,9 @@ public abstract class PlanFn extends StandardFunc {
   /**
    * Decodes a local name with SQL/XML name escaping.
    * @param local local name
-   * @param info input info (can be {@code null})
    * @return decoded name
-   * @throws QueryException query exception
    */
-  static byte[] decode(final byte[] local, final InputInfo info) throws QueryException {
+  static byte[] decode(final byte[] local) {
     if(Token.eq(local, ESC_EMPTY)) return Token.EMPTY;
     if(Token.indexOf(local, ESC) == -1) return local;
     final int ll = local.length;
@@ -371,12 +376,12 @@ public abstract class PlanFn extends StandardFunc {
       cps.add(Token.cp(local, l));
       l += Token.cl(local, l);
     }
-    // only decode names that the encoding rules would produce for the resulting key
+    // only decode names that the encoding rules would produce for a valid key
     final int[] key = cps.finish();
     if(!Token.eq(encode(key), local)) return local;
     final TokenBuilder tb = new TokenBuilder(ll);
     for(final int cp : key) {
-      if(!XMLToken.valid11(cp)) throw INVCODE_X.get(info, "&#x" + Integer.toHexString(cp) + ';');
+      if(!XMLToken.valid11(cp)) return local;
       tb.add(cp);
     }
     return tb.finish();

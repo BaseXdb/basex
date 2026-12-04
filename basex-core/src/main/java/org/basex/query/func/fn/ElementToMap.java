@@ -91,26 +91,26 @@ public final class ElementToMap {
   }
 
   /**
-   * Casts an item to the target type of a plan entry. If a prescribed type cannot be applied,
-   * an error is raised, or the original value is retained (liberal mode); empty and
-   * whitespace-only content is never affected.
-   * @param pe plan entry
-   * @param item item
+   * Casts a string value to a selected type.
+   * @param type selected type (can be {@code null})
+   * @param explicit type was prescribed by the supplied plan
+   * @param value string value
    * @return cast item
    * @throws QueryException query exception
    */
-  private Item cast(final PlanEntry pe, final Str item) throws QueryException {
-    final byte[] value = item.string();
-    if(applyType(pe, value)) {
+  private Item cast(final PlanType type, final boolean explicit, final byte[] value)
+      throws QueryException {
+    // empty and whitespace-only content is never cast
+    if(type != null && type != PlanType.STRING && !Token.ws(value)) {
       try {
-        final Item cast = switch(pe.type) {
+        final Item cast = switch(type) {
           case BOOLEAN -> {
             final Boolean b = Bln.parse(value);
             yield b != null ? Bln.get(b) : null;
           }
-          case INTEGER -> Itr.get(item.itr(info));
-          case DECIMAL -> Dec.get(item.dec(info));
-          case DOUBLE -> Dbl.get(item.dbl(info));
+          case INTEGER -> Itr.get(Str.get(value).itr(info));
+          case DECIMAL -> Dec.get(Str.get(value).dec(info));
+          case DOUBLE -> Dbl.get(Str.get(value).dbl(info));
           default -> null;
         };
         if(cast != null) return cast;
@@ -118,21 +118,9 @@ public final class ElementToMap {
         Util.debug(ex);
       }
       // value could not be cast to the prescribed type
-      if(!plan.liberal && pe.explicitType) throw PLAN_TYPE_X_X.get(info, pe.type, value);
+      if(!plan.liberal && explicit) throw PLAN_TYPE_X_X.get(info, type, value);
     }
     return Atm.get(value);
-  }
-
-  /**
-   * Checks whether a prescribed type is to be applied: a non-string type is prescribed and the
-   * content is neither empty nor whitespace-only.
-   * @param pe plan entry
-   * @param value string value
-   * @return result of check
-   */
-  private static boolean applyType(final PlanEntry pe, final byte[] value) {
-    return pe.type != null && pe.type != PlanType.STRING && pe.type != PlanType.SKIP &&
-        Token.normalize(value).length != 0;
   }
 
   /**
@@ -153,8 +141,8 @@ public final class ElementToMap {
       try {
         return create(pe, node);
       } catch(final QueryException ex) {
-        // type errors and invalid escaped names are final; they must not trigger layout fallback
-        if(ex.error() == PLAN_TYPE_X_X || ex.error() == INVCODE_X) throw ex;
+        // type errors are final; they must not trigger layout fallback
+        if(ex.error() == PLAN_TYPE_X_X) throw ex;
         Util.debug(ex);
       }
     }
@@ -200,10 +188,10 @@ public final class ElementToMap {
       case EMPTY_PLUS ->
         attributes(node).map();
       case SIMPLE ->
-        cast(pe, Str.get(node.string()));
+        cast(pe.type, pe.explicitType, node.string());
       case SIMPLE_PLUS -> {
         final MapBuilder mb = attributes(node);
-        yield mb.put(contentKey(mb), cast(pe, Str.get(node.string()))).map();
+        yield mb.put(contentKey(mb), cast(pe.type, pe.explicitType, node.string())).map();
       }
       case LIST ->
         list(node);
@@ -238,6 +226,22 @@ public final class ElementToMap {
   }
 
   /**
+   * Returns the value of an attribute.
+   * @param attr attribute
+   * @return value (can be {@code null})
+   * @throws QueryException query exception
+   */
+  private Item attribute(final GNode attr) throws QueryException {
+    final PlanEntry entry = attributeEntry(attr.qname());
+    final byte[] value = attr.string();
+    if(entry != null) {
+      return entry.type == PlanType.SKIP ? null : cast(entry.type, entry.explicitType, value);
+    }
+    // attributes without plan entry: the type is inferred from the individual value
+    return cast(PlanType.get(attr), false, value);
+  }
+
+  /**
    * Returns an attribute map.
    * @param node node
    * @return attributes
@@ -245,18 +249,15 @@ public final class ElementToMap {
    */
   private MapBuilder attributes(final GNode node) throws QueryException {
     final GNodeList attributes = PlanFn.children(Kind.ATTRIBUTE, node);
-    // a marker that does not distinguish attributes from child elements is replaced by '@'
-    final String marker = conflict(node, attributes) ? "@" : plan.marker;
+    final String marker = marker(node, attributes);
     // values of attributes with the same formatted name are combined into an array
     final TokenObjectMap<ArrayBuilder> cache = new TokenObjectMap<>();
     for(final GNode attr : attributes) {
-      final PlanEntry entry = attributeEntry(attr.qname());
-      // attributes with the type 'skip' are omitted
-      if(entry != null && entry.type == PlanType.SKIP) continue;
-      final byte[] value = attr.string();
-      cache.computeIfAbsent(nodeName(attr.qname(), false, node, marker),
-          () -> new ArrayBuilder(job)).add(entry != null ? cast(entry, Str.get(value)) :
-          Atm.get(value));
+      final Item value = attribute(attr);
+      if(value != null) {
+        cache.computeIfAbsent(nodeName(attr.qname(), false, node, marker),
+            () -> new ArrayBuilder(job)).add(value);
+      }
     }
     final MapBuilder mb = new MapBuilder(cache.size());
     for(final byte[] name : cache) {
@@ -267,24 +268,25 @@ public final class ElementToMap {
   }
 
   /**
-   * Checks if the names of attributes and child elements of a node conflict.
+   * Returns the attribute marker for the attributes of a node.
    * @param node node
    * @param attributes attributes of the node
-   * @return result of check
-   * @throws QueryException query exception
+   * @return marker (can be {@code null})
    */
-  private boolean conflict(final GNode node, final GNodeList attributes) throws QueryException {
-    if(attributes.isEmpty() || "@".equals(plan.marker)) return false;
+  private String marker(final GNode node, final GNodeList attributes) {
+    final String marker = plan.marker;
+    if(attributes.isEmpty() || "@".equals(marker)) return marker;
     final TokenSet names = new TokenSet();
     for(final GNode child : PlanFn.children(Kind.ELEMENT, node)) {
       names.add(nodeName(child, node));
     }
+    // a marker that does not distinguish attributes from child elements is replaced by '@'
     for(final GNode attr : attributes) {
       final PlanEntry entry = attributeEntry(attr.qname());
       if((entry == null || entry.type != PlanType.SKIP) &&
-          names.contains(nodeName(attr, node))) return true;
+          names.contains(nodeName(attr, node))) return "@";
     }
-    return false;
+    return marker;
   }
 
   /**
@@ -326,9 +328,8 @@ public final class ElementToMap {
    * @param node node
    * @param parent parent (can be {@code null})
    * @return name
-   * @throws QueryException query exception
    */
-  private byte[] nodeName(final GNode node, final GNode parent) throws QueryException {
+  private byte[] nodeName(final GNode node, final GNode parent) {
     return nodeName(node.qname(), node.kind() == Kind.ELEMENT, parent, plan.marker);
   }
 
@@ -339,12 +340,11 @@ public final class ElementToMap {
    * @param parent parent (can be {@code null})
    * @param marker attribute marker (can be {@code null})
    * @return name
-   * @throws QueryException query exception
    */
   private byte[] nodeName(final QNm qnm, final boolean element, final GNode parent,
-      final String marker) throws QueryException {
+      final String marker) {
     final byte[] uri = qnm.uri();
-    final byte[] local = plan.escape ? PlanFn.decode(qnm.local(), info) : qnm.local();
+    final byte[] local = plan.escape ? PlanFn.decode(qnm.local()) : qnm.local();
     // attributes in the xml namespace are always output with the prefix 'xml'
     final byte[] name = !element && Token.eq(uri, QueryText.XML_URI) ?
       QNm.name(Token.XML, local) : switch(plan.name) {
@@ -412,8 +412,13 @@ public final class ElementToMap {
    */
   private XQArray mixed(final GNode node, final boolean ignoreEmpty) throws QueryException {
     final ArrayBuilder ab = new ArrayBuilder(job);
-    for(final GNode attr : PlanFn.children(Kind.ATTRIBUTE, node)) {
-      ab.add(new MapBuilder().put(nodeName(attr, node), attr.string()).map());
+    final GNodeList attributes = PlanFn.children(Kind.ATTRIBUTE, node);
+    final String marker = marker(node, attributes);
+    for(final GNode attr : attributes) {
+      final Item value = attribute(attr);
+      if(value != null) {
+        ab.add(new MapBuilder().put(nodeName(attr.qname(), false, node, marker), value).map());
+      }
     }
     for(final GNode child : node.childIter()) {
       final Item item = switch(child.kind()) {
@@ -422,11 +427,11 @@ public final class ElementToMap {
         case ELEMENT ->
           new MapBuilder().put(nodeName(child, node), apply(entry(child), child)).map();
         case PROCESSING_INSTRUCTION ->
-          new MapBuilder().put(PlanFn.PI, new MapBuilder().put(PlanFn.TARGET, child.name()).
-            put(PlanFn.DATA, child.string()).map()).map();
+          new MapBuilder().put(PlanFn.PI, new MapBuilder().put(PlanFn.TARGET,
+            Str.get(child.name(), BasicType.NCNAME)).put(PlanFn.DATA, child.string()).map()).map();
         case TEXT -> {
           final byte[] text = child.string();
-          yield ignoreEmpty && Token.normalize(text).length == 0 ? null : Str.get(text);
+          yield ignoreEmpty && Token.ws(text) ? null : Atm.get(text);
         }
         default -> null;
       };
