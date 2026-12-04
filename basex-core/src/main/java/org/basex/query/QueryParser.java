@@ -453,7 +453,7 @@ public class QueryParser extends InputParser {
     final Expr expr = new Cast(ii, new VarRef(null, params.vars()[0]), st);
     final VarScope vs = localVars.popContext();
     final StaticFunc func = qc.functions.declare(tc.sc(), tc.name(), params, expr, tc.anns(),
-        tc.doc(), vs, ii);
+        tc.doc(), vs, ii, st);
     tc.funcs().add(func);
   }
 
@@ -1124,7 +1124,8 @@ public class QueryParser extends InputParser {
     final byte[] uri = name.uri();
     if(NSGlobal.reserved(uri) || Functions.builtIn(name) != null)
       throw FNRESERVED_X.get(ii, name.string());
-    final StaticFunc func = qc.functions.declare(sc, name, params, expr, anns, doc, vs, ii);
+    final StaticFunc func = qc.functions.declare(sc, name, params, expr, anns, doc, vs, ii,
+        null);
     funcs.add(func);
   }
 
@@ -1427,7 +1428,7 @@ public class QueryParser extends InputParser {
     final VarScope vs = localVars.popContext();
 
     final StaticFunc func = qc.functions.declare(sc, rt.name(), params, expr, rt.anns(), doc, vs,
-        ii);
+        ii, null);
     funcs.add(func);
   }
 

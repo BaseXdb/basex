@@ -58,14 +58,16 @@ public final class StaticFuncs extends ExprInfo implements Iterable<StaticFunc> 
    * @param doc xqdoc string
    * @param vs variable scope
    * @param info input info (can be {@code null})
+   * @param castType target type of a constructor function for a named item type
+   *   (can be {@code null})
    * @return static function reference
    * @throws QueryException query exception
    */
   public StaticFunc declare(final StaticContext sc, final QNm name, final Params params,
       final Expr expr, final AnnList anns, final String doc, final VarScope vs,
-      final InputInfo info) throws QueryException {
+      final InputInfo info, final SeqType castType) throws QueryException {
 
-    final StaticFunc sf = new StaticFunc(name, params, expr, anns, vs, info, doc);
+    final StaticFunc sf = new StaticFunc(name, params, expr, anns, vs, info, doc, castType);
     final StaticFunc dupl = get(sc, name, sf.min, sf.arity(), false);
     // a private function only clashes with public functions of other modules if they are imported
     if(dupl != null && (dupl.sc == sc || !anns.contains(Annotation.PRIVATE) ||
