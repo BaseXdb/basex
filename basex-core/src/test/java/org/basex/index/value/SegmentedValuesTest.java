@@ -4,7 +4,9 @@ import static org.basex.query.func.Function.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.io.*;
+import java.nio.file.*;
 import java.util.*;
+import java.util.concurrent.*;
 
 import org.basex.*;
 import org.basex.core.*;
@@ -14,6 +16,7 @@ import org.basex.data.*;
 import org.basex.index.*;
 import org.basex.index.query.*;
 import org.basex.io.*;
+import org.basex.util.*;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.Test;
 
@@ -607,6 +610,59 @@ public final class SegmentedValuesTest extends SandboxTest {
     text("three");
     text("four", "four");
     checkAll();
+  }
+
+  /**
+   * Reads a database in a second process while the first one keeps it open after updates.
+   */
+  @Test public void secondReader() {
+    execute(new CreateDB(NAME, "<a><b>1</b><b>2</b></a>"));
+    final String db = _DB_GET.args(NAME);
+    query("delete node " + db + "/a/b[1]");
+    final String[] states = states();
+    assertEquals("<a><b>2</b></a>", read(db));
+    assertArrayEquals(states, states());
+
+    query("insert node <b>3</b> as first into " + db + "/a");
+    assertEquals("<a><b>3</b><b>2</b></a>" + Prop.NL + '3',
+        read(db + ", " + _DB_TEXT.args(NAME, "3") + " ! string()"));
+    text("2", "2");
+  }
+
+  /**
+   * Returns the names, sizes and timestamps of the files of the test database.
+   * @return file states
+   */
+  private static String[] states() {
+    return Arrays.stream(context.soptions.dbPath(NAME).children()).
+      map(f -> f.name() + ' ' + f.length() + ' ' + f.timeStamp()).toArray(String[]::new);
+  }
+
+  /**
+   * Evaluates a query in a separate process.
+   * @param query query
+   * @return result
+   */
+  private static String read(final String query) {
+    final String java = Paths.get(System.getProperty("java.home"), "bin", "java").toString();
+    final String dbpath = "-D" + Prop.DBPREFIX + StaticOptions.DBPATH.name() + '=' +
+        context.soptions.get(StaticOptions.DBPATH);
+    final IOFile file = new IOFile(sandbox(), "read.xq"), out = new IOFile(sandbox(), "read.txt");
+    write(file, query);
+    try {
+      final Process process = new ProcessBuilder(java, "-cp", System.getProperty("java.class.path"),
+          dbpath, BaseX.class.getName(), file.path()).redirectErrorStream(true).
+          redirectOutput(out.file()).start();
+      if(!process.waitFor(1, TimeUnit.MINUTES)) {
+        process.destroyForcibly();
+        fail("Process did not terminate.");
+      }
+      final String output = out.readString().trim();
+      assertEquals(0, process.exitValue(), output);
+      return output;
+    } catch(final IOException | InterruptedException ex) {
+      throw new AssertionError(ex);
+    }
   }
 
   /**

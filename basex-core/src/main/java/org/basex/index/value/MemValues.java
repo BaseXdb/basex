@@ -216,7 +216,7 @@ public final class MemValues extends ValueIndex {
   }
 
   @Override
-  public void flush(final boolean close) { }
+  public void flush(final boolean compact) { }
 
   @Override
   public void close() { }
