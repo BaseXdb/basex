@@ -221,8 +221,7 @@ public final class ElementToMap {
    * @return entry, or {@code null} if the plan has no entry for this attribute
    */
   private PlanEntry attributeEntry(final QNm name) {
-    final PlanEntry pe = plan.entries.get(name);
-    return pe != null && pe.attribute ? pe : null;
+    return plan.attributes.get(name);
   }
 
   /**

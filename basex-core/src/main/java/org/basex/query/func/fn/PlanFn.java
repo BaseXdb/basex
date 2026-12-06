@@ -67,8 +67,10 @@ public abstract class PlanFn extends StandardFunc {
 
   /** Conversion plan. */
   static final class Plan {
-    /** Plan entries. */
+    /** Plan entries of elements. */
     final QNmMap<PlanEntry> entries = new QNmMap<>();
+    /** Plan entries of attributes. */
+    final QNmMap<PlanEntry> attributes = new QNmMap<>();
     /** Name format. */
     NameFormat name;
     /** Attribute marker. */
@@ -276,7 +278,7 @@ public abstract class PlanFn extends StandardFunc {
             throw unexpected("child", Token.string(childName), name, info);
           }
         }
-        plan.entries.put(name, pe);
+        (attr ? plan.attributes : plan.entries).put(name, pe);
 
         // error handling
         if(pe.layout == null && !pe.attribute) throw missing("layout", name, info);
@@ -457,8 +459,7 @@ public abstract class PlanFn extends StandardFunc {
    */
   static PlanEntry entry(final QNm name, final Plan plan) {
     final PlanEntry pe = plan.entries.get(name);
-    // entries for attributes of the same name must be ignored
-    return pe != null && !pe.attribute ? pe : plan.entries.get(QNm.EMPTY);
+    return pe != null ? pe : plan.entries.get(QNm.EMPTY);
   }
 
   /**

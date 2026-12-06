@@ -539,7 +539,7 @@ public final class MapToElement {
    */
   private PlanEntry entry(final QNm name) {
     final PlanEntry pe = plan.entries.get(name);
-    return pe != null && !pe.attribute && pe.layout != PlanLayout.DEEP_SKIP &&
+    return pe != null && pe.layout != PlanLayout.DEEP_SKIP &&
       pe.layout != PlanLayout.ERROR ? pe : null;
   }
 

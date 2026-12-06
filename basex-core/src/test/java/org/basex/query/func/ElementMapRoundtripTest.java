@@ -147,6 +147,9 @@ public final class ElementMapRoundtripTest extends SandboxTest {
     serialized("<a><bc>1</bc></a>", " { 'attribute-marker': 'b' }", "<a c=\"1\"/>");
     // a child element name that equals the marker leaves an empty name
     error(convert("<a><at>1</at></a>", " { 'attribute-marker': 'at' }"), MAP_TO_ELEMENT_X);
+    // in arrays, the '@' fallback is decided per member map: an empty marker does not round-trip
+    error(convert("<a x='1'>t<x/></a>",
+        " { 'attribute-marker': '', 'plan': { 'a': { 'layout': 'mixed' } } }"), MAP_TO_ELEMENT_X);
     // reserved keys take precedence over the marker
     error(convert("<a comment='1'>t</a>", " { 'attribute-marker': '#' }"), MAP_TO_ELEMENT_X);
     // a content key that equals a child element name yields simple content
@@ -186,6 +189,17 @@ public final class ElementMapRoundtripTest extends SandboxTest {
         + "?a?x instance of xs:integer", true);
     query("element-to-map(<a x='01'/>, { 'plan': { 'x': { 'layout': 'simple', "
         + "'type': 'integer' } } })?a?('@x') instance of xs:untypedAtomic", true);
+    // element and attribute entries of the same name coexist, in both orders
+    query("let $plan := element-to-map-plan(<r><x><i>1</i><i>2</i></x><e x='z'/></r>) "
+        + "return element-to-map(<r><x><i>3</i></x></r>, { 'plan': $plan })?r?x => array:size()", 1);
+    query("element-to-map(<a x='1'><x>2</x></a>, { 'plan': { 'x': { 'layout': 'simple', "
+        + "'type': 'string' }, '@x': { 'type': 'integer' } } })?a?x instance of xs:untypedAtomic",
+        true);
+    query("element-to-map(<a x='1'><x>2</x></a>, { 'plan': { '@x': { 'type': 'integer' }, "
+        + "'x': { 'layout': 'simple', 'type': 'string' } } })?a?('@x') instance of xs:integer",
+        true);
+    query("map-to-element({ 'r': { 'x': [ 3 ] } }, { 'plan': { 'x': { 'layout': 'list', "
+        + "'child': 'i' }, '@x': { 'type': 'string' } } })", "<r><x><i>3</i></x></r>");
   }
 
   /** Test method. */
