@@ -1861,7 +1861,7 @@ public enum QueryError {
         }
       }
       if(issue != null) desc.add(issue);
-      else desc.add(est).add(" expected, ").add(ist).add(" found");
+      else desc.add(est).add(" expected, ").add(foundType(est, ist)).add(" found");
     } else {
       // add cardinality string
       desc.add(name != null ? est.occ.desc : Strings.capitalize(est.occ.desc)).add(" expected");
@@ -1873,13 +1873,25 @@ public enum QueryError {
       if(expr != null) {
         desc.add(", ");
         if(expr instanceof final Value value) desc.add(value.size());
-        else desc.add(expr.seqType());
+        else desc.add(foundType(est, expr.seqType()));
         desc.add(" found");
       }
     }
     // add input expression
     if(expr != null && !ist.eq(Types.EMPTY_SEQUENCE_Z)) desc.add(": ").add(expr.toErrorString());
     return INVTYPE_X.get(info, desc);
+  }
+
+  /**
+   * Returns the input type for error messages, with unlabeled records shown as maps.
+   * @param est expected type
+   * @param ist type of the input
+   * @return type to be shown
+   */
+  public static SeqType foundType(final SeqType est, final SeqType ist) {
+    return est.type.deref() instanceof final ShapeType esh && esh.labeled() &&
+      ist.type instanceof final ShapeType ish && !ish.labeled() ?
+      MapType.get(ish).seqType(ist.occ) : ist;
   }
 
   /**

@@ -42,7 +42,7 @@ public final class Treat extends Single {
   public Value value(final QueryContext qc) throws QueryException {
     final Value value = expr.value(qc);
     if(check.instance(value)) return value;
-    throw NOTREAT_X_X_X.get(info, expr.seqType(), check, expr);
+    throw NOTREAT_X_X_X.get(info, foundType(check, expr.seqType()), check, expr);
   }
 
   @Override
