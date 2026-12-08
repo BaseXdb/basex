@@ -1,7 +1,5 @@
 package org.basex.query.expr;
 
-import static org.basex.query.QueryText.*;
-
 import org.basex.query.*;
 import org.basex.query.value.*;
 import org.basex.query.value.item.*;
@@ -83,17 +81,7 @@ public final class CmpN extends Cmp {
   }
 
   @Override
-  public String description() {
-    return "'" + op.toNodeString() + "' comparison";
-  }
-
-  @Override
-  public void toXml(final QueryPlan plan) {
-    plan.add(plan.create(this, OP, op.toNodeString()), exprs);
-  }
-
-  @Override
-  public void toString(final QueryString qs) {
-    qs.operands(exprs, " " + op.toNodeString() + ' ');
+  String operator() {
+    return op.toNodeString();
   }
 }

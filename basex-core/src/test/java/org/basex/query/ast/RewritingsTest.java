@@ -153,9 +153,9 @@ public final class RewritingsTest extends SandboxTest {
 
   /** Casts. */
   @Test public void gh1795() {
-    check("for $n in 1 to 3 return xs:integer($n)[. = 1]", 1, empty(Cast.class));
-    check("('a', 'b') ! xs:string(.)", "a\nb", empty(Cast.class), root(StrSeq.class));
-    check("xs:string(''[. = <_/>])", "", empty(Cast.class), root(If.class));
+    check("for $n in 1 to 3 return xs:integer($n)[. = 1]", 1, count(Cast.class, 1));
+    check("('a', 'b') ! xs:string(.)", "a\nb", count(Cast.class, 1));
+    check("xs:string(''[. = <_/>])", "", count(Cast.class, 1));
 
     check("xs:string(<_/>[. = '']) = ''", true, empty(Cast.class), root(CmpSimpleG.class));
     check("xs:double(" + wrap(1) + ") + 2", 3,
@@ -1897,7 +1897,7 @@ public final class RewritingsTest extends SandboxTest {
     check(loop + "xs:double(.) ! xs:int(xs:string(.))", string, count(Cast.class, 1));
     check(loop + "xs:double(.) ! xs:int(xs:untypedAtomic(.))", string, count(Cast.class, 1));
 
-    check(loop + "xs:integer(xs:decimal(.))", string, root(RangeSeq.class));
+    check(loop + "xs:integer(xs:decimal(.))", string, count(Cast.class, 1));
     check(loop + "xs:int(xs:double(.))", string, count(Cast.class, 1));
     check(loop + "xs:short(xs:float(.))", string, count(Cast.class, 1));
 
@@ -3357,5 +3357,96 @@ public final class RewritingsTest extends SandboxTest {
 
     // positional predicates: division by zero must be raised
     error(String.format(ints, "$n[last() div 0]"), DIVZERO_X);
+  }
+
+  /** Branches are optimized with the operand type guaranteed by the condition. */
+  @Test public void narrowBranch() {
+    // xs:double has no subtypes: $x * 1 → $x
+    final String items = "declare %%basex:inline(0) function f($x as item()) { %s }; "
+        + "f(1e0), f('x'), f([ 2 ])";
+    check(String.format(items, "if($x instance of xs:double) then $x * 1 else 'y'"),
+        "1\ny\ny", empty(Arith.class));
+    check(String.format(items, "if($x instance of array(*)) then $x?* else $x"),
+        "1\nx\n2", empty(Lookup.class), exists(_ARRAY_ITEMS));
+    check("(1e0, 'x', [ 2 ])[random:double() < 2] ! "
+        + "(if(. instance of xs:double) then . * 1 else 'y')",
+        "1\ny\ny", empty(Arith.class));
+    check("(1e0, 'x', [ 2 ])[random:double() < 2] ! "
+        + "(if(. instance of array(*)) then ?* else .)",
+        "1\nx\n2", empty(Lookup.class), exists(_ARRAY_ITEMS));
+    // arithmetic results may have subtypes: $int + 0 → $int
+    check("(1, 'x')[random:double() < 2] ! (if(. instance of xs:integer) then . + 0 else 'y')",
+        "1\ny", empty(Arith.class), empty(Cast.class));
+
+    // non-empty operands
+    final String dbls = "declare %%basex:inline(0) function f($x as xs:double?) { %s }; "
+        + "f(1), f(())";
+    check(String.format(dbls, "if(exists($x)) then $x * 1 else -1"), "1\n-1",
+        empty(Arith.class), exists(Otherwise.class));
+    check(String.format(dbls, "if($x) then $x * 1 else -1"), "1\n-1", empty(Arith.class));
+    check(String.format(dbls, "if($x > 0) then $x * 1 else -1"), "1\n-1", empty(Arith.class));
+
+    // combined conditions, else branches
+    final String opt = "declare %%basex:inline(0) function f($x as xs:double?, "
+        + "$n as element()?) { %s }; f(1, <a/>), f((), ())";
+    check(String.format(opt, "if($x instance of xs:double and exists($n)) "
+        + "then $x * 1 else -1"), "1\n-1", empty(Arith.class));
+    check(String.format(opt, "if(exists($x)) then 0 else count($x)"), "0\n0", empty(COUNT));
+    check(String.format(opt, "if(empty($n)) then 'none' else name($n)"), "a\nnone",
+        type(Function.NAME, "xs:string"));
+    check(String.format(opt, "if($n) then 'node' else string($n)"), "node\n", empty(STRING));
+    check(String.format(opt, "if(not(exists($x) or exists($n))) then ($x, $n) else 1"),
+        "1", type(If.class, "xs:integer?"));
+
+    // typeswitch groups
+    check(String.format(items, "typeswitch($x) case xs:double return $x * 1 "
+        + "case array(*) return $x?* default return $x"), "1\nx\n2",
+        empty(Arith.class), empty(Lookup.class), exists(_ARRAY_ITEMS));
+
+    // clauses after where; grouped variables are rebound by group by
+    final String seq = "declare %%basex:inline(0) function f($s as item()*) { %s }; "
+        + "f((1e0, 'x', 2e0))";
+    check(String.format(seq, "for $x in $s let $y := head(($x, $x)[random:double() < 2]) "
+        + "where $y instance of xs:double return ($y * 1, $y * 1)"), "1\n1\n2\n2",
+        exists(Where.class), empty(Arith.class));
+    check(String.format(seq, "for $x in $s where $x instance of xs:double "
+        + "group by $k := 1 return count($x)"), 2);
+    // narrowed expressions with local variables must not be rewritten again and again
+    query("declare %basex:inline(0) function f($s as xs:integer*) { "
+        + "let $y := $s[random:double() < 2][1] where exists($y) "
+        + "return (for $i in $s return $i + $y) }; f((1, 2))", "2\n3");
+
+    // boolean conditions
+    final String bool = "declare %%basex:inline(0) function f($b as xs:boolean) { %s }; "
+        + "f(true()), f(false())";
+    check(String.format(bool, "if($b) then (if($b) then 1 else 2) else "
+        + "(if(not($b)) then 3 else 4)"), "1\n3", count(If.class, 1));
+    check(String.format(bool, "if(not($b)) then 'n' else $b"), "true\nn", exists(Bln.class));
+
+    // narrowed types must not leave the branch
+    final String atomics = "(1e0, 'x', 2.5, xs:untypedAtomic('1'))[random:double() < 2] ! %s";
+    check(String.format(atomics, "(if(. instance of xs:double) then . * 1 else .)"),
+        "1\nx\n2.5\n1", empty(If.class));
+    check(String.format(atomics, "((if(. instance of xs:double) then . * 1 else .) "
+        + "instance of xs:double)"), "true\nfalse\nfalse\nfalse", empty(If.class));
+    // comparisons with narrowed operands must not skip type checks outside the branch
+    final String numbers = "(1e0, 2.5, xs:untypedAtomic('1'))[random:double() < 2] ! %s";
+    check(String.format(numbers, "(if(. instance of xs:double) then (. * 1 = 1) "
+        + "else not(. = 1))"), "true\ntrue\nfalse", empty(If.class));
+    error(String.format(atomics, "(if(. instance of xs:double) then (. * 1 = 1) "
+        + "else (. = 1))"), CMPTYPES_X_X_X_X);
+
+    // equal branches are merged before they are narrowed
+    check(String.format(dbls, "if(exists($x)) then sum($x) else sum($x)"), "1\n0",
+        empty(If.class));
+
+    // function items with captured focus: only values can be inlined into their bodies
+    query("(1, 'x')[random:double() < 2] ! (if(. instance of xs:integer) "
+        + "then [ string#0, . * 1 ] else [ string#0, 0 ]) ! [ ?1(), ?2 ]",
+        "[\"1\",1]\n[\"x\",0]");
+
+    // errors raised for narrowed copies of branches must be ignored
+    query("declare %basex:inline(0) function f($x as xs:integer?) { if(exists($x)) then $x "
+        + "else (let $y as xs:integer := $x return $y + 1) }; f(1)", 1);
   }
 }

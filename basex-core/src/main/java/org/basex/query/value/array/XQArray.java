@@ -487,16 +487,8 @@ public abstract class XQArray extends XQStruct {
       final TokenBuilder tb = new TokenBuilder();
       for(final Value value : members()) {
         if(!tb.moreInfo()) break;
-        tb.add(tb.isEmpty() ? " " : ", ");
-        final long vs = value.size();
-        if(vs != 1) tb.add('(');
-        for(long m = 0; m < vs; m++) {
-          if(!tb.moreInfo()) break;
-          if(m != 0) tb.add(", ");
-          final Item item = value.itemAt(m);
-          tb.add(qs.error() ? item.toErrorString() : item);
-        }
-        if(vs != 1) tb.add(')');
+        if(!tb.isEmpty()) tb.add(SEP);
+        tb.add(qs.toString(value));
       }
       qs.braced("[ ", tb.finish(), " ]");
     }

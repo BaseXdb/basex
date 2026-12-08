@@ -426,7 +426,7 @@ public final class FTIndex extends SegmentedIndex {
   }
 
   @Override
-  public synchronized void flush(final boolean close) {
+  public synchronized void flush(final boolean compact) {
     if(buffer != null) {
       buffer.flush();
       updateMeta();

@@ -26,6 +26,7 @@ import org.basex.query.util.*;
 import org.basex.query.util.collation.*;
 import org.basex.query.util.ft.*;
 import org.basex.query.util.list.*;
+import org.basex.query.util.parse.*;
 import org.basex.query.value.*;
 import org.basex.query.value.item.*;
 import org.basex.query.value.node.*;
@@ -754,7 +755,10 @@ public final class QueryContext extends Job implements Closeable {
 
   @Override
   public String toString() {
-    return main != null ? main.toString() : info.query;
+    if(main == null) return info.query;
+    final QueryString qs = main.namespaces(new QueryString());
+    for(final TypeDecl td : modules.types()) td.declaration(qs).newline();
+    return qs.token(main).toString();
   }
 
   // CLASS METHODS ================================================================================

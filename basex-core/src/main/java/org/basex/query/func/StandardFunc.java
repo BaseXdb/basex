@@ -1379,23 +1379,21 @@ public abstract class StandardFunc extends Arr {
 
   @Override
   public void toString(final QueryString qs) {
-    final byte[] name = definition.name.prefixId(FN_URI);
-    final int undefined = undefined();
-    if(undefined == 0) {
-      qs.token(name).params(args());
-    } else {
-      final int al = args().length;
-      final Object[] args = new Object[al - undefined];
-      boolean gap = false;
-      for(int a = 0, b = 0; a < al; a++) {
-        if(defined(a)) {
-          args[b++] = gap ? definition.paramName(a) + " := " + arg(a) : arg(a);
-        } else {
-          gap = true;
-        }
+    // arguments after an omitted argument are added as keyword arguments
+    final ArrayList<Object> list = new ArrayList<>();
+    final int al = args().length;
+    boolean gap = false;
+    for(int a = 0; a < al; a++) {
+      if(!defined(a)) {
+        gap = true;
+      } else if(gap) {
+        list.add(new QueryString(qs.error()).token(definition.paramName(a).string()).
+          token(":=").single(arg(a)));
+      } else {
+        list.add(arg(a));
       }
-      qs.token(name).params(args);
     }
+    qs.token(definition.name.prefixId(FN_URI)).params(list.toArray());
   }
 
   /**

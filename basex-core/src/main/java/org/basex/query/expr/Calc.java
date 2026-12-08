@@ -538,9 +538,11 @@ public enum Calc {
       final CompileContext cc) throws QueryException {
     // $num * xs:float(1): an xs:numeric operand only keeps its type for integer literals
     if(type == NUMERIC && lit != INTEGER) return null;
-    // $dec + 0.0: the cast would be dropped, but $dec may be an integer
-    return lit == DECIMAL && type == DECIMAL && expr.seqType().type == DECIMAL ? null :
-      new Cast(info, expr, type.seqType()).optimize(cc);
+    // $dec + 0.0: the result must be a decimal, but $dec may be an integer
+    final Type et = expr.seqType().type;
+    if(lit == DECIMAL && type == DECIMAL && et == DECIMAL) return null;
+    // arithmetic results may have subtypes: $int + 0 → $int, $untyped + 0 → xs:double($untyped)
+    return et.eq(type) ? expr : new Cast(info, expr, type.seqType()).optimize(cc);
   }
 
   /**

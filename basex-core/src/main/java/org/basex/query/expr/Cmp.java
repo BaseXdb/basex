@@ -141,6 +141,12 @@ public abstract class Cmp extends Arr {
   public abstract CmpOp cmpOp();
 
   /**
+   * Returns the string representation of the operator.
+   * @return operator string
+   */
+  abstract String operator();
+
+  /**
    * Performs the optimizations that are valid for value and general comparisons alike.
    * @param cc compilation context
    * @return optimized or original expression
@@ -507,5 +513,20 @@ public abstract class Cmp extends Arr {
     if(op == CmpOp.LE) return new long[] { 0, (long) Math.floor(count) };
     if(op == CmpOp.EQ) return new long[] { cnt, cnt };
     return null;
+  }
+
+  @Override
+  public String description() {
+    return '\'' + operator() + "' comparison";
+  }
+
+  @Override
+  public final void toXml(final QueryPlan plan) {
+    plan.add(plan.create(this, QueryText.OP, operator()), exprs);
+  }
+
+  @Override
+  public final void toString(final QueryString qs) {
+    qs.operands(exprs, ' ' + operator() + ' ');
   }
 }

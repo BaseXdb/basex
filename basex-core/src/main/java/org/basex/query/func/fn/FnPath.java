@@ -102,7 +102,7 @@ public final class FnPath extends ContextFn {
           final byte[] string = key.string(info);
           if(key instanceof AStr || key instanceof Atm) {
             // string, untypedAtomic, anyURI: NCName, or quoted string
-            tb.add(XMLToken.isNCName(string) ? string : QueryString.toQuoted(string));
+            tb.add(XMLToken.isNCName(string) ? string : QueryString.toLiteral(string, false));
           } else if(key instanceof ANum) {
             // numeric (includes array indexes)
             tb.add(string);
@@ -114,8 +114,8 @@ public final class FnPath extends ContextFn {
             tb.add(string).add("()");
           } else {
             // any other type: constructor function, wrapped in a selector step
-            tb.add("child::{").add(key.type.toString()).add('(').add(QueryString.toQuoted(string)).
-              add(")}");
+            tb.add("child::{").add(key.type.toString()).add('(').
+              add(QueryString.toLiteral(string, false)).add(")}");
           }
         }
         // optional index

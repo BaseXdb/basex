@@ -165,7 +165,6 @@ public final class JNodeTest extends Test {
 
       if(!valueType.eq(Types.ITEM_ZM)) list.add(valueType);
     }
-    return new QueryString().token(kind.description()).tokens(
-        list.toArray(Object[]::new), ", ", true).toString();
+    return new QueryString().token(kind.description()).params(list.toArray()).toString();
   }
 }

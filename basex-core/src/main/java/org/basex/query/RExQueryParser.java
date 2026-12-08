@@ -1713,7 +1713,8 @@ public final class RExQueryParser extends AQueryParser {
     final byte[] uri = name.uri();
     if(NSGlobal.reserved(uri) || Functions.builtIn(name) != null)
       throw FNRESERVED_X.get(ii, name.string());
-    final StaticFunc func = qc.functions.declare(sc, name, params, expr, anns, doc, vs, ii);
+    final StaticFunc func = qc.functions.declare(sc, name, params, expr, anns, doc, vs, ii,
+        null);
     funcs.add(func);
   }
 
@@ -3677,8 +3678,9 @@ public final class RExQueryParser extends AQueryParser {
               expr = new FTContent(info(filter), expr, content.isStart() ? FTContents.START :
                 content.isEnd() ? FTContents.END : FTContents.ENTIRE);
             case final Nodes.FTScope scope ->
-              expr = new FTScope(info(filter), expr, scope.isSame(),
-                  scope.ftBigUnit().sym() == Sym.SENTENCE ? FTUnit.SENTENCES : FTUnit.PARAGRAPHS);
+                expr = new FTScope(info(filter), expr, scope.isSame(),
+                    scope.ftBigUnit().sym() == Sym.SENTENCE ? FTBigUnit.SENTENCE
+                                                            : FTBigUnit.PARAGRAPH);
             default -> throw new IllegalStateException("Unexpected node: " + filter.sym());
           }
           // the "ordered" option is applied to the operand of the first other filter

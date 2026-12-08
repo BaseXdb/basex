@@ -34,7 +34,8 @@ public final class MailTest {
 
   /** Mock SMTP server. */
   @RegisterExtension
-  static final GreenMailExtension SMTP = new GreenMailExtension(ServerSetupTest.SMTP);
+  static final GreenMailExtension SMTP =
+      new GreenMailExtension(ServerSetupTest.SMTP.startTlsEnabled(false));
 
   /**
    * Connects to the specified SSL port, and checks the identity of the server.

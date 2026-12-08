@@ -426,7 +426,7 @@
         <plugin>
           <groupId>org.codehaus.mojo</groupId>
           <artifactId>exec-maven-plugin</artifactId>
-          <version>3.7.0</version>
+          <version>3.8.0</version>
           <executions>
             <execution>
               <goals>
@@ -457,7 +457,7 @@
             <dependency>
               <groupId>com.puppycrawl.tools</groupId>
               <artifactId>checkstyle</artifactId>
-              <version>14.4.0</version>
+              <version>14.5.0</version>
             </dependency>
           </dependencies>
           <executions>
@@ -510,7 +510,7 @@
       <plugin>
         <groupId>org.codehaus.mojo</groupId>
         <artifactId>flatten-maven-plugin</artifactId>
-        <version>1.10.0</version>
+        <version>1.10.1</version>
         <configuration>
           <flattenMode>resolveCiFriendliesOnly</flattenMode>
           <outputDirectory>${project.build.directory}</outputDirectory>

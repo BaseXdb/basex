@@ -39,6 +39,8 @@ public final class StaticFunc extends StaticDecl implements XQFunction {
   final boolean updating;
   /** Memoization flag. */
   private final boolean memo;
+  /** Target type of a constructor function for a named item type (can be {@code null}). */
+  final SeqType castType;
 
   /** Indicates if the function body neither accesses nor modifies the query focus. */
   private boolean simple;
@@ -68,10 +70,13 @@ public final class StaticFunc extends StaticDecl implements XQFunction {
    * @param vs variable scope
    * @param info input info (can be {@code null})
    * @param doc xqdoc string
+   * @param castType target type of a constructor function for a named item type
+   *   (can be {@code null})
    */
   StaticFunc(final QNm name, final Params params, final Expr expr, final AnnList anns,
-      final VarScope vs, final InputInfo info, final String doc) {
+      final VarScope vs, final InputInfo info, final String doc, final SeqType castType) {
     super(name, params.seqType(), anns, vs, info, doc);
+    this.castType = castType;
 
     this.params = params.vars();
     defaults = params.defaults();

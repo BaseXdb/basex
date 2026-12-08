@@ -813,7 +813,8 @@ public class QueryParser extends AQueryParser {
     final byte[] uri = name.uri();
     if(NSGlobal.reserved(uri) || Functions.builtIn(name) != null)
       throw FNRESERVED_X.get(ii, name.string());
-    final StaticFunc func = qc.functions.declare(sc, name, params, expr, anns, doc, vs, ii);
+    final StaticFunc func = qc.functions.declare(sc, name, params, expr, anns, doc, vs, ii,
+        null);
     funcs.add(func);
   }
 
@@ -3886,11 +3887,11 @@ public class QueryParser extends AQueryParser {
         final boolean same = wsConsumeWs(SAME);
         final boolean diff = !same && wsConsumeWs(DIFFERENT);
         if(same || diff) {
-          final FTUnit unit;
-          if(wsConsumeWs(SENTENCE)) unit = FTUnit.SENTENCES;
-          else if(wsConsumeWs(PARAGRAPH)) unit = FTUnit.PARAGRAPHS;
+          final FTBigUnit big;
+          if(wsConsumeWs(SENTENCE)) big = FTBigUnit.SENTENCE;
+          else if(wsConsumeWs(PARAGRAPH)) big = FTBigUnit.PARAGRAPH;
           else throw error(INCOMPLETE);
-          expr = new FTScope(info(), expr, same, unit);
+          expr = new FTScope(info(), expr, same, big);
         }
       }
       if(first == null && old != null && old != expr) first = expr;

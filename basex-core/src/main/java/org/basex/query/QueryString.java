@@ -83,10 +83,17 @@ public final class QueryString {
     } else if(token instanceof final AnnList al) {
       al.toString(this);
     } else {
-      final byte[] t = Token.token(token);
-      tb.add(last() == ' ' && Token.startsWith(t, ' ') ? Token.substring(t, 1) : t);
+      add(Token.token(token));
     }
     return this;
+  }
+
+  /**
+   * Adds a token, skipping a leading space if the query string already ends with a space.
+   * @param token token to be added
+   */
+  private void add(final byte[] token) {
+    tb.add(token, last() == ' ' && Token.startsWith(token, ' ') ? 1 : 0, token.length);
   }
 
   /**
@@ -187,14 +194,11 @@ public final class QueryString {
     if(paren) tb.add('(');
     else space();
 
+    final byte[] sep = separator != null ? Token.token(separator) : Token.EMPTY;
     boolean more = false;
     for(final Object token : tokens) {
-      if(more) {
-        tb.add(last() == ' ' && Strings.startsWith(separator, ' ') ? separator.substring(1) :
-          separator);
-      } else {
-        more = true;
-      }
+      if(more) add(sep);
+      else more = true;
       token(token, sngl);
     }
 
@@ -262,8 +266,7 @@ public final class QueryString {
    * @return self reference
    */
   public QueryString quoted(final byte[] value) {
-    tb.add(toQuoted(value, !error));
-    return this;
+    return token(toQuoted(value, !error));
   }
 
   /**
@@ -272,8 +275,7 @@ public final class QueryString {
    * @return self reference
    */
   public QueryString comment(final byte[] value) {
-    return concat(XMLToken.COMM_O, Serializer.value(value, false, false, true, false),
-      XMLToken.COMM_C);
+    return concat(XMLToken.COMM_O, toValue(value, false), XMLToken.COMM_C);
   }
 
   /**
@@ -283,8 +285,7 @@ public final class QueryString {
    * @return self reference
    */
   public QueryString pi(final byte[] name, final byte[] value) {
-    return concat(XMLToken.PI_O, name, " ", Serializer.value(value, false, false, true, false),
-      XMLToken.PI_C);
+    return concat(XMLToken.PI_O, name, " ", toValue(value, false), XMLToken.PI_C);
   }
 
   /**
@@ -306,7 +307,7 @@ public final class QueryString {
    */
   public QueryString constructor(final Type type, final byte[] value) {
     if(error) return quoted(value);
-    if(type instanceof BasicType) return token(type).paren(toQuoted(value));
+    if(type instanceof BasicType) return token(type).paren(toQuoted(value, true));
     return open().quoted(value).token(QueryText.CAST).token(QueryText.AS).token(type).close();
   }
 
@@ -318,10 +319,9 @@ public final class QueryString {
    * @return self reference
    */
   public QueryString braced(final String open, final Object token, final String close) {
-    tb.add(open);
+    add(Token.token(open));
     single(token);
-    final byte[] t = Token.token(close);
-    tb.add(last() == ' ' && Token.startsWith(t, ' ') ? Token.substring(t, 1) : t);
+    add(Token.token(close));
     return this;
   }
 
@@ -357,6 +357,15 @@ public final class QueryString {
     return error;
   }
 
+  /**
+   * Returns a string representation of an expression with the error flag of this builder.
+   * @param expr expression
+   * @return string representation
+   */
+  public String toString(final ExprInfo expr) {
+    return new QueryString(error).token(expr).toString();
+  }
+
   @Override
   public String toString() {
     return tb.toString();
@@ -370,16 +379,17 @@ public final class QueryString {
    * @return string
    */
   public static byte[] toValue(final byte[] value) {
-    return Serializer.value(value, false, false, true);
+    return toValue(value, true);
   }
 
   /**
-   * Serializes a chopped version of the specified value with quotes.
+   * Serializes a chopped version of the specified value, optionally without escaping.
    * @param value value
+   * @param escape escape ampersands and newlines
    * @return token
    */
-  public static byte[] toQuoted(final byte[] value) {
-    return toQuoted(value, true);
+  private static byte[] toValue(final byte[] value, final boolean escape) {
+    return Serializer.value(value, false, false, true, escape);
   }
 
   /**
@@ -393,6 +403,16 @@ public final class QueryString {
   }
 
   /**
+   * Serializes the complete specified value with quotes, optionally without escaping.
+   * @param value value
+   * @param escape escape ampersands and newlines
+   * @return token
+   */
+  public static byte[] toLiteral(final byte[] value, final boolean escape) {
+    return Serializer.value(value, true, false, false, escape);
+  }
+
+  /**
    * Serializes an attribute of a direct constructor with a chopped version of its value.
    * @param name attribute name
    * @param value attribute value
@@ -400,6 +420,17 @@ public final class QueryString {
    */
   public static byte[] toAttribute(final byte[] name, final byte[] value) {
     return Token.concat(name, "=\"", toContent(value, true), "\"");
+  }
+
+  /**
+   * Serializes a namespace declaration of a direct constructor with a chopped version of its URI.
+   * @param prefix prefix (empty for the default namespace)
+   * @param uri namespace URI
+   * @return token
+   */
+  public static byte[] toNamespace(final byte[] prefix, final byte[] uri) {
+    return toAttribute(prefix.length != 0 ? Token.concat(Token.XMLNS_COLON, prefix) :
+      Token.XMLNS, uri);
   }
 
   /**

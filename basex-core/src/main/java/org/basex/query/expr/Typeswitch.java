@@ -114,6 +114,10 @@ public final class Typeswitch extends ASwitch<TypeswitchGroup> {
       final Expr iff = new Instance(info, cond, groups[0].seqTypes[0]).optimize(cc);
       final Expr thn = groups[0].rewrite(cond, cc), els = groups[1].rewrite(cond, cc);
       expr = new If(info, iff, thn, els).optimize(cc);
+    } else if(cc.narrowed() == -1) {
+      // typeswitch($x) case xs:integer return $x + 0 ... → ... case xs:integer return $x ...
+      for(final TypeswitchGroup group : groups) group.narrow(cond, cc);
+      assignType();
     }
     return cc.replaceWith(this, expr);
   }

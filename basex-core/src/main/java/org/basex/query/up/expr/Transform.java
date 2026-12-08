@@ -172,10 +172,10 @@ public final class Transform extends Copy {
     qs.open().token(COPY);
     boolean more = false;
     for(final Let copy : copies) {
-      if(more) qs.token(SEP);
+      if(more) qs.token(',');
       else more = true;
-      qs.token(copy.var.id()).token(":=").token(copy.expr);
+      qs.token(copy.var.id()).token(":=").single(copy.expr);
     }
-    qs.token(MODIFY).token(arg(update())).token(RETURN).token(arg(target())).close();
+    qs.token(MODIFY).single(arg(update())).token(RETURN).single(arg(target())).close();
   }
 }

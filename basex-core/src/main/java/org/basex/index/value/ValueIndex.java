@@ -38,9 +38,9 @@ public abstract class ValueIndex implements Index {
 
   /**
    * Flushes the buffered data.
-   * @param close database is closed
+   * @param compact compact the index structures
    */
-  public abstract void flush(boolean close);
+  public abstract void flush(boolean compact);
 
   /**
    * Deletes the entries of the specified nodes, called before the nodes are removed from the table.

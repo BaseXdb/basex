@@ -15,6 +15,7 @@ import org.basex.query.value.map.*;
 import org.basex.query.value.node.*;
 import org.basex.query.value.type.*;
 import org.basex.util.*;
+import org.basex.util.list.*;
 import org.basex.util.options.*;
 
 /**
@@ -66,8 +67,10 @@ public abstract class PlanFn extends StandardFunc {
 
   /** Conversion plan. */
   static final class Plan {
-    /** Plan entries. */
+    /** Plan entries of elements. */
     final QNmMap<PlanEntry> entries = new QNmMap<>();
+    /** Plan entries of attributes. */
+    final QNmMap<PlanEntry> attributes = new QNmMap<>();
     /** Name format. */
     NameFormat name;
     /** Attribute marker. */
@@ -109,6 +112,7 @@ public abstract class PlanFn extends StandardFunc {
      */
     static PlanType get(final GNode... nodes) {
       boolean dbl = true, integer = true, decimal = true, leadingZero = false, bool = true;
+      boolean large = false;
       for(final GNode node : nodes) {
         final byte[] value = node.string(), trimmed = Token.trim(value);
         if(dbl) {
@@ -116,13 +120,19 @@ public abstract class PlanFn extends StandardFunc {
           if(Double.isNaN(d) || Double.isInfinite(d)) dbl = false;
         }
         if(integer) {
-          if(integerLexical(trimmed)) leadingZero |= leadingZero(trimmed);
-          else integer = false;
+          if(integerLexical(trimmed)) {
+            leadingZero |= leadingZero(trimmed);
+            large |= Token.toLong(trimmed) == Long.MIN_VALUE && !Token.eq(trimmed, Token.MIN_LONG);
+          } else {
+            integer = false;
+          }
         }
         if(decimal && !decimalLexical(trimmed)) decimal = false;
         if(bool && Bln.parse(trimmed) == null) bool = false;
       }
-      if(dbl) return integer ? leadingZero ? STRING : INTEGER : decimal ? DECIMAL : DOUBLE;
+      // integers beyond the range of xs:long are inferred as decimals
+      if(dbl) return integer ? leadingZero ? STRING : large ? DECIMAL : INTEGER :
+        decimal ? DECIMAL : DOUBLE;
       return bool ? BOOLEAN : STRING;
     }
 
@@ -268,7 +278,7 @@ public abstract class PlanFn extends StandardFunc {
             throw unexpected("child", Token.string(childName), name, info);
           }
         }
-        plan.entries.put(name, pe);
+        (attr ? plan.attributes : plan.entries).put(name, pe);
 
         // error handling
         if(pe.layout == null && !pe.attribute) throw missing("layout", name, info);
@@ -318,11 +328,21 @@ public abstract class PlanFn extends StandardFunc {
     final int ll = local.length;
     if(ll == 0) return ESC_EMPTY;
     if(XMLToken.isNCName(local) && Token.indexOf(local, ESC) == -1) return local;
-    final TokenBuilder tb = new TokenBuilder(ll);
-    for(int l = 0; l < ll; l += Token.cl(local, l)) {
-      final int cp = Token.cp(local, l);
-      final boolean underscore = cp == '_' && l + 1 < ll && local[l + 1] == 'x';
-      if(!underscore && (l == 0 ? XMLToken.isNCStartChar(cp) : XMLToken.isNCChar(cp))) {
+    return encode(Token.cps(local));
+  }
+
+  /**
+   * Encodes the codepoints of a non-empty local name with SQL/XML name escaping.
+   * @param cps codepoints
+   * @return encoded name
+   */
+  private static byte[] encode(final int[] cps) {
+    final int cl = cps.length;
+    final TokenBuilder tb = new TokenBuilder(cl);
+    for(int c = 0; c < cl; c++) {
+      final int cp = cps[c];
+      final boolean underscore = cp == '_' && c + 1 < cl && cps[c + 1] == 'x';
+      if(!underscore && (c == 0 ? XMLToken.isNCStartChar(cp) : XMLToken.isNCChar(cp))) {
         tb.add(cp);
       } else {
         tb.add(ESC).add(Token.hex(cp, cp > 0xFFFF ? 6 : 4)).add('_');
@@ -334,15 +354,13 @@ public abstract class PlanFn extends StandardFunc {
   /**
    * Decodes a local name with SQL/XML name escaping.
    * @param local local name
-   * @param info input info (can be {@code null})
    * @return decoded name
-   * @throws QueryException query exception
    */
-  static byte[] decode(final byte[] local, final InputInfo info) throws QueryException {
+  static byte[] decode(final byte[] local) {
     if(Token.eq(local, ESC_EMPTY)) return Token.EMPTY;
     if(Token.indexOf(local, ESC) == -1) return local;
     final int ll = local.length;
-    final TokenBuilder tb = new TokenBuilder(ll);
+    final IntList cps = new IntList(ll);
     for(int l = 0; l < ll;) {
       // escape sequence: _x, 4 or 6 hex digits, _
       if(local[l] == '_' && l + 1 < ll && local[l + 1] == 'x') {
@@ -352,15 +370,21 @@ public abstract class PlanFn extends StandardFunc {
         }
         final int hl = e - l - 2;
         if((hl == 4 || hl == 6) && e < ll && local[e] == '_') {
-          if(!XMLToken.valid11(cp)) {
-            throw INVCODE_X.get(info, "&#x" + Integer.toHexString(cp) + ';');
-          }
-          tb.add(cp);
+          cps.add(cp);
           l = e + 1;
           continue;
         }
       }
-      tb.addByte(local[l++]);
+      cps.add(Token.cp(local, l));
+      l += Token.cl(local, l);
+    }
+    // only decode names that the encoding rules would produce for a valid key
+    final int[] key = cps.finish();
+    if(!Token.eq(encode(key), local)) return local;
+    final TokenBuilder tb = new TokenBuilder(ll);
+    for(final int cp : key) {
+      if(!XMLToken.valid11(cp)) return local;
+      tb.add(cp);
     }
     return tb.finish();
   }
@@ -435,8 +459,7 @@ public abstract class PlanFn extends StandardFunc {
    */
   static PlanEntry entry(final QNm name, final Plan plan) {
     final PlanEntry pe = plan.entries.get(name);
-    // entries for attributes of the same name must be ignored
-    return pe != null && !pe.attribute ? pe : plan.entries.get(QNm.EMPTY);
+    return pe != null ? pe : plan.entries.get(QNm.EMPTY);
   }
 
   /**

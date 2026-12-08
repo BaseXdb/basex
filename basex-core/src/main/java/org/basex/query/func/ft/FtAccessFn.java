@@ -78,8 +78,7 @@ abstract class FtAccessFn extends StandardFunc {
       if(opts.contains(FtIndexOptions.SCOPE)) {
         final FTScopeOptions fopts = opts.get(FtIndexOptions.SCOPE);
         final boolean same = fopts.get(FTScopeOptions.SAME);
-        final FTUnit unit = fopts.get(FTScopeOptions.UNIT).unit();
-        ex = new FTScope(info, ex, same, unit);
+        ex = new FTScope(info, ex, same, fopts.get(FTScopeOptions.UNIT));
       }
       if(opts.contains(FtIndexOptions.CONTENT)) {
         final FTContents content = opts.get(FtIndexOptions.CONTENT);

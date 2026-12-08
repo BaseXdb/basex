@@ -91,7 +91,9 @@ public final class Functions {
     final QNm name = funcName(qnm, fb.arity, fb.info, qc);
 
     // constructor function
-    if(eq(name.uri(), XS_URI)) return constructorCall(name, fb, false);
+    if(eq(name.uri(), XS_URI)) {
+      return constructorCall(constructorType(name, fb.info), name, fb, false);
+    }
 
     // built-in function
     final FuncDefinition fd = builtIn(name);
@@ -102,6 +104,10 @@ public final class Functions {
       if(sf.hasUPD()) qc.updating();
       return sf;
     }
+
+    // constructor function for a named item type: cast with the static context of the call
+    final StaticFunc sf = qc.functions.get(fb.info.sc(), name, fb.arity, fb.runtime);
+    if(sf != null && sf.castType != null) return constructorCall(sf.castType, name, fb, false);
 
     // user-defined function
     return staticCall(name, fb.args(), fb, qc);
@@ -182,12 +188,7 @@ public final class Functions {
     final QNm name = funcName(qnm, arity, info, qc);
 
     // constructor function
-    if(eq(name.uri(), XS_URI)) {
-      if(arity > 0) fb.add(CAST_PARAM[0], Types.ANY_ATOMIC_TYPE_ZO, qc);
-      final Cast expr = constructorCall(name, fb, true);
-      final FuncType ft = FuncType.get(fb.anns, expr.castType(), fb.params);
-      return item(expr, fb, ft, name, false, arity == 0);
-    }
+    if(eq(name.uri(), XS_URI)) return constructorItem(constructorType(name, info), name, fb, qc);
 
     // built-in function
     final FuncDefinition fd = builtIn(name);
@@ -295,25 +296,54 @@ public final class Functions {
   }
 
   /**
+   * Returns the target type of a constructor function in the XML Schema namespace.
+   * @param name function name
+   * @param info input info
+   * @return target type
+   * @throws QueryException query exception
+   */
+  private static SeqType constructorType(final QNm name, final InputInfo info)
+      throws QueryException {
+    Type type = ListType.get(name);
+    if(type == null) type = BasicType.get(name, false);
+    if(type == null) throw WHICHFUNC_X.get(info, BasicType.similar(name));
+    if(type.oneOf(BasicType.NOTATION, BasicType.ANY_ATOMIC_TYPE))
+      throw ABSTRACTFUNC_X.get(info, name.prefixId());
+    return type.seqType(Occ.ZERO_OR_ONE);
+  }
+
+  /**
+   * Returns a function item for a constructor function.
+   * @param st target type
+   * @param name function name
+   * @param fb function arguments
+   * @param qc query context
+   * @return function item
+   * @throws QueryException query exception
+   */
+  private static Expr constructorItem(final SeqType st, final QNm name, final FuncBuilder fb,
+      final QueryContext qc) throws QueryException {
+    final boolean context = fb.params.length == 0;
+    if(!context) fb.add(CAST_PARAM[0], Types.ANY_ATOMIC_TYPE_ZO, qc);
+    final Cast expr = constructorCall(st, name, fb, true);
+    return item(expr, fb, FuncType.get(fb.anns, expr.castType(), fb.params), name, false, context);
+  }
+
+  /**
    * Returns a constructor call.
+   * @param st target type
    * @param name function name
    * @param fb function arguments
    * @param literal literal flag
    * @return cast expression
    * @throws QueryException query exception
    */
-  private static Cast constructorCall(final QNm name, final FuncBuilder fb, final boolean literal)
-      throws QueryException {
-    Type type = ListType.get(name);
-    if(type == null) type = BasicType.get(name, false);
-    if(type == null) throw WHICHFUNC_X.get(fb.info, BasicType.similar(name));
-    if(type.oneOf(BasicType.NOTATION, BasicType.ANY_ATOMIC_TYPE))
-      throw ABSTRACTFUNC_X.get(fb.info, name.prefixId());
-
+  private static Cast constructorCall(final SeqType st, final QNm name, final FuncBuilder fb,
+      final boolean literal) throws QueryException {
     final Expr[] prepared = prepareArgs(fb, CAST_PARAM, 0, 1, 1, literal,
         Strings.concat(name.prefixString(), "(value?)"));
     return new Cast(fb.info, prepared.length != 0 ? prepared[0] :
-      new ContextValue(fb.info), type.seqType(Occ.ZERO_OR_ONE));
+      new ContextValue(fb.info), st);
   }
 
   /**
@@ -359,6 +389,12 @@ public final class Functions {
    */
   private static Expr item(final StaticFunc sf, final FuncBuilder call, final FuncBuilder fb,
       final QueryContext qc) throws QueryException {
+
+    // constructor function for a named item type: cast with the static context of the reference
+    if(sf.castType != null) {
+      fb.anns = sf.anns;
+      return constructorItem(sf.castType, sf.name, fb, qc);
+    }
 
     final FuncType sft = sf.funcType();
     final Expr[] args = params(fb, call, sf.paramNames(), sft.argTypes,

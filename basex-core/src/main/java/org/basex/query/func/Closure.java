@@ -38,7 +38,7 @@ public final class Closure extends Single implements Scope, XQFunctionExpr {
   /** Parameters. */
   private final Var[] params;
   /** Value type, {@code null} if not specified. */
-  private final SeqType declType;
+  private SeqType declType;
   /** Annotations. */
   private AnnList anns;
   /** Updating flag. */
@@ -232,8 +232,7 @@ public final class Closure extends Single implements Scope, XQFunctionExpr {
   @Override
   public VarUsage count(final Var var) {
     // captured focus: the context value is bound to the function body
-    if(focus && var == null) return expr.count(null);
-    VarUsage all = VarUsage.NEVER;
+    VarUsage all = focus && var == null ? expr.count(null) : VarUsage.NEVER;
     for(final Expr ex : global.values()) {
       if((all = all.plus(ex.count(var))) == VarUsage.MORE_THAN_ONCE) break;
     }
@@ -243,10 +242,52 @@ public final class Closure extends Single implements Scope, XQFunctionExpr {
   @Override
   public Expr refineFunc(final CompileContext cc, final SeqType... argTypes) throws QueryException {
     // skip refinement if argument types are missing, or if no type can be narrowed
-    if(!Var.narrows(params, argTypes)) return this;
-    final int arity = arity();
+    return Var.narrows(params, argTypes) ? refine(cc, argTypes).optimize(cc) : this;
+  }
 
-    // clone the closure and narrow the cloned parameters
+  /**
+   * Coerces the closure to the specified function type.
+   * @param ft function type
+   * @param cc compilation context
+   * @return closure with the signature of the function type, or refined closure
+   * @throws QueryException query exception
+   */
+  public Expr coerceFunc(final FuncType ft, final CompileContext cc) throws QueryException {
+    final int arity = arity();
+    if(name != null || anns.contains(Annotation.UPDATING) || !ft.anns.isEmpty() ||
+        ft.argTypes.length != arity || funcType().instanceOf(ft)) {
+      return refineFunc(cc, ft.argTypes);
+    }
+    // parameter types of refined closures are not declared, but narrowed
+    for(int a = 0; a < arity; a++) {
+      if(!ft.argTypes[a].instanceOf(params[a].seqType())) return refineFunc(cc, ft.argTypes);
+    }
+
+    // fn($x) { $x + 1 } coerce as fn(xs:int) as xs:int → fn($x as xs:int) as xs:int { $x + 1 }
+    final Closure copy = refine(cc, ft.argTypes);
+    for(int a = 0; a < arity; a++) copy.params[a].adoptCheck(ft.argTypes[a]);
+    if(declType != null) {
+      cc.pushScope(copy.vs, copy.anns);
+      try {
+        copy.expr = new TypeCheck(info, copy.expr, declType).optimize(cc);
+      } finally {
+        cc.removeScope(copy, copy.anns);
+      }
+    }
+    copy.declType = ft.declType.eq(Types.ITEM_ZM) ? null : ft.declType;
+    return copy.optimize(cc);
+  }
+
+  /**
+   * Returns a copy of this closure with parameters narrowed to the specified types.
+   * @param cc compilation context
+   * @param argTypes argument types
+   * @return copy
+   * @throws QueryException query exception
+   */
+  private Closure refine(final CompileContext cc, final SeqType... argTypes)
+      throws QueryException {
+    final int arity = arity();
     final Closure copy = (Closure) copy(cc, new IntObjectMap<>());
     for(int a = 0; a < arity; a++) {
       final Var param = copy.params[a];
@@ -265,7 +306,7 @@ public final class Closure extends Single implements Scope, XQFunctionExpr {
         }
       }
     }
-    return copy.optimize(cc);
+    return copy;
   }
 
   @Override
@@ -283,21 +324,6 @@ public final class Closure extends Single implements Scope, XQFunctionExpr {
 
   @Override
   public Expr inline(final InlineContext ic) throws QueryException {
-    // captured focus: the context value is bound to the function body
-    if(focus && ic.var == null) {
-      final Expr inlined;
-      ic.cc.pushScope(vs, anns);
-      try {
-        inlined = expr.inline(ic);
-      } finally {
-        ic.cc.removeScope(this, anns);
-      }
-      if(inlined == null) return null;
-      expr = inlined;
-      props.clear();
-      return optimize(ic.cc);
-    }
-
     boolean changed = false;
     for(final Entry<Var, Expr> entry : global.entrySet()) {
       final Expr inlined = entry.getValue().inline(ic);
@@ -305,6 +331,34 @@ public final class Closure extends Single implements Scope, XQFunctionExpr {
         changed = true;
         entry.setValue(inlined);
       }
+    }
+
+    // captured focus: the context value is bound to the function body
+    if(focus && ic.var == null && expr.count(null) != VarUsage.NEVER) {
+      // non-values are bound to a closure variable
+      Var var = null;
+      boolean bound = false;
+      ic.cc.pushScope(vs, anns);
+      try {
+        InlineContext ctx = ic;
+        if(!(ic.expr instanceof Value || ic.expr instanceof ContextValue)) {
+          var = ic.cc.var(CONTEXT, info);
+          var.refineType(ic.expr.seqType(), ic.cc);
+          ctx = new InlineContext(null, VarRef.get(info, var), ic.cc);
+        }
+        final Expr inlined = expr.inline(ctx);
+        if(inlined != null) {
+          // declare the binding before the scope is cleaned up
+          if(var != null) global.put(var, ic.expr);
+          bound = var != null;
+          expr = inlined;
+          changed = true;
+        }
+      } finally {
+        ic.cc.removeScope(this, anns);
+      }
+      // the binding is evaluated in the outer scope: copy it there (unless it was cleaned up)
+      if(bound && global.containsKey(var)) global.put(var, ic.copy());
     }
     if(!changed) return null;
 
@@ -420,7 +474,7 @@ public final class Closure extends Single implements Scope, XQFunctionExpr {
 
   @Override
   public boolean inlineable(final InlineContext ic) {
-    if(focus && ic.var == null) return expr.inlineable(ic);
+    if(focus && ic.var == null && !expr.inlineable(ic)) return false;
     for(final Expr ex : global.values()) {
       if(!ex.inlineable(ic)) return false;
     }
@@ -559,7 +613,7 @@ public final class Closure extends Single implements Scope, XQFunctionExpr {
         final boolean inlined = !global.isEmpty();
         if(inlined) {
           qs.token("((: closure :) ");
-          global.forEach((k, v) -> qs.token(LET).token(k).token(":=").token(v));
+          global.forEach((k, v) -> qs.token(LET).token(k).token(":=").single(v));
           qs.token(RETURN);
         }
         // a named reference captures the query focus: it is not equivalent to an inline function

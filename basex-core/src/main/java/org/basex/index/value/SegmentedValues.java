@@ -390,12 +390,12 @@ public final class SegmentedValues extends SegmentedIndex {
   }
 
   @Override
-  public synchronized void flush(final boolean close) {
+  public synchronized void flush(final boolean compact) {
     if(buffer == null) return;
     try {
       finish();
       // small database: restore the layout that older versions can read
-      if(close && !pristine && data.nodes() <= threshold) rewrite();
+      if(compact && !pristine && data.nodes() <= threshold) rewrite();
     } catch(final IOException ex) {
       invalidate(ex);
       return;

@@ -123,14 +123,21 @@ public final class If extends Arr {
     if(cond instanceof Value) return expr(cc.qc);
 
     // if(...empty sequence...) then A else B → B
-    final Expr br1 = exprs[0], br2 = exprs[1];
     final SeqType ct = cond.seqType();
     final boolean ndt = cond.has(Flag.NDT);
-    if(ct.zero() && !ndt) return br2;
+    if(ct.zero() && !ndt) return exprs[1];
 
+    // if(A) then B else B → void(A), B (before narrowing, which can make branches different)
+    if(exprs[0].equals(exprs[1])) return cc.voidAndReturn(cond, exprs[0], info);
+
+    // narrow operand types: if($x instance of xs:integer) then $x + 0 else B → ... then $x ...
+    for(int e = 0; e < 2 && cc.narrowed() == -1; e++) {
+      exprs[e] = new Narrowing(cond, e == 0).apply(exprs[e], info, cc);
+    }
     // rewrite to otherwise:
     //   if(exists(VALUE)) then VALUE else DEFAULT → VALUE otherwise DEFAULT
     //   if(NODES) then NODES else DEFAULT → NODES otherwise DEFAULT
+    final Expr br1 = exprs[0], br2 = exprs[1];
     final Expr cmp = EXISTS.is(cond) ? cond.arg(0) : ct.type instanceof NodeType ? cond : null;
     if(!ndt && cmp != null && cmp.equals(br1)) return new Otherwise(info, br1, br2).optimize(cc);
 

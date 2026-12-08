@@ -208,13 +208,13 @@ public final class CMap extends Arr {
 
   @Override
   public void toString(final QueryString qs) {
-    qs.token("{ ");
+    qs.token("{");
     final int el = exprs.length;
     for(int e = 0; e < el; e += 2) {
       if(e != 0) qs.token(',');
       qs.token(exprs[e]);
       if(exprs[e + 1] != Empty.UNDEFINED) qs.token(':').token(exprs[e + 1]);
     }
-    qs.token(" }");
+    qs.token("}");
   }
 }

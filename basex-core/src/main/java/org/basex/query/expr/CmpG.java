@@ -111,14 +111,12 @@ public class CmpG extends Cmp {
       // skip runtime type check if items are known to be comparable
       final SeqType st1 = expr1.seqType(), st2 = expr2.seqType();
       final Type type1 = st1.atomType(), type2 = st2.atomType();
-      if(type1 == type2 && type1.atomic() == type1 && type1 != BasicType.ANY_ATOMIC_TYPE
+      comparable = type1 == type2 && type1.atomic() == type1 && type1 != BasicType.ANY_ATOMIC_TYPE
           || type1.isUntyped() || type2.isUntyped()
           || type1.isNumber() && type2.isNumber()
           || type1.isStringOrUntyped() && type2.isStringOrUntyped()
           || type1.instanceOf(BasicType.BINARY) && type2.instanceOf(BasicType.BINARY)
-          || type1.instanceOf(BasicType.DURATION) && type2.instanceOf(BasicType.DURATION)) {
-        comparable = true;
-      }
+          || type1.instanceOf(BasicType.DURATION) && type2.instanceOf(BasicType.DURATION);
       eager = expr1.eager() && expr2.eager();
 
       // choose best implementation
@@ -668,17 +666,7 @@ public class CmpG extends Cmp {
   }
 
   @Override
-  public String description() {
-    return op + " comparison";
-  }
-
-  @Override
-  public final void toXml(final QueryPlan plan) {
-    plan.add(plan.create(this, QueryText.OP, op), exprs);
-  }
-
-  @Override
-  public final void toString(final QueryString qs) {
-    qs.operands(exprs, " " + op + ' ');
+  final String operator() {
+    return op.toString();
   }
 }

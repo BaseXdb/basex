@@ -539,7 +539,7 @@ public final class MapToElement {
    */
   private PlanEntry entry(final QNm name) {
     final PlanEntry pe = plan.entries.get(name);
-    return pe != null && !pe.attribute && pe.layout != PlanLayout.DEEP_SKIP &&
+    return pe != null && pe.layout != PlanLayout.DEEP_SKIP &&
       pe.layout != PlanLayout.ERROR ? pe : null;
   }
 
@@ -558,7 +558,8 @@ public final class MapToElement {
         Util.info("Value of element '%' does not match layout '%'.", name.string(),
         (pe != null ? pe : fallback).layout));
     throw MAP_TO_ELEMENT_X.get(info, value.size() == 1 && value.itemAt(0) instanceof XQArray ?
-      "Array members must be strings or single-entry maps, or a 'list' plan is required." :
+      "Array members must be strings, untyped atomic items or single-entry maps, " +
+      "or a 'list' plan is required." :
       Util.info("No layout matches the value of element '%'.", name.string()));
   }
 
@@ -610,7 +611,7 @@ public final class MapToElement {
           if(mi instanceof final XQMap map) {
             if(map.structSize() != 1) yield false;
           } else if(pe.layout != PlanLayout.MIXED || mi == null ||
-              !mi.type.instanceOf(BasicType.STRING)) {
+              !mi.type.isStringOrUntyped()) {
             yield false;
           }
         }

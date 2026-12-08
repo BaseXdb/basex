@@ -149,17 +149,7 @@ public final class CmpV extends Cmp {
   }
 
   @Override
-  public String description() {
-    return "'" + op.toValueString() + "' comparison";
-  }
-
-  @Override
-  public void toXml(final QueryPlan plan) {
-    plan.add(plan.create(this, OP, op.toValueString()), exprs);
-  }
-
-  @Override
-  public void toString(final QueryString qs) {
-    qs.operands(exprs, " " + op.toValueString() + ' ');
+  String operator() {
+    return op.toValueString();
   }
 }

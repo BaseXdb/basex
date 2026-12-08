@@ -59,6 +59,8 @@ public final class DiskData extends Data {
   private DataAccess values;
   /** Thesaurus index (can be {@code null}). */
   private ThesIndex thesIndex;
+  /** Indicates if this instance has been updated. */
+  private boolean updated;
 
   /**
    * Default constructor, called from {@link Open#open}.
@@ -131,10 +133,10 @@ public final class DiskData extends Data {
 
   /**
    * Writes all meta data to disk and deletes the files of outdated indexes.
-   * @param close database is closed
+   * @param compact compact logs and segments
    * @throws IOException I/O exception
    */
-  private void write(final boolean close) throws IOException {
+  private void write(final boolean compact) throws IOException {
     // close outdated indexes, delete their files after the meta data has been written
     final IndexType[] types = IndexType.VALUE_INDEXES;
     final Index[] outdated = new Index[types.length];
@@ -145,16 +147,16 @@ public final class DiskData extends Data {
         close(types[t]);
       }
     }
-    // a closed database has no ID-PRE log
+    // compaction removes the ID-PRE log
     final boolean log = meta.idplog != 0;
-    if(close && log) meta.dirty = true;
+    if(compact && log) meta.dirty = true;
     if(!meta.dirty) return;
     meta.size = nodes();
     meta.lastid = lastid;
 
     // the metadata contains the committed length of the log: write it last
     meta.idplog = meta.updindex && idmap != null ? idmap.write(meta.dbFile(DATAIDP),
-        meta.dbFile(DATAIDPLOG), meta.idplog, close) : 0;
+        meta.dbFile(DATAIDPLOG), meta.idplog, compact) : 0;
     final boolean legacy = legacy();
     try(DataOutput out = new DataOutput(meta.dbFile(DATAINF))) {
       meta.write(out, legacy ? OLDSTORAGE : STORAGE);
@@ -191,9 +193,14 @@ public final class DiskData extends Data {
     if(closed) return;
     super.close();
     try {
-      // flush the indexes first, as they may update the meta data
-      for(final ValueIndex index : valueIndexes()) index.flush(true);
-      write(true);
+      // write pending data while the shared lock is held
+      flush(true);
+      // compact only after own updates, and only if no other process has opened the database
+      if(updated && table.lock(true)) {
+        // flush the indexes first, as they may update the meta data
+        for(final ValueIndex index : valueIndexes()) index.flush(true);
+        write(true);
+      }
       table.close();
       texts.close();
       values.close();
@@ -306,6 +313,7 @@ public final class DiskData extends Data {
       }
       if(!upd.touch()) throw Util.notExpected("%: could not create lock file.", meta.name);
     }
+    updated = true;
   }
 
   @Override

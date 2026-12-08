@@ -88,6 +88,6 @@ public abstract class Pragma extends ExprInfo {
 
   @Override
   public final void toString(final QueryString qs) {
-    qs.token("(#").token(name).token(value).token("#)");
+    qs.token("(#").token(name.prefixId()).token(value).token("#)");
   }
 }

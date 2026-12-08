@@ -167,7 +167,10 @@ public final class GUI extends JFrame implements BaseXWindow {
     nav.add(b, BorderLayout.CENTER);
 
     final AbstractButton go = BaseXButton.get("c_go", RUN_QUERY, false, this);
-    go.addActionListener(e -> execute());
+    go.addActionListener(e -> {
+      input.updateHistory();
+      execute();
+    });
 
     stop = BaseXButton.command(GUIMenuCmd.C_STOP, this);
     stop.setEnabled(false);

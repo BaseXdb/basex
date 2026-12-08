@@ -193,6 +193,8 @@ public final class CompileContext {
   Map<StaticFunc, ArrayList<StaticFuncCall>> calls;
   /** Full-text options of the currently compiled full-text selection (can be {@code null}). */
   public FTOpt ftOpt;
+  /** Number of optimizations while an expression is narrowed ({@code -1}: none is narrowed). */
+  private int narrowed = -1;
 
   /** Variable scope list. */
   private final ArrayDeque<VarScope> scopes = new ArrayDeque<>();
@@ -224,7 +226,33 @@ public final class CompileContext {
    * @param ext text extensions
    */
   public void info(final String string, final Object... ext) {
-    if(qc.parent == null) qc.info.compInfo(dynamic, string, ext);
+    if(narrowed != -1) narrowed++;
+    else if(qc.parent == null) qc.info.compInfo(dynamic, string, ext);
+  }
+
+  /**
+   * Returns the number of optimizations while an expression is narrowed.
+   * @return number of optimizations ({@code -1}: no expression is narrowed)
+   */
+  public int narrowed() {
+    return narrowed;
+  }
+
+  /**
+   * Runs code that narrows an expression: optimizations are counted, but not reported.
+   * @param <T> result type
+   * @param code code to be run
+   * @return result
+   * @throws QueryException query exception
+   */
+  public <T> T narrow(final QuerySupplier<T> code) throws QueryException {
+    final int n = narrowed;
+    narrowed = 0;
+    try {
+      return code.get();
+    } finally {
+      narrowed = n;
+    }
   }
 
   /**

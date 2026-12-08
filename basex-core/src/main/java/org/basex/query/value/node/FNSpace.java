@@ -103,7 +103,6 @@ public final class FNSpace extends FNode {
 
   @Override
   public void toString(final QueryString qs) {
-    final byte[] attr = name.length != 0 ? Token.concat(Token.XMLNS_COLON, name) : Token.XMLNS;
-    qs.token(QueryString.toAttribute(attr, value));
+    qs.token(QueryString.toNamespace(name, value));
   }
 }

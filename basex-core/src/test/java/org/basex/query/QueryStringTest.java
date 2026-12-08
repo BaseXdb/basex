@@ -126,6 +126,37 @@ public final class QueryStringTest extends SandboxTest {
         + " = 4), 1))", roundtrip("count((" + query + ", 1))").trim());
   }
 
+  /** Pragmas and namespace declarations of direct element constructors. */
+  @Test public void pragmasNamespaces() {
+    roundtrip("(# basex:non-deterministic #) { " + ZERO + " }");
+    roundtrip("(# db:enforceindex #) { " + ZERO + " }");
+    roundtrip("<a xmlns='u'><b>{ " + ZERO + " }</b></a>");
+    roundtrip("<a xmlns:p='u'><p:b>{ " + ZERO + " }</p:b></a>");
+    roundtrip("declare namespace p = 'u'; <p:a>{ " + ZERO + " }</p:a>");
+    roundtrip("declare namespace p = 'u'; declare variable $p:v := " + ZERO + "; $p:v");
+    roundtrip("declare namespace p = 'u'; <p:a/>[" + ZERO + " = 0] instance of element(p:a)");
+    roundtrip("declare default element namespace 'u'; <a>{ " + ZERO + " }</a>");
+    roundtrip("declare default element namespace '##any'; <a/>[" + ZERO + " = 0] instance of "
+        + "element(a)");
+    roundtrip("declare namespace p = 'u'; declare type p:t as xs:integer; " + ZERO
+        + " instance of p:t");
+  }
+
+  /** Keyword arguments after omitted arguments. */
+  @Test public void keywordArguments() {
+    roundtrip("tokenize(string(" + ZERO + ") || ' a', flags := if(" + ZERO + ") then 'q' "
+        + "else 'i')");
+  }
+
+  /** Collations in group by and order by clauses. */
+  @Test public void collations() {
+    final String coll = " collation 'http://www.w3.org/2013/collation/UCA?"
+        + "lang=de&amp;strength=primary'";
+    roundtrip("for $s in ('a', 'A', 'b')[" + ZERO + " = 0] group by $g := $s" + coll
+        + " return $g");
+    roundtrip("for $s in ('b', 'A', 'a')[" + ZERO + " = 0] order by $s" + coll + " return $s");
+  }
+
   /** Full-text expressions. */
   @Test public void fullText() {
     final String input = "'a b c' contains text 'a' ftand 'c' ";
@@ -134,6 +165,8 @@ public final class QueryStringTest extends SandboxTest {
     roundtrip(input + "distance at most 1 words");
     roundtrip(input + "distance from 1 to 3 words");
     roundtrip(input + "window 3 words");
+    roundtrip(input + "same sentence");
+    roundtrip(input + "different paragraph");
     roundtrip("'a b c' contains text 'a' occurs exactly 1 times");
     roundtrip("'a b c' contains text 'a' occurs at least 1 times");
     roundtrip("'a b c' contains text 'a' at start");

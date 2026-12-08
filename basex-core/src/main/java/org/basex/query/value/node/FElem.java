@@ -423,7 +423,7 @@ public final class FElem extends FNode {
     final TokenBuilder tb = new TokenBuilder().add('<').add(nm);
     final int ns = namespaces.size();
     for(int n = 0; n < ns; n++) {
-      tb.add(' ').add(new FNSpace(namespaces.name(n), namespaces.value(n)));
+      tb.add(' ').add(QueryString.toNamespace(namespaces.name(n), namespaces.value(n)));
     }
     for(final GNode attr : attributes) tb.add(' ').add(attr);
     if(!hasChildren()) {

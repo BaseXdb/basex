@@ -305,11 +305,11 @@ public final class RecordType extends ShapeType {
     for(int f = 1; f <= fields.size(); f++) {
       final ShapeField field = fields.value(f);
       if(efields != null && f <= efields.size() && field == efields.value(f)) continue;
-      final QueryString param = new QueryString();
+      final QueryString param = new QueryString(qs.error());
       if(field.isFixed()) param.token('%' + FIXED);
       param.token(fields.key(f));
       if(!field.seqType().eq(Types.ITEM_ZM)) param.token(AS).token(field.seqType());
-      if(field.init() != null) param.token(":=").token(field.init());
+      if(field.init() != null) param.token(":=").single(field.init());
       params.add(param);
     }
     qs.token(DECLARE).token(anns).token(RECORD).token(name.prefixId());

@@ -4,7 +4,6 @@ import static org.basex.core.Text.*;
 
 import java.io.*;
 
-import javax.xml.catalog.*;
 import javax.xml.transform.sax.*;
 
 import org.basex.build.*;
@@ -64,17 +63,13 @@ public final class SAXWrapper extends SingleParser {
       // schema location hints are resolved via the entity resolver, regardless of 'dtd'
       final boolean required = dtdValidation || options.get(MainOptions.XSILOCATION) &&
           CommonOptions.STRICT.equals(options.get(MainOptions.XSDVALIDATION));
-      final EntityResolver er = options.resolver().entityResolver();
       if(!allowExternal && (dtd || required)) {
-        // block external resource access, unless the resource is mapped by a catalog
         reader.setEntityResolver((pubId, sysId) -> {
-          final InputSource mapped = mapped(er, pubId, sysId);
-          if(mapped == null) throw TrustedViolationException.entity(
+          throw TrustedViolationException.entity(
               sysId != null ? sysId : pubId != null ? pubId : "", required);
-          saxh.resource = mapped.getSystemId();
-          return mapped;
         });
       } else if(reader.getEntityResolver() == null) {
+        final EntityResolver er = options.resolver().entityResolver();
         reader.setEntityResolver((pubId, sysId) -> {
           saxh.resource = sysId;
           return er != null ? er.resolveEntity(pubId, sysId) : null;
@@ -108,30 +103,6 @@ public final class SAXWrapper extends SingleParser {
       try(Reader r = is.getCharacterStream()) { /* no action */ }
       try(InputStream ist = is.getByteStream()) { /* no action */ }
     }
-  }
-
-  /**
-   * Returns the input source of a resource that is mapped by a catalog.
-   * @param er entity resolver (can be {@code null})
-   * @param pubId public ID (can be {@code null})
-   * @param sysId system ID (can be {@code null})
-   * @return input source, or {@code null} if the resource is not mapped
-   * @throws SAXException SAX exception
-   * @throws IOException I/O exception
-   */
-  private static InputSource mapped(final EntityResolver er, final String pubId,
-      final String sysId) throws SAXException, IOException {
-    if(er == null) return null;
-    final InputSource is;
-    try {
-      is = er.resolveEntity(pubId, sysId);
-    } catch(final CatalogException ex) {
-      Util.debug(ex);
-      return null;
-    }
-    // resolvers may return the original resource if no mapping exists
-    final String id = is != null ? is.getSystemId() : null;
-    return id != null && !id.equals(sysId) ? is : null;
   }
 
   /**

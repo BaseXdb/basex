@@ -72,7 +72,6 @@ public final class ShapeSet extends Arr {
 
   @Override
   public void toString(final QueryString qs) {
-    qs.token(_MAP_PUT.definition().name.prefixId());
-    qs.params(new Expr[] { exprs[0], Str.get(type.fields().key(index)), exprs[1] });
+    qs.function(_MAP_PUT, exprs[0], Str.get(type.fields().key(index)), exprs[1]);
   }
 }

@@ -112,7 +112,7 @@ public final class QT4TS extends Main {
    */
   public static void main(final String... args) throws Exception {
     try {
-      new QT4TS(args).run();
+      if(!new QT4TS(args).run()) System.exit(1);
     } catch(final IOException ex) {
       Util.errln(ex);
       System.exit(1);
@@ -177,9 +177,10 @@ public final class QT4TS extends Main {
 
   /**
    * Runs all tests.
+   * @return {@code true} if no test result was wrong
    * @throws Exception exception
    */
-  private void run() throws Exception {
+  private boolean run() throws Exception {
     parseArgs();
 
     final Performance perf = new Performance();
@@ -241,6 +242,7 @@ public final class QT4TS extends Main {
     }
 
     close();
+    return correct == tested;
   }
 
   /**

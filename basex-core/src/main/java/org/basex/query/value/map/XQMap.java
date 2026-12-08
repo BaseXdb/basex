@@ -699,10 +699,10 @@ public abstract class XQMap extends XQStruct {
       final TokenBuilder tb = new TokenBuilder();
       for(final Entry entry : entries()) {
         if(!tb.moreInfo()) break;
-        final Value value = entry.value();
-        tb.add(entry.key).add(MAPASG).add(qs.error() ? value.toErrorString() : value).add(SEP);
+        if(!tb.isEmpty()) tb.add(SEP);
+        tb.add(qs.toString(entry.key)).add(MAPASG).add(qs.toString(entry.value()));
       }
-      qs.braced("{ ", tb.toString().replaceAll(", $", ""), " }");
+      qs.braced("{ ", tb.finish(), " }");
     }
   }
 }

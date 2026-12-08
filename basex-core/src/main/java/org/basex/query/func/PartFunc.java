@@ -215,17 +215,9 @@ public final class PartFunc extends Arr {
 
   @Override
   public void toString(final QueryString qs) {
-    qs.token(body()).token('(');
+    final ArrayList<Object> list = new ArrayList<>();
     final int el = exprs.length - 1;
-    for(int e = 0; e < el; e++) {
-      if(e > 0) qs.token(SEP);
-      final Expr expr = exprs[e];
-      if(placeholder(expr)) {
-        qs.token('?');
-      } else {
-        qs.token(exprs[e]);
-      }
-    }
-    qs.token(')');
+    for(int e = 0; e < el; e++) list.add(placeholder(exprs[e]) ? "?" : exprs[e]);
+    qs.token(body()).params(list.toArray());
   }
 }

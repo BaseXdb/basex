@@ -217,8 +217,6 @@ public abstract class CNode extends Arr {
    */
   protected void toString(final QueryString qs, final String kind) {
     if(kind != null) qs.token(kind);
-    qs.token("{");
-    if(exprs.length > 0) qs.tokens(exprs, SEP, false);
-    qs.token(" }");
+    qs.token("{").tokens(exprs, SEP).token("}");
   }
 }

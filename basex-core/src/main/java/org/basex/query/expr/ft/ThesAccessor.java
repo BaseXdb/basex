@@ -251,8 +251,8 @@ public final class ThesAccessor {
   @Override
   public String toString() {
     final QueryString qs = new QueryString().token(QueryText.AT);
-    qs.token(QueryString.toQuoted(token(db != null ? db : file.toString())));
-    if(relation.length != 0) qs.token(QueryText.RELATIONSHIP).token(QueryString.toQuoted(relation));
+    qs.quoted(token(db != null ? db : file.toString()));
+    if(relation.length != 0) qs.token(QueryText.RELATIONSHIP).quoted(relation);
     if(min != 0 || max != LEVELS) {
       FTExpr.range(qs, Itr.get(min), Itr.get(max), Itr.ZERO);
       qs.token(QueryText.LEVELS);
