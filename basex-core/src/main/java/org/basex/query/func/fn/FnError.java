@@ -4,6 +4,7 @@ import static org.basex.query.QueryError.*;
 import static org.basex.query.func.Function.*;
 
 import org.basex.query.*;
+import org.basex.query.expr.*;
 import org.basex.query.func.*;
 import org.basex.query.value.*;
 import org.basex.query.value.item.*;
@@ -40,6 +41,15 @@ public final class FnError extends StandardFunc {
   @Override
   public boolean vacuous() {
     return true;
+  }
+
+  /**
+   * Returns the error an expression was replaced with by the compiler.
+   * @param expr compiled expression
+   * @return error ({@code null} if the expression is not a compiler-generated error)
+   */
+  public static QueryException compileError(final Expr expr) {
+    return expr instanceof final FnError error ? error.cause : null;
   }
 
   /**
