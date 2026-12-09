@@ -338,6 +338,14 @@ public final class ExprTest extends SandboxTest {
         + "return count($d/r/b[not(@id = /r/b/@id)])", "0\n0", exists(CmpHashG.class));
   }
 
+  /** Comparison expressions: hashing of operands with free variables. */
+  @Test @Timeout(value = 30, threadMode = ThreadMode.SEPARATE_THREAD) public void cmpGFreeVars() {
+    check("let $s := (1 to 10000) ! <_>{ . }</_> "
+        + "return count((1 to 100000)[. = $s ! number()])", 10000, exists(CmpHashG.class));
+    check("for $i in (1, 5) let $s := (1 to $i) ! <_>{ . }</_> "
+        + "return count((1 to 10)[. = $s ! number()])", "1\n5", exists(CmpHashG.class));
+  }
+
   /** Comparison expressions: hashing of cached path results with free variables. */
   @Test @Timeout(value = 30, threadMode = ThreadMode.SEPARATE_THREAD) public void cmpGPathVar() {
     check("let $books := (1 to 100000) ! <book><publisher id='{ . }'/></book> "

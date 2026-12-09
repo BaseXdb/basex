@@ -30,13 +30,11 @@ public final class PathCache {
 
   /** Check of the context value ({@code null} if results cannot be cached). */
   private Focus focus;
-  /** Free variables of the path. */
-  private final Var[] vars;
-  /** Values of the free variables (compared by identity). */
-  private Value[] values;
+  /** Values of the free variables (can be {@code null}). */
+  private VarBindings bindings;
   /** Key of the context value (can be {@code null}). */
   private Value key;
-  /** Number of consecutive evaluations with the current key ({@code 0}: no key). */
+  /** Number of consecutive evaluations with the current key. */
   private int count;
   /** Number of evaluations with the same key after which a result is cached. */
   private int threshold = MIN;
@@ -51,7 +49,7 @@ public final class PathCache {
    * @param value context value of the first evaluation
    */
   PathCache(final AxisPath path, final Value value) {
-    vars = path.freeVars();
+    final Var[] vars = path.freeVars();
     if(vars == null) return;
 
     final Expr root = path.root;
@@ -64,7 +62,7 @@ public final class PathCache {
     } else {
       return;
     }
-    values = new Value[vars.length];
+    bindings = new VarBindings(vars);
   }
 
   /**
@@ -110,7 +108,7 @@ public final class PathCache {
     } else {
       focus = null;
       key = null;
-      values = null;
+      bindings = null;
     }
   }
 
@@ -121,18 +119,13 @@ public final class PathCache {
    * @return result of check
    */
   private boolean same(final Value value, final QueryContext qc) {
-    if(count == 0 || !switch(focus) {
+    if(!switch(focus) {
       case ROOT -> value instanceof final XNode node && key instanceof final XNode root &&
         node.root().is(root);
       case STATIC -> true;
       case IDENTITY -> value == key;
     }) return false;
-
-    final int vl = vars.length;
-    for(int v = 0; v < vl; v++) {
-      if(qc.get(vars[v]) != values[v]) return false;
-    }
-    return true;
+    return bindings.same(qc);
   }
 
   /**
@@ -147,8 +140,7 @@ public final class PathCache {
       case STATIC -> null;
       case IDENTITY -> value;
     };
-    final int vl = vars.length;
-    for(int v = 0; v < vl; v++) values[v] = qc.get(vars[v]);
+    bindings.record(qc);
     result = res;
     hit = false;
     count = 1;

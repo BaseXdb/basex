@@ -97,16 +97,17 @@ public final class CmpHashG extends CmpG {
     final long size1 = iter1.size();
     if(size1 == 0) return false;
 
-    // stable right-hand operand: probe against populated cache without re-evaluating expr2
+    // same variable bindings: probe against the cached operand without re-evaluating expr2
     // recursive evaluation of the same expression: skip the cache, which is in use
     final Expr expr2 = exprs[1];
     final CmpCache cc = qc.exprCaches.get(this, () -> new CmpCache(info, expr2));
     final CmpCache cache = cc.busy ? null : cc;
-    if(cache != null && cache.stable && cache.value != null) return probe(iter1, cache, qc);
+    final boolean same = cache != null && cache.same(qc);
+    if(same && cache.value != null) return probe(iter1, cache, qc);
 
-    // dynamic right-hand operand: evaluate, consult cache, fall back if not eligible
+    // evaluate operand (materialized if bindings are unchanged), consult cache, fall back
     // check the node iterator, as atomizing iterators are not based on values
-    final Iter iter = expr2.iter(qc);
+    final Iter iter = same ? expr2.value(qc).iter() : expr2.iter(qc);
     final Value value2 = iter.eagerValue();
     final Iter iter2 = (value2 != null ? value2 : expr2).toAtomIter(iter, qc, info);
     final long size2 = iter2.size();

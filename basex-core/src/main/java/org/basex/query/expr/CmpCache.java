@@ -6,6 +6,7 @@ import org.basex.query.util.hash.*;
 import org.basex.query.value.*;
 import org.basex.query.value.item.*;
 import org.basex.query.value.type.*;
+import org.basex.query.var.*;
 import org.basex.util.*;
 
 /**
@@ -20,8 +21,8 @@ import org.basex.util.*;
 public final class CmpCache {
   /** Input info (can be {@code null}). */
   private final InputInfo info;
-  /** Right-hand operand is deterministic and closed: cache is content-stable across calls. */
-  final boolean stable;
+  /** Values of the free variables of the right-hand operand (can be {@code null}). */
+  private VarBindings bindings;
   /** Hash set with items of the right-hand operand; {@code null} if caching has been dismissed. */
   HashItemSet set;
   /** Right-hand operand currently being cached (compared by identity). */
@@ -46,8 +47,23 @@ public final class CmpCache {
    */
   public CmpCache(final InputInfo info, final Expr expr) {
     this.info = info;
-    stable = expr.isSimple() && !expr.hasFreeVars();
+    final Var[] vars = expr.isSimple() ? expr.freeVars() : null;
+    if(vars != null) bindings = new VarBindings(vars);
     init();
+  }
+
+  /**
+   * Checks if the right-hand operand is evaluated with unchanged bindings, and records new ones.
+   * @param qc query context
+   * @return result of check
+   */
+  boolean same(final QueryContext qc) {
+    if(bindings == null) return false;
+    if(bindings.same(qc)) return true;
+    // bindings have changed: the cached operand is outdated
+    bindings.record(qc);
+    value = null;
+    return false;
   }
 
   /**
@@ -150,6 +166,7 @@ public final class CmpCache {
     value = null;
     iter = null;
     numbers = null;
+    bindings = null;
   }
 
   /**
