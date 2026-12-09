@@ -552,17 +552,6 @@ public abstract class Data {
   }
 
   /**
-   * Returns the namespaces in scope of the specified element, including undeclarations.
-   * @param pre PRE value of an element
-   * @return prefixes and URIs
-   */
-  private Atts nsScope(final int pre) {
-    final Atts ns = new Atts();
-    for(int p = pre; p != -1 && kind(p) == ELEM; p = parent(p, ELEM)) ns.addMissing(namespaces(p));
-    return ns;
-  }
-
-  /**
    * Returns the namespaces defined for the specified element, plus the namespace of its name.
    * @param pre PRE value of an element
    * @return prefixes and URIs
@@ -980,7 +969,13 @@ public abstract class Data {
     // indicates if namespaces need to be considered
     final boolean ns = !nspaces.isEmpty() || !sData.nspaces.isEmpty();
     // namespaces of the new parent that are not inherited (copy-namespaces no-inherit)
-    final Atts parScope = ns && !source.inherit() && par != -1 ? nsScope(par) : null;
+    Atts parScope = null;
+    if(ns && !source.inherit() && par != -1) {
+      parScope = new Atts();
+      for(int p = par; p != -1 && kind(p) == ELEM; p = parent(p, ELEM)) {
+        parScope.addMissing(namespaces(p));
+      }
+    }
     int c = 0, sTopPre = source.start;
     for(int sPre = sTopPre; sPre < source.end; sPre++, c++) {
       if(c != 0 && c % bSize == 0) insert(pre + c - bSize);
@@ -1284,14 +1279,6 @@ public abstract class Data {
     s(0); s(0); s(type); s(uriId);
     s(id >> 24); s(id >> 16); s(id >> 8); s(id);
     if(type != 0 && !meta.atttypes) meta().atttypes = true;
-  }
-
-  /**
-   * Stores the specified value in the update buffer.
-   * @param value value to be stored
-   */
-  private void s(final int value) {
-    buffer[bufferPos++] = (byte) value;
   }
 
   /**
