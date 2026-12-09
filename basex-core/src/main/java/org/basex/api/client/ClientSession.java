@@ -194,9 +194,10 @@ public class ClientSession extends Session {
    */
   private void receive(final OutputStream output) throws IOException {
     final BufferInput bi = BufferInput.get(sin);
-    if(output != null) receive(bi, output);
+    final IOException error = output != null ? receive(bi, output) : null;
     info = bi.readString();
     if(!ok(bi)) throw new BaseXException(info);
+    if(error != null) throw error;
   }
 
   /**
@@ -228,11 +229,21 @@ public class ClientSession extends Session {
    * Retrieves data from the server.
    * @param input buffered server input
    * @param output output stream
+   * @return exception raised by the output stream (can be {@code null})
    * @throws IOException I/O exception
    */
-  static void receive(final BufferInput input, final OutputStream output) throws IOException {
+  static IOException receive(final BufferInput input, final OutputStream output)
+      throws IOException {
     final ServerInput si = new ServerInput(input);
-    for(int b; (b = si.read()) != -1;) output.write(b);
+    for(int b; (b = si.read()) != -1;) {
+      try {
+        output.write(b);
+      } catch(final IOException ex) {
+        si.drain();
+        return ex;
+      }
+    }
+    return null;
   }
 
   /**
@@ -261,8 +272,9 @@ public class ClientSession extends Session {
     send(arg);
     sout.flush();
     final BufferInput bi = BufferInput.get(sin);
-    receive(bi, o);
+    final IOException error = receive(bi, o);
     if(!ok(bi)) throw new BaseXException(bi.readString());
+    if(error != null) throw error;
     return o.toString();
   }
 

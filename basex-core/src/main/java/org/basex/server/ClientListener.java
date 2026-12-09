@@ -366,14 +366,16 @@ public final class ClientListener extends Thread implements ClientInfo {
   private void execute(final Command cmd) throws IOException {
     log(LogType.REQUEST, cmd + " [...]");
     final ServerInput si = new ServerInput(in);
+    String error = null;
     try {
       cmd.setInput(si);
       cmd.execute(context);
-      info(cmd.info(), true);
     } catch(final BaseXException ex) {
-      si.drain();
-      info(ex.getMessage(), false);
+      error = ex.getMessage();
     }
+    // skip input that has not been consumed by the command
+    si.drain();
+    info(error == null ? cmd.info() : error, error == null);
   }
 
   /**
@@ -396,21 +398,20 @@ public final class ClientListener extends Thread implements ClientInfo {
         out.print(arg);
         out.write(0);
       } else {
-        // find query process
+        // read all arguments before the query process is looked up
+        final boolean bind = sc == ServerCmd.BIND, value = bind || sc == ServerCmd.CONTEXT;
+        final String key = bind ? in.readString() : null;
+        final String val = value ? in.readString() : null;
+        final String typ = value ? in.readString() : null;
         qp = queries.get(arg);
         // ID has already been removed
         if(qp == null) {
           if(sc != ServerCmd.CLOSE) throw new IOException("Unknown Query ID: " + arg);
-        } else if(sc == ServerCmd.BIND) {
-          final String key = in.readString();
-          final String val = in.readString();
-          final String typ = in.readString();
+        } else if(bind) {
           qp.bind(key, val, typ);
           info.append(key).append('=').append(val);
           if(!typ.isEmpty()) info.append(" as ").append(typ);
         } else if(sc == ServerCmd.CONTEXT) {
-          final String val = in.readString();
-          final String typ = in.readString();
           qp.context(val, typ);
           info.append(val);
           if(!typ.isEmpty()) info.append(" as ").append(typ);
