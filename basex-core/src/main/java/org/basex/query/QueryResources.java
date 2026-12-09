@@ -710,7 +710,7 @@ public final class QueryResources {
    * @param info input info (can be {@code null})
    * @throws QueryException query exception
    */
-  private static void checkAccess(final IO io, final String input, final QueryContext qc,
+  public static void checkAccess(final IO io, final String input, final QueryContext qc,
       final InputInfo info) throws QueryException {
     checkTrusted(io, input, qc, info);
     qc.checkPerm(io.isExternal() ? Perm.ADMIN : Perm.READ, null, input, info);

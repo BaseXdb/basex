@@ -7,6 +7,7 @@ import java.io.*;
 import java.util.*;
 import java.util.function.*;
 
+import org.basex.core.*;
 import org.basex.data.*;
 import org.basex.index.thes.*;
 import org.basex.io.*;
@@ -45,25 +46,25 @@ public final class ThesAccessor {
 
   /** Thesaurus root node (can be {@code null}). */
   private XNode node;
+  /** Thesaurus location: database name or file path (can be {@code null}). */
+  private String location;
   /** File reference (can be {@code null}). */
   private IO file;
-  /** Name of the thesaurus database (can be {@code null}). */
-  private String db;
 
   /**
    * Constructor.
+   * @param location thesaurus location: database name or file path
    * @param file file reference
-   * @param db name of the thesaurus database (can be {@code null})
    * @param relation requested relation
    * @param min requested minimum level
    * @param max requested maximum level
    * @param info input info (can be {@code null})
    */
-  public ThesAccessor(final IO file, final String db, final byte[] relation, final long min,
-      final long max, final InputInfo info) {
+  public ThesAccessor(final String location, final IO file, final byte[] relation,
+      final long min, final long max, final InputInfo info) {
     this(relation, min, max, info);
+    this.location = location;
     this.file = file;
-    this.db = db;
   }
 
   /**
@@ -139,16 +140,6 @@ public final class ThesAccessor {
    * @throws QueryException query exception
    */
   private synchronized Source source(final FTOpt opt, final QueryContext qc) throws QueryException {
-    // database that may contain a thesaurus index
-    final Data thesData = db != null ? qc.resources.database(db, qc, false, info) : null;
-    DiskData data = null;
-    if(thesData instanceof final DiskData dd) {
-      data = dd;
-    } else if(node instanceof final DBNode dbnode && node.kind() == Kind.DOCUMENT &&
-        dbnode.data() instanceof final DiskData dd && dd.resources.docs().size() == 1) {
-      data = dd;
-    }
-
     // options for normalizing terms: unassigned options are adopted from the database
     final FTOpt norm = new FTOpt();
     norm.cs = opt.cs;
@@ -157,13 +148,21 @@ public final class ThesAccessor {
     for(final FTFlag flag : new FTFlag[] { DC, ST }) {
       if(opt.isSet(flag)) norm.set(flag, opt.is(flag));
     }
-    if(data != null) norm.assign(new FTOpt().assign(data.meta));
-
-    final List<Object> key = Arrays.asList(norm.cs, norm.is(DC), norm.is(ST), norm.ln, norm.sd);
+    final List<Object> key = Arrays.asList(norm.cs, norm.ln, norm.sd,
+        norm.isSet(DC) ? norm.is(DC) : null, norm.isSet(ST) ? norm.is(ST) : null);
     Source source = sources.get(key);
     if(source == null) {
+      // favor database with the same name; files require ADMIN permission
+      final boolean db = location != null && Databases.validName(location) &&
+          qc.context.soptions.dbExists(location);
+      if(file != null && !db) QueryResources.checkAccess(file, location, qc, info);
+      final Data thesData = db ? qc.resources.database(location, qc, false, info) : null;
+      final DiskData data = thesData instanceof final DiskData dd ? dd :
+        node instanceof final DBNode dbnode && node.kind() == Kind.DOCUMENT &&
+        dbnode.data() instanceof final DiskData dd && dd.resources.docs().size() == 1 ? dd : null;
+      if(data != null) norm.assign(new FTOpt().assign(data.meta));
       try {
-        final String name = db != null ? db : data != null ? data.meta.name :
+        final String name = db ? location : data != null ? data.meta.name :
           file != null ? file.path() : "node";
         final ThesIndex index = data != null && data.meta.thesindex ? data.thesIndex() : null;
         if(index != null && index.compatible(norm)) {
@@ -173,12 +172,12 @@ public final class ThesAccessor {
           qc.evalInfo("Thesaurus \"" + name + "\": main memory" + (data == null ? "" :
             !data.meta.createthes ? " (no index)" : index == null ? " (index is outdated)" :
             !index.current() ? " (index format is outdated)" : " (full-text options differ)"));
-          final Value roots = node != null ? node : thesData != null ?
+          final Value roots = node != null ? node : db ?
             DBNodeSeq.get(thesData.resources.docs(), thesData, true, true) : new DBNode(file);
           source = new Source(norm, new Thesaurus(norm, roots));
         }
       } catch(final IOException ex) {
-        throw QueryError.NOTHES_X.get(info, db != null ? db : file).cause(ex);
+        throw QueryError.NOTHES_X.get(info, db ? location : file).cause(ex);
       }
       sources.put(key, source);
     }
@@ -238,20 +237,26 @@ public final class ThesAccessor {
    * @return result of check
    */
   boolean accept(final ASTVisitor visitor) {
-    return db == null || visitor.lock(db, false);
+    return location == null || !Databases.validName(location) || visitor.lock(location, false);
   }
 
   @Override
   public boolean equals(final Object obj) {
-    return this == obj || obj instanceof final ThesAccessor ta && Objects.equals(file, ta.file) &&
-        Objects.equals(db, ta.db) && Objects.equals(node, ta.node) &&
-        eq(relation, ta.relation) && min == ta.min && max == ta.max;
+    return this == obj || obj instanceof final ThesAccessor ta &&
+        Objects.equals(location, ta.location) && Objects.equals(file, ta.file) &&
+        Objects.equals(node, ta.node) && eq(relation, ta.relation) && min == ta.min &&
+        max == ta.max;
+  }
+
+  @Override
+  public int hashCode() {
+    return Objects.hash(location, file, node, Arrays.hashCode(relation), min, max);
   }
 
   @Override
   public String toString() {
     final QueryString qs = new QueryString().token(QueryText.AT);
-    qs.quoted(token(db != null ? db : file.toString()));
+    qs.quoted(token(location));
     if(relation.length != 0) qs.token(QueryText.RELATIONSHIP).quoted(relation);
     if(min != 0 || max != LEVELS) {
       FTExpr.range(qs, Itr.get(min), Itr.get(max), Itr.ZERO);
