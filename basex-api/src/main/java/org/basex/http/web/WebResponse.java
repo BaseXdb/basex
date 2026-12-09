@@ -6,6 +6,7 @@ import org.basex.core.*;
 import org.basex.query.*;
 import org.basex.query.expr.*;
 import org.basex.query.func.*;
+import org.basex.query.util.*;
 import org.basex.util.*;
 
 /**
@@ -57,6 +58,8 @@ public abstract class WebResponse {
       return serialize(body);
     } catch(final QueryException ex) {
       if(ex.path() == null) ex.info(sf.info);
+      // error functions may receive the error value: copy database nodes before unlocking
+      if(qc != null) ex.materialize(TransferVisitor.SHAREABLE, qc);
       throw ex;
     } finally {
       finish();

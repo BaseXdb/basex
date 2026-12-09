@@ -5,7 +5,9 @@ import static org.basex.query.QueryError.*;
 import static org.basex.query.QueryText.*;
 
 import java.util.*;
+import java.util.function.*;
 
+import org.basex.data.*;
 import org.basex.io.serial.*;
 import org.basex.query.expr.*;
 import org.basex.query.func.*;
@@ -203,6 +205,23 @@ public class QueryException extends Exception {
    */
   public final QueryException value(final Value val) {
     value = val;
+    return this;
+  }
+
+  /**
+   * Replaces the error value with a materialized copy and keeps the original value if this fails.
+   * @param test test to check if a node can be adopted unchanged
+   * @param qc query context
+   * @return self reference
+   */
+  public final QueryException materialize(final Predicate<Data> test, final QueryContext qc) {
+    if(value != null) {
+      try {
+        value = value.materialize(test, true, info, qc);
+      } catch(final QueryException ex) {
+        addSuppressed(ex);
+      }
+    }
     return this;
   }
 

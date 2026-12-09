@@ -739,6 +739,20 @@ public final class JobModuleTest extends SandboxTest {
     query(_JOB_BINDINGS.args(id3) + "?b", 2);
   }
 
+  /** Copies database nodes in the error value of a failed job. */
+  @Test public void evalErrorValue() {
+    query(_DB_CREATE.args("db", "<a/>", "a.xml"));
+    try {
+      final String id = query(_JOB_EVAL.args("error((), '', db:get('db')/a)", " ()",
+          " { 'cache': true() }"));
+      query(_JOB_WAIT.args(id));
+      query("try { " + _JOB_RESULT.args(id) + " } catch * { " +
+          "try { db:name($err:value) } catch * { 'copied' } }", "copied");
+    } finally {
+      query(_DB_DROP.args("db"));
+    }
+  }
+
   /** Rejects function items for services and scheduled jobs. */
   @Test public void evalFunctionScheduled() {
     final Function func = _JOB_EVAL;

@@ -296,6 +296,7 @@ public final class QueryContext extends Job implements Closeable {
       options.compile();
 
       bindings.assign();
+      bindContext();
 
       compile(false);
       return null;
@@ -313,22 +314,30 @@ public final class QueryContext extends Job implements Closeable {
 
     run(info.optimizing, () -> {
       // bind opened database if it is locked by the query
-      final StaticContext sc = main.sc;
       if(parent == null && bindings.context() == null) {
         final DBNodes nodes = context.current();
         if(nodes != null && QueryLocking.locked(this, nodes.data())) {
-          bind(null, resources.compile(nodes), null, sc);
+          bind(null, resources.compile(nodes), null, main.sc);
+          bindContext();
         }
-      }
-      final Value value = bindings.context();
-      if(value != null) {
-        contextValue = new ContextScope(value, contextType, new VarScope(), sc, contextInfo, null);
       }
       if(contextValue != null) finalContext = true;
 
       compile(true);
       return null;
     });
+  }
+
+  /**
+   * Assigns the bound context value.
+   */
+  private void bindContext() {
+    final Value value = bindings.context();
+    if(value != null) {
+      contextValue = new ContextScope(value, contextType, new VarScope(), main.sc, contextInfo,
+          null);
+      finalContext = true;
+    }
   }
 
   /**
@@ -342,7 +351,8 @@ public final class QueryContext extends Job implements Closeable {
     info.runtime = false;
     try {
       final CompileContext cc = new CompileContext(this, dynamic);
-      if(contextValue != null && dynamic) {
+      // bound context values are known statically, declared ones only dynamically
+      if(contextValue != null && (dynamic || bindings.context() != null)) {
         try {
           contextValue.compile(cc);
           focus.value = contextValue.value(this);

@@ -2,6 +2,9 @@ package org.basex.http.restxq;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import org.basex.core.cmd.Close;
+import org.basex.core.cmd.CreateDB;
+import org.basex.core.cmd.DropDB;
 import org.junit.jupiter.api.*;
 
 /**
@@ -190,5 +193,21 @@ public final class RestXqErrorTest extends RestXqTest {
     get("!!!", "declare %R:path('') function m:a() { error(xs:QName('x'), '!!!') };" +
         "declare %R:error('*') %R:error-param('description', '{$x}') " +
         "function m:b($x) { $x };", "");
+  }
+
+  /**
+   * Database nodes in error values are copied before the failed query releases its locks.
+   * @throws Exception exception
+   */
+  @Test public void errorValue() throws Exception {
+    execute(new CreateDB(NAME, "<a/>"));
+    execute(new Close());
+    try {
+      get("copied", "declare %R:path('') function m:a() { error((), '', db:get('" + NAME +
+          "')/a) };declare %R:error('*') %R:error-param('value', '{$v}') " +
+          "function m:b($v) { try { db:name($v) } catch * { 'copied' } };", "");
+    } finally {
+      execute(new DropDB(NAME));
+    }
   }
 }

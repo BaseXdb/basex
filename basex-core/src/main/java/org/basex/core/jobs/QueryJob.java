@@ -339,7 +339,9 @@ public final class QueryJob extends Job implements Runnable {
         if(error != null) result.exception = error.get(info);
         else ctx.jobs.removeResult(id);
       } catch(final QueryException ex) {
-        result.exception = ex;
+        // if the error is passed on, copy nodes of updatable databases in its value
+        result.exception = cache || notify != null ?
+          ex.materialize(TransferVisitor.unshared(ctx), qp.qc) : ex;
       } catch(final Throwable ex) {
         result.exception = XQUERY_UNEXPECTED_X.get(null, ex);
       } finally {
