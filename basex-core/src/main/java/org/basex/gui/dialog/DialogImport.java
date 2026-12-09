@@ -163,8 +163,9 @@ final class DialogImport extends BaseXBack {
 
     if(comp == parsers) {
       parsing.setType(parser);
-      if(multi) createFilter.setText(binary ? "*" : parser == MainParser.JSON ?
-        "*" + IO.JSONSUFFIX + ",*" + IO.JSONLSUFFIX : "*." + parser);
+      if(multi) createFilter.setText(binary ? "*" : "*" + String.join(",*",
+        parser == MainParser.JSON ? IO.JSONSUFFIXES : parser == MainParser.CSV ? IO.CSVSUFFIXES :
+        new String[] { "." + parser }));
     }
 
     final boolean found = empty ? in.isEmpty() || io.exists() : !in.isEmpty() && io.exists();
@@ -227,11 +228,12 @@ final class DialogImport extends BaseXBack {
       final String suf = path.substring(i).toLowerCase(Locale.ENGLISH);
       if(eq(suf, gui.gopts.xmlSuffixes()) || eq(suf, IO.XSLSUFFIXES)) type = MainParser.XML;
       else if(eq(suf, IO.HTMLSUFFIXES)) type = MainParser.HTML;
-      else if(eq(suf, IO.CSVSUFFIX)) type = MainParser.CSV;
+      else if(eq(suf, IO.CSVSUFFIXES)) type = MainParser.CSV;
       else if(eq(suf, IO.JSONSUFFIXES)) type = MainParser.JSON;
     }
     // unknown suffix: analyze first bytes
     if(type == null) type = guess(io);
+    parsing.input(io);
 
     // choose correct parser (default: XML)
     parsers.setSelectedItem(type.name());

@@ -130,6 +130,15 @@ final class DialogCsvParser extends DialogParser {
   }
 
   @Override
+  void input(final IO io) {
+    if(io.hasSuffix(IO.TSVSUFFIX)) {
+      separator.setSelectedItem(CsvSep.TAB.toString());
+    } else if(io.hasSuffix(IO.CSVSUFFIX) && separator.getText().equals(CsvSep.TAB.toString())) {
+      separator.setSelectedItem(CsvSep.COMMA.toString());
+    }
+  }
+
+  @Override
   void setOptions(final GUI gui) {
     gui.set(MainOptions.CSVPARSER, copts);
   }

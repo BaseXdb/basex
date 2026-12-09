@@ -16,6 +16,30 @@ import org.basex.util.list.*;
  * @author Christian Gruen
  */
 public abstract class CommandParser {
+  /** Kinds of input ranges. */
+  public enum Kind {
+    /** Command name. */
+    COMMAND,
+    /** Keyword. */
+    KEYWORD,
+    /** Option name. */
+    OPTION,
+    /** Query. */
+    QUERY,
+    /** Comment. */
+    COMMENT,
+    /** Invalid input. */
+    ERROR
+  }
+
+  /**
+   * Range of the input.
+   * @param start start position (code point index)
+   * @param end end position (code point index, exclusive)
+   * @param kind kind of the range
+   */
+  public record Range(int start, int end, Kind kind) { }
+
   /** Input string. */
   final String input;
   /** Context. */
@@ -31,6 +55,8 @@ public abstract class CommandParser {
   boolean single;
   /** XQuery suggestions. */
   boolean suggest;
+  /** Parsed input ranges (can be {@code null}). */
+  ArrayList<Range> ranges;
 
   /**
    * Constructor.
@@ -91,6 +117,22 @@ public abstract class CommandParser {
       if(marked <= input.length()) valid = input.substring(0, marked);
     }
     return list.add(valid);
+  }
+
+  /**
+   * Parses commands in string syntax and returns the ranges of their components.
+   * @param input input string
+   * @return ranges, up to the first invalid input
+   */
+  public static ArrayList<Range> ranges(final String input) {
+    final StringParser parser = new StringParser(input, null);
+    parser.ranges = new ArrayList<>();
+    try {
+      parser.parse();
+    } catch(final QueryException ex) {
+      Util.debug(ex);
+    }
+    return parser.ranges;
   }
 
   /**

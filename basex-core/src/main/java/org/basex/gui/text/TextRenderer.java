@@ -169,7 +169,7 @@ final class TextRenderer extends BaseXBack {
         if(c.pos() == s) drawCaret(g, layout.x, layout.lineY, false);
       }
     }
-    if(s == iter.errorPos()) drawError(layout, g);
+    if(s == iter.errorPos()) drawError(layout, g, true);
 
     clipAll(g);
     drawLinesSep(g);
@@ -843,8 +843,8 @@ final class TextRenderer extends BaseXBack {
       }
       for(final int[] sr : iter.searchResults()) mark(sr, layout, g, GUIConstants.color2A);
 
-      // mark erroneous text
-      if(iter.error()) drawError(layout, g);
+      // mark erroneous text; only errors of the editor mark the line
+      if(iter.error() || syntax.erroneous()) drawError(layout, g, iter.error());
 
       if(showNL && cp == TokenBuilder.NLINE) {
         // draw newline character
@@ -965,14 +965,15 @@ final class TextRenderer extends BaseXBack {
    * Draws an error marker.
    * @param layout layout
    * @param g graphics reference
+   * @param line mark the line of the error
    */
-  private void drawError(final Layout layout, final Graphics g) {
+  private void drawError(final Layout layout, final Graphics g, final boolean line) {
     final int x = layout.x, y = layout.y, sw = layout.stringWidth;
     final int ww = sw == 0 ? font.charWidth(' ') : sw;
     final int s = Math.max(2, fontHeight / 6);
     g.setColor(GUIConstants.red);
     for(int xp = x; xp < x + ww; xp += 2) g.drawLine(xp - 1, y + 2, xp, y + s + 1);
-    if(edit) markErrorLine(layout, g);
+    if(line && edit) markErrorLine(layout, g);
   }
 
   /**

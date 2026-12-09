@@ -72,7 +72,7 @@ final class SyntaxMD extends Syntax {
     return switch(mode) {
       case HEADING, LABEL, TAG, AUTOLINK -> blue;
       case RULE -> cyan;
-      case FENCE_B, FENCE_T, CODE1, CODE2, CODE3 -> brown;
+      case FENCE_B, FENCE_T, CODE1, CODE2, CODE3 -> middleGray;
       case URL, EMPHASIS_A, EMPHASIS_U, STRIKE -> purple;
       default -> plain;
     };
@@ -94,7 +94,7 @@ final class SyntaxMD extends Syntax {
           final int fences = run(text, pos, fence);
           if(fences >= 3) close(fences - 1);
         }
-        yield brown;
+        yield middleGray;
       }
       case CODE1, CODE2, CODE3 -> {
         // the span is closed by a backtick string of the same length
@@ -102,7 +102,7 @@ final class SyntaxMD extends Syntax {
           final int ticks = run(text, pos, '`'), delim = mode - CODE1 + 1;
           if(ticks == delim || ticks > delim && delim == 3) close(ticks - 1);
         }
-        yield brown;
+        yield middleGray;
       }
       case HEADING -> blue;
       case RULE -> cyan;
@@ -185,7 +185,7 @@ final class SyntaxMD extends Syntax {
       final int fences = run(text, pos, ch);
       if(fences >= 3) {
         enter(ch == '`' ? FENCE_B : FENCE_T, fences - 1);
-        return brown;
+        return middleGray;
       }
     }
     // heading: line of dashes or equal signs below a paragraph
@@ -298,19 +298,6 @@ final class SyntaxMD extends Syntax {
   }
 
   /**
-   * Checks if the line at the specified position is empty.
-   * @param text text
-   * @param pos start of the line
-   * @return result of check
-   */
-  private static boolean blank(final byte[] text, final int pos) {
-    for(int p = pos, ch; (ch = cp(text, p)) != 0 && ch != '\n'; p++) {
-      if(!ws(ch)) return false;
-    }
-    return true;
-  }
-
-  /**
    * Returns the start of the line that follows the specified position.
    * @param text text
    * @param pos position
@@ -342,7 +329,7 @@ final class SyntaxMD extends Syntax {
     if(ch == '`') {
       final int ticks = run(text, pos, '`');
       enter(CODE1 + Math.min(ticks, 3) - 1, ticks - 1);
-      return brown;
+      return middleGray;
     }
     if(ch == '*' || ch == '_' || ch == '~') {
       // strikethrough is delimited by one or two tildes

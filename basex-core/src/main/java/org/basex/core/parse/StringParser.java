@@ -26,6 +26,8 @@ import org.basex.util.similarity.*;
 final class StringParser extends CommandParser {
   /** Current parser. */
   private InputParser parser;
+  /** Code point offset of the current line in the input. */
+  private int offset;
 
   /**
    * Constructor.
@@ -38,12 +40,20 @@ final class StringParser extends CommandParser {
 
   @Override
   protected void parse(final ArrayList<Command> cmds) throws QueryException {
-    final Scanner sc = new Scanner(input).useDelimiter(single ? "\0" : "\r\n?|\n");
-    while(sc.hasNext()) {
-      final String line = sc.next().trim();
-      if(line.isEmpty() || Strings.startsWith(line, '#')) continue;
+    final int il = input.length();
+    for(int s = 0, e; s < il; s = e + (input.startsWith("\r\n", e) ? 2 : 1)) {
+      e = s;
+      while(e < il && (single || input.charAt(e) != '\r' && input.charAt(e) != '\n')) e++;
+      final String line = input.substring(s, e).trim();
+      if(line.isEmpty()) continue;
+      if(ranges != null) offset = input.codePointCount(0, input.indexOf(line, s));
       parser = new InputParser(line);
       parser.path = path;
+      if(Strings.startsWith(line, '#')) {
+        parser.pos = parser.length;
+        mark(0, Kind.COMMENT, null);
+        continue;
+      }
       while(parser.more()) {
         final Cmd cmd = consume(Cmd.class, null);
         if(cmd != null) cmds.add(parse(cmd).baseURI(path));
@@ -111,12 +121,12 @@ final class StringParser extends CommandParser {
         case ALL -> new OptimizeAll();
       };
       case EXPORT -> new Export(string(cmd));
-      case XQUERY -> new XQuery(remaining(cmd, false));
+      case XQUERY -> new XQuery(mark(start(), Kind.QUERY, remaining(cmd, false)));
       case RUN -> new Run(string(cmd));
       case TEST -> new Test(string(cmd));
       case EXECUTE -> new Execute(remaining(cmd, true));
       case FIND -> new Find(remaining(cmd, true));
-      case SET -> new Set(name(cmd), remaining(null, true));
+      case SET -> new Set(mark(start(), Kind.OPTION, name(cmd)), remaining(null, true));
       case PASSWORD -> new Password(password());
       case HELP -> new Help(name(null));
       case EXIT, QUIT -> new Exit();
@@ -262,11 +272,10 @@ final class StringParser extends CommandParser {
     final int p = parser.pos;
     final boolean ok = (parser.consume(key) || parser.consume(
         key.toLowerCase(Locale.ENGLISH))) && (eoc() || ws(parser.current()));
-    if(!ok) {
-      parser.pos = p;
-      if(cmd != null) throw help(null, cmd);
-    }
-    return ok;
+    if(ok) return mark(p, Kind.KEYWORD, true);
+    parser.pos = p;
+    if(cmd != null) throw help(null, cmd);
+    return false;
   }
 
   /**
@@ -296,6 +305,29 @@ final class StringParser extends CommandParser {
   }
 
   /**
+   * Skips whitespace and returns the start position of the next token.
+   * @return position
+   */
+  private int start() {
+    consumeWS();
+    return parser.pos;
+  }
+
+  /**
+   * Adds a range that ends at the current position if ranges are requested.
+   * @param <T> type of the result
+   * @param start start position in the line
+   * @param kind kind of the range
+   * @param result result of the parsed range (can be {@code null})
+   * @return result (can be {@code null})
+   */
+  private <T> T mark(final int start, final Kind kind, final T result) {
+    final int end = parser.pos;
+    if(ranges != null && end > start) ranges.add(new Range(offset + start, offset + end, kind));
+    return result;
+  }
+
+  /**
    * Consumes all whitespace characters from the beginning of the remaining query.
    */
   private void consumeWS() {
@@ -315,15 +347,18 @@ final class StringParser extends CommandParser {
   private <E extends Enum<E>> E consume(final Class<E> complete, final Cmd parent)
       throws QueryException {
 
+    final int start = start();
     final String token = command();
     if(!suggest || token == null || !token.isEmpty()) {
       try {
         // return command reference; allow empty strings as input ("NULL")
-        return Enum.valueOf(complete, token == null ? "NULL" : token.toUpperCase(Locale.ENGLISH));
+        return mark(start, parent == null ? Kind.COMMAND : Kind.KEYWORD, Enum.valueOf(complete,
+            token == null ? "NULL" : token.toUpperCase(Locale.ENGLISH)));
       } catch(final IllegalArgumentException ignore) {
         // alternatives are suggested
       }
     }
+    mark(start, Kind.ERROR, null);
 
     final Enum<?>[] alt = startWith(complete, token);
     // handle empty input

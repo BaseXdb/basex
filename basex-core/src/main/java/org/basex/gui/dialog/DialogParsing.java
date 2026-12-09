@@ -9,6 +9,7 @@ import org.basex.core.*;
 import org.basex.core.MainOptions.MainParser;
 import org.basex.gui.*;
 import org.basex.gui.layout.*;
+import org.basex.io.*;
 import org.basex.util.*;
 
 /**
@@ -73,6 +74,14 @@ final class DialogParsing extends BaseXBack {
     final boolean raw = mp == MainParser.RAW;
     tabs.setEnabledAt(1, !raw);
     if(!raw) panel = parsers[mp.ordinal()];
+  }
+
+  /**
+   * Adapts the parser options to the chosen input.
+   * @param io input
+   */
+  void input(final IO io) {
+    for(final DialogParser dp : parsers) dp.input(io);
   }
 
   /**

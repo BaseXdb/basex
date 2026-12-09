@@ -8,6 +8,7 @@ import java.util.*;
 import org.basex.core.*;
 import org.basex.gui.*;
 import org.basex.gui.layout.*;
+import org.basex.io.*;
 import org.basex.io.serial.*;
 import org.basex.query.*;
 import org.basex.query.value.*;
@@ -44,6 +45,13 @@ abstract class DialogParser extends BaseXBack {
    * @param gui gui reference
    */
   abstract void setOptions(GUI gui);
+
+  /**
+   * Adapts the parser options to the chosen input.
+   * @param io input
+   */
+  @SuppressWarnings("unused")
+  void input(final IO io) { }
 
   /**
    * Builds a parsing example string.

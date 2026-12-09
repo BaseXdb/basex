@@ -656,7 +656,7 @@ public final class EditorView extends View {
         final IOContent io = new IOContent(text);
         io.name(file.path());
         final JsonParserOptions jopts = new JsonParserOptions();
-        jopts.set(JsonParserOptions.JSON_LINES, file.hasSuffix(IO.JSONLSUFFIX));
+        jopts.set(JsonParserOptions.JSON_LINES, file.hasSuffix(IO.JSONLSUFFIXES));
         JsonConverter.get(jopts).convert(io);
         info(null);
       } catch(final QueryException | IOException ex) {

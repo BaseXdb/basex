@@ -199,6 +199,11 @@ final class DialogJsonParser extends DialogParser {
   }
 
   @Override
+  void input(final IO io) {
+    if(io.hasSuffix(IO.JSONSUFFIXES)) lines.setSelected(io.hasSuffix(IO.JSONLSUFFIXES));
+  }
+
+  @Override
   void setOptions(final GUI gui) {
     gui.set(MainOptions.JSONPARSER, jopts);
   }

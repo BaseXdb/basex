@@ -279,13 +279,35 @@ public class Options implements Iterable<Option<?>> {
    */
   private static String name(final String line) {
     final int d = line.indexOf('=');
-    if(d == -1) return null;
-    final String name = line.substring(0, d).trim();
-    final int ns = name.length();
-    for(int n = 0; n < ns; n++) {
-      if(Character.isDigit(name.charAt(n))) return name.substring(0, n);
+    return d == -1 ? null : strip(line.substring(0, d).trim());
+  }
+
+  /**
+   * Removes the numeric suffix from the key of an assignment in the options file.
+   * @param key key
+   * @return option name
+   */
+  private static String strip(final String key) {
+    final int kl = key.length();
+    for(int k = 0; k < kl; k++) {
+      if(Character.isDigit(key.charAt(k))) return key.substring(0, k);
     }
-    return name;
+    return key;
+  }
+
+  /**
+   * Checks if the key of an assignment in the options file refers to an option of a class.
+   * @param key key, possibly with numeric suffix
+   * @param classes options classes
+   * @return result of check
+   */
+  @SafeVarargs
+  public static boolean defined(final String key, final Class<? extends Options>... classes) {
+    final String name = strip(key);
+    for(final Class<? extends Options> clz : classes) {
+      if(META.get(clz).definitions.containsKey(name)) return true;
+    }
+    return false;
   }
 
   /**

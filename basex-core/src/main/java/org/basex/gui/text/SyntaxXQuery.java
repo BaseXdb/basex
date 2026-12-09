@@ -285,7 +285,7 @@ final class SyntaxXQuery extends SyntaxMarkup {
   @Override
   Color color(final int mode) {
     return switch(mode) {
-      case STRING_D, STRING_S, TEMPLATE, CONSTRUCTOR, EQNAME -> brown;
+      case STRING_D, STRING_S, TEMPLATE, CONSTRUCTOR, EQNAME -> middleGray;
       case COMMENT, PRAGMA -> cyan;
       default -> super.color(mode);
     };
@@ -302,13 +302,13 @@ final class SyntaxXQuery extends SyntaxMarkup {
         yield cyan;
       }
       case PRAGMA -> {
-        if(ch == '#' && cp(text, pos + 1) == ')') close(1);
+        close(text, pos, "#)");
         yield cyan;
       }
       case EQNAME -> {
         if(reference(text, pos)) yield purple;
         if(ch == '}') close(0);
-        yield brown;
+        yield middleGray;
       }
       case STRING_D, STRING_S -> {
         if(reference(text, pos)) yield purple;
@@ -318,7 +318,7 @@ final class SyntaxXQuery extends SyntaxMarkup {
           if(cp(text, pos + 1) == quote) state[SKIP] = 1;
           else close(0);
         }
-        yield brown;
+        yield middleGray;
       }
       case TEMPLATE -> {
         if(ch == '`') {
@@ -327,12 +327,12 @@ final class SyntaxXQuery extends SyntaxMarkup {
         } else if(enclosed(text, pos, TEMPLATE)) {
           yield plain;
         }
-        yield brown;
+        yield middleGray;
       }
       case CONSTRUCTOR -> {
         if(ch == ']' && startsWith(text, pos, "]``")) close(2);
         else if(ch == '`' && cp(text, pos + 1) == '{') enter(CODE, 1);
-        yield brown;
+        yield middleGray;
       }
       default -> super.mode(text, pos, end, ch, mode);
     };
@@ -357,17 +357,17 @@ final class SyntaxXQuery extends SyntaxMarkup {
     }
     if(ch == '"' || ch == '\'') {
       enter(ch == '"' ? STRING_D : STRING_S, 0);
-      return brown;
+      return middleGray;
     }
     if(ch == '`') {
       final boolean constr = startsWith(text, pos, "``[");
       enter(constr ? CONSTRUCTOR : TEMPLATE, constr ? 2 : 0);
-      return brown;
+      return middleGray;
     }
     // URI of an EQName: must not be parsed as code
     if(ch == 'Q' && cp(text, pos + 1) == '{') {
       enter(EQNAME, 1);
-      return brown;
+      return middleGray;
     }
     if(ch == '<') return open(text, pos);
     if(ch == '{') {

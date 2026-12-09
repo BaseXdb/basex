@@ -58,6 +58,8 @@ abstract class Syntax {
   private int modeBefore;
   /** Mode after the last processed character. */
   private int modeAfter;
+  /** Indicates if the last processed token is erroneous. */
+  private boolean erroneous;
 
   /** Simple syntax: no highlighting, no state. */
   static final Syntax SIMPLE = new Syntax() {
@@ -101,6 +103,7 @@ abstract class Syntax {
    * @return color
    */
   final Color color(final byte[] text, final int pos, final int end) {
+    erroneous = false;
     // stateless highlighter: everything is code
     if(state.length == 0) return plain;
 
@@ -120,6 +123,23 @@ abstract class Syntax {
     modeBefore = mode;
     modeAfter = state[MODE];
     return color;
+  }
+
+  /**
+   * Flags the current token as erroneous.
+   * @return standard color
+   */
+  final Color error() {
+    erroneous = true;
+    return plain;
+  }
+
+  /**
+   * Indicates if the last processed token is erroneous.
+   * @return result of check
+   */
+  final boolean erroneous() {
+    return erroneous;
   }
 
   /**
@@ -192,7 +212,14 @@ abstract class Syntax {
    * @return state (empty if the highlighter is stateless)
    */
   public final int[] state() {
-    return state.clone();
+    // the state of a nested highlighter is appended, followed by the length of the own state
+    final Syntax nested = state.length == 0 ? null : nested(state[MODE]);
+    if(nested == null) return state.clone();
+    final int[] ns = nested.state();
+    final int sl = state.length, nl = ns.length, st[] = Arrays.copyOf(state, sl + nl + 1);
+    System.arraycopy(ns, 0, st, sl, nl);
+    st[sl + nl] = sl;
+    return st;
   }
 
   /**
@@ -200,7 +227,14 @@ abstract class Syntax {
    * @param st state to restore
    */
   public final void state(final int[] st) {
-    state = st.clone();
+    final Syntax nested = st.length == 0 ? null : nested(st[MODE]);
+    if(nested == null) {
+      state = st.clone();
+    } else {
+      final int sl = st.length, length = st[sl - 1];
+      state = Arrays.copyOf(st, length);
+      nested.state(Arrays.copyOfRange(st, length, sl - 1));
+    }
   }
 
   // MODE STACK ===================================================================================
@@ -228,6 +262,16 @@ abstract class Syntax {
       state[SKIP] = skip;
       state[PENDING] = mode + 1;
     }
+  }
+
+  /**
+   * Returns to the enclosing mode if the specified closing delimiter starts at the given position.
+   * @param text text
+   * @param pos position
+   * @param delim closing delimiter
+   */
+  final void close(final byte[] text, final int pos, final String delim) {
+    if(startsWith(text, pos, delim)) close(delim.length() - 1);
   }
 
   /**
@@ -296,6 +340,16 @@ abstract class Syntax {
   @SuppressWarnings("unused")
   boolean code(final int mode) {
     return true;
+  }
+
+  /**
+   * Returns the nested highlighter of a mode.
+   * @param mode mode
+   * @return highlighter (can be {@code null})
+   */
+  @SuppressWarnings("unused")
+  Syntax nested(final int mode) {
+    return null;
   }
 
   /**
@@ -727,6 +781,16 @@ abstract class Syntax {
       if(text[p] == '\n') return true;
     }
     return false;
+  }
+
+  /**
+   * Checks if the line contains only whitespace from the specified position.
+   * @param text text
+   * @param pos position
+   * @return result of check
+   */
+  static boolean blank(final byte[] text, final int pos) {
+    return newline(text, pos) || skipWs(text, pos) == text.length;
   }
 
   /**

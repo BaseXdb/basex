@@ -300,13 +300,41 @@ public class TextPanel extends BaseXPanel {
    * @param opened indicates if file was opened from disk
    */
   protected final void setSyntax(final IO file, final boolean opened) {
-    setSyntax(!opened || file.hasSuffix(IO.XQSUFFIXES) ? new SyntaxXQuery() :
+    setSyntax(!opened ? new SyntaxXQuery() :
+      binary(editor.text()) ? Syntax.SIMPLE :
+      file.hasSuffix(IO.XQSUFFIXES) ? new SyntaxXQuery() :
       file.hasSuffix(IO.JSONSUFFIXES) ? new SyntaxJSON() :
       file.hasSuffix(IO.JSSUFFIXES) ? new SyntaxJS() :
+      file.hasSuffix(IO.TSSUFFIXES) ? new SyntaxJS(SyntaxJS.Language.TYPESCRIPT) :
+      file.hasSuffix(IO.JAVASUFFIX) ? new SyntaxJS(SyntaxJS.Language.JAVA) :
+      file.hasSuffix(IO.BASEXSUFFIX) ?
+      new SyntaxProperties(StaticOptions.class, MainOptions.class) :
+      file.hasSuffix(IO.GUISUFFIX) ? new SyntaxProperties(GUIOptions.class) :
+      file.hasSuffix(IO.PROPSUFFIXES) ? new SyntaxProperties() :
+      file.hasSuffix(IO.DTDSUFFIXES) ? new SyntaxDTD() :
       file.hasSuffix(IO.MDSUFFIXES) ? new SyntaxMD() :
+      file.hasSuffix(IO.CSVSUFFIXES) ? new SyntaxCSV() :
+      file.hasSuffix(IO.CSSSUFFIX) ? new SyntaxCSS() :
+      file.hasSuffix(IO.BXSSUFFIX) &&
+      Syntax.cp(editor.text(), Syntax.skipWs(editor.text(), 0)) != '<' ?
+      new SyntaxCommands() :
       file.hasSuffix(gui.gopts.xmlSuffixes()) || file.hasSuffix(IO.HTMLSUFFIXES) ||
       file.hasSuffix(IO.XSLSUFFIXES) || file.hasSuffix(IO.BXSSUFFIX) ?
       new SyntaxXML() : Syntax.SIMPLE);
+  }
+
+  /**
+   * Checks if the specified text starts with binary data.
+   * @param text text
+   * @return result of check
+   */
+  private static boolean binary(final byte[] text) {
+    // control characters other than whitespace indicate binary data
+    for(int t = 0, tl = Math.min(text.length, 4096); t < tl; t++) {
+      final byte b = text[t];
+      if(b >= 0 && b < ' ' && !ws(b)) return true;
+    }
+    return false;
   }
 
   /**

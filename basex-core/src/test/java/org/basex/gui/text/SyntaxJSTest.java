@@ -2,10 +2,7 @@ package org.basex.gui.text;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import java.awt.*;
-
-import org.basex.gui.*;
-import org.basex.util.*;
+import org.basex.gui.text.SyntaxJS.*;
 import org.junit.jupiter.api.*;
 
 /**
@@ -14,19 +11,7 @@ import org.junit.jupiter.api.*;
  * @author BaseX Team, BSD License
  * @author Christian Gruen
  */
-public final class SyntaxJSTest {
-  /** Default color. */
-  private static final Color PLAIN = new Color(1, 0, 0);
-
-  /** Assigns distinctive highlighting colors. */
-  @BeforeAll public static void beforeAll() {
-    GUIConstants.blue = new Color(2, 0, 0);
-    GUIConstants.green = new Color(3, 0, 0);
-    GUIConstants.purple = new Color(4, 0, 0);
-    GUIConstants.cyan = new Color(5, 0, 0);
-    GUIConstants.brown = new Color(6, 0, 0);
-  }
-
+public final class SyntaxJSTest extends SyntaxTest {
   /** Regular expressions. */
   @Test public void regex() {
     // quotes in a character class do not open a string literal
@@ -62,26 +47,41 @@ public final class SyntaxJSTest {
     check("var x = 1;", "KKK.....N.");
   }
 
+  /** Java: keywords, no regular expressions. */
+  @Test public void java() {
+    check("final int x = a / b;", "KKKKK.KKK...........", Language.JAVA);
+    check("record R(int a) {}", "KKKKKK...KKK......", Language.JAVA);
+    check("return /a/", "KKKKKK....", Language.JAVA);
+    // Java keywords are no Javascript keywords
+    check("final int x", "...........");
+  }
+
+  /** TypeScript: keywords of type declarations, regular expressions. */
+  @Test public void typescript() {
+    check("type A = readonly string[];", "KKKK.....KKKKKKKK..........", Language.TYPESCRIPT);
+    check("return /a/", "KKKKKK.SSS", Language.TYPESCRIPT);
+    // contextual keywords may be identifiers
+    check("a.type / 2", "..KKKK...N", Language.TYPESCRIPT);
+    // TypeScript keywords are no Javascript keywords
+    check("type x", "......");
+  }
+
   /**
    * Compares the colors that are assigned to a script with the expected legend.
    * @param js script
    * @param expected expected legend
    */
   private static void check(final String js, final String expected) {
-    final TextEditor editor = new TextEditor(EditorOptions.DEFAULTS);
-    editor.text(Token.token(js));
-    final TextIterator iter = new TextIterator(editor);
-    final Syntax syntax = new SyntaxJS();
-    syntax.init(PLAIN);
+    check(js, expected, Language.JAVASCRIPT);
+  }
 
-    final StringBuilder sb = new StringBuilder();
-    while(iter.moreStrings(1000)) {
-      final Color color = syntax.getColor(iter);
-      final char ch = color.equals(GUIConstants.blue) ? 'K' :
-        color.equals(GUIConstants.purple) ? 'N' : color.equals(GUIConstants.cyan) ? 'C' :
-        color.equals(GUIConstants.brown) ? 'S' : '.';
-      for(int p = iter.pos(); p < iter.posEnd(); p++) sb.append(ch);
-    }
-    assertEquals(expected, sb.toString(), js);
+  /**
+   * Compares the colors that are assigned to a script with the expected legend.
+   * @param js script
+   * @param expected expected legend
+   * @param language language
+   */
+  private static void check(final String js, final String expected, final Language language) {
+    assertEquals(expected, legend(new SyntaxJS(language), js, "KVNCSR"), js);
   }
 }

@@ -2,14 +2,12 @@ package org.basex.gui.text;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import java.awt.*;
 import java.io.*;
 import java.util.*;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 
 import org.basex.core.*;
-import org.basex.gui.*;
 import org.basex.io.*;
 import org.basex.query.util.pkg.*;
 import org.basex.util.*;
@@ -22,19 +20,7 @@ import org.junit.jupiter.api.*;
  * @author BaseX Team, BSD License
  * @author Christian Gruen
  */
-public final class SyntaxXQueryTest {
-  /** Default color. */
-  private static final Color PLAIN = new Color(1, 0, 0);
-
-  /** Assigns distinctive highlighting colors. */
-  @BeforeAll public static void beforeAll() {
-    GUIConstants.blue = new Color(2, 0, 0);
-    GUIConstants.green = new Color(3, 0, 0);
-    GUIConstants.purple = new Color(4, 0, 0);
-    GUIConstants.cyan = new Color(5, 0, 0);
-    GUIConstants.brown = new Color(6, 0, 0);
-  }
-
+public final class SyntaxXQueryTest extends SyntaxTest {
   /** Reserved words, built-in functions and user-defined names. */
   @Test public void names() {
     // hyphenated names and QNames are highlighted as a whole
@@ -778,31 +764,6 @@ public final class SyntaxXQueryTest {
    *   {@code N}: number, {@code C}: comment, {@code S}: string)
    */
   private static void check(final String query, final String expected) {
-    final TextEditor editor = new TextEditor(EditorOptions.DEFAULTS);
-    editor.text(Token.token(query));
-    final TextIterator iter = new TextIterator(editor);
-    final Syntax syntax = new SyntaxXQuery();
-    syntax.init(PLAIN);
-
-    final StringBuilder sb = new StringBuilder();
-    while(iter.moreStrings(1000)) {
-      final char color = legend(syntax.getColor(iter));
-      for(int p = iter.pos(); p < iter.posEnd(); p++) sb.append(color);
-    }
-    assertEquals(expected, sb.toString(), query);
-  }
-
-  /**
-   * Returns the legend character for a color.
-   * @param color color
-   * @return character
-   */
-  private static char legend(final Color color) {
-    if(color.equals(GUIConstants.blue)) return 'K';
-    if(color.equals(GUIConstants.green)) return 'V';
-    if(color.equals(GUIConstants.purple)) return 'N';
-    if(color.equals(GUIConstants.cyan)) return 'C';
-    if(color.equals(GUIConstants.brown)) return 'S';
-    return '.';
+    assertEquals(expected, legend(new SyntaxXQuery(), query, "KVNCS."), query);
   }
 }
