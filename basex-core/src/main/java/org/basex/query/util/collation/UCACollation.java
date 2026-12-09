@@ -37,7 +37,8 @@ final class UCACollation extends Collation {
    */
   UCACollation(final RuleBasedCollator collator, final byte[] uri) {
     super(uri);
-    this.collator = collator;
+    // collations may be shared by parallel threads; only frozen collators are thread-safe
+    this.collator = (RuleBasedCollator) collator.freeze();
     strength = collator.getStrength();
     strengthMask = mask(strength);
     isShifted = collator.isAlternateHandlingShifted();

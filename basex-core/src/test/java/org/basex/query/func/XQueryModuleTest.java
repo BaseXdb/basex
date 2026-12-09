@@ -415,6 +415,14 @@ xquery:fork-join(
  )[. = 'p'] => count()
 }'/>
         """, "<e xmlns:p=\"p\" p:a=\"100\"/>");
+    // UCA collator of the static context is shared by all branches
+    query("""
+declare default collation 'http://www.w3.org/2013/collation/UCA?lang=de;strength=primary';
+let $words := (1 to 20000) ! `Ѿἀληθεία{ . }ḁ̈ǅ漢字ﬁ{ . * 7 }`
+return xquery:fork-join(
+  (1 to 8) ! fn() { count($words[compare(., upper-case(.)) != 0]) }
+) => sum()
+        """, 0);
 
     // optimizations
     check(func.args(" ()"), "", empty());
