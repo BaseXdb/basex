@@ -40,39 +40,39 @@ public final class SyntaxXQueryTest {
     // hyphenated names and QNames are highlighted as a whole
     check("analyze-string('')", "KKKKKKKKKKKKKK.SS.");
     check("string:ngrams(1)", "KKKKKKKKKKKKK.N.");
-    check("xs:integer", "KKKKKKKKKK");
+    check("xs:integer", "NNNNNNNNNN");
     // a dollar sign marks a variable if a name follows, possibly after whitespace ('$ x')
     check("$x", "VV");
     check("$ x", "V.V");
-    // a bare dollar sign is no variable marker
-    check("$+", "..");
-    // user-defined names are no keywords
-    check("local:get-value()", ".................");
+    // malformed variable tokens retain their parser recovery role
+    check("$+", "VV");
+    // declared and built-in function calls share the function role
+    check("local:get-value()", "KKKKKKKKKKKKKKK..");
     check("for $x in 1", "KKK.VV.KK.N");
     check("let $x := 1", "KKK.VV....N");
     check("child::text()", "KKKKK..KKKK..");
-    check("declare %updating function f() {}", "KKKKKKK.KKKKKKKKK.KKKKKKKK.......");
+    check("declare %updating function f() {}", "KKKKKKK.KKKKKKKKK.KKKKKKKK.K.....");
   }
 
   /** Path steps: names of built-in functions and reserved words are no keywords. */
   @Test public void steps() {
     // 'id', 'name' and 'count' are built-in functions, but here they are name tests
-    check("@id", "...");
-    check("//name", "......");
-    check("$x/count", "VV......");
+    check("@id", ".NN");
+    check("//name", "..NNNN");
+    check("$x/count", "VV.NNNNN");
     // 'text' and 'item' are reserved words, but here they are name tests
-    check("$x/text", "VV.....");
-    check("$x/@item", "VV......");
+    check("$x/text", "VV.NNNN");
+    check("$x/@item", "VV..NNNN");
     // map lookups and name tests of an axis step are no keywords either
-    check("$m?key", "VV....");
+    check("$m?key", "VV.NNN");
     // a lookup is glued to its name; a detached question mark is an occurrence indicator
-    check("$x as xs:string? external", "VV.KK.KKKKKKKKK..KKKKKKKK");
-    check("child::text", "KKKKK......");
+    check("$x as xs:string? external", "VV...............NNNNNNNN");
+    check("child::text", "KKKKK..NNNN");
     // function calls, node tests and axes are still highlighted
     check("count(1)", "KKKKK.N.");
     check("$x/text()", "VV.KKKK..");
     // the axis is highlighted, the name test is not
-    check("$x/child::name", "VV.KKKKK......");
+    check("$x/child::name", "VV.KKKKK..NNNN");
     check("count#1", "KKKKK.N");
     check("child::text()", "KKKKK..KKKK..");
     // a colon that does not belong to an axis must not suppress a keyword
@@ -83,7 +83,7 @@ public final class SyntaxXQueryTest {
   @Test public void numbers() {
     check("1.5 + 1e3", "NNN...NNN");
     check(".5", "NN");
-    check("a.b", "...");
+    check("a.b", "NNN");
     // digit separators, exponents and hexadecimal digits belong to the literal
     check("10_000", "NNNNNN");
     check("1_000.000_1", "NNNNNNNNNNN");
@@ -98,35 +98,33 @@ public final class SyntaxXQueryTest {
     check("(: a (: b :) c :)1", "CCCCCCCCCCCCCCCCCN");
     // a comment is not closed by the colon of its own opening delimiter
     check("(:)1", "CCCC");
-    check("(# p #)1", "CCCCCCCN");
+    check("(# p #)1", "KK.K.KKN");
     // a pragma is followed by whitespace: '(#name' is a parenthesized QName literal
-    check("(#p#)1", ".....N");
-    check("error(#code, .)", "KKKKK..........");
+    check("(#p#)1", "..N..N");
+    check("error(#code, .)", "KKKKK..NNNN....");
   }
 
   /** EQNames: the URI must not be parsed as code. */
   @Test public void eqNames() {
-    check("Q{http://x.com}local(1)", "SSSSSSSSSSSSSSS......N.");
+    check("Q{http://x.com}local(1)", "KKKKKKKKKKKKKKKKKKKK.N.");
     // an apostrophe in the URI must not open a string literal
-    check("Q{a'b}c 1", "SSSSSS..N");
+    check("Q{a'b}c 1", "........N");
     // a character or entity reference in the URI is highlighted, as in string literals
-    check("Q{&amp;}c", "SSNNNNNS.");
+    check("Q{&amp;}c", "NNNNNNNNN");
   }
 
-  /** EQNames are resolved via their braced URI; a lexical prefix is ignored. */
+  /** EQNames receive the role of the complete name, including the braced URI. */
   @Test public void eqNameKeywords() {
     final String xs = "Q{http://www.w3.org/2001/XMLSchema}";
     final String fn = "Q{http://www.w3.org/2005/xpath-functions}";
     final String uri = "Q{http://x.com}";
-    // all four EQName forms of a type denote xs:integer
-    check("xs:integer", "KKKKKKKKKK");
-    check(xs + "integer", "S".repeat(xs.length()) + "KKKKKKK");
-    check(xs + "xs:integer", "S".repeat(xs.length()) + "KKKKKKKKKK");
-    // a built-in function, addressed by its namespace
-    check(fn + "count(1)", "S".repeat(fn.length()) + "KKKKK.N.");
-    // the local name of a user-defined namespace is no keyword, even if a built-in shares it
-    check(uri + "count(1)", "S".repeat(uri.length()) + "......N.");
-    check(uri + "f(1)", "S".repeat(uri.length()) + "..N.");
+    // a bare QName is a name test; a called QName has the function role
+    check("xs:integer", "NNNNNNNNNN");
+    check(xs + "integer", "N".repeat(xs.length() + 7));
+    check(xs + "xs:integer", "N".repeat(xs.length() + 10));
+    check(fn + "count(1)", "K".repeat(fn.length() + 5) + ".N.");
+    check(uri + "count(1)", "K".repeat(uri.length() + 5) + ".N.");
+    check(uri + "f(1)", "K".repeat(uri.length() + 1) + ".N.");
   }
 
   /** String literals. */
@@ -143,12 +141,12 @@ public final class SyntaxXQueryTest {
     check("<p>Index of x</p>", "KKK..........KKKK");
     // quotes in element content do not open a string literal
     check("<a>don't</a>", "KKK.....KKKK");
-    check("<p a=\"1\">x</p>", "KK.NKSSSK.KKKK");
+    check("<p a=\"1\">x</p>", "KK.N.SSSK.KKKK");
     check("<a>{1}</a>", "KKK.N.KKKK");
-    check("<a b=\"{$x}\"/>", "KK.NKS.VV.SKK");
-    check("<a>{{}}</a>", "KKK....KKKK");
+    check("<a b=\"{$x}\"/>", "KK.N.S.VV.SKK");
+    check("<a>{{}}</a>", "KKKSSSSKKKK");
     check("<a><!-- c --></a>", "KKKCCCCCCCCCCKKKK");
-    check("<a><![CDATA[<]]></a>", "KKKCCCCCCCCCCCCCKKKK");
+    check("<a><![CDATA[<]]></a>", "KKKKKKKKKKKKSKKKKKKK");
     check("<a/>1", "KKKKN");
   }
 
@@ -174,9 +172,9 @@ public final class SyntaxXQueryTest {
   @Test public void angleBrackets() {
     check("$a<$b", "VV.VV");
     // a name that ends an operand is followed by a comparison
-    check("$a<b", "VV..");
+    check("$a<b", "VV.N");
     // a keyword is followed by an expression
-    check("return <a/>", "KKKKKK.KKKK");
+    check("return <a/>", "NNNNNN..N..");
     check("1 < 2", "N...N");
     // comments do not end an operand
     check("concat((::) <a/>, <b/>)", "KKKKKK.CCCC.KKKK..KKKK.");
@@ -203,19 +201,15 @@ public final class SyntaxXQueryTest {
    * @param expected expected legend ({@code B}: bracket in code)
    */
   private static void brackets(final String query, final String expected) {
-    final TextEditor editor = new TextEditor(EditorOptions.DEFAULTS);
-    editor.text(Token.token(query));
-    final TextIterator iter = new TextIterator(editor);
+    final byte[] text = Token.token(query);
     final Syntax syntax = new SyntaxXQuery();
     syntax.init(PLAIN);
 
     final StringBuilder sb = new StringBuilder();
-    while(iter.moreStrings(1000)) {
-      syntax.getColor(iter);
+    for(int p = 0; p < text.length; p += Token.cl(text, p)) {
+      syntax.color(text, p, p + Token.cl(text, p));
       final boolean code = syntax.codeBefore() || syntax.codeAfter();
-      for(int p = iter.pos(); p < iter.posEnd(); p++) {
-        sb.append(code && "()[]{}".indexOf(query.charAt(p)) != -1 ? 'B' : '.');
-      }
+      sb.append(code && "()[]{}".indexOf(Token.cp(text, p)) != -1 ? 'B' : '.');
     }
     assertEquals(expected, sb.toString(), query);
   }
@@ -240,6 +234,284 @@ public final class SyntaxXQueryTest {
     declarations("(: declare function f() :)");
     // the line of each declaration is returned
     declarations("declare function a() {};\ndeclare\n  variable $b := 1;", "a 1", "$b 3");
+  }
+
+  /** Declaration recovery, comments and byte offsets. */
+  @Test public void rexDeclarations() {
+    declarations("declare (: a :) function (: b :) f($x) { $x };", "f 1");
+    declarations("<a>declare function fake() {}</a>");
+    declarations("`declare function fake() {}`");
+    declarations("declare function a() { 1 + ) }; declare function b() {};", "a 1", "b 1");
+    declarations("declare function a($x, ; declare function b() {};", "a 1", "b 1");
+    final Syntax syntax = new SyntaxXQuery();
+    final byte[] text = Token.token("(: \u00e9 \u2014 \ud83d\ude00 :)\r\n" +
+        "declare function caf\u00e9($x) { $x };");
+    final Declaration declaration = syntax.declarations(text).getFirst();
+    assertEquals("caf\u00e9", declaration.name());
+    assertEquals(2, declaration.line());
+    assertEquals(Token.token("(: \u00e9 \u2014 \ud83d\ude00 :)\r\ndeclare function ").length,
+        declaration.pos());
+    final String query = "let $ (: c :) x := 1 return $ (: c :) x";
+    definition(query, query.length(), query.indexOf("x :="));
+    final String call = "declare function f($a) {}; f (: c :) (1)";
+    assertTrue(syntax.definition(Token.token(call), call.lastIndexOf("f (:")).found());
+  }
+
+  /** Completion uses grammar context across comments and nested expressions. */
+  @Test public void rexCompletion() {
+    completion("declare _f", "function", "function |() {};");
+    completion("declare variable $v := 1; declare _f", "function", "function |() {};");
+    completion("declare function f($a := map { 'x': $undefined }, $b) {}; _", "f", "f(|)");
+    assertEquals("(a?, b)", new SyntaxXQuery().declarations(Token.token(
+      "declare function f($a := map { 'x': $undefined, 'y': " +
+      "let $z := 1 return $z }, $b) {};")).getFirst().args());
+    completion("let $x := 1 return (: c :) _", "$x", "$x");
+    completion("let $x := 1 return $undefined, _", "$undefined", null);
+    completion("declare function f($a) {}; f((: c :) _", "a", "a := ");
+    completion("declare function f($zzparameter) {}; $ f(_", "zzparameter", null);
+    completion("declare type t as xs:string; let $v as (: c :) _", "t", "t");
+    completion("<a>declare function fake() {}</a>, _", "fake", null);
+    completion("<a><b/></_", "a", "a");
+    completion("<a x=\"{<b/>}\"><c/></_", "a", "a");
+    final Syntax syntax = new SyntaxXQuery();
+    for(final String query : new String[] { "'string", "<a>text", "<a x=\"text", "`text" }) {
+      final byte[] text = Token.token(query);
+      assertFalse(syntax.completable(text, text.length), query);
+    }
+    for(final String query : new String[] { "let $x := 1 return ", "<a", "<a></", "(:~ @" }) {
+      final byte[] text = Token.token(query);
+      assertTrue(syntax.completable(text, text.length), query);
+    }
+  }
+
+  /** Imports are read only from grammar reductions, including comments and escaped literals. */
+  @Test public void rexImports() {
+    final Syntax syntax = new SyntaxXQuery();
+    final StringList imports = new StringList();
+    final BiFunction<String, String, ArrayList<IOFile>> modules = (uri, location) -> {
+      imports.add(uri + '|' + location);
+      return new ArrayList<>();
+    };
+    syntax.imported(Token.token("(: import module namespace fake = 'x' at 'fake'; :)\n" +
+      "import (: c :) module namespace m = 'a&amp;b' at 'a''b', 'c&#x2E;xqm';"), modules);
+    assertArrayEquals(new String[] { "a&b|a'b", "a&b|c.xqm" }, imports.toArray());
+    imports.reset();
+    syntax.imported(Token.token("\"import module namespace fake = 'x' at 'fake';\""), modules);
+    assertTrue(imports.isEmpty());
+    syntax.imported(Token.token("import module namespace m = 'u';"), modules);
+    assertArrayEquals(new String[] { "u|null" }, imports.toArray());
+  }
+
+  /** Unfinished code and qualified name prefixes retain completion. */
+  @Test public void editingCompletion() {
+    final Syntax syntax = new SyntaxXQuery();
+    for(final String query : new String[] {
+      "let $x := 1 return <a>{ $", "let $x := 1 return <a b='{$x}'>{ $",
+      "let $x := 1 return <a b='{ $x", "declare function f($x) { <a>{ $\n</a> };",
+      "fn:", "1 + fn:", "im", "modul", "module namespace "
+    }) {
+      final byte[] text = Token.token(query);
+      final int caret = query.indexOf('\n') == -1 ? text.length : query.indexOf('\n');
+      assertTrue(syntax.completable(text, caret), query);
+      final ArrayList<ArrayList<Completion>> lists = syntax.completions(text, caret,
+        (uri, location) -> new ArrayList<>());
+      assertFalse(lists.isEmpty(), query);
+    }
+    completion("let $x := 1 return <a>{ $_", "$x", "$x");
+    completion("let $x := 1 return <a b='{$x}'>{ $_", "$x", "$x");
+    completion("let $x := 1 return <a b='{ $_", "$x", "$x");
+    completion("declare function f($x) { <a>{ $_\n</a> };", "$x", "$x");
+    completion("let $_se", "$se", null);
+    completion("declare function f($_mes", "$mes", null);
+    completion("declare variable $x as xs:integer _", "return", null);
+    completion("declare function f($a as xs:string) as xs:string _", "return", null);
+    assertTrue(proposed("_fn:", "fn:count"));
+    assertTrue(proposed("1 + _fn:", "fn:count"));
+    final String query = "let $x := 1 let $x := 2 return $x";
+    definition(query, query.indexOf("$x := 2") + 1, -1);
+  }
+
+  /** Follower suggestions preserve their spellings, insertion text and relevance order. */
+  @Test public void followerKeywords() {
+    final byte[] text = Token.token("1 ");
+    final ArrayList<Completion> followers = new SyntaxXQuery().completions(text, text.length,
+      (uri, location) -> new ArrayList<>()).getFirst();
+    final String[] expected = { "return", "where", "order by", "group by", "stable order by",
+      "then", "else", "in", "at", "as", "satisfies", "case", "default", "ascending", "descending",
+      "and", "or", "otherwise", "to", "div", "idiv", "mod", "union", "intersect", "except",
+      "instance of", "treat as", "castable as", "cast as" };
+    assertEquals(expected.length, followers.size());
+    for(int f = 0; f < expected.length; f++) {
+      final String keyword = expected[f];
+      assertEquals(new Completion(keyword, keyword, keyword + ' ', false), followers.get(f));
+    }
+  }
+
+  /** Binding symbols retain variable completion and the keyword prefix of their outlines. */
+  @Test public void bindingKeywords() {
+    final String entries = "for key $k value $v in map { 'key': 1 } return ";
+    completion(entries + "$_", "$k", "$k");
+    completion(entries + "$_", "$v", "$v");
+    outline(entries + "$v", "$k", "key $k");
+    outline(entries + "$v", "$v", "value $v");
+    final String window = "for tumbling window $w in 1 " +
+      "start $s at $p previous $prev next $next when true() end $e when true() return ";
+    for(final String name : new String[] { "$w", "$s", "$p", "$prev", "$next", "$e" }) {
+      completion(window + "$_", name, name);
+    }
+    outline(window + "$w", "$s", "start $s");
+    outline(window + "$w", "$e", "end $e");
+    outline(window + "$w", "$prev", "previous $prev");
+    outline(window + "$w", "$next", "next $next");
+    // A keyword spelling used as a name must not become a binding keyword.
+    outline("value $x", "$x", "$x");
+    outline("end $x", "$x", "$x");
+    completion("value $x, $_", "$x", null);
+    completion("end $x, $_", "$x", null);
+  }
+
+  /** Completion uses current text even before background analysis is available. */
+  @Test public void largeCompletion() {
+    final String prefix = "(: padding :)\n".repeat(4000);
+    final Syntax syntax = new SyntaxXQuery();
+    for(final String query : new String[] {
+      prefix + "let $x := 1 return <a>{ $", prefix + "fn:"
+    }) {
+      final byte[] text = Token.token(query);
+      assertFalse(syntax.completable(text, 0), query);
+      assertFalse(syntax.completable(text, text.length), query);
+    }
+    final SyntaxXQuery xquery = new SyntaxXQuery();
+    final byte[] text = Token.token(prefix + "declare variable $x := 1; $");
+    final int pos = text.length - 1;
+    xquery.analysis(XQueryColors.analyze(text, () -> false));
+    assertTrue(xquery.completable(text, 0));
+    final ArrayList<ArrayList<Completion>> warm = xquery.completions(text, pos,
+      (uri, location) -> new ArrayList<>());
+    assertTrue(warm.stream().flatMap(Collection::stream).anyMatch(
+      candidate -> candidate.value().equals("$x")));
+    final byte[] changed = text.clone();
+    assertTrue(xquery.completable(changed, changed.length));
+    final ArrayList<ArrayList<Completion>> cold = xquery.completions(changed, pos,
+      (uri, location) -> new ArrayList<>());
+    assertTrue(cold.stream().flatMap(Collection::stream).anyMatch(
+      candidate -> candidate.value().equals("$x")));
+    completion(prefix + "(:~ @_param", "param", "param ");
+  }
+
+  /** Current declarations and bindings remain available after a large-file edit. */
+  @Test public void incrementalCompletion() {
+    final StringBuilder module = new StringBuilder("module namespace m='u';\n");
+    for(int f = 0; f < 600; f++) {
+      module.append("(:~ A declaration for completion. :)\n");
+      module.append("declare function m:f").append(f).append("($x) { $x + 1 };\n");
+    }
+    module.append("declare function m:edit($parameter) { let $local := 1 ");
+    module.append("return <a>{ $local }</a> };");
+    final String original = module.toString();
+    final SyntaxXQuery syntax = new SyntaxXQuery();
+    syntax.analysis(XQueryAnalysis.parse(Token.token(original), () -> false));
+    final String edited = original.replace("return <a>{ $local", "return <a>{ $ $local");
+    final byte[] text = Token.token(edited);
+    final int pos = edited.lastIndexOf("$ $local") + 1;
+    assertTrue(syntax.completable(text, pos));
+    final ArrayList<ArrayList<Completion>> lists = syntax.completions(text, pos - 1,
+      (uri, location) -> new ArrayList<>());
+    for(final String value : new String[] { "$parameter", "$local", "m:f599(|)" }) {
+      assertTrue(lists.stream().flatMap(Collection::stream).anyMatch(
+        candidate -> candidate.value().equals(value)), value);
+    }
+  }
+
+  /** Oversized declarations wait for current analysis before offering their bindings. */
+  @Test public void largeDeclarationCompletion() {
+    final String original = "declare variable $global := 1; " +
+      "declare function f($parameter) { let $local := '" + "x".repeat(30000) +
+      "' return ($local) };";
+    final SyntaxXQuery syntax = new SyntaxXQuery();
+    syntax.analysis(XQueryAnalysis.parse(Token.token(original), () -> false));
+    final String edited = original.replace("return ($local)", "return ($ $local)");
+    final byte[] text = Token.token(edited);
+    final int pos = edited.lastIndexOf("$ $local") + 1;
+    assertNull(syntax.analyze(text));
+    assertFalse(syntax.completable(text, pos));
+    syntax.analysis(XQueryAnalysis.parse(text, () -> false));
+    assertTrue(syntax.completable(text, pos));
+    final ArrayList<ArrayList<Completion>> lists = syntax.completions(text, pos - 1,
+      (uri, location) -> new ArrayList<>());
+    for(final String value : new String[] { "$parameter", "$local", "$global" }) {
+      assertTrue(lists.stream().flatMap(Collection::stream).anyMatch(
+        candidate -> candidate.value().equals(value)), value);
+    }
+  }
+
+  /** Literal end-tag delimiters do not trigger completion. */
+  @Test public void literalEndTags() {
+    final Syntax syntax = new SyntaxXQuery();
+    for(final String query : new String[] {
+      "<a>{ `hello </", "<a>{ ``[hello </", "<a><![CDATA[</", "<a><!-- </", "<a><?p </",
+      "<a v='</", "<a>{ 'hello </", "<a>{ ``[<b x", "<a>{ ``[<b></"
+    }) {
+      final byte[] text = Token.token(query);
+      assertFalse(syntax.completable(text, text.length), query);
+      final ArrayList<ArrayList<Completion>> lists = syntax.completions(text, text.length,
+        (uri, location) -> new ArrayList<>());
+      assertTrue(lists.isEmpty(), query);
+    }
+    completion("<a>text</_", "a", "a");
+    completion("<a><b>text</_", "b", "b");
+    completion("<a><![CDATA[</]]></_", "a", "a");
+    completion("$a </_", "count", "count(|)");
+  }
+
+  /** Partial tag names pass the caret check and still have completion candidates. */
+  @Test public void partialTags() {
+    final Syntax syntax = new SyntaxXQuery();
+    for(final String query : new String[] {
+      "<abc/>, <ab", "<a id='x'/>, <b i", "<a><b></b", "<a></a", "1 + ) <b x"
+    }) {
+      final byte[] text = Token.token(query);
+      assertTrue(syntax.completable(text, text.length), query);
+    }
+    completion("<abc/>, _<ab", "<abc", "<abc");
+    completion("<a id='x'/>, <b _i", "id", "id");
+    completion("<a><b></_b", "b", "b");
+    completion("<a></_a", "a", "a");
+  }
+
+  /** URI-qualified declarations can be looked up by local name. */
+  @Test public void expandedDeclarations() {
+    final Syntax syntax = new SyntaxXQuery();
+    final byte[] text = Token.token("module namespace m = 'urn:test'; " +
+      "declare function Q{urn:test}f() {}; declare variable $Q{urn:test}v := 1;");
+    assertEquals("f", syntax.declarations(text).getFirst().local());
+    assertEquals("$v", syntax.declarations(text).getLast().local());
+    assertNotNull(syntax.declaration(text, "f", true));
+    assertNotNull(syntax.declaration(text, "$v", true));
+    assertEquals("f", new Declaration("Q{urn:test}m:f", "()", 0, 1).local());
+  }
+
+  /**
+   * Keyword import prefixes and URI-qualified names retain their local names.
+   * @throws IOException I/O exception
+   */
+  @Test public void importPrefixes() throws IOException {
+    final IOFile dir = Sandbox.sandbox(), module = new IOFile(dir, "expanded.xqm");
+    dir.md();
+    module.write("module namespace m = 'urn:test'; " +
+      "declare function Q{urn:test}hello($x) { $x }; declare variable $Q{urn:test}v := 1;");
+    try {
+      final String imprt = "import module namespace namespace = 'urn:test' at 'expanded.xqm'; ";
+      completion(imprt + '_', "namespace:hello", "namespace:hello(|)");
+      completion(imprt + '_', "$namespace:v", "$namespace:v");
+      final String query = imprt + "namespace:hello(1)";
+      final Definition definition = new SyntaxXQuery().definition(Token.token(query),
+        query.lastIndexOf("namespace:hello"));
+      assertNotNull(definition);
+      assertEquals("expanded.xqm", definition.location());
+    } finally {
+      module.delete();
+    }
   }
 
   /** Definitions of functions and variables. */
@@ -285,9 +557,9 @@ public final class SyntaxXQueryTest {
     assertFalse(syntax.definition(Token.token("local:g()"), 3).found());
     assertNull(syntax.definition(Token.token("'local:g()'"), 3));
     final int f = q.indexOf("m:f"), v = q.indexOf("m:v");
-    assertEquals(new Definition("m.xqm", "f", -1, f, f + 3), syntax.definition(Token.token(q),
+    assertEquals(new Definition("m.xqm", "Q{u}f", -1, f, f + 3), syntax.definition(Token.token(q),
         f + 1));
-    assertEquals(new Definition("m.xqm", "$v", -1, v, v + 3), syntax.definition(Token.token(q),
+    assertEquals(new Definition("m.xqm", "$Q{u}v", -1, v, v + 3), syntax.definition(Token.token(q),
         q.length()));
   }
 
@@ -483,7 +755,7 @@ public final class SyntaxXQueryTest {
     completion("<a><b/></_", "a", "a");
     completion("<a><b></b></_", "a", "a");
     // no element is open
-    completion("<a></a></_", "a", null);
+    assertFalse(proposals("<a></a></_", Completion::value).contains("a"));
     // no other candidates
     completion("<a></_", "count", null);
   }
@@ -554,6 +826,9 @@ public final class SyntaxXQueryTest {
   /** Keywords are proposed first after an operand. */
   @Test public void operandKeywords() {
     assertEquals("return", proposals("for $x in 1 to 3 _re").get(0));
+    assertEquals("return", proposals("for $x in foo _re").get(0));
+    assertEquals("return", proposals("for $x in $y/foo _re").get(0));
+    assertEquals("return", proposals("for $x in #local:f _re").get(0));
     assertEquals("order by", proposals("for $x in 1 to 3 where $x > 1 _ord").get(0));
     assertEquals("then", proposals("if (1) _th").get(0));
     assertEquals("else", proposals("if ($a) then 'b' _el").get(0));
@@ -774,20 +1049,19 @@ public final class SyntaxXQueryTest {
   /**
    * Compares the colors that are assigned to a query with the expected legend.
    * @param query query string
-   * @param expected expected legend ({@code .}: plain, {@code K}: keyword, {@code V}: variable,
-   *   {@code N}: number, {@code C}: comment, {@code S}: string)
+   * @param expected expected legend ({@code .}: plain, {@code K}: keyword/name,
+   *   {@code V}: variable, {@code N}: number/reference/property, {@code C}: comment,
+   *   {@code S}: string)
    */
   private static void check(final String query, final String expected) {
-    final TextEditor editor = new TextEditor(EditorOptions.DEFAULTS);
-    editor.text(Token.token(query));
-    final TextIterator iter = new TextIterator(editor);
+    final byte[] text = Token.token(query);
     final Syntax syntax = new SyntaxXQuery();
     syntax.init(PLAIN);
 
     final StringBuilder sb = new StringBuilder();
-    while(iter.moreStrings(1000)) {
-      final char color = legend(syntax.getColor(iter));
-      for(int p = iter.pos(); p < iter.posEnd(); p++) sb.append(color);
+    for(int p = 0; p < text.length; p += Token.cl(text, p)) {
+      final char color = legend(syntax.color(text, p, p + Token.cl(text, p)));
+      for(int c = 0; c < Token.cl(text, p); c++) sb.append(color);
     }
     assertEquals(expected, sb.toString(), query);
   }

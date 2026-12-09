@@ -1,25 +1,24 @@
 package org.basex.gui.text;
 
-import static org.basex.gui.GUIConstants.*;
+import static org.basex.gui.text.XQueryNames.*;
 import static org.basex.query.QueryText.*;
 import static org.basex.util.Token.*;
 
 import java.awt.*;
 import java.io.*;
-import java.lang.reflect.*;
 import java.util.*;
 import java.util.function.*;
 import java.util.regex.*;
 
+import org.basex.gui.text.XQueryAnalysis.Token;
+import org.basex.gui.text.XQueryDeclarations.*;
+import org.basex.gui.text.XQueryOccurrences.Occurrence;
 import org.basex.io.*;
-import org.basex.query.*;
 import org.basex.query.ann.*;
-import org.basex.query.expr.*;
-import org.basex.query.expr.path.*;
 import org.basex.query.func.*;
 import org.basex.query.func.inspect.*;
+import org.basex.query.parse.gen.*;
 import org.basex.query.util.*;
-import org.basex.query.value.item.*;
 import org.basex.query.value.type.*;
 import org.basex.util.*;
 import org.basex.util.hash.*;
@@ -32,12 +31,8 @@ import org.basex.util.list.*;
  * @author Christian Gruen
  */
 final class SyntaxXQuery extends SyntaxMarkup {
-  /** Reserved words and type names. */
-  private static final HashSet<String> KEYWORDS = new HashSet<>();
-  /** Names of built-in functions. */
-  private static final HashSet<String> FUNCTIONS = new HashSet<>();
-  /** Maximum length of a keyword. */
-  private static final int MAXKEY = 64;
+  /** Maximum text size for synchronous context analysis. */
+  private static final int MAX_ANALYSIS = 16384;
 
   /** Code completion snippets. */
   private static final ArrayList<Completion> SNIPPETS = new ArrayList<>();
@@ -58,11 +53,9 @@ final class SyntaxXQuery extends SyntaxMarkup {
   /** Signatures of the built-in functions, with and without namespace prefix. */
   private static final HashMap<String, Signature> SIGNATURES = new HashMap<>();
   /** Keywords that precede the name of a bound variable. */
-  private static final Set<String> BINDERS = Set.of(AT, CASE, COPY, COUNT, END, EVERY, FOR, KEY,
-    LET, MEMBER, NEXT, PREVIOUS, SCORE, SOME, START, "value", VARIABLE);
-  /** Pattern for the prefix, URI and optional location of an imported module. */
-  private static final Pattern MODULE_IMPORT = Pattern.compile("import\\s+module\\s+namespace\\s+" +
-    "([^\\s=]+)\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')(?:\\s*at\\s*(?:\"([^\"]*)\"|'([^']*)'))?");
+  private static final BitSet BINDERS = Sym.set(Sym.AT, Sym.CASE, Sym.COPY, Sym.COUNT, Sym.END,
+    Sym.EVERY, Sym.FOR, Sym.KEY, Sym.LET, Sym.MEMBER, Sym.NEXT, Sym.PREVIOUS, Sym.SCORE,
+    Sym.SOME, Sym.START, Sym.VALUE, Sym.VARIABLE);
   /** Declarations of imported modules, indexed by their paths. */
   private static final HashMap<String, Imported> MODULES = new HashMap<>();
   /** Code completions (documentation tags of a comment). */
@@ -72,12 +65,6 @@ final class SyntaxXQuery extends SyntaxMarkup {
   /** Pattern for abbreviating names: hyphens and colons separate the words of a name. */
   private static final Pattern ABBR = Pattern.compile("(:?.)[^-:]*-?");
 
-  /** Prolog declaration for boundary whitespace. */
-  private static final byte[] BOUNDARY = token("boundary-space");
-  /** Clauses of a FLWOR expression (without {@code return}). */
-  private static final Set<String> CLAUSES = Set.of(
-    COUNT, FOR, GROUP, LET, ORDER, STABLE, WHERE, WINDOW);
-
   /** Line type: no clause. */
   private static final int NONE = 0;
   /** Line type: clause that is followed by further clauses. */
@@ -86,98 +73,22 @@ final class SyntaxXQuery extends SyntaxMarkup {
   private static final int FINAL = 2;
   /** Line type: branch of a switch expression whose result starts in the next line. */
   private static final int BRANCH = 3;
-  /** Operators that are followed by an expression (no asterisk: '/*', 'xs:string*'). */
-  private static final String OPERATORS = "=+-<>|!/";
-  /** Operators that may start a line (no '<', '-', '/': constructors, numbers, paths). */
-  private static final String LEADING = "=+|!";
-  /** Operator keywords that follow an operand. */
-  private static final HashSet<String> INFIX = new HashSet<>(Arrays.asList(
-    AND, BUT, CAST, CASTABLE, DIV, EXCEPT, IDIV, INSTANCE, INTERSECT, MOD, OR, OTHERWISE, TO, TREAT,
-    UNION, UPDATE));
-  /** Keywords that are followed by an expression. */
-  private static final HashSet<String> DANGLING = new HashSet<>(Arrays.asList(
-    AS, CASE, DEFAULT, ELSE, IN, OF, RETURN, SATISFIES, THEN, WHERE, WITH));
-  static {
-    // comparison operators are infix operators as well; every infix operator dangles
-    for(final CmpOp op : CmpOp.values()) INFIX.add(op.toValueString());
-    INFIX.add(CmpOp.EQ.toNodeString());
-    DANGLING.addAll(INFIX);
-  }
-
   /** Mode: code. */
-  private static final int CODE = MODES;
+  static final int CODE = MODES;
   /** Mode: double-quoted string. */
-  private static final int STRING_D = MODES + 1;
+  static final int STRING_D = MODES + 1;
   /** Mode: single-quoted string. */
-  private static final int STRING_S = MODES + 2;
+  static final int STRING_S = MODES + 2;
   /** Mode: string template ({@code `...`}). */
-  private static final int TEMPLATE = MODES + 3;
+  static final int TEMPLATE = MODES + 3;
   /** Mode: string constructor ({@code ``[...]``}). */
-  private static final int CONSTRUCTOR = MODES + 4;
-  /** Mode: comment (nesting is tracked by the mode stack). */
-  private static final int COMMENT = MODES + 5;
+  static final int CONSTRUCTOR = MODES + 4;
+  /** Mode: comment. */
+  static final int COMMENT = MODES + 5;
   /** Mode: pragma. */
-  private static final int PRAGMA = MODES + 6;
+  static final int PRAGMA = MODES + 6;
   /** Mode: URI of an EQName ({@code Q{...}}). */
-  private static final int EQNAME = MODES + 7;
-
-  /** Declaration scan: outside a declaration. */
-  private static final int OUTSIDE = 0;
-  /** Declaration scan: after the {@code declare} keyword. */
-  private static final int DECLARED = 1;
-  /** Declaration scan: after the {@code function} keyword. */
-  private static final int FUNCTION_NAME = 2;
-  /** Declaration scan: after the {@code variable} keyword. */
-  private static final int VARIABLE_NAME = 3;
-  /** Declaration scan: before the first name of a declaration or the query body. */
-  private static final int INITIAL = 4;
-  /** Declaration scan: after the {@code default} keyword of a declaration. */
-  private static final int DEFAULTED = 5;
-  /** Declaration scan: in the parameter list of a function or the field list of a record. */
-  private static final int FUNCTION_PARAMS = 6;
-  /** Declaration scan: after the {@code record} keyword. */
-  private static final int RECORD_NAME = 7;
-  /** Declaration scan: after the {@code type} keyword. */
-  private static final int TYPE_NAME = 8;
-
-  /** Module scan: before the module declaration. */
-  private static final int MODULE_KEYWORD = 0;
-  /** Module scan: after the {@code module} keyword. */
-  private static final int MODULE_NAMESPACE = 1;
-  /** Module scan: after the {@code namespace} keyword. */
-  private static final int MODULE_PREFIX = 2;
-  /** Module scan: prefix found, or main module. */
-  private static final int MODULE_DONE = 3;
-
-  // initialize keywords
-  static {
-    try {
-      for(final Field f : QueryText.class.getFields()) {
-        if("IGNORE".equals(f.getName())) break;
-        KEYWORDS.add((String) f.get(null));
-      }
-      for(final BasicType type : BasicType.values()) {
-        final QNm name = type.qname();
-        final byte[] prefix = NSGlobal.prefix(name.uri());
-        KEYWORDS.add((prefix.length != 0 ? string(prefix) + ':' : "") + string(name.local()));
-      }
-      for(final Axis axis : Axis.values()) KEYWORDS.add(axis.name);
-      for(final CmpOp op : CmpOp.values()) {
-        KEYWORDS.add(op.toValueString());
-        Collections.addAll(KEYWORDS, op.nodes);
-      }
-      for(final QNm name : Functions.BUILT_IN) {
-        if(Functions.HIDDEN.contains(name)) continue;
-        final String local = string(name.local());
-        final byte[] prefix = NSGlobal.prefix(name.uri());
-        if(prefix.length != 0) FUNCTIONS.add(string(prefix) + ':' + local);
-        // functions of the default function namespace can be addressed without prefix
-        if(eq(name.uri(), QueryText.FN_URI)) FUNCTIONS.add(local);
-      }
-    } catch(final Exception ex) {
-      Util.stack(ex);
-    }
-  }
+  static final int EQNAME = MODES + 7;
 
   // initialize code completions
   static {
@@ -199,10 +110,18 @@ final class SyntaxXQuery extends SyntaxMarkup {
         value.replaceAll("[^a-z -].*", "").strip(), value, value, true));
     }
     // add the keywords of clauses and operators, ordered by relevance
-    for(final String keyword : new String[] { "return", "where", "order by", "group by",
-      "stable order by", "then", "else", "in", "at", "as", "satisfies", "case", "default",
-      "ascending", "descending", "and", "or", "otherwise", "to", "div", "idiv", "mod", "union",
-      "intersect", "except", "instance of", "treat as", "castable as", "cast as" }) {
+    for(final int[] symbols : new int[][] {
+      { Sym.RETURN }, { Sym.WHERE }, { Sym.ORDER, Sym.BY }, { Sym.GROUP, Sym.BY },
+      { Sym.STABLE, Sym.ORDER, Sym.BY }, { Sym.THEN }, { Sym.ELSE }, { Sym.IN }, { Sym.AT },
+      { Sym.AS }, { Sym.SATISFIES }, { Sym.CASE }, { Sym.DEFAULT }, { Sym.ASCENDING },
+      { Sym.DESCENDING }, { Sym.AND }, { Sym.OR }, { Sym.OTHERWISE }, { Sym.TO }, { Sym.DIV },
+      { Sym.IDIV }, { Sym.MOD }, { Sym.UNION }, { Sym.INTERSECT }, { Sym.EXCEPT },
+      { Sym.INSTANCE, Sym.OF }, { Sym.TREAT, Sym.AS }, { Sym.CASTABLE, Sym.AS },
+      { Sym.CAST, Sym.AS }
+    }) {
+      final StringJoiner words = new StringJoiner(" ");
+      for(final int sym : symbols) words.add(XQuerySymbols.spelling(sym));
+      final String keyword = words.toString();
       FOLLOWERS.add(new Completion(keyword, keyword, keyword + ' ', false));
     }
     // add node kinds and atomic types
@@ -249,8 +168,73 @@ final class SyntaxXQuery extends SyntaxMarkup {
     Collections.addAll(ANNOTATIONS, annAbbrs, annNames);
   }
 
-  /** Indicates if the last resolved name is a keyword. */
-  private boolean nameKeyword;
+  /** Most recent analysis (event dispatch thread). */
+  private XQueryAnalysis analysis;
+
+  /**
+   * Installs a background analysis.
+   * @param result analysis
+   */
+  void analysis(final XQueryAnalysis result) {
+    analysis = result;
+  }
+
+  /**
+   * Prepares current-text context for an editing command.
+   * @param text text
+   * @return analysis, or {@code null} if unavailable
+   */
+  XQueryAnalysis analyze(final byte[] text) {
+    return analyze(text, true);
+  }
+
+  /**
+   * Obtains current analysis, optionally limiting synchronous work.
+   * @param text text
+   * @param limited apply the interactive size limit
+   * @return analysis, or {@code null} if unavailable
+   */
+  private XQueryAnalysis analyze(final byte[] text, final boolean limited) {
+    if(analysis != null && analysis.text == text) return analysis;
+    if(analysis != null) {
+      final XQueryAnalysis updated = analysis.update(text, MAX_ANALYSIS);
+      if(updated != null) return analysis = updated;
+    }
+    // Explicit declaration extraction and imported files may be parsed fully on the event thread.
+    if(limited && text.length > MAX_ANALYSIS) return null;
+    analysis = XQueryAnalysis.parse(text, () -> false);
+    return analysis;
+  }
+
+  @Override
+  Syntax navigation(final byte[] text) {
+    final XQueryAnalysis current = analyze(text);
+    if(current == null) return null;
+    final Syntax syntax = new Syntax() {
+      @Override
+      int before(final byte[] input, final int pos) {
+        return current.mode(pos);
+      }
+
+      @Override
+      Color mode(final byte[] input, final int pos, final int end, final int ch, final int mode) {
+        state[MODE] = current.mode(end);
+        return plain;
+      }
+
+      @Override
+      boolean code(final int mode) {
+        return SyntaxXQuery.this.code(mode);
+      }
+
+      @Override
+      boolean known(final int start, final int end) {
+        return current.known(start, end);
+      }
+    };
+    syntax.init(plain);
+    return syntax;
+  }
 
   @Override
   int initialMode() {
@@ -264,16 +248,12 @@ final class SyntaxXQuery extends SyntaxMarkup {
   }
 
   @Override
-  boolean quoteEscape() {
-    return true;
-  }
-
-  @Override
-  boolean completable() {
-    // names are completed in the tags of element constructors, tags in comments
-    final int after = modeAfter();
-    return modeBefore() == CODE && after == CODE || after == TAG || after == ETAG ||
-      after == COMMENT;
+  boolean completable(final byte[] text, final int caret) {
+    final Context context = new Context(caret);
+    scan(text, context);
+    if(context.mode == TAG || context.mode == ETAG || context.mode == COMMENT) return true;
+    if(context.mode != CODE) return false;
+    return context.before == CODE;
   }
 
   @Override
@@ -282,200 +262,25 @@ final class SyntaxXQuery extends SyntaxMarkup {
     return ch == '$' || ch == '%' || ch == '?' || super.completeStart(ch);
   }
 
+  /**
+   * Prepares the complete input for explicit formatting.
+   * @param text text
+   * @return analysis
+   */
+  XQueryAnalysis prepare(final byte[] text) {
+    return analyze(text, false);
+  }
+
   @Override
-  Color color(final int mode) {
-    return switch(mode) {
-      case STRING_D, STRING_S, TEMPLATE, CONSTRUCTOR, EQNAME -> brown;
-      case COMMENT, PRAGMA -> cyan;
-      default -> super.color(mode);
-    };
+  int before(final byte[] text, final int pos) {
+    state[SKIP] = 0;
+    return prepare(text).mode(pos);
   }
 
   @Override
   Color mode(final byte[] text, final int pos, final int end, final int ch, final int mode) {
-    return switch(mode) {
-      case CODE -> code(text, pos, ch);
-      case COMMENT -> {
-        // comments nest: an inner comment pushes the outer one onto the mode stack
-        if(ch == '(' && cp(text, pos + 1) == ':') enter(COMMENT, 1);
-        else if(ch == ':' && cp(text, pos + 1) == ')') close(1);
-        yield cyan;
-      }
-      case PRAGMA -> {
-        if(ch == '#' && cp(text, pos + 1) == ')') close(1);
-        yield cyan;
-      }
-      case EQNAME -> {
-        if(reference(text, pos)) yield purple;
-        if(ch == '}') close(0);
-        yield brown;
-      }
-      case STRING_D, STRING_S -> {
-        if(reference(text, pos)) yield purple;
-        final int quote = mode == STRING_D ? '"' : '\'';
-        if(ch == quote) {
-          // doubled quotes are escaped
-          if(cp(text, pos + 1) == quote) state[SKIP] = 1;
-          else close(0);
-        }
-        yield brown;
-      }
-      case TEMPLATE -> {
-        if(ch == '`') {
-          if(cp(text, pos + 1) == '`') state[SKIP] = 1;
-          else close(0);
-        } else if(enclosed(text, pos, TEMPLATE)) {
-          yield plain;
-        }
-        yield brown;
-      }
-      case CONSTRUCTOR -> {
-        if(ch == ']' && startsWith(text, pos, "]``")) close(2);
-        else if(ch == '`' && cp(text, pos + 1) == '{') enter(CODE, 1);
-        yield brown;
-      }
-      default -> super.mode(text, pos, end, ch, mode);
-    };
-  }
-
-  /**
-   * Determines the color of a character in code.
-   * @param text text
-   * @param pos position
-   * @param ch current character
-   * @return color
-   */
-  private Color code(final byte[] text, final int pos, final int ch) {
-    if(ch == '(') {
-      final int next = cp(text, pos + 1);
-      // a pragma is followed by whitespace: '(#name' is a parenthesized QName literal
-      if(next == ':' || next == '#' && ws(cp(text, pos + 2))) {
-        enter(next == ':' ? COMMENT : PRAGMA, 1);
-        return cyan;
-      }
-      return plain;
-    }
-    if(ch == '"' || ch == '\'') {
-      enter(ch == '"' ? STRING_D : STRING_S, 0);
-      return brown;
-    }
-    if(ch == '`') {
-      final boolean constr = startsWith(text, pos, "``[");
-      enter(constr ? CONSTRUCTOR : TEMPLATE, constr ? 2 : 0);
-      return brown;
-    }
-    // URI of an EQName: must not be parsed as code
-    if(ch == 'Q' && cp(text, pos + 1) == '{') {
-      enter(EQNAME, 1);
-      return brown;
-    }
-    if(ch == '<') return open(text, pos);
-    if(ch == '{') {
-      enter(CODE, 0);
-      return plain;
-    }
-    if(ch == '}') {
-      close(0);
-      return plain;
-    }
-    // a variable name may be separated from its '$' by whitespace ('$ x'); comments are ignored
-    if(ch == '$' && XMLToken.isNCStartChar(cp(text, skipWs(text, pos + 1)))) return green;
-    if(ch == '%' && XMLToken.isNCStartChar(cp(text, pos + 1))) return blue;
-
-    if(name(text, pos)) {
-      final int prev = nameStart > 0 ? text[nameStart - 1] : 0;
-      if(cp(text, skipWsBack(text, nameStart)) == '$') return green;
-      // a name glued to a preceding digit is the tail of a numeric literal: '10_000', '1e5', '0xF'
-      if(digit(prev)) return purple;
-      return prev == '%' || nameKeyword ? blue : plain;
-    }
-    // numeric literals (a dot is only a decimal point if it is not part of a name)
-    return digit(ch) || ch == '.' && (digit(cp(text, pos + 1)) || digit(prev(text, pos))) ?
-      purple : plain;
-  }
-
-  @Override
-  boolean element(final byte[] text, final int pos) {
-    return state[MODE] == CONTENT || !operand(text, pos);
-  }
-
-  @Override
-  boolean enclosed(final byte[] text, final int pos, final int mode) {
-    final int ch = cp(text, pos);
-    if(ch != '{' && ch != '}') return false;
-    // doubled curly braces are escaped
-    if(cp(text, pos + 1) == ch) {
-      state[SKIP] = 1;
-      return false;
-    }
-    if(ch == '}') return false;
-    enter(CODE, 0);
-    return true;
-  }
-
-  @Override
-  void classify(final byte[] text, final int start, final int end) {
-    nameKeyword = keyword(text, start, end);
-  }
-
-  @Override
-  boolean operandName(final byte[] text, final int pos) {
-    // numbers, variables and user-defined names end an operand; keywords do not
-    if(!name(text, pos)) return true;
-    if(nameStart > 0 && text[nameStart - 1] == '$') return true;
-    return !nameKeyword;
-  }
-
-  /**
-   * Checks if the specified name is highlighted as a keyword.
-   * @param text text
-   * @param start start of the name
-   * @param end end of the name
-   * @return result of check
-   */
-  private static boolean keyword(final byte[] text, final int start, final int end) {
-    if(end - start > MAXKEY) return false;
-    String name = string(text, start, end - start);
-    int first = start;
-
-    // an EQName is resolved via its braced URI; a lexical prefix is ignored (XQuery 4.0, 'EQName')
-    final int brace = braced(text, start);
-    if(brace != -1) {
-      final byte[] prefix = NSGlobal.prefix(substring(text, brace + 1, start - 1));
-      if(prefix.length == 0) return false;
-      final int colon = name.indexOf(':');
-      name = string(prefix) + ':' + (colon == -1 ? name : name.substring(colon + 1));
-      first = brace - 1;
-    }
-
-    // built-in functions are only highlighted if they are called: 'count(1)', 'count#1', 'a::b'
-    final int next = skipWs(text, end);
-    final int nc = cp(text, next);
-    if(nc == '(' || nc == '#' || nc == ':' && cp(text, next + 1) == ':')
-      return KEYWORDS.contains(name) || FUNCTIONS.contains(name);
-
-    // reserved words are no keywords in name tests: '//name', '@id', 'child::text', '$map?key'
-    final int prev = skipWsBack(text, first), pc = cp(text, prev);
-    // a lookup is glued to its name; a detached question mark is an occurrence indicator
-    final boolean step = pc == '/' || pc == '@' || pc == '?' && prev + 1 == first ||
-      pc == ':' && cp(text, back(text, prev)) == ':';
-    return !step && KEYWORDS.contains(name);
-  }
-
-  /**
-   * Returns the opening brace of the braced URI that precedes an EQName.
-   * @param text text
-   * @param start start of the name
-   * @return position, or {@code -1} if the name has no braced URI
-   */
-  private static int braced(final byte[] text, final int start) {
-    if(start < 3 || text[start - 1] != '}') return -1;
-    // a braced URI contains no braces
-    for(int p = start - 2; p > 0; p--) {
-      if(text[p] == '}') return -1;
-      if(text[p] == '{') return text[p - 1] == 'Q' ? p : -1;
-    }
-    return -1;
+    state[MODE] = analysis.mode(end);
+    return analysis.color(pos, plain);
   }
 
   @Override
@@ -485,7 +290,35 @@ final class SyntaxXQuery extends SyntaxMarkup {
 
   @Override
   ArrayList<Declaration> declarations(final byte[] text) {
-    return scan(text, new Context(-1));
+    return new XQueryDeclarations(analyze(text, false)).values;
+  }
+
+  @Override
+  Declaration declaration(final byte[] text, final String name, final boolean local) {
+    if(local && !name.startsWith("Q{") && !name.startsWith("$Q{"))
+      return super.declaration(text, name, true);
+    final XQueryAnalysis data = analyze(text, false);
+    return declaration(data, new XQueryNames(data), name, -1);
+  }
+
+  /**
+   * Finds a declaration by expanded name.
+   * @param data analysis
+   * @param names namespace bindings
+   * @param name lexical name
+   * @param pos source position
+   * @return declaration, or {@code null}
+   */
+  private static Declaration declaration(final XQueryAnalysis data, final XQueryNames names,
+      final String name, final int pos) {
+    final XQueryDeclarations declarations = new XQueryDeclarations(data);
+    for(final Declaration declaration : declarations.values) {
+      final int dp = declaration.pos();
+      if(dp == pos || names.same(name, pos, declaration.name(), dp,
+          declarations.records.contains(dp)))
+        return declaration;
+    }
+    return null;
   }
 
   @Override
@@ -493,6 +326,8 @@ final class SyntaxXQuery extends SyntaxMarkup {
       final BiFunction<String, String, ArrayList<IOFile>> modules) {
     final Context context = new Context(pos);
     final ArrayList<Declaration> declarations = scan(text, context);
+    if(context.mode != CODE && context.mode != TAG && context.mode != ETAG &&
+        context.mode != COMMENT) return new ArrayList<>();
     // snippets adopt the namespace prefix of a library module
     final String prefix = context.prefix.isEmpty() ? "" : context.prefix + ":";
 
@@ -514,18 +349,21 @@ final class SyntaxXQuery extends SyntaxMarkup {
       return lists;
     }
     // a sequence type follows the 'as' and 'instance of' keywords
-    if(Strings.eq(endName(text, pos), AS, OF)) {
+    final Token previous = context.previous;
+    final int symbol = previous == null ? -1 : previous.sym();
+    if(previous != null && previous.kind() == XQueryColors.Kind.KWD &&
+        (symbol == Sym.AS || symbol == Sym.OF)) {
       final ArrayList<ArrayList<Completion>> lists = single(candidates(context.types, ""));
       lists.add(TYPES);
       return lists;
     }
     // a declaration is continued by the keywords of its syntax
-    if(context.scan == DECLARED) return single(resolve(PROLOG, prefix));
-    if(context.scan == DEFAULTED) return single(resolve(DEFAULTS, prefix));
+    if(context.prolog == Prolog.DECLARED) return single(resolve(PROLOG, prefix));
+    if(context.prolog == Prolog.DEFAULTED) return single(resolve(DEFAULTS, prefix));
     // the name of a new declaration has no candidates
-    if(context.scan == FUNCTION_NAME || context.scan == VARIABLE_NAME) return new ArrayList<>();
+    if(context.prolog == Prolog.NAME) return new ArrayList<>();
 
-    declarations.addAll(imported(text, modules));
+    if(analysis != null && analysis.text == text) declarations.addAll(imported(text, modules));
     final ArrayList<Declaration> merged = merge(declarations);
     final ArrayList<Completion> local = new ArrayList<>();
     for(final Declaration declaration : merged) {
@@ -544,12 +382,19 @@ final class SyntaxXQuery extends SyntaxMarkup {
 
     final ArrayList<ArrayList<Completion>> lists = new ArrayList<>();
     // an operand is followed by a keyword; an argument may start with its parameter name
-    final int last = skipWsBack(text, pos), ch = cp(text, last);
-    if(operand(text, pos)) lists.add(FOLLOWERS);
-    else if(ch == '(' || ch == ',') lists.add(arguments(text, last, merged));
+    if(previous != null && !context.type) {
+      final XQueryColors.Kind kind = previous.kind();
+      final int ch = cp(text, back(text, previous.end()));
+      if(kind == XQueryColors.Kind.NUM || kind == XQueryColors.Kind.STR ||
+          kind != XQueryColors.Kind.KWD && XMLToken.isNCStartChar(cp(text, previous.start())) ||
+          ")]}'\"`*".indexOf(ch) != -1) lists.add(FOLLOWERS);
+      else if(symbol == Sym.LPAREN || symbol == Sym.COMMA) {
+        lists.add(arguments(text, previous.start(), merged));
+      }
+    }
     lists.add(local);
     // a new declaration may be started
-    if(context.scan == INITIAL) lists.add(resolve(DECLARATIONS, prefix));
+    if(context.prolog == Prolog.INITIAL) lists.add(resolve(DECLARATIONS, prefix));
     lists.add(resolve(SNIPPETS, prefix));
     lists.addAll(COMPLETIONS);
     return lists;
@@ -562,74 +407,177 @@ final class SyntaxXQuery extends SyntaxMarkup {
 
   @Override
   Definition definition(final byte[] text, final int pos) {
-    // name in code at the specified position, or ending at this position
-    reset();
-    if(!(pos < text.length && name(text, pos)) && !(pos > 0 && name(text, pos - 1))) return null;
-    final int s = nameStart, e = nameEnd;
-    // names in strings, comments and element content are ignored
-    scan(text, s + 1);
-    if(!code()) return null;
+    return definition(text, pos, null);
+  }
 
-    final String word = string(text, s, e - s);
-    // a variable name may be separated from its '$' by whitespace, as in the highlighter
-    final boolean variable = cp(text, skipWsBack(text, s)) == '$';
-    if(!variable && !call(text, e)) return new Definition(null, word, -1, s, e);
-
-    // the closest preceding binding of a local variable (none for the binding itself)
-    final String name = variable ? '$' + word : word;
-    if(variable) {
-      final int binding = binding(text, s, word);
-      if(binding != -1) return new Definition(null, name, binding == s ? -1 : binding, s, e);
+  @Override
+  Definition definition(final byte[] text, final int pos,
+      final BiFunction<String, String, ArrayList<IOFile>> modules) {
+    final XQueryAnalysis current = analyze(text);
+    if(current == null) return null;
+    final XQueryResolver resolver = current.resolver();
+    Occurrence use = resolver.at(pos);
+    if(use == null) {
+      Token token = current.at(pos);
+      if(token == null || !XMLToken.isNCStartChar(cp(text, token.start()))) {
+        token = current.previous(pos);
+        if(token == null || token.end() != pos) return null;
+      }
+      final int start = token.start(), end = token.end();
+      if(!XMLToken.isNCStartChar(cp(text, start)) || !current.known(start, end) ||
+          current.mode(start) != CODE || token.kind() == XQueryColors.Kind.STR) return null;
+      final Token before = current.previous(start);
+      final boolean variable = before != null && before.sym() == Sym.DOLLAR;
+      final String name = (variable ? "$" : "") + string(text, start, end - start);
+      if(!variable && !call(text, end)) return new Definition(null, name, -1, start, end);
+      use = new Occurrence(variable ? XQueryOccurrences.Kind.VARIABLE :
+        XQueryOccurrences.Kind.FUNCTION, name, start, end, false,
+        0, Integer.MAX_VALUE, -1, -1, false, false, false, null, end);
     }
-    // declarations of the module
-    final Declaration declaration = declaration(text, name, false);
-    if(declaration != null) {
-      final int dp = declaration.pos();
-      return new Definition(null, name, dp == s ? -1 : dp, s, e);
+    if(use.kind() == XQueryOccurrences.Kind.FUNCTION && !use.declaration() && use.arity() < 0)
+      use = unfinished(current, use);
+    final String name = use.name();
+    final int start = use.start(), end = use.end();
+    if(!current.known(start, end) || current.mode(start) != CODE) return null;
+    if(use.declaration() || resolver.names.key(use).computed())
+      return new Definition(null, name, -1, start, end);
+    final Occurrence target = resolver.resolve(use);
+    if(target != null) {
+      final boolean builtin = resolver.names.fallback(use) && SIGNATURES.containsKey(name) &&
+        use.arity() >= 0 && !XQueryResolver.fits(use, target);
+      if(!builtin) return new Definition(null, name, target.start(), start, end);
     }
-    // declarations of an imported module
-    final int colon = word.indexOf(':');
-    if(colon != -1) {
-      final Matcher m = MODULE_IMPORT.matcher(string(text));
-      final String prefix = word.substring(0, colon), local = word.substring(colon + 1);
-      while(m.find()) {
-        final String location = group(m, 4);
-        if(m.group(1).equals(prefix) && location != null) {
-          return new Definition(location, variable ? '$' + local : local, -1, s, e);
+    final String expanded = resolver.names.name(use);
+    if(expanded != null) {
+      final ArrayList<Occurrence> candidates = new ArrayList<>();
+      final IdentityHashMap<Occurrence, IOFile> files = new IdentityHashMap<>();
+      final String uri = namespace(expanded);
+      for(final Import item : imports(text)) {
+        if(!item.uri.equals(uri)) continue;
+        // Without a file resolver, retain the location hint for callers that only inspect names.
+        if(modules == null) {
+          if(item.location != null) return new Definition(item.location, expanded, -1, start, end);
+          continue;
+        }
+        for(final IOFile file : modules.apply(uri, item.location)) {
+          final XQueryResolver imported = module(file).resolver;
+          if(imported == null) continue;
+          for(final Occurrence declaration : imported.candidates(use, resolver.names, true)) {
+            if(!files.containsKey(declaration)) candidates.add(declaration);
+            files.put(declaration, file);
+          }
         }
       }
+      final Occurrence chosen = use.kind() == XQueryOccurrences.Kind.FUNCTION ?
+        XQueryResolver.choose(use, candidates) :
+        candidates.isEmpty() ? null : candidates.getFirst();
+      if(chosen != null) return new Definition(files.get(chosen).path(), expanded, -1, start, end,
+        use.arity(), use.kind() == XQueryOccurrences.Kind.TYPE);
     }
-    return new Definition(null, name, -1, s, e);
+    return new Definition(null, name, -1, start, end);
+  }
+
+  /**
+   * Counts arguments in an unreduced call without crossing literal text.
+   * @param data analysis
+   * @param use function name
+   * @return occurrence with the current argument count
+   */
+  private static Occurrence unfinished(final XQueryAnalysis data, final Occurrence use) {
+    final Token next = data.next(use.end());
+    if(next == null || next.sym() != Sym.LPAREN) return use;
+    int depth = 0, arity = 1;
+    for(int t = data.tokenIndex(next.start()); t < data.tokens.length; t++) {
+      final Token item = data.tokens[t];
+      if(!data.known(item.start(), item.end()) ||
+          data.mode(item.start()) != CODE && data.mode(item.end()) != CODE) continue;
+      if(item.kind() == XQueryColors.Kind.STR || item.kind() == XQueryColors.Kind.CMT) continue;
+      switch(item.sym()) {
+        case Sym.LPAREN, Sym.LBRACE, Sym.LBRACKET -> depth++;
+        case Sym.RPAREN, Sym.RBRACE, Sym.RBRACKET -> { if(--depth == 0) return use; }
+        case Sym.COMMA -> { if(depth == 1) arity++; }
+        default -> { }
+      }
+    }
+    final Token before = data.previous(use.start());
+    if(before != null && before.sym() == Sym.FAT_ARROW) arity++;
+    return new Occurrence(use.kind(), use.name(), use.start(), use.end(), false, 0,
+      Integer.MAX_VALUE, arity, -1, use.keywords(), false, false, null, data.text.length);
+  }
+
+  @Override
+  Declaration declaration(final byte[] text, final String name, final int arity) {
+    return declaration(text, name, arity, false);
+  }
+
+  @Override
+  Declaration declaration(final byte[] text, final String name, final int arity,
+      final boolean type) {
+    final XQueryAnalysis data = analyze(text, false);
+    final XQueryResolver resolver = data.resolver();
+    final Occurrence use = new Occurrence(type ? XQueryOccurrences.Kind.TYPE :
+      name.startsWith("$") ? XQueryOccurrences.Kind.VARIABLE : XQueryOccurrences.Kind.FUNCTION,
+      name, -1, -1, false, 0, Integer.MAX_VALUE, arity, -1, false, false, false, null, -1);
+    final ArrayList<Occurrence> candidates = resolver.candidates(use, resolver.names, true);
+    final Occurrence chosen = use.kind() == XQueryOccurrences.Kind.FUNCTION ?
+      XQueryResolver.choose(use, candidates) : candidates.isEmpty() ? null : candidates.getFirst();
+    if(chosen == null) return null;
+    for(final Declaration declaration : declarations(text)) {
+      if(declaration.pos() == chosen.start()) return declaration;
+    }
+    if(type) {
+      int line = 1;
+      for(int p = 0; p < chosen.start(); p++) if(text[p] == '\n') line++;
+      return new Declaration(chosen.name(), "", chosen.start(), line);
+    }
+    return null;
   }
 
   @Override
   String outline(final byte[] text, final Definition definition,
       final BiFunction<String, String, ArrayList<IOFile>> modules) {
+    if(definition.type()) return null;
     final String name = definition.name();
+    final String location = definition.location();
+    if(location != null) {
+      for(final IOFile file : modules.apply(null, location)) {
+        try {
+          final byte[] source = file.read();
+          final SyntaxXQuery syntax = new SyntaxXQuery();
+          final Declaration declaration = syntax.declaration(source, name, definition.arity());
+          if(declaration == null) continue;
+          return name.startsWith("$") ? syntax.outline(source, declaration.pos()) :
+            string(text, definition.start(), definition.end() - definition.start()) +
+              Signature.get(declaration.args()).args();
+        } catch(final IOException ex) {
+          Util.debug(ex);
+        }
+      }
+      return null;
+    }
     if(!name.startsWith("$")) {
       // functions are outlined if they are called or referenced, even if they are built-in
       final int s = definition.start(), e = definition.end();
-      if(!call(text, e) || Strings.eq(endName(text, s), FUNCTION, RECORD)) return null;
+      final XQueryAnalysis data = analyze(text);
+      final Token before = data == null ? null : data.previous(s);
+      if(!call(text, e) || before != null &&
+          (before.sym() == Sym.FUNCTION || before.sym() == Sym.RECORD)) return null;
       final String called = string(text, s, e - s);
-      final Signature signature = signature(text, called, modules);
-      return signature != null ? called + signature.args() : null;
-    }
-    final String location = definition.location();
-    if(location == null) return definition.found() ? outline(text, definition.pos()) : null;
-
-    // variable of an imported module
-    for(final IOFile file : modules.apply(null, location)) {
-      for(final Declaration declaration : module(file)) {
-        if(declaration.local().equals(name)) {
-          try {
-            return outline(file.read(), declaration.pos());
-          } catch(final IOException ex) {
-            Util.debug(ex);
+      final XQueryNames names = new XQueryNames(data);
+      if(names.unknown(called, s)) return null;
+      Signature signature = null;
+      if(definition.found()) {
+        for(final Declaration declaration : declarations(text)) {
+          if(declaration.pos() == definition.pos()) {
+            signature = Signature.get(declaration.args());
+            break;
           }
         }
       }
+      if(signature == null) signature = signature(called);
+      return signature != null ? called + signature.args() : null;
     }
-    return null;
+    return definition.found() ? outline(text, definition.pos()) : null;
   }
 
   /**
@@ -639,44 +587,26 @@ final class SyntaxXQuery extends SyntaxMarkup {
    * @return binding, or {@code null} if it cannot be determined
    */
   String outline(final byte[] text, final int pos) {
-    final int dollar = skipWsBack(text, pos);
-    reset();
-    if(dollar < 0 || text[dollar] != '$' || !name(text, pos)) return null;
-    // a clause starts with its keyword, a declaration or parameter with the variable
-    final String keyword = endName(text, dollar);
-    final int start = keyword.isEmpty() || VARIABLE.equals(keyword) ? dollar :
-      skipWsBack(text, dollar) + 1 - keyword.length();
-    // the binding ends with the variable name or its type; values are omitted
-    int end = nameEnd;
-    final int as = skipWs(text, end);
-    if(startsWith(text, as, AS) && !XMLToken.isNCChar(cp(text, as + 2))) {
-      end = type(text, skipWs(text, as + 2));
-    }
-    return string(normalize(subtoken(text, start, end)));
-  }
-
-  /**
-   * Returns the end of the sequence type that starts at the specified position.
-   * @param text text
-   * @param pos start position
-   * @return end position
-   */
-  private int type(final byte[] text, final int pos) {
-    int p = name(text, pos) ? nameEnd : pos;
-    // a type may be followed by arguments; a choice of types is parenthesized
-    final int open = skipWs(text, p), tl = text.length;
-    if(open < tl && text[open] == '(') {
-      for(int q = open, depth = 0; q < tl; q++) {
-        if(OPENING.indexOf(text[q]) != -1) {
-          depth++;
-        } else if(CLOSING.indexOf(text[q]) != -1 && --depth == 0) {
-          p = q + 1;
-          break;
+    final XQueryAnalysis data = analyze(text, false);
+    final Token dollar = data.previous(pos);
+    if(dollar == null || dollar.sym() != Sym.DOLLAR) return null;
+    final Token before = data.previous(dollar.start());
+    final int start = before != null && before.kind() == XQueryColors.Kind.KWD &&
+      before.sym() != Sym.VARIABLE && BINDERS.get(before.sym()) ?
+          before.start() : dollar.start();
+    int end = pos;
+    for(final Token item : data.tokens) {
+      if(item.start() == pos) end = item.end();
+      if(item.start() > pos) {
+        if(item.sym() == Sym.AS) {
+          for(final XQueryAnalysis.Construct node : data.constructs) {
+            if(node.sym() == Sym.TypeDeclaration && node.start() == item.start()) end = node.end();
+          }
         }
+        break;
       }
     }
-    // occurrence indicator
-    return p < tl && "?*+".indexOf(text[p]) != -1 ? p + 1 : p;
+    return string(normalize(subtoken(text, start, end)));
   }
 
   /**
@@ -685,30 +615,21 @@ final class SyntaxXQuery extends SyntaxMarkup {
    * @param end end of the name
    * @return result of check
    */
-  private static boolean call(final byte[] text, final int end) {
-    final int ch = cp(text, skipWs(text, end));
-    return ch == '(' || ch == '#';
-  }
-
-  /**
-   * Returns a string of a module import, which is either double- or single-quoted.
-   * @param m matcher of a module import
-   * @param group group of the double-quoted string, followed by the one of the single-quoted string
-   * @return string, or {@code null} if it does not exist
-   */
-  private static String group(final Matcher m, final int group) {
-    return m.group(group) != null ? m.group(group) : m.group(group + 1);
+  private boolean call(final byte[] text, final int end) {
+    final XQueryAnalysis data = analyze(text);
+    final Token next = data == null ? null : data.next(end);
+    return next != null && data.known(end, next.end()) &&
+      (next.sym() == Sym.LPAREN || next.sym() == Sym.HASH);
   }
 
   @Override
   ArrayList<Declaration> imported(final byte[] text,
       final BiFunction<String, String, ArrayList<IOFile>> modules) {
     final ArrayList<Declaration> list = new ArrayList<>();
-    final Matcher m = MODULE_IMPORT.matcher(string(text));
-    while(m.find()) {
-      final String prefix = m.group(1) + ':';
-      for(final IOFile file : modules.apply(group(m, 2), group(m, 4))) {
-        for(final Declaration declaration : module(file)) {
+    for(final Import item : imports(text)) {
+      final String prefix = item.prefix.isEmpty() ? "Q{" + item.uri + '}' : item.prefix + ':';
+      for(final IOFile file : modules.apply(item.uri, item.location)) {
+        for(final Declaration declaration : module(file).declarations) {
           final String local = declaration.local(), name = local.startsWith("$") ?
             '$' + prefix + local.substring(1) : prefix + local;
           list.add(new Declaration(name, declaration.args(), -1, declaration.line()));
@@ -719,25 +640,84 @@ final class SyntaxXQuery extends SyntaxMarkup {
   }
 
   /**
-   * Returns the declarations of a module file, which are cached until the file is changed.
-   * @param file module file
-   * @return declarations
+   * Reads module imports reported by the grammar.
+   * @param text text
+   * @return imports
    */
-  private static ArrayList<Declaration> module(final IOFile file) {
+  private ArrayList<Import> imports(final byte[] text) {
+    final ArrayList<Import> imports = new ArrayList<>();
+    final XQueryAnalysis data = analyze(text, false);
+    String base = null;
+    for(final XQueryAnalysis.Construct node : data.constructs) {
+      if(node.sym() != Sym.BaseURIDecl) continue;
+      for(int t = data.tokenIndex(node.start()); t < data.tokens.length; t++) {
+        final Token item = data.tokens[t];
+        if(item.end() > node.end()) break;
+        if(item.sym() == Sym.STRING_LITERAL) base = literal(text, item.start(), item.end());
+      }
+    }
+    if(base != null) {
+      base = base.replace('\\', '/');
+      if(!IOUrl.isFileURL(base) && IO.get(base) instanceof final IOFile file &&
+          file.isAbsolute()) {
+        final boolean directory = base.endsWith("/");
+        base = file.file().toURI().toString();
+        if(directory && !base.endsWith("/")) base += '/';
+      }
+    }
+    for(final XQueryAnalysis.Construct node : data.constructs) {
+      if(node.sym() != Sym.ModuleImport || !data.known(node.start(), node.end())) continue;
+      String prefix = null, uri = null;
+      final ArrayList<String> locations = new ArrayList<>();
+      for(final Token item : data.tokens) {
+        if(item.start() < node.start()) continue;
+        if(item.end() > node.end()) break;
+        if(item.kind() == XQueryColors.Kind.PFX) {
+          prefix = string(text, item.start(), item.end() - item.start());
+        } else if(item.sym() == Sym.STRING_LITERAL) {
+          final String value = literal(text, item.start(), item.end());
+          if(uri == null) uri = string(normalize(token(value)));
+          else locations.add(value);
+        }
+      }
+      if(uri == null) continue;
+      if(prefix == null) prefix = "";
+      if(locations.isEmpty()) imports.add(new Import(prefix, uri, null));
+      else for(final String location : locations) {
+        if(location.isEmpty()) continue;
+        final String hint = location.replace('\\', '/');
+        imports.add(new Import(prefix, uri, base == null ? hint :
+          UriParser.resolve(base, hint)));
+      }
+    }
+    return imports;
+  }
+
+  /**
+   * Returns cached declarations and namespaces of a module file.
+   * @param file module file
+   * @return module information
+   */
+  private static Imported module(final IOFile file) {
     final String path = file.path();
     final long time = file.timeStamp();
     final Imported cached = MODULES.get(path);
-    if(cached != null && cached.time() == time) return cached.declarations();
+    if(cached != null && cached.time == time) return cached;
 
     ArrayList<Declaration> declarations;
+    XQueryResolver resolver = null;
     try {
-      declarations = new SyntaxXQuery().declarations(file.read());
+      final XQueryAnalysis data = new SyntaxXQuery().analyze(file.read(), false);
+      final XQueryDeclarations declared = new XQueryDeclarations(data);
+      declarations = declared.values;
+      resolver = data.resolver();
     } catch(final IOException ex) {
       Util.debug(ex);
       declarations = new ArrayList<>();
     }
-    MODULES.put(path, new Imported(time, declarations));
-    return declarations;
+    final Imported module = new Imported(time, declarations, resolver);
+    MODULES.put(path, module);
+    return module;
   }
 
   /**
@@ -751,15 +731,16 @@ final class SyntaxXQuery extends SyntaxMarkup {
   private ArrayList<Completion> arguments(final byte[] text, final int last,
       final ArrayList<Declaration> declarations) {
     final ArrayList<Completion> list = new ArrayList<>();
-    final int open = opening(text, last);
-    if(open == -1 || text[open] != '(') return list;
-
-    // a variable is a dynamic call
-    final int before = skipWsBack(text, open);
-    if(!name(text, before) || nameStart > 0 && text[nameStart - 1] == '$') return list;
+    final TextEditor editor = new TextEditor(EditorOptions.DEFAULTS);
+    editor.text(text);
+    editor.pos(last + 1);
+    final TextEditor.Call call = editor.call(this);
+    if(call == null) return list;
+    final Token before = analyze(text).previous(call.start());
+    if(before != null && before.sym() == Sym.DOLLAR) return list;
 
     // built-in functions take precedence, as in the signature popup
-    final String name = string(text, nameStart, nameEnd - nameStart);
+    final String name = string(text, call.start(), call.end() - call.start());
     Signature signature = signature(name);
     if(signature == null) signature = signature(declarations, name);
     if(signature != null) {
@@ -769,72 +750,6 @@ final class SyntaxXQuery extends SyntaxMarkup {
       }
     }
     return list;
-  }
-
-  /**
-   * Returns the position of the innermost unclosed bracket at or before the specified position.
-   * @param text text
-   * @param pos position
-   * @return position, or {@code -1} if there is none
-   */
-  private static int opening(final byte[] text, final int pos) {
-    int depth = 0;
-    for(int p = pos; p >= 0; p--) {
-      final int ch = text[p];
-      if(ch == ')' || ch == ']' || ch == '}') {
-        depth++;
-      } else if(ch == '(' || ch == '[' || ch == '{') {
-        if(depth == 0) return p;
-        depth--;
-      }
-    }
-    return -1;
-  }
-
-  /**
-   * Returns the closest binding of a variable that precedes or contains the specified position.
-   * @param text text
-   * @param pos position of the variable name
-   * @param name variable name
-   * @return position of the bound name, or {@code -1} if none is found
-   */
-  private int binding(final byte[] text, final int pos, final String name) {
-    final byte[] token = token(name);
-    final int nl = token.length;
-    int binding = -1;
-    reset();
-    for(int p = 0; p <= pos; p += cl(text, p)) {
-      color(text, p, p + cl(text, p));
-      if(text[p] != '$' || !code()) continue;
-      final int s = skipWs(text, p + 1), e = s + nl;
-      if(e <= text.length && Arrays.equals(text, s, e, token, 0, nl) && end(text, e) == e &&
-          bound(text, p, e)) binding = s;
-    }
-    return binding;
-  }
-
-  /**
-   * Checks if a variable reference binds the variable.
-   * @param text text
-   * @param dollar position of the dollar sign
-   * @param end end of the variable name
-   * @return result of check
-   */
-  private boolean bound(final byte[] text, final int dollar, final int end) {
-    // assignment ('let $x := ...'), keyword ('for $x in', 'at $p')
-    if(startsWith(text, skipWs(text, end), ":=") || BINDERS.contains(endName(text, dollar)))
-      return true;
-    // parameter of a declared or inline function
-    final int before = skipWsBack(text, dollar);
-    if(before < 0 || text[before] != '(' && text[before] != ',') return false;
-    final int p = opening(text, before);
-    if(p < 0 || text[p] != '(') return false;
-    final String fn = endName(text, p);
-    if(Strings.eq(fn, FUNCTION, FN)) return true;
-    // the name of a declared function may have a prefix
-    int q = nameStart(text, skipWsBack(text, p) + 1);
-    if(q > 0 && text[q - 1] == ':') q = nameStart(text, q - 1);
-    return !fn.isEmpty() && FUNCTION.equals(endName(text, q));
   }
 
   /**
@@ -856,17 +771,14 @@ final class SyntaxXQuery extends SyntaxMarkup {
   }
 
   /**
-   * Returns the name that ends before the specified position.
+   * Returns the keyword before the specified position.
    * @param text text
    * @param pos position
-   * @return name (empty string if the position is preceded by no name)
+   * @return symbol, or {@code -1}
    */
-  private static String endName(final byte[] text, final int pos) {
-    final int p = skipWsBack(text, pos);
-    if(p < 0) return "";
-    final int end = p + cl(text, p), start = nameStart(text, end);
-    // a name that is preceded by a dollar sign is a variable
-    return start == end || prev(text, start) == '$' ? "" : string(text, start, end - start);
+  private int previousKeyword(final byte[] text, final int pos) {
+    final Token token = formatPrevious(prepare(text), pos);
+    return token != null && token.kind() == XQueryColors.Kind.KWD ? token.sym() : -1;
   }
 
   /**
@@ -913,194 +825,99 @@ final class SyntaxXQuery extends SyntaxMarkup {
    */
   private ArrayList<Declaration> scan(final byte[] text, final Context context) {
     final int pos = context.pos;
-    final ArrayList<Declaration> declarations = new ArrayList<>();
-    reset();
-
-    // start and line of the current name, nesting depth of the arguments of an annotation
-    int begin = -1, beginLine = 1, line = 1, scan = INITIAL, depth = 0, module = MODULE_KEYWORD;
-    boolean annotation = false;
-    // names of the open elements, name of the last start tag
-    final TokenList stack = new TokenList();
-    byte[] element = null;
-    // parameter names of the current function, their optionality, and flag for the next parameter
-    final StringList params = new StringList();
-    final BoolList optional = new BoolList();
-    boolean parameter = false, record = false;
-
-    final int tl = text.length;
-    for(int p = 0; p < tl;) {
-      final int cl = cl(text, p), ch = cp(text, p);
-      color(text, p, p + cl);
-
-      if(p == pos) {
-        context.scan = scan;
-        // the mode of a tag is entered by its angle bracket
-        context.mode = ch == '<' ? state[MODE] : modeBefore();
-        context.element = stack.isEmpty() ? null : stack.peek();
-      }
-
-      // a colon continues a name if it separates prefix and local name
-      final boolean code = code(), nc = code && (XMLToken.isNCChar(ch) ||
-        ch == ':' && begin != -1 && XMLToken.isNCStartChar(cp(text, p + cl)));
-      if(nc) {
-        if(begin == -1) {
-          begin = p;
-          beginLine = line;
-        }
-      } else {
-        if(begin != -1) {
-          final String word = string(text, begin, p - begin);
-          if(begin > 0) {
-            final int prev = text[begin - 1];
-            // a dollar sign indicates the declaration or reference of a variable
-            if(prev == '$') {
-              final byte[] var = token('$' + word);
-              if(begin < pos && !context.variables.contains(var) && bound(text, begin - 1, p)) {
-                context.variables.add(var);
-              }
-              // the first variable of a parameter is its name; the others occur in default values
-              if(scan == FUNCTION_PARAMS && parameter && !record) {
-                params.add(word);
-                optional.add(false);
-                parameter = false;
-              }
-            }
-            // a question mark indicates the lookup of a map or array
-            if(prev == '?') context.lookups.add(token(word));
-            // in a start tag, the element name follows the angle bracket
-            if(tag()) {
-              if(prev == '<') {
-                element = token(word);
-                context.elements.add(element);
-              } else {
-                context.attributes.add(token(word));
-              }
-            }
-          }
-          // the module declaration is the first one of a library module
-          if(module != MODULE_DONE) {
-            switch(module) {
-              case MODULE_KEYWORD -> {
-                // the words of a version declaration are skipped
-                if(MODULE.equals(word)) {
-                  module = MODULE_NAMESPACE;
-                } else if(!Strings.eq(word, XQUERY, VERSION, ENCODING)) {
-                  module = MODULE_DONE;
-                }
-              }
-              case MODULE_NAMESPACE -> module = NAMESPACE.equals(word) ? MODULE_PREFIX :
-                MODULE_DONE;
-              default -> {
-                context.prefix = word;
-                module = MODULE_DONE;
-              }
-            }
-          }
-          switch(scan) {
-            case OUTSIDE, INITIAL -> {
-              if(DECLARE.equals(word)) {
-                scan = DECLARED;
-                depth = 0;
-              } else {
-                scan = OUTSIDE;
-              }
-            }
-            case DECLARED -> {
-              // the name and the arguments of an annotation are no prolog keywords
-              if(annotation || depth > 0) {
-                annotation = false;
-              } else if(FUNCTION.equals(word)) {
-                scan = FUNCTION_NAME;
-              } else if(VARIABLE.equals(word)) {
-                scan = VARIABLE_NAME;
-              } else if(RECORD.equals(word)) {
-                scan = RECORD_NAME;
-              } else if(TYPE.equals(word)) {
-                scan = TYPE_NAME;
-              } else if(DEFAULT.equals(word)) {
-                scan = DEFAULTED;
-              } else if(!UPDATING.equals(word)) {
-                scan = OUTSIDE;
-              }
-            }
-            case DEFAULTED -> scan = OUTSIDE;
-            case TYPE_NAME -> {
-              context.types.add(token(word));
-              scan = OUTSIDE;
-            }
-            case FUNCTION_PARAMS -> {
-              // the words of a parameter list are names, types and keywords
-              if(record && parameter && depth == 1 && text[begin - 1] != '%') {
-                // the first word of a field declaration is its name, unless it is an annotation
-                params.add(word);
-                optional.add(false);
-                parameter = false;
-              }
-            }
-            default -> {
-              if(scan == FUNCTION_NAME || scan == RECORD_NAME) {
-                // the parameter names are collected until the list is closed
-                declarations.add(new Declaration(word, "()", begin, beginLine));
-                record = scan == RECORD_NAME;
-                scan = FUNCTION_PARAMS;
-                params.reset();
-                optional.reset();
-                depth = 0;
-              } else {
-                declarations.add(new Declaration('$' + word, "", begin, beginLine));
-                scan = OUTSIDE;
-              }
-            }
-          }
-          begin = -1;
-        }
-        if(code && scan == DECLARED) {
-          if(ch == '%') annotation = true;
-          else if(ch == '(') depth++;
-          else if(ch == ')' && depth > 0) depth--;
-        } else if(code && scan == FUNCTION_PARAMS) {
-          // types and default values may be parenthesized: only the outermost list is relevant
-          if(ch == '(') {
-            parameter = ++depth == 1;
-          } else if(ch == ',') {
-            parameter = depth == 1;
-          } else if(ch == ':' && p + cl < tl && text[p + cl] == '=' && !params.isEmpty()) {
-            // a default value makes the last parameter optional
-            optional.set(params.size() - 1, true);
-          } else if(ch == ')' && depth > 0 && --depth == 0) {
-            // the declaration adopts the collected parameter names
-            final Declaration decl = declarations.getLast();
-            // records are types with fields
-            if(record) {
-              context.types.add(token(decl.name()));
-              for(final String field : params) context.fields.add(token(field));
-            }
-            declarations.set(declarations.size() - 1, new Declaration(decl.name(),
-              Signature.args(params, optional), decl.pos(), decl.line()));
-            parameter = false;
-            scan = OUTSIDE;
-          }
-        }
-        if(code && ch == ';') {
-          // a semicolon ends a declaration: a new one may follow, its variables are out of scope
-          scan = INITIAL;
-          if(p < pos) context.variables.clear();
-        } else if(code && scan == INITIAL && !ws(ch)) {
-          // an expression was started: no declaration can follow
-          scan = OUTSIDE;
-        }
-      }
-      openElements(stack, text, p, element);
-
-      if(ch == '\n') line++;
-      p += cl;
+    final XQueryAnalysis current = analyze(text);
+    if(current == null) {
+      context.mode = XQueryColors.leadingComment(text, pos) ? COMMENT : XQueryAnalysis.UNKNOWN;
+      return new ArrayList<>();
     }
-    if(pos >= tl) {
-      context.scan = scan;
-      context.mode = state[MODE];
-      context.element = stack.isEmpty() ? null : stack.peek();
+    final XQueryAnalysis data = current.prefix(pos, MAX_ANALYSIS);
+    final TokenList elements = new TokenList();
+    final HashMap<Integer, XQueryAnalysis.Tag> heads = new HashMap<>();
+    context.mode = pos <= 0 ? CODE : data.mode(pos);
+    context.before = pos <= 0 ? CODE : data.mode(back(text, pos));
+    for(final XQueryAnalysis.Tag head : data.tags) {
+      if(head.nameEnd() > text.length || head.start() >= data.error &&
+          !data.known(head.start(), head.end())) continue;
+      heads.put(head.end(), head);
+      context.elements.add(substring(text, head.start() + 1, head.nameEnd()));
+      if(pos == head.start() || context.mode == XQueryAnalysis.UNKNOWN &&
+          head.start() <= pos && pos <= head.end()) context.mode = TAG;
     }
-    return declarations;
+    final HashSet<Integer> bindings = new HashSet<>();
+    for(final XQueryAnalysis.Construct node : data.constructs) {
+      if(node.end() > text.length || node.start() >= data.error &&
+          !data.known(node.start(), node.end())) continue;
+      if(node.sym() == Sym.VarName || node.sym() == Sym.VarNameAndType) {
+        bindings.add(node.start());
+      }
+      if(node.sym() == Sym.AttributeName) {
+        context.attributes.add(substring(text, node.start(), node.end()));
+      } else if(node.sym() == Sym.DirAttributeValue && context.mode == TAG &&
+          node.start() <= pos && pos < node.end()) {
+        context.mode = data.mode(pos);
+      }
+    }
+    final XQueryDeclarations declared = new XQueryDeclarations(data);
+    for(final byte[] type : declared.types) context.types.add(type);
+    for(final byte[] field : declared.fields) context.fields.add(field);
+    context.prefix = declared.prefix;
+    context.prolog = declared.prolog(pos);
+    boolean captured = false, endTag = false, binding = false;
+    Token previous = null;
+    for(final Token item : data.tokens) {
+      final int start = item.start(), end = item.end(), sym = item.sym();
+      if(start >= text.length) break;
+      if(!captured && end > pos) {
+        context.element = elements.isEmpty() ? null : elements.peek();
+        context.previous = previous;
+        if(endTag) context.mode = ETAG;
+        captured = true;
+      }
+      if(sym == Sym.END_TAG_OPEN &&
+          (start < current.error || current.known(start, end))) {
+        endTag = true;
+      }
+      if(sym == Sym.GREATER) {
+        final XQueryAnalysis.Tag head = heads.get(start);
+        if(head != null) elements.add(substring(text, head.start() + 1, head.nameEnd()));
+        else if(endTag && !elements.isEmpty()) elements.pop();
+        endTag = false;
+      }
+      final boolean code = data.known(start, end) && data.mode(start) == CODE &&
+        data.mode(end) == CODE;
+      if(!code) {
+        previous = item;
+        continue;
+      }
+      if(sym == Sym.DOLLAR) {
+        binding = bindings.contains(start) || declared.parameters.contains(start) ||
+          previous != null && previous.kind() == XQueryColors.Kind.KWD &&
+          BINDERS.get(previous.sym());
+      }
+      if(XMLToken.isNCStartChar(cp(text, start)) &&
+          item.kind() != XQueryColors.Kind.STR && item.kind() != XQueryColors.Kind.CMT) {
+        final String word = string(text, start, end - start);
+        final int prev = previous == null ? -1 : previous.sym();
+        if(prev == Sym.DOLLAR && data.known(previous.start(), end) && start <= pos && binding) {
+          if(start < pos) context.variables.add(token('$' + word));
+        }
+        if(prev == Sym.QUESTION && previous.end() == start) context.lookups.add(token(word));
+      }
+      if(sym == Sym.SEMICOLON && start < pos) {
+        context.variables.clear();
+      }
+      previous = item;
+    }
+    if(!captured) {
+      context.element = elements.isEmpty() ? null : elements.peek();
+      context.previous = previous;
+      if(endTag) context.mode = ETAG;
+    }
+    for(final XQueryAnalysis.Construct node : data.constructs) {
+      if(node.sym() == Sym.TypeDeclaration && context.previous != null &&
+          node.end() == context.previous.end()) context.type = true;
+    }
+    return declared.values;
   }
 
   @Override
@@ -1120,17 +937,17 @@ final class SyntaxXQuery extends SyntaxMarkup {
     if(tag()) return super.indent(text, pos, last, start, mode, newlines, previous);
 
     final boolean code = mode == CODE;
-    final String name = startName(text, pos);
-    final int type = RETURN.equals(name) ? FINAL : clause(text, pos, name) ? CLAUSE : NONE;
+    final int name = keyword(text, pos);
+    final int type = name == Sym.RETURN ? FINAL : clause(text, pos) ? CLAUSE : NONE;
     final int ref = previous.reference(), branches = previous.branches();
     // the commas of a clause separate its own operands, not the operands of an enclosing list
     final boolean separates = type != CLAUSE;
     // the branches of a switch expression are indented alike, their results by one more level
-    if(Strings.eq(name, CASE, DEFAULT)) {
+    if(name == Sym.CASE || name == Sym.DEFAULT) {
       final int header = header(text, last, previous);
       final int level = header != -1 ? header : branches;
       if(level != -1) {
-        final boolean result = lineKeywords(text, pos).contains(RETURN);
+        final boolean result = lineKeyword(text, pos, Sym.RETURN);
         return new Indent(level, level, result ? NONE : BRANCH, true, level);
       }
     }
@@ -1139,32 +956,41 @@ final class SyntaxXQuery extends SyntaxMarkup {
     // a conditional branch is aligned with a preceding branch or condition that starts a line
     // (or closes its operand); otherwise, it continues the preceding line, unless that line
     // continues a branch
-    if(newlines == 1 && Strings.eq(name, THEN, ELSE)) {
-      final String first = startName(text, start);
-      final boolean aligned = IF.equals(first) && ELSE.equals(name) ||
-        Strings.eq(first, THEN, ELSE) || CLOSING.indexOf(cp(text, start)) != -1;
+    if(newlines == 1 && (name == Sym.THEN || name == Sym.ELSE)) {
+      final int first = keyword(text, start);
+      final Token token = formatToken(prepare(text), start);
+      final boolean aligned = first == Sym.IF && name == Sym.ELSE ||
+        first == Sym.THEN || first == Sym.ELSE || token != null && switch(token.sym()) {
+          case Sym.RPAREN, Sym.RBRACKET, Sym.RBRACE -> true;
+          default -> false;
+        };
       final int extra = previous.extra();
       return indent(aligned ? extra : extra > ref ? ref : ref + 1, ref, previous.type(), separates,
         previous);
     }
     // the operands of a logical expression that starts in the first line of a bracket are aligned
+    final int keyword = previousKeyword(text, last);
     if(code && newlines == 1 && start != -1 && previous.extra() <= ref &&
-        Strings.eq(endName(text, last), AND, OR)) {
-      final int before = skipWsBack(text, start);
-      if(OPENING.indexOf(cp(text, before)) != -1 ||
-          Strings.eq(endName(text, before + 1), AND, OR))
+        (keyword == Sym.AND || keyword == Sym.OR)) {
+      final Token before = formatPrevious(prepare(text), start);
+      if(before != null && (switch(before.sym()) {
+        case Sym.LPAREN, Sym.LBRACKET, Sym.LBRACE -> true;
+        default -> false;
+      } || before.kind() == XQueryColors.Kind.KWD &&
+          (before.sym() == Sym.AND || before.sym() == Sym.OR)))
         return indent(previous.extra(), ref, previous.type(), separates, previous);
     }
     // a clause continuation opens a new baseline; a non-clause continuation is transparent and
     // preserves the clause context, so that a following clause stays aligned with the continued one
-    if(continued(text, pos, name, last, start, code, newlines)) return type != NONE ?
+    if(continued(text, pos, last, start, code || mode == COMMENT, newlines)) return type != NONE ?
       indent(ref + 1, ref + 1, type, separates, previous) :
       indent(ref + 1, ref, previous.type(), separates, previous);
     // consecutive clauses are indented alike
     if(type != NONE && previous.type() == CLAUSE)
       return indent(ref, ref, type, separates, previous);
     // further operands of a clause are indented; the clause remains the reference
-    if(code && prev(text, last) == ',' && previous.type() == CLAUSE)
+    final Token before = formatPrevious(prepare(text), last);
+    if(code && before != null && before.sym() == Sym.COMMA && previous.type() == CLAUSE)
       return indent(ref + 1, ref, CLAUSE, false, previous);
     return indent(0, 0, type, separates, previous);
   }
@@ -1173,23 +999,21 @@ final class SyntaxXQuery extends SyntaxMarkup {
    * Checks if a line starts with a clause that is followed by further clauses.
    * @param text text
    * @param pos start of the line
-   * @param name name at the start of the line
    * @return result of check
    */
-  private boolean clause(final byte[] text, final int pos, final String name) {
-    if(!CLAUSES.contains(name)) return false;
-    // names of record fields, functions, steps and map keys
-    final int p = skipWs(text, pos + name.length()), ch = cp(text, p);
-    if(":,)=/[?".indexOf(ch) != -1 || ch == '(' && !WHERE.equals(name) ||
-        AS.equals(startName(text, p))) return false;
-    // a FLWOR expression that ends in the same line (each 'for' and 'let' has its 'return')
-    if(!Strings.eq(name, FOR, LET)) return true;
-    int open = 0;
-    for(final String keyword : lineKeywords(text, pos)) {
-      if(Strings.eq(keyword, FOR, LET)) open++;
-      else if(RETURN.equals(keyword)) open--;
-    }
-    return open > 0;
+  private boolean clause(final byte[] text, final int pos) {
+    final XQueryAnalysis data = prepare(text);
+    final Token token = formatToken(data, pos);
+    if(token == null || token.kind() != XQueryColors.Kind.KWD) return false;
+    return switch(token.sym()) {
+      case Sym.FOR, Sym.LET -> {
+        final XQueryAnalysis.Construct scope = data.construct(Sym.FLWORExpr, pos);
+        final int nl = indexOf(text, '\n', pos);
+        yield scope == null || scope.end() >= (nl == -1 ? text.length : nl);
+      }
+      case Sym.COUNT, Sym.GROUP, Sym.ORDER, Sym.STABLE, Sym.WHERE, Sym.WINDOW -> true;
+      default -> false;
+    };
   }
 
   /**
@@ -1211,33 +1035,89 @@ final class SyntaxXQuery extends SyntaxMarkup {
    * Checks if a line continues the expression of the previous one.
    * @param text text
    * @param pos start of the line
-   * @param name name at the start of the line
    * @param last position after the last character of the previous line
    * @param start position of the first character of the previous line
    * @param code indicates if the previous line ends with code
    * @param newlines number of line breaks between the two lines
    * @return result of check
    */
-  private boolean continued(final byte[] text, final int pos, final String name, final int last,
+  private boolean continued(final byte[] text, final int pos, final int last,
       final int start, final boolean code, final int newlines) {
+    final XQueryAnalysis data = prepare(text);
+    final Token first = formatToken(data, pos), before = formatPrevious(data, last);
+    if(first == null) return false;
     // annotations continue a declaration
-    if(cp(text, pos) == '%') return true;
+    if(first.sym() == Sym.PERCENT_SIGN) return true;
     if(newlines != 1 || !code) return false;
     // an operator at the start of the line continues the preceding expression
-    if(INFIX.contains(name) || LEADING.indexOf(cp(text, pos)) != -1) return true;
+    if(infix(first) || switch(first.sym()) {
+      case Sym.EQUALS, Sym.PLUS, Sym.BAR, Sym.BAR2, Sym.BANG, Sym.NOT_EQUALS,
+           Sym.FAT_ARROW, Sym.LOOKUP_ARROW -> true;
+      default -> false;
+    }) return true;
     // a predicate continues the preceding operand
-    if(cp(text, pos) == '[' && operand(text, pos)) return true;
+    if(data.construct(Sym.Predicate, pos) != null) return true;
     // the conditions of a window clause continue the clause
-    if(Strings.eq(name, START, END, ONLY)) {
-      final int p = skipWs(text, pos + name.length());
-      if(cp(text, p) == '$' || Strings.eq(startName(text, p), AT, WHEN, PREVIOUS, NEXT, END))
-        return true;
-    }
-    if(OPERATORS.indexOf(cp(text, skipWsBack(text, last))) != -1) return true;
-    final String keyword = endName(text, last);
+    if(data.construct(Sym.WindowStartCondition, pos) != null ||
+        data.construct(Sym.WindowEndCondition, pos) != null) return true;
+    if(before == null) return false;
+    if(switch(before.sym()) {
+      case Sym.EQUALS, Sym.NOT_EQUALS, Sym.PLUS, Sym.MINUS, Sym.LESS, Sym.LESS2,
+           Sym.LESS_EQUAL, Sym.GREATER, Sym.GREATER2, Sym.GREATER_EQUAL, Sym.BAR, Sym.BAR2,
+           Sym.BANG, Sym.SLASH, Sym.SLASH2, Sym.ASSIGN, Sym.FAT_ARROW, Sym.THIN_ARROW,
+           Sym.LOOKUP_ARROW, Sym.MAPPING_ARROW -> true;
+      default -> false;
+    }) return true;
     // a conditional expression that ends with 'else' is a guard: the alternative is not indented
-    if(ELSE.equals(keyword) && IF.equals(startName(text, start))) return false;
-    return DANGLING.contains(keyword);
+    if(before.sym() == Sym.ELSE && keyword(text, start) == Sym.IF) return false;
+    return infix(before) || before.kind() == XQueryColors.Kind.KWD && switch(before.sym()) {
+      case Sym.AS, Sym.CASE, Sym.DEFAULT, Sym.ELSE, Sym.IN, Sym.OF, Sym.RETURN, Sym.SATISFIES,
+           Sym.THEN, Sym.WHERE, Sym.WITH -> true;
+      default -> false;
+    };
+  }
+
+  /**
+   * Checks for an operator keyword that continues an operand.
+   * @param token terminal
+   * @return result of check
+   */
+  private static boolean infix(final Token token) {
+    return token.kind() == XQueryColors.Kind.KWD && switch(token.sym()) {
+      case Sym.AND, Sym.BUT, Sym.CAST, Sym.CASTABLE, Sym.DIV, Sym.EXCEPT, Sym.IDIV,
+           Sym.INSTANCE, Sym.INTERSECT, Sym.MOD, Sym.OR, Sym.OTHERWISE, Sym.TO, Sym.TREAT,
+           Sym.UNION, Sym.UPDATE, Sym.EQ, Sym.NE, Sym.LT, Sym.LE, Sym.GT, Sym.GE,
+           Sym.IS, Sym.IS_NOT, Sym.PRECEDES, Sym.PRECEDES_OR_IS, Sym.FOLLOWS,
+           Sym.FOLLOWS_OR_IS -> true;
+      default -> false;
+    };
+  }
+
+  /**
+   * Returns a known terminal with the original input's grammatical role.
+   * @param data analysis
+   * @param pos position
+   * @return terminal, or {@code null}
+   */
+  private static Token formatToken(final XQueryAnalysis data, final int pos) {
+    final Token token = data.at(pos);
+    if(token == null || token.start() != pos || !data.known(token.start(), token.end()))
+      return null;
+    final XQueryColors.Kind kind = data.kind(pos);
+    return kind == token.kind() ? token :
+      new Token(token.sym(), token.start(), token.end(), kind);
+  }
+
+  /**
+   * Returns the previous terminal in known code.
+   * @param data analysis
+   * @param pos position
+   * @return terminal, or {@code null}
+   */
+  private static Token formatPrevious(final XQueryAnalysis data, final int pos) {
+    final Token token = data.previous(pos);
+    return token == null || data.mode(token.start()) != CODE || data.mode(token.end()) != CODE ?
+      null : formatToken(data, token.start());
   }
 
   /**
@@ -1249,63 +1129,54 @@ final class SyntaxXQuery extends SyntaxMarkup {
    * @return additional levels of the branches ({@code -1}: no header)
    */
   private int header(final byte[] text, final int last, final Indent previous) {
-    int p = skipWsBack(text, last);
-    final boolean braces = cp(text, p) == '{';
-    if(braces) p = skipWsBack(text, p);
-    if(cp(text, p) != ')') return -1;
-    // skip the operand
-    for(int depth = 0; p >= 0; p = back(text, p)) {
-      final int ch = cp(text, p);
-      if(ch == ')') depth++;
-      else if(ch == '(' && --depth == 0) break;
-    }
-    // the name may have a prefix (function call)
-    p = skipWsBack(text, p);
-    if(p < 0 || !XMLToken.isNCChar(cp(text, p)) || !name(text, p) ||
-        !Strings.eq(string(text, nameStart, nameEnd - nameStart), SWITCH, TYPESWITCH)) return -1;
-    // braces indent the branches by themselves
-    return braces ? 0 : previous.extra() + 1;
-  }
-
-  /**
-   * Returns the keywords and other names of the rest of a line.
-   * @param text text
-   * @param pos position
-   * @return names
-   */
-  private static ArrayList<String> lineKeywords(final byte[] text, final int pos) {
-    // strings, comments and variable names are skipped
-    final ArrayList<String> list = new ArrayList<>();
-    final int nl = indexOf(text, '\n', pos), end = nl == -1 ? text.length : nl;
-    for(int p = pos; p < end;) {
-      final int ch = cp(text, p);
-      if(ch == '\'' || ch == '"' || ch == '`') {
-        p++;
-        while(p < end && text[p] != ch) p++;
-        p++;
-      } else if(ch == '(' && cp(text, p + 1) == ':') {
-        p += 2;
-        while(p < end && !(text[p] == ':' && cp(text, p + 1) == ')')) p++;
-        p += 2;
-      } else if(XMLToken.isNCStartChar(ch)) {
-        final int s = p;
-        p = end(text, p);
-        if(prev(text, s) != '$') list.add(string(text, s, p - s));
-      } else {
-        p += cl(text, p);
+    final XQueryAnalysis data = prepare(text);
+    Token end = formatPrevious(data, last);
+    if(end == null) return -1;
+    final boolean braces = end.sym() == Sym.LBRACE;
+    if(braces) end = formatPrevious(data, end.start());
+    if(end == null || end.sym() != Sym.RPAREN) return -1;
+    for(int t = data.tokenIndex(end.end()) - 1, depth = 0; t >= 0; t--) {
+      final Token token = data.tokens[t];
+      if(token.sym() == Sym.RPAREN) depth++;
+      else if(token.sym() == Sym.LPAREN && --depth == 0) {
+        final Token name = formatPrevious(data, token.start());
+        if(name != null && name.kind() == XQueryColors.Kind.KWD &&
+            (name.sym() == Sym.SWITCH || name.sym() == Sym.TYPESWITCH) &&
+            data.known(name.start(), end.end())) return braces ? 0 : previous.extra() + 1;
+        break;
       }
     }
-    return list;
+    return -1;
   }
 
   /**
-   * Returns the name that starts at the specified position.
+   * Checks for a keyword in the rest of a line.
    * @param text text
    * @param pos position
-   * @return name, or an empty string if no name starts at the position
+   * @param sym keyword symbol
+   * @return result of check
    */
-  private String startName(final byte[] text, final int pos) {
-    return name(text, pos) && nameStart == pos ? string(text, nameStart, nameEnd - nameStart) : "";
+  private boolean lineKeyword(final byte[] text, final int pos, final int sym) {
+    final int nl = indexOf(text, '\n', pos), end = nl == -1 ? text.length : nl;
+    final XQueryAnalysis data = prepare(text);
+    for(int t = data.tokenIndex(pos); t < data.tokens.length; t++) {
+      final Token token = data.tokens[t];
+      if(token.start() >= end) break;
+      if(token.start() >= pos && token.sym() == sym && keyword(text, token.start()) == sym)
+        return true;
+    }
+    return false;
+  }
+
+  /**
+   * Returns the keyword at the specified position.
+   * @param text text
+   * @param pos position
+   * @return symbol, or {@code -1}
+   */
+  private int keyword(final byte[] text, final int pos) {
+    final Token token = formatToken(prepare(text), pos);
+    return token != null && token.kind() == XQueryColors.Kind.KWD ? token.sym() : -1;
   }
 
   @Override
@@ -1321,26 +1192,32 @@ final class SyntaxXQuery extends SyntaxMarkup {
   }
 
   @Override
-  String padded() {
-    // array constructors (square brackets that follow no operand)
-    return "[";
+  boolean padded(final byte[] text, final int pos) {
+    final XQueryAnalysis data = prepare(text);
+    return data.kind(pos) != XQueryColors.Kind.STR &&
+      data.construct(Sym.SquareArrayConstructor, pos) != null;
   }
 
   @Override
   boolean wrappable(final byte[] text, final int pos, final boolean spans) {
     // conditions keep their lines, unless they start in a new line
-    final String name = endName(text, pos);
-    if(Strings.eq(name, IF, SWITCH, TYPESWITCH, WHILE)) return spans && newline(text, pos + 1);
+    final int name = previousKeyword(text, pos);
+    if(name == Sym.IF || name == Sym.SWITCH || name == Sym.TYPESWITCH || name == Sym.WHILE)
+      return spans && newline(text, pos + 1);
     // the parameters of inline functions are only wrapped if they span lines (the bodies are)
-    return spans || !Strings.eq(name, FN, FUNCTION) ||
-      prev(text, skipWsBack(text, pos) + 1 - name.length()) == ':';
+    return spans || name != Sym.FN && name != Sym.FUNCTION;
   }
 
   @Override
   boolean boundarySpace(final byte[] text) {
-    // all occurrences are checked: the first one may be part of a comment or a string
-    for(int p = indexOf(text, BOUNDARY); p != -1; p = indexOf(text, BOUNDARY, p + 1)) {
-      if(startsWith(text, skipWs(text, p + BOUNDARY.length), "preserve")) return false;
+    final XQueryAnalysis data = prepare(text);
+    for(final XQueryAnalysis.Construct node : data.constructs) {
+      if(node.sym() != Sym.BoundarySpaceDecl || !data.known(node.start(), node.end())) continue;
+      for(int t = data.tokenIndex(node.start()); t < data.tokens.length; t++) {
+        final Token token = data.tokens[t];
+        if(token.start() >= node.end()) break;
+        if(token.sym() == Sym.PRESERVE) return false;
+      }
     }
     return true;
   }
@@ -1349,15 +1226,29 @@ final class SyntaxXQuery extends SyntaxMarkup {
    * Declarations of an imported module.
    * @param time timestamp of the module file
    * @param declarations declarations
+   * @param resolver navigation index ({@code null}: unreadable module)
    */
-  private record Imported(long time, ArrayList<Declaration> declarations) { }
+  private record Imported(long time, ArrayList<Declaration> declarations,
+      XQueryResolver resolver) { }
+
+  /**
+   * Module import.
+   * @param prefix namespace prefix
+   * @param uri namespace URI
+   * @param location module location, or {@code null}
+   */
+  private record Import(String prefix, String uri, String location) { }
 
   /** Names and states that are collected by a text scan for a code completion. */
   private static final class Context {
-    /** Start of the completed string ({@code -1} if no completion is requested). */
+    /** Start of the completed string. */
     private final int pos;
     /** Names of the variables in scope. */
     private final TokenSet variables = new TokenSet();
+    /** Last terminal before the completion position. */
+    private Token previous;
+    /** A sequence type ends at the previous terminal. */
+    private boolean type;
     /** Names of all lookups. */
     private final TokenSet lookups = new TokenSet();
     /** Names of declared types and records. */
@@ -1370,10 +1261,12 @@ final class SyntaxXQuery extends SyntaxMarkup {
     private final TokenSet attributes = new TokenSet();
     /** Namespace prefix of a library module. */
     private String prefix = "";
-    /** Declaration scan state at the completion position. */
-    private int scan = OUTSIDE;
+    /** Prolog context at the completion position. */
+    private Prolog prolog = Prolog.OUTSIDE;
     /** Highlighting mode at the completion position. */
     private int mode = CODE;
+    /** Context before the character at the completion boundary. */
+    private int before = CODE;
     /** Name of the innermost element that is open at the completion position (can be
      * {@code null}). */
     private byte[] element;

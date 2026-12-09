@@ -618,20 +618,26 @@ public final class TextEditor {
 
   /**
    * Jumps to a matching bracket. Brackets in strings, comments and element content are ignored.
-   * @param syntax syntax highlighter
+   * @param source syntax highlighter
    * @return new caret position
    */
-  int bracket(final Syntax syntax) {
-    // the highlighter is a forward-only lexer: pair all brackets in a single pass
+  int bracket(final Syntax source) {
+    final Syntax syntax = source.navigation(text);
+    if(syntax == null || !syntax.known(pos(), pos())) return pos();
     syntax.reset();
     final IntList positions = new IntList();
     final int caret = pos(), tl = size();
 
     for(int p = 0; p < tl; p += cl(text, p)) {
+      if(!syntax.known(p, p + cl(text, p))) {
+        positions.reset();
+        if(p >= caret) return caret;
+        continue;
+      }
       syntax.color(text, p, p + cl(text, p));
       final int cp = cp(text, p);
-      final boolean code = syntax.code();
       final int opening = Syntax.OPENING.indexOf(cp), closing = Syntax.CLOSING.indexOf(cp);
+      final boolean code = syntax.codeCharacter(cp);
       // the caret is on no bracket, or on one that is no code: jump to the enclosing bracket
       if(p == caret && (!code || opening == -1 && closing == -1)) break;
       if(!code) continue;
@@ -662,11 +668,12 @@ public final class TextEditor {
 
   /**
    * Returns the function call that encloses the caret.
-   * @param syntax syntax highlighter
+   * @param source syntax highlighter
    * @return function call, or {@code null} if the caret is enclosed by none
    */
-  Call call(final Syntax syntax) {
-    // the highlighter is a forward-only lexer: scan the text before the caret in a single pass
+  Call call(final Syntax source) {
+    final Syntax syntax = source.navigation(text);
+    if(syntax == null || !syntax.known(pos(), pos())) return null;
     syntax.reset();
     final IntList positions = new IntList(), arguments = new IntList(), starts = new IntList();
     final BoolList keywords = new BoolList();
@@ -674,15 +681,24 @@ public final class TextEditor {
 
     for(int p = 0; p < caret; p += cl(text, p)) {
       final int cl = cl(text, p);
+      if(!syntax.known(p, p + cl)) {
+        positions.reset();
+        arguments.reset();
+        starts.reset();
+        keywords.reset();
+        continue;
+      }
       syntax.color(text, p, p + cl);
-      if(!syntax.code()) continue;
       final int cp = cp(text, p);
-      if(Syntax.OPENING.indexOf(cp) != -1) {
+      final boolean opening = Syntax.OPENING.indexOf(cp) != -1;
+      final boolean closing = Syntax.CLOSING.indexOf(cp) != -1;
+      if(!syntax.codeCharacter(cp)) continue;
+      if(opening) {
         positions.add(p);
         arguments.add(0);
         starts.add(p + cl);
         keywords.add(false);
-      } else if(Syntax.CLOSING.indexOf(cp) != -1) {
+      } else if(closing) {
         if(!positions.isEmpty()) {
           positions.pop();
           arguments.pop();
@@ -704,7 +720,7 @@ public final class TextEditor {
     final int e = positions.peek();
     int s = e;
     while(s > 0 && nameChar(text[s - 1])) --s;
-    return s < e ? new Call(s, e, keywords.peek() ? -1 : arguments.peek(),
+    return s < e && syntax.known(s, e) ? new Call(s, e, keywords.peek() ? -1 : arguments.peek(),
       keyword(starts.peek(), caret)) : null;
   }
 
@@ -1997,11 +2013,13 @@ public final class TextEditor {
 
   /**
    * Splits the selected lines, or the line with the caret, if they exceed the line margin.
-   * @param syntax syntax highlighter
+   * @param source syntax highlighter
    * @return {@code true} if text has changed
    */
-  boolean splitLines(final Syntax syntax) {
+  boolean splitLines(final Syntax source) {
     final int ls = bol(caret().min()), le = eol(linesEnd());
+    final Syntax syntax = source.navigation(text);
+    if(syntax == null || !syntax.known(ls, le)) return false;
     final int margin = Math.max(1, opts.get(GUIOptions.MARGIN));
 
     // lines are only split at whitespace in code: strings and comments are preserved
@@ -2095,12 +2113,14 @@ public final class TextEditor {
 
   /**
    * Returns the name or the bracket that encloses the selection or the caret.
-   * @param syntax syntax highlighter
+   * @param source syntax highlighter
    * @return start and end of the enclosing range, or {@code null} if the whole text is selected
    */
-  int[] enclosing(final Syntax syntax) {
+  int[] enclosing(final Syntax source) {
     final Caret c = caret();
     final int s = c.min(), e = c.max(), tl = size();
+    final Syntax syntax = source.navigation(text);
+    if(syntax == null || !syntax.known(s, e)) return null;
 
     // name at the caret, or extended name of a selected name
     boolean name = true;
@@ -2109,17 +2129,22 @@ public final class TextEditor {
       int ns = s, ne = e;
       while(ns > 0 && nameChar(text[ns - 1])) ns--;
       while(ne < tl && nameChar(text[ne])) ne++;
-      if(ns < s || ne > e) return new int[] { ns, ne };
+      if((ns < s || ne > e) && syntax.known(ns, ne)) return new int[] { ns, ne };
     }
 
     // enclosing brackets: the innermost pair is closed first
     syntax.reset();
     final IntList positions = new IntList();
     for(int p = 0; p < tl; p += cl(text, p)) {
+      if(!syntax.known(p, p + cl(text, p))) {
+        positions.reset();
+        continue;
+      }
       syntax.color(text, p, p + cl(text, p));
-      if(!syntax.code()) continue;
       final int cp = cp(text, p), closing = Syntax.CLOSING.indexOf(cp);
-      if(Syntax.OPENING.indexOf(cp) != -1) {
+      final boolean opening = Syntax.OPENING.indexOf(cp) != -1;
+      if(!syntax.codeCharacter(cp)) continue;
+      if(opening) {
         positions.add(p);
       } else if(closing != -1 && !positions.isEmpty() &&
           Syntax.OPENING.indexOf(cp(text, positions.peek())) == closing) {
@@ -2133,7 +2158,7 @@ public final class TextEditor {
         if(encloses(o, p + 1, s, e)) return new int[] { o, p + 1 };
       }
     }
-    return s == 0 && e == tl ? null : new int[] { 0, tl };
+    return s == 0 && e == tl || !syntax.known(0, tl) ? null : new int[] { 0, tl };
   }
 
   /**
@@ -2141,8 +2166,10 @@ public final class TextEditor {
    * @param syntax syntax highlighter
    */
   void expandSelection(final Syntax syntax) {
+    final Syntax context = syntax.navigation(text);
+    if(context == null || !context.known(caret().min(), caret().max())) return;
     singleCaret();
-    final int[] range = enclosing(syntax);
+    final int[] range = enclosing(context);
     if(range == null) return;
     if(!expanded()) expanded.reset();
     final boolean sel = isSelected();

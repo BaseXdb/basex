@@ -20,6 +20,7 @@ import org.basex.gui.listener.*;
 import org.basex.gui.text.SearchBar.*;
 import org.basex.gui.text.TextEditor.*;
 import org.basex.io.*;
+import org.basex.query.util.*;
 import org.basex.util.*;
 import org.basex.util.list.*;
 
@@ -56,6 +57,8 @@ public class TextPanel extends BaseXPanel {
   private final CompletionPopup completion;
   /** Proposals of the current code completion, ordered by relevance (initially empty). */
   private ArrayList<ArrayList<Completion>> proposals = new ArrayList<>();
+  /** Completion request waiting for analysis (can be {@code null}). */
+  private CompletionRequest completionRequest;
   /** Popup with the signature of the current function call. */
   private final SignaturePopup signature;
   /** Name of the call with the resolved signature (can be {@code null}: none). */
@@ -205,6 +208,7 @@ public class TextPanel extends BaseXPanel {
 
     // the antialiasing option applies to the texts of the main window
     rend = new TextRenderer(editor, scroll, hscroll, editable, win.dialog() == null, opts);
+    rend.addPropertyChangeListener("analysis", event -> analysisReady());
     hpanel.setVisible(!rend.wrap());
 
     add(rend, BorderLayout.CENTER);
@@ -684,7 +688,7 @@ public class TextPanel extends BaseXPanel {
       } else if(def) {
         // the name of the reference is underlined
         // a checked name is not checked again
-        final Definition dfn = rend.syntax().definition(text, pos);
+        final Definition dfn = rend.syntax().definition(text, pos, this::module);
         if(dfn != null) {
           pointed = new Pointer(text, dfn.start(), dfn.end(), true);
           if(dfn.found()) {
@@ -736,6 +740,7 @@ public class TextPanel extends BaseXPanel {
 
   @Override
   public final void mousePressed(final MouseEvent e) {
+    completionRequest = null;
     signature.hide();
     outline.hide();
     // copy and paste text with middle mouse button (Unix only)
@@ -875,6 +880,7 @@ public class TextPanel extends BaseXPanel {
 
   @Override
   public void keyPressed(final KeyEvent e) {
+    if(ESCAPE.is(e)) completionRequest = null;
     // navigate in the completion popup
     completed = false;
     if(completion.visible() && completion.key(e)) {
@@ -1077,6 +1083,7 @@ public class TextPanel extends BaseXPanel {
     public void execute(final Void arg) {
       // the alignment is preserved: an invisible panel is updated as soon as it is shown
       if(!isShowing()) return;
+      rend.colors();
       final Align align = alignment;
       alignment = null;
       // the anchored line is remembered before the layout assigns new positions to the text
@@ -1498,11 +1505,12 @@ public class TextPanel extends BaseXPanel {
    * Jumps to the definition of the function or variable at the caret.
    */
   public final void gotoDefinition() {
-    final Definition definition = rend.syntax().definition(editor.text(), editor.pos());
+    final Definition definition =
+      rend.syntax().definition(editor.text(), editor.pos(), this::module);
     if(definition == null || !definition.found()) return;
     if(definition.location() != null) {
       visit();
-      definition(definition.location(), definition.name());
+      definition(definition.location(), definition.name(), definition.arity(), definition.type());
     } else {
       jumpTo(definition.pos());
     }
@@ -1511,10 +1519,13 @@ public class TextPanel extends BaseXPanel {
   /**
    * Jumps to the definition of a function or variable in an imported module.
    * @param location location of the module
-   * @param name local name of the function or variable (variables are prefixed with a dollar sign)
+   * @param name local or expanded name (variables are prefixed with a dollar sign)
+   * @param arity argument count
+   * @param type type reference
    */
   @SuppressWarnings("unused")
-  protected void definition(final String location, final String name) { }
+  protected void definition(final String location, final String name, final int arity,
+      final boolean type) { }
 
   /**
    * Resolves an imported module.
@@ -1528,11 +1539,37 @@ public class TextPanel extends BaseXPanel {
   }
 
   /**
-   * Jumps to the declaration with the specified local name.
-   * @param name local name of the function or variable (variables are prefixed with a dollar sign)
+   * Resolves a module hint against a source file.
+   * @param source source file
+   * @param location location hint
+   * @return existing module file, or {@code null}
+   */
+  protected static IOFile resolve(final IOFile source, final String location) {
+    if(location.isEmpty()) return null;
+    final IO reference = IO.get(location);
+    final String path = reference instanceof final IOFile file && file.isAbsolute() &&
+      !IOUrl.isFileURL(location) ? file.file().toURI().toString() :
+        UriParser.resolve(source.file().toURI().toString(), location.replace('\\', '/'));
+    final IO io = IO.get(string(encodeUri(token(path), UriEncoder.IRI)));
+    return io instanceof final IOFile file && file.exists() && !file.isDir() ? file : null;
+  }
+
+  /**
+   * Jumps to the declaration with the specified local or expanded name.
+   * @param name name (variables are prefixed with a dollar sign)
    */
   public final void gotoDeclaration(final String name) {
-    final Declaration declaration = rend.syntax().declaration(editor.text(), name, true);
+    gotoDeclaration(name, -1, false);
+  }
+
+  /**
+   * Jumps to a declaration selected by name and argument count.
+   * @param name name
+   * @param arity argument count
+   * @param type type reference
+   */
+  public final void gotoDeclaration(final String name, final int arity, final boolean type) {
+    final Declaration declaration = rend.syntax().declaration(editor.text(), name, arity, type);
     if(declaration == null) return;
     setCaret(declaration.pos());
     gui.editor.posCode.invokeLater();
@@ -1574,9 +1611,15 @@ public class TextPanel extends BaseXPanel {
     final byte[] text = editor.text();
     final Syntax syntax = rend.syntax();
     // no completions in strings, comments, tags and other non-code tokens
-    if(!completing(start, explicit) || !syntax.completable(text, editor.pos()))
+    if(!completing(start, explicit)) return new ArrayList<>();
+    if(!syntax.completable(text, editor.pos())) {
+      if(syntax instanceof final SyntaxXQuery xquery && xquery.analyze(text) == null) {
+        completionRequest = new CompletionRequest(text, editor.pos(), explicit);
+      }
       return new ArrayList<>();
+    }
 
+    completionRequest = null;
     proposals = syntax.completions(text, start, this::module);
     return Completions.candidates(word(start), proposals);
   }
@@ -1612,9 +1655,27 @@ public class TextPanel extends BaseXPanel {
    * Hides the completion, signature and outline popups.
    */
   protected final void hidePopups() {
+    completionRequest = null;
     completion.hide();
     signature.hide();
     outline.hide();
+  }
+
+  /** Resumes current completion requests after background analysis. */
+  private void analysisReady() {
+    final CompletionRequest request = completionRequest;
+    completionRequest = null;
+    if(!isFocusOwner()) return;
+    if(request != null && request.text == editor.text() && request.caret == editor.pos()) {
+      complete(request.explicit);
+    } else if(completion.visible()) {
+      final int start = completion.start();
+      if(start == editor.completionStart()) {
+        final ArrayList<Completion> candidates = candidates(start, true);
+        if(candidates.isEmpty()) completion.hide();
+        else completion.update(candidates, word(start));
+      }
+    }
   }
 
   /**
@@ -1651,7 +1712,6 @@ public class TextPanel extends BaseXPanel {
     signature.hide();
   }
 
-
   /**
    * Refreshes the candidates of a visible completion popup.
    * @param schedule show a new popup after a delay if none is visible
@@ -1684,4 +1744,12 @@ public class TextPanel extends BaseXPanel {
     // an inserted function call is annotated with its signature
     signatureCode.invokeLater(true);
   }
+
+  /**
+   * Completion request waiting for background analysis.
+   * @param text text at the time of the request
+   * @param caret caret position
+   * @param explicit invoked via keyboard shortcut
+   */
+  private record CompletionRequest(byte[] text, int caret, boolean explicit) { }
 }

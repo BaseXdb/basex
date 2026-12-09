@@ -282,10 +282,11 @@ public final class EditorArea extends TextPanel {
   }
 
   @Override
-  protected void definition(final String location, final String name) {
+  protected void definition(final String location, final String name, final int arity,
+      final boolean type) {
     for(final IOFile module : module(null, location)) {
       final EditorArea edit = view.open(module);
-      if(edit != null) edit.gotoDeclaration(name);
+      if(edit != null) edit.gotoDeclaration(name, arity, type);
     }
   }
 
@@ -294,7 +295,8 @@ public final class EditorArea extends TextPanel {
     // a location is resolved against the directory of the edited file, a URI in the repository
     if(location == null) return ModuleLoader.files(gui.context, uri);
     final ArrayList<IOFile> modules = new ArrayList<>();
-    if(file.merge(location) instanceof final IOFile module && module.exists()) modules.add(module);
+    final IOFile module = resolve(file, location);
+    if(module != null) modules.add(module);
     return modules;
   }
 
