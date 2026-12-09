@@ -303,7 +303,7 @@ public abstract class SessionTest extends SandboxTest {
     } catch(final IOException ex) {
       Util.debug(ex);
     }
-    session.setOutputStream(null);
+    session.setOutputStream(out);
     assertEqual("1", session.execute("XQUERY 1"));
   }
 
