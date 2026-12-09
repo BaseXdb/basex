@@ -82,8 +82,6 @@ public final class StaticContext {
 
   /** Static type of context value. */
   public SeqType contextType;
-  /** Global focus of a loaded module (can be {@code null}). */
-  public QueryFocus global;
   /** Custom URI resolver (can be {@code null}). */
   private UriResolver resolver;
   /** Sets an XML catalog URI resolver. */

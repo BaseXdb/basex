@@ -28,6 +28,8 @@ public final class StaticVar extends StaticDecl {
   private final boolean lazy;
   /** Indicates if this variable belongs to a record field. */
   public final boolean field;
+  /** Global focus of a loaded module (can be {@code null}). */
+  public QueryFocus global;
 
   /**
    * Constructor for a variable declared in a query.
@@ -128,7 +130,7 @@ public final class StaticVar extends StaticDecl {
    * @return focus
    */
   private QueryFocus focus(final QueryContext qc) {
-    return field ? new QueryFocus() : qc.globalFocus(sc);
+    return field ? new QueryFocus() : qc.globalFocus(global);
   }
 
   /**

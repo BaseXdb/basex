@@ -717,14 +717,13 @@ public final class QueryContext extends Job implements Closeable {
 
   /**
    * Returns a new query focus with the global context value.
-   * @param sc static context of the calling expression (can be {@code null})
+   * @param global global focus of a loaded module (can be {@code null})
    * @return query focus
    */
-  public QueryFocus globalFocus(final StaticContext sc) {
+  public QueryFocus globalFocus(final QueryFocus global) {
     final QueryFocus qf = new QueryFocus();
     // code of a loaded module refers to the prolog of that module
-    qf.value = sc != null && sc.global != null ? sc.global.value :
-      finalContext ? contextValue.value : null;
+    qf.value = global != null ? global.value : finalContext ? contextValue.value : null;
     return qf;
   }
 
