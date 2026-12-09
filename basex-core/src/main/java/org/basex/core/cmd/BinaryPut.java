@@ -3,6 +3,7 @@ package org.basex.core.cmd;
 import static org.basex.core.Text.*;
 
 import java.io.*;
+import java.nio.charset.*;
 
 import org.basex.core.*;
 import org.basex.core.parse.*;
@@ -59,7 +60,6 @@ public final class BinaryPut extends ACreate {
       }
     }
 
-    // ensure that the name is not empty and contains no trailing dots
     final Data data = context.data();
     if(data.inMemory()) return error(NO_MAINMEM);
     if(path.isEmpty()) return error(PATH_INVALID_X, args[0]);
@@ -107,7 +107,9 @@ public final class BinaryPut extends ACreate {
       final InputStream is = in.getByteStream();
       final String id = in.getSystemId();
       if(r != null) {
-        for(int c; (c = r.read()) != -1;) po.print(c);
+        final Writer w = new OutputStreamWriter(po, StandardCharsets.UTF_8);
+        r.transferTo(w);
+        w.flush();
       } else if(is != null) {
         is.transferTo(po);
       } else if(id != null) {
