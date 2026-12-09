@@ -107,13 +107,14 @@ public abstract class Job {
   }
 
   /**
-   * Returns the final state of a job that has run.
+   * Returns the state that stopped the job.
    * @return state that stopped the job, or {@link JobState#FINISHED}
    */
-  final JobState outcome() {
+  public final JobState outcome() {
+    // a stop during registration may be overwritten by a later state, but not the flag
     final JobState js = state;
-    return js == JobState.STOPPED || js == JobState.TIMEOUT || js == JobState.MEMORY ? js :
-      JobState.FINISHED;
+    return js == JobState.TIMEOUT || js == JobState.MEMORY ? js :
+      stopped ? JobState.STOPPED : JobState.FINISHED;
   }
 
   /**
@@ -144,7 +145,7 @@ public abstract class Job {
   public final <J extends Job> J pushJob(final J job) {
     children.add(job);
     job.jobContext(jc);
-    if(stopped) job.state(state);
+    if(stopped) job.state(outcome());
     return job;
   }
 

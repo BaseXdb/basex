@@ -495,15 +495,20 @@ public final class JobModuleTest extends SandboxTest {
     error(_JOB_RESULT.args(cid), FUNERR1);
   }
 
+  /** Stopped jobs are logged as errors. */
+  @Test public void evalLogStopped() {
+    assertEquals("REQUEST ERROR", logTypes(VERY_SLOW_QUERY, true));
+  }
+
   /** Discarded results are not materialized, but their lazy items are loaded. */
   @Test public void evalDiscarded() {
     // a function item would be rejected when the result is materialized
-    assertEquals("REQUEST OK", discarded("true#0"));
+    assertEquals("REQUEST OK", logTypes("true#0", false));
     // errors raised by lazy items are reported
     final String path = query(_FILE_CREATE_TEMP_FILE.args("lazy", ".txt"));
     try {
       query(_FILE_WRITE_BINARY.args(path, " xs:hexBinary('FF')"));
-      assertEquals("REQUEST ERROR", discarded("file:read-text('" + path + "')"));
+      assertEquals("REQUEST ERROR", logTypes("file:read-text('" + path + "')", false));
     } finally {
       query(_FILE_DELETE.args(path));
     }
@@ -512,11 +517,13 @@ public final class JobModuleTest extends SandboxTest {
   /**
    * Evaluates a query whose result is discarded, and returns the types of its log entries.
    * @param query query
+   * @param stop  stop the job after it has been started
    * @return log entry types
    */
-  private static String discarded(final String query) {
+  private static String logTypes(final String query, final boolean stop) {
     final String id = UUID.randomUUID().toString();
     query(_JOB_EVAL.args(query, " ()", " { 'id': '" + id + "', 'log': '" + id + "' }"));
+    if(stop) query(_JOB_REMOVE.args(id));
     // the concluding entry is written after the job has finished
     query(_JOB_WAIT.args(id));
     final String entries = _ADMIN_LOGS.args(DateTime.DATE.format(LocalDate.now())) +

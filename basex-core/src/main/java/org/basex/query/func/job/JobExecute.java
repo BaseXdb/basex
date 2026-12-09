@@ -26,7 +26,9 @@ public final class JobExecute extends JobEval {
       pool.await(qc, () -> {
         if(pool.tasks.containsKey(id)) return false;
         final Job job = pool.active.get(id);
-        if(job != null && job.state == JobState.STOPPED) throw new JobException(Text.INTERRUPTED);
+        if(job != null && job.outcome() == JobState.STOPPED) {
+          throw new JobException(Text.INTERRUPTED);
+        }
         return job == null;
       });
     } catch(final JobException ex) {

@@ -388,8 +388,10 @@ public final class QueryJob extends Job implements Runnable {
           // write concluding log entry; errors that cannot be retrieved are always logged
           final QueryException ex = result.exception;
           if(log != null || ex != null && !cache && notify == null) {
-            ctx.log.write(ex != null ? LogType.ERROR : LogType.OK,
-                ex != null ? ex.getMessage() : null, perf, "JOB:" + id, ctx);
+            final String error = ex != null ? ex.getMessage() :
+              outcome == JobState.STOPPED ? Text.INTERRUPTED : null;
+            ctx.log.write(error != null ? LogType.ERROR : LogType.OK, error, perf,
+                "JOB:" + id, ctx);
           }
         } finally {
           // invalidate performance measurements
