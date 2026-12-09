@@ -19,8 +19,8 @@ import org.basex.util.options.*;
 public final class QueryOptions {
   /** Query context. */
   private final QueryContext qc;
-  /** Options supplied by option declarations. */
-  private final HashSet<Option<?>> declared = new HashSet<>();
+  /** Options supplied by option declarations, and their input infos. */
+  private final LinkedHashMap<Option<?>, InputInfo> declared = new LinkedHashMap<>();
   /** Current state. */
   private State state = new State(null, null);
 
@@ -99,24 +99,31 @@ public final class QueryOptions {
    */
   void add(final String name, final String value, final QueryParser parser) throws QueryException {
     final String key = name.toUpperCase(Locale.ENGLISH);
+    final InputInfo info = parser.info();
     final MainOptions options = get();
     final Option<?> option = options.option(key);
-    if(option == null) throw BASEX_OPTIONS_X.get(parser.info(), options.similar(name));
-    if(MainOptions.admin(option)) qc.checkPerm(Perm.ADMIN, null, key, parser.info());
+    if(option == null) throw BASEX_OPTIONS_X.get(info, options.similar(name));
 
     final MainOptions qopts = queryOpts();
-    assign(qopts, key, value, parser.info());
+    assign(qopts, key, value, info);
     state = new State(qopts, state.effective);
-    declared.add(option);
+    declared.putIfAbsent(option, info);
   }
 
   /**
    * Compiles all options.
+   * @throws QueryException query exception
    */
-  void compile() {
+  void compile() throws QueryException {
     if(declared.isEmpty()) return;
     final MainOptions mopts = new MainOptions(get());
-    for(final Option<?> option : declared) mopts.put(option, state.queryOpts.get(option));
+    for(final Map.Entry<Option<?>, InputInfo> entry : declared.entrySet()) {
+      final Option<?> option = entry.getKey();
+      final InputInfo info = entry.getValue();
+      // options that access files are checked for the user who runs the query
+      if(MainOptions.admin(option)) qc.checkPerm(Perm.ADMIN, null, option.name(), info);
+      mopts.put(option, state.queryOpts.get(option));
+    }
     state = new State(state.queryOpts, mopts.seal());
   }
 
