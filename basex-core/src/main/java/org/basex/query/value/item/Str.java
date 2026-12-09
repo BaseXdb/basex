@@ -92,6 +92,17 @@ public final class Str extends AStr {
   }
 
   /**
+   * Returns the original item if it is a string whose value is unchanged, or a new string.
+   * @param item original item
+   * @param token string value of the original item
+   * @param value resulting value
+   * @return original item or new string
+   */
+  public static Item get(final Item item, final byte[] token, final byte[] value) {
+    return value == token && item.type.instanceOf(BasicType.STRING) ? item : get(value);
+  }
+
+  /**
    * Returns an instance of this class.
    * @param value string
    * @return instance

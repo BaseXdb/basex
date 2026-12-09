@@ -70,7 +70,7 @@ public final class BXDoc extends BXNode implements Document {
 
   @Override
   public EntityReference createEntityReference(final String name) {
-    throw readOnly();
+    throw notImplemented();
   }
 
   @Override
@@ -177,11 +177,11 @@ public final class BXDoc extends BXNode implements Document {
 
   @Override
   public void setXmlStandalone(final boolean value) {
-    throw notImplemented();
+    throw readOnly();
   }
 
   @Override
   public void setXmlVersion(final String value) {
-    throw notImplemented();
+    throw readOnly();
   }
 }

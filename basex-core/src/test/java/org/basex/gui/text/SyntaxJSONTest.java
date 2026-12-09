@@ -2,10 +2,6 @@ package org.basex.gui.text;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import java.awt.*;
-
-import org.basex.gui.*;
-import org.basex.util.*;
 import org.junit.jupiter.api.*;
 
 /**
@@ -14,23 +10,14 @@ import org.junit.jupiter.api.*;
  * @author BaseX Team, BSD License
  * @author Christian Gruen
  */
-public final class SyntaxJSONTest {
-  /** Default color. */
-  private static final Color PLAIN = new Color(1, 0, 0);
-
-  /** Assigns distinctive highlighting colors. */
-  @BeforeAll public static void beforeAll() {
-    GUIConstants.blue = new Color(2, 0, 0);
-    GUIConstants.purple = new Color(4, 0, 0);
-    GUIConstants.cyan = new Color(5, 0, 0);
-    GUIConstants.brown = new Color(6, 0, 0);
-    GUIConstants.red = new Color(7, 0, 0);
-  }
-
+public final class SyntaxJSONTest extends SyntaxTest {
   /** Numbers are tokenized into several parts and must be highlighted as a whole. */
   @Test public void numbers() {
     check("{\"a\":-1.5e-3}", "CSSSCNNNNNNNC");
     check("[0,1]", "CNCNC");
+    check("[-0.5e-10,1E+3,10]", "CNNNNNNNNCNNNNCNNC");
+    // invalid numbers are flagged as a whole
+    check("[.5,+1,01,1e,1x,1.,1.e3,-,-a]", "CRRCRRCRRCRRCRRCRRCRRRRCRCRRC");
   }
 
   /** Strings, keywords and invalid characters. */
@@ -48,20 +35,6 @@ public final class SyntaxJSONTest {
    * @param expected expected legend
    */
   private static void check(final String json, final String expected) {
-    final TextEditor editor = new TextEditor(EditorOptions.DEFAULTS);
-    editor.text(Token.token(json));
-    final TextIterator iter = new TextIterator(editor);
-    final Syntax syntax = new SyntaxJSON();
-    syntax.init(PLAIN);
-
-    final StringBuilder sb = new StringBuilder();
-    while(iter.moreStrings(1000)) {
-      final Color color = syntax.getColor(iter);
-      final char ch = color.equals(GUIConstants.blue) ? 'K' :
-        color.equals(GUIConstants.purple) ? 'N' : color.equals(GUIConstants.cyan) ? 'C' :
-        color.equals(GUIConstants.brown) ? 'S' : color.equals(GUIConstants.red) ? 'R' : '.';
-      for(int p = iter.pos(); p < iter.posEnd(); p++) sb.append(ch);
-    }
-    assertEquals(expected, sb.toString(), json);
+    assertEquals(expected, legend(new SyntaxJSON(), json, "KVNCSR"), json);
   }
 }

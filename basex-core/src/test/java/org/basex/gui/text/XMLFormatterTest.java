@@ -45,6 +45,9 @@ public final class XMLFormatterTest {
     // comments, sections and instructions are adopted unchanged
     format("<?xml version='1.0'?>\n<a>\n<!--  c  -->\n<![CDATA[ < ]]>\n</a>",
            "<?xml version='1.0'?>\n<a>\n  <!--  c  -->\n  <![CDATA[ < ]]>\n</a>");
+    // embedded code is adopted unchanged
+    format("<a>\n<script>\nif(a) {\n    b();\n}\n</script>\n</a>",
+           "<a>\n  <script>\nif(a) {\n    b();\n}\n</script>\n</a>");
   }
 
   /** Tags: whitespace is collapsed, attributes in new lines are indented. */

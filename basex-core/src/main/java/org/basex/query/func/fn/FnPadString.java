@@ -37,7 +37,7 @@ public final class FnPadString extends StandardFunc {
   }
 
   @Override
-  public Str value(final QueryContext qc) throws QueryException {
+  public Item value(final QueryContext qc) throws QueryException {
     final Item value = atomItem(arg(0), qc);
     final long length = toLong(arg(1), qc);
     final PadOptions options = toOptions(qc);
@@ -48,7 +48,7 @@ public final class FnPadString extends StandardFunc {
 
     final byte[] token = value.isEmpty() ? Token.EMPTY : value.string(info);
     final long missing = length - Token.length(token);
-    if(missing <= 0) return Str.get(token);
+    if(missing <= 0) return Str.get(value, token, token);
     if(missing > Integer.MAX_VALUE) throw RANGE_X.get(info, length);
 
     final int miss = (int) missing;

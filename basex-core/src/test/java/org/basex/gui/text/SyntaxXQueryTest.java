@@ -22,19 +22,7 @@ import org.junit.jupiter.api.*;
  * @author BaseX Team, BSD License
  * @author Christian Gruen
  */
-public final class SyntaxXQueryTest {
-  /** Default color. */
-  private static final Color PLAIN = new Color(1, 0, 0);
-
-  /** Assigns distinctive highlighting colors. */
-  @BeforeAll public static void beforeAll() {
-    GUIConstants.blue = new Color(2, 0, 0);
-    GUIConstants.green = new Color(3, 0, 0);
-    GUIConstants.purple = new Color(4, 0, 0);
-    GUIConstants.cyan = new Color(5, 0, 0);
-    GUIConstants.brown = new Color(6, 0, 0);
-  }
-
+public final class SyntaxXQueryTest extends SyntaxTest {
   /** Reserved words, built-in functions and user-defined names. */
   @Test public void names() {
     // hyphenated names and QNames are highlighted as a whole
@@ -1076,7 +1064,7 @@ public final class SyntaxXQueryTest {
     if(color.equals(GUIConstants.green)) return 'V';
     if(color.equals(GUIConstants.purple)) return 'N';
     if(color.equals(GUIConstants.cyan)) return 'C';
-    if(color.equals(GUIConstants.brown)) return 'S';
+    if(color.equals(GUIConstants.middleGray)) return 'S';
     return '.';
   }
 }

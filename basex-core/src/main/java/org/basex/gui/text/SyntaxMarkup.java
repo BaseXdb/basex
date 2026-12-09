@@ -55,7 +55,7 @@ abstract class SyntaxMarkup extends Syntax {
   @Override
   final boolean elementOpen(final byte[] text, final int pos) {
     // a slash indicates a self-closing tag, which opens no element
-    return modeBefore() == TAG && modeAfter() == CONTENT && prev(text, pos) != '/';
+    return modeBefore() == TAG && cp(text, pos) == '>' && prev(text, pos) != '/';
   }
 
   @Override
@@ -130,7 +130,7 @@ abstract class SyntaxMarkup extends Syntax {
   @Override
   Color color(final int mode) {
     return switch(mode) {
-      case ATTR_D, ATTR_S -> brown;
+      case ATTR_D, ATTR_S -> middleGray;
       case CDATA, XMLCOMMENT, XMLPI, DOCTYPE -> cyan;
       case TAG, ETAG -> blue;
       default -> plain;
@@ -148,7 +148,7 @@ abstract class SyntaxMarkup extends Syntax {
       case TAG -> {
         if(ch == '"' || ch == '\'') {
           enter(ch == '"' ? ATTR_D : ATTR_S, 0);
-          yield brown;
+          yield middleGray;
         }
         if(ch == '>') {
           state[MODE] = CONTENT;
@@ -171,18 +171,10 @@ abstract class SyntaxMarkup extends Syntax {
         final int quote = mode == ATTR_D ? '"' : '\'';
         if(reference(text, pos)) yield purple;
         if(ch == quote) close(0);
-        yield brown;
+        yield middleGray;
       }
-      case CDATA -> {
-        if(ch == ']' && startsWith(text, pos, "]]>")) close(2);
-        yield cyan;
-      }
-      case XMLCOMMENT -> {
-        if(ch == '-' && startsWith(text, pos, "-->")) close(2);
-        yield cyan;
-      }
-      case XMLPI -> {
-        if(ch == '?' && cp(text, pos + 1) == '>') close(1);
+      case CDATA, XMLCOMMENT, XMLPI -> {
+        close(text, pos, mode == CDATA ? "]]>" : mode == XMLCOMMENT ? "-->" : "?>");
         yield cyan;
       }
       case DOCTYPE -> {
@@ -237,10 +229,21 @@ abstract class SyntaxMarkup extends Syntax {
    * @return result of check
    */
   static boolean reference(final byte[] text, final int pos) {
-    // look back to the ampersand, and forward to the semicolon: no state required
+    return reference(text, pos, '&');
+  }
+
+  /**
+   * Checks if the specified position is part of a reference with the specified start character.
+   * @param text text
+   * @param pos position
+   * @param start start character (ampersand, or percent sign for parameter entities)
+   * @return result of check
+   */
+  static boolean reference(final byte[] text, final int pos, final int start) {
+    // look back to the start character, and forward to the semicolon: no state required
     int s = cp(text, pos) == ';' ? back(text, pos) : pos;
     while(s >= 0 && refChar(cp(text, s))) s = back(text, s);
-    if(s < 0 || cp(text, s) != '&') return false;
+    if(s < 0 || cp(text, s) != start) return false;
     final int tl = text.length;
     int e = s + 1;
     while(e < tl && refChar(cp(text, e))) e += cl(text, e);

@@ -15,6 +15,7 @@ import org.basex.io.*;
 import org.basex.util.*;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.Test;
+import org.xml.sax.*;
 
 /**
  * This class tests the database commands.
@@ -235,6 +236,17 @@ public class CommandTest extends SandboxTest {
     // reject invalid or missing names
     no(new BinaryPut("", "</a>"));
     no(new BinaryPut("../x", FILE));
+  }
+
+  /** Stores character input with supplementary characters as UTF-8. */
+  @Test public final void binaryPutReader() {
+    execute(new CreateDB(NAME2));
+    final BinaryPut cmd = new BinaryPut(FN);
+    cmd.setInput(new InputSource(new StringReader("a😀")));
+    execute(cmd);
+    final String hex = "string(" + _DB_GET_BINARY.args(NAME2, FN) + "!xs:hexBinary(.))";
+    assertEquals("61F09F9880", query(hex));
+    execute(new DropDB(NAME2));
   }
 
   /** Command test. */

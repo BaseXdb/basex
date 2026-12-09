@@ -429,7 +429,7 @@ final class XQueryColors implements BottomUpEventHandler {
   static Color color(final Kind kind) {
     return switch(kind) {
       case VAR -> GUIConstants.green;
-      case STR -> GUIConstants.brown;
+      case STR -> GUIConstants.middleGray;
       case NUM, REF, ATR -> GUIConstants.purple;
       case CMT -> GUIConstants.cyan;
       case KWD, FNC, TYP, PFX, ELM, ANN, TAG -> GUIConstants.blue;

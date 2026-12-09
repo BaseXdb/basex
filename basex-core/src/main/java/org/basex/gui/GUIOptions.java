@@ -246,7 +246,7 @@ public final class GUIOptions extends Options {
    * Constructor.
    */
   public GUIOptions() {
-    super(new IOFile(HOMEDIR + IO.BASEXSUFFIX + "gui"));
+    super(new IOFile(HOMEDIR + IO.GUISUFFIX));
     // reset real-time operations
     set(FILTERRT, false);
     set(EXECRT, false);

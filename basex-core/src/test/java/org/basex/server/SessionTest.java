@@ -181,6 +181,24 @@ public abstract class SessionTest extends SandboxTest {
   }
 
   /**
+   * Skips existing resources without replacing them.
+   * @throws IOException I/O exception */
+  @Test public final void putNoReplace() throws IOException {
+    session.execute("CREATE DB " + NAME);
+    session.putBinary("X", new ArrayInput("!"));
+    session.put("Y", new ArrayInput("<a/>"));
+    session.execute("SET REPLACE false");
+    try {
+      session.putBinary("X", new ArrayInput("ABC"));
+      assertEqual("1", session.execute("XQUERY 1"));
+      session.put("Y", new ArrayInput("<b/>"));
+      assertEqual("2", session.execute("XQUERY 2"));
+    } finally {
+      session.execute("SET REPLACE true");
+    }
+  }
+
+  /**
    * Stores binary content in the database.
    */
   @Test public final void putBinaryNoDB() {
@@ -247,6 +265,46 @@ public abstract class SessionTest extends SandboxTest {
     try(Query query = session.query("()")) {
       query.close();
     }
+  }
+
+  /**
+   * Binds variables to a closed query.
+   * @throws IOException I/O exception */
+  @Test public void queryClosedBind() throws IOException {
+    try(Query query = session.query("()")) {
+      query.close();
+      try {
+        query.bind("a", "b", "");
+      } catch(final IOException ex) {
+        Util.debug(ex);
+      }
+      assertEqual("1", session.execute("XQUERY 1"));
+      try {
+        query.context("c", "");
+      } catch(final IOException ex) {
+        Util.debug(ex);
+      }
+      assertEqual("2", session.execute("XQUERY 2"));
+    }
+  }
+
+  /**
+   * Writes results to a failing output stream.
+   * @throws IOException I/O exception */
+  @Test public void failingOutput() throws IOException {
+    session.setOutputStream(new OutputStream() {
+      @Override
+      public void write(final int b) throws IOException {
+        throw new IOException("Failing output");
+      }
+    });
+    try {
+      session.execute("XQUERY 1 to 10000");
+    } catch(final IOException ex) {
+      Util.debug(ex);
+    }
+    session.setOutputStream(out);
+    assertEqual("1", session.execute("XQUERY 1"));
   }
 
   /**

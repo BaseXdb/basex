@@ -28,9 +28,9 @@ public final class SyntaxMDTest {
     GUIConstants.blue = new Color(1);
     GUIConstants.purple = new Color(2);
     GUIConstants.cyan = new Color(3);
-    GUIConstants.brown = new Color(4);
+    GUIConstants.middleGray = new Color(4);
     Collections.addAll(COLORS, PLAIN, GUIConstants.blue, GUIConstants.purple, GUIConstants.cyan,
-      GUIConstants.brown);
+      GUIConstants.middleGray);
   }
 
   /** ATX headings are highlighted up to the end of the line. */
@@ -163,7 +163,7 @@ public final class SyntaxMDTest {
    * Compares the highlighting of a Markdown string with the expected colors.
    * @param markdown Markdown string
    * @param expected one string per line, with one character per color: {@code .} plain,
-   *   {@code b} blue, {@code p} purple, {@code c} cyan, {@code o} brown
+   *   {@code b} blue, {@code p} purple, {@code c} cyan, {@code o} middle gray
    */
   private static void check(final String markdown, final String... expected) {
     final byte[] text = Token.token(markdown);

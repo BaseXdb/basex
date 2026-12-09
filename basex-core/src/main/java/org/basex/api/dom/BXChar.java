@@ -45,26 +45,26 @@ public abstract class BXChar extends BXNode implements CharacterData {
 
   @Override
   public final void appendData(final String arg) {
-    throw notImplemented();
+    throw readOnly();
   }
 
   @Override
   public final void deleteData(final int offset, final int count) {
-    throw notImplemented();
+    throw readOnly();
   }
 
   @Override
   public final void insertData(final int offset, final String arg) {
-    throw notImplemented();
+    throw readOnly();
   }
 
   @Override
   public final void replaceData(final int offset, final int count, final String arg) {
-    throw notImplemented();
+    throw readOnly();
   }
 
   @Override
   public final void setData(final String value) {
-    throw notImplemented();
+    throw readOnly();
   }
 }

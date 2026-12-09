@@ -214,8 +214,6 @@ public final class GUIConstants {
   public static Color purple;
   /** Color: cyan. */
   public static Color cyan;
-  /** Color: brown. */
-  public static Color brown;
 
   /** Pale gray color. */
   public static Color paleGray;
@@ -223,7 +221,7 @@ public final class GUIConstants {
   public static Color lightGray;
   /** Button color. */
   public static Color gray;
-  /** Middle gray color. */
+  /** Color: middle gray. */
   public static Color middleGray;
   /** Dark gray color. */
   public static Color darkGray;
@@ -369,15 +367,15 @@ public final class GUIConstants {
     blue = color(32, 96, 192);
     purple = color(160, 32, 160);
     cyan = color(0, 160, 160);
-    brown = color(112, 112, 112);
 
     paleGray = color(240, 240, 240);
     lightGray = color(224, 224, 224);
     gray = color(160, 160, 160);
-    middleGray = color(128, 128, 128);
+    middleGray = color(112, 112, 112);
     darkGray = color(64, 64, 64);
+
     grayA = color(160, 160, 160, 128);
-    middleGrayA = color(128, 128, 128, 128);
+    middleGrayA = color(112, 112, 112, 128);
 
     // create color array
     final int r = opts.get(GUIOptions.COLORRED);

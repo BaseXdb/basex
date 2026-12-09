@@ -4611,6 +4611,10 @@ return
     query("string-length(" + func.args(" string-join((1 to 100000) ! ' ')") + ')', 0);
     query("string-length(" + func.args(" string-join((1 to 100000) ! 'x')") + ')', 100000);
 
+    // unchanged strings keep their type
+    query(func.args(" xs:token('a b')") + " instance of xs:token", true);
+    query(func.args(" xs:normalizedString(' a ')") + " instance of xs:normalizedString", false);
+
     // GH-2326
     query("boolean(" + func.args("") + ')', false);
     query("boolean(" + func.args(" <?_?>") + ')', false);
@@ -4789,6 +4793,10 @@ return
     query(func.args("abc", 3), "abc");
     query(func.args("abc", -1), "abc");
     query(func.args(" ()", 3, " { 'padding': '*' }"), "***");
+
+    // unchanged strings keep their type
+    query(func.args(" xs:token('abc')", 3) + " instance of xs:token", true);
+    query(func.args(" xs:token('abc')", 4) + " instance of xs:token", false);
 
     // length is measured in characters, not in graphemes
     query(func.args(" char(0x1F600)", 3, " { 'padding': '.' }"), new TokenBuilder().add(0x1F600).
@@ -6737,7 +6745,13 @@ return
     query(func.args(" xs:float('-0')"), "-0");
     query(func.args(" xs:double('-0')"), "-0");
 
-    check("for $s in ('a', 'b') return " + func.args(" $s"), "a\nb", empty(func));
+    // subtypes of xs:string are returned unchanged
+    query("(xs:token('a'), xs:NCName('b'), 'c', 1) ! " + func.args()
+        + " ! (. instance of xs:token)", "true\ntrue\nfalse\nfalse");
+    check("declare %basex:inline(0) function f($s as xs:string) { " + func.args(" $s") + " };"
+        + "f(xs:token('a')) instance of xs:token", true, empty(func));
+
+    check("for $s in ('a', xs:token('b')) return " + func.args(" $s"), "a\nb", empty(func));
     check("for $s in (<a/>, <b/>) return " + func.args(" $s"), "\n", exists(func));
     check("for $s in ('a', 'b') return $s[" + func.args() + ']', "a\nb", empty(func));
     check("for $s in ('a', 'b') return $s[" + func.args() + " = 'a']", "a", empty(func));
@@ -6779,6 +6793,9 @@ return
   /** Test method. */
   @Test public void stringJoin() {
     final Function func = STRING_JOIN;
+    // single strings keep their type
+    query(func.args(" (xs:token('a'), 'b')[. = 'a']") + " instance of xs:token", true);
+
     // results that exceed the maximum size are rejected before they are built
     error(func.args(REPLICATE.args("", 3000000000L), ","), MAX_SIZE_X_X);
     error(func.args(REPLICATE.args("", " 3000000000 + " + _RANDOM_INTEGER.args(1)), ","),
@@ -7164,6 +7181,7 @@ return
     check(func.args(wrap(1), ""), 1, root(STRING));
 
     check(func.args(wrap(1), wrap("")), 1, root(func));
+    query(func.args(" xs:token('a')", wrap("")) + " instance of xs:token", true);
     check(func.args(wrap(""), wrap(1)), "", root(func));
 
     check(func.args("12", "1"), 2, root(Str.class));
@@ -7596,6 +7614,10 @@ return
     query(func.args(" <_> a </_>"), "a");
     query(func.args(42), 42);
     query(func.args(" xs:untypedAtomic(' 1 ')"), 1);
+
+    // unchanged strings keep their type
+    query(func.args(" xs:token('a b')") + " instance of xs:token", true);
+    query(func.args(" xs:normalizedString(' a ')") + " instance of xs:normalizedString", false);
 
     check(func.args(" ()"), "", root(Str.class));
 

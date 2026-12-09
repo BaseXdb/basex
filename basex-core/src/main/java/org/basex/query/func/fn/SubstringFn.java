@@ -19,14 +19,15 @@ import org.basex.query.value.seq.*;
  */
 public abstract class SubstringFn extends StandardFunc {
   @Override
-  public final Str value(final QueryContext qc) throws QueryException {
-    final byte[] value = toZeroToken(arg(0), qc);
+  public final Item value(final QueryContext qc) throws QueryException {
+    final AStr str = toZeroStr(arg(0), qc);
+    final byte[] value = str.string(info);
     final byte[] substring = toZeroToken(arg(1), qc);
     final Collation collation = toCollation(arg(2), qc);
 
     final boolean before = before(), last = last();
     if(value.length == 0) return Str.EMPTY;
-    if(substring.length == 0) return before == last ? Str.get(value) : Str.EMPTY;
+    if(substring.length == 0) return before == last ? Str.get(str, value, value) : Str.EMPTY;
 
     if(collation == null) {
       final int pos = last ? lastIndexOf(value, substring) : indexOf(value, substring);

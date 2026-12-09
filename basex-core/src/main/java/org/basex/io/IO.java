@@ -28,8 +28,12 @@ public abstract class IO {
   public static final String TMPSUFFIX = ".tmp";
   /** Database file suffix. */
   public static final String BASEXSUFFIX = ".basex";
+  /** GUI options file suffix. */
+  public static final String GUISUFFIX = ".basexgui";
   /** Command script suffix. */
   public static final String BXSSUFFIX = ".bxs";
+  /** CSS file suffix. */
+  public static final String CSSSUFFIX = ".css";
   /** XQuery file suffix. */
   public static final String XQSUFFIX = ".xq";
   /** XQuery module suffix. */
@@ -40,6 +44,8 @@ public abstract class IO {
   public static final String ZIPSUFFIX = ".zip";
   /** CSV file suffix. */
   public static final String CSVSUFFIX = ".csv";
+  /** TSV file suffix. */
+  public static final String TSVSUFFIX = ".tsv";
   /** JSON file suffix. */
   public static final String JSONSUFFIX = ".json";
   /** JSON Lines file suffix. */
@@ -87,11 +93,24 @@ public abstract class IO {
   /** HTML suffixes. */
   public static final String[] HTMLSUFFIXES = { ".html", ".htm" };
   /** JSON suffixes. */
-  public static final String[] JSONSUFFIXES = { JSONSUFFIX, JSONLSUFFIX };
+  public static final String[] JSONSUFFIXES = { JSONSUFFIX, JSONLSUFFIX, ".ndjson",
+    ".webmanifest" };
+  /** JSON Lines suffixes. */
+  public static final String[] JSONLSUFFIXES = { JSONLSUFFIX, ".ndjson" };
+  /** CSV suffixes. */
+  public static final String[] CSVSUFFIXES = { CSVSUFFIX, TSVSUFFIX };
   /** Text suffixes. */
   public static final String[] TXTSUFFIXES = { ".txt", ".text", ".ini", ".conf", ".md", ".log" };
   /** JS file suffixes. */
-  public static final String[] JSSUFFIXES = { ".js", ".java", ".ts", ".vue" };
+  public static final String[] JSSUFFIXES = { ".js", ".mjs", ".cjs", ".vue" };
+  /** TypeScript file suffixes. */
+  public static final String[] TSSUFFIXES = { ".ts", ".mts", ".cts" };
+  /** Java file suffix. */
+  public static final String JAVASUFFIX = ".java";
+  /** Key/value file suffixes. */
+  public static final String[] PROPSUFFIXES = { ".properties", ".ini", ".conf", ".cfg" };
+  /** DTD suffixes. */
+  public static final String[] DTDSUFFIXES = { ".dtd", ".ent" };
   /** Markdown suffixes. */
   public static final String[] MDSUFFIXES = { ".md", ".markdown" };
 
