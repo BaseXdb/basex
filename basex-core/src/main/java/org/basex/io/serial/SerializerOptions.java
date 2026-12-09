@@ -237,10 +237,11 @@ public final class SerializerOptions extends Options {
    * @param name name of option
    * @param value value
    * @param info input info (can be {@code null})
+   * @param qc query context
    * @throws QueryException query exception
    */
-  public void parse(final String name, final String value, final InputInfo info)
-      throws QueryException {
+  public void parse(final String name, final String value, final InputInfo info,
+      final QueryContext qc) throws QueryException {
 
     final Option<?> option = option(name);
     if(option == PARAMETER_DOCUMENT) {
@@ -249,6 +250,7 @@ public final class SerializerOptions extends Options {
       if(!uri.isValid()) throw INVURI_X.get(info, value);
       if(!uri.isAbsolute()) uri = info.sc().baseURI().resolve(uri);
       final IO io = IO.get(string(uri.string()));
+      QueryResources.checkAccess(io, value, qc, info);
       final GNode root;
       try {
         root = new DBNode(io).childIter(NodeTest.ELEMENT, false).next();

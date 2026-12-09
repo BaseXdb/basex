@@ -54,9 +54,11 @@ public abstract class FTExpr extends ParseExpr {
   /**
    * Adds the stop words of the queried database to requested default stop words.
    * @param data data reference
+   * @param qc query context
+   * @throws QueryException query exception
    */
-  void stopWords(final Data data) {
-    for(final FTExpr expr : exprs) expr.stopWords(data);
+  void stopWords(final Data data, final QueryContext qc) throws QueryException {
+    for(final FTExpr expr : exprs) expr.stopWords(data, qc);
   }
 
   /**

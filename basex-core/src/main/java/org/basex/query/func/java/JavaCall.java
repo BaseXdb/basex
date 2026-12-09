@@ -289,7 +289,7 @@ public abstract class JavaCall extends Arr {
 
       // function in Java module imported by the calling module
       final ModuleLoader modules = qc.resources.modules();
-      final Object module  = modules.findModule(className);
+      final Class<?> module = modules.findModule(className);
       if(module != null && info.sc().imports.contains(qname.uri())) {
         final Method meth = moduleMethod(module, name, args.length, types, qname, qc, info);
         final Requires req = meth.getAnnotation(Requires.class);
@@ -343,7 +343,7 @@ public abstract class JavaCall extends Arr {
 
   /**
    * Gets the specified method from a query module.
-   * @param module query module object
+   * @param module query module class
    * @param name method name
    * @param arity number of arguments
    * @param types types provided in the query (can be {@code null})
@@ -353,13 +353,13 @@ public abstract class JavaCall extends Arr {
    * @return method if found
    * @throws QueryException query exception
    */
-  private static Method moduleMethod(final Object module, final String name, final int arity,
+  private static Method moduleMethod(final Class<?> module, final String name, final int arity,
       final String[] types, final QNm qname, final QueryContext qc, final InputInfo info)
       throws QueryException {
 
     // find method with identical name and arity
     final IntList arities = new IntList();
-    final HashMap<String, ArrayList<Method>> allMethods = methods(module.getClass(), info);
+    final HashMap<String, ArrayList<Method>> allMethods = methods(module, info);
     final ArrayList<Method> candidates = candidates(allMethods, name, types, arity, arities, true);
     final int cs = candidates.size();
     if(cs == 0) {

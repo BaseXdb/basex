@@ -105,7 +105,7 @@ public final class FTContains extends Single {
     expr = expr.simplifyFor(Simplify.STRING, cc);
     // the stop words of the input database serve as default stop words
     final Data data = expr.data();
-    if(data != null) ftexpr.stopWords(data);
+    if(data != null) ftexpr.stopWords(data, cc.qc);
     // () contains text 'a' → boolean(())
     return expr.seqType().zero() ? cc.function(Function.BOOLEAN, info, expr) : this;
   }

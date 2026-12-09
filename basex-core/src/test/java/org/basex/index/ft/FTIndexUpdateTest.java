@@ -607,6 +607,12 @@ public final class FTIndexUpdateTest extends SandboxTest {
     contains.accept("'x cat' using stop words default union ('x')", "the cat");
     contains.accept("'a cat' using stop words default except ('a')", "");
     contains.accept("'a cat' using stop words ('x') except ('x')", "");
+    contains.accept("'a cat' using stop words default except ('a') union ('a')", "the cat");
+    final IOFile file = new IOFile(sandbox(), "x.txt");
+    file.write("x a");
+    contains.accept("'x cat' using stop words default union at '" + file.path() + "'", "the cat");
+    contains.accept("'a cat' using stop words default union at '" + file.path() +
+        "' except ('a')", "");
 
     final String dflt = "declare ft-option using stop words default; ";
     query(dflt + _FT_SEARCH.args(NAME, "dog the mine") + " ! string()", "a dog of mine");

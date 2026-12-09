@@ -46,8 +46,10 @@ public final class WsFunction extends WebFunction {
    * @param function associated user function
    * @param module web module
    * @param qc query context
+   * @throws QueryException query exception
    */
-  public WsFunction(final StaticFunc function, final WebModule module, final QueryContext qc) {
+  public WsFunction(final StaticFunc function, final WebModule module, final QueryContext qc)
+      throws QueryException {
     super(function, module, qc);
   }
 

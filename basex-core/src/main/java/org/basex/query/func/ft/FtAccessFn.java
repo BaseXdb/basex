@@ -23,11 +23,12 @@ abstract class FtAccessFn extends StandardFunc {
    * @param opts options specified in the query
    * @param parent options to be inherited for unspecified values
    * @param data   database for default stop words (can be {@code null})
+   * @param qc     query context
    * @return options
    * @throws QueryException query exception
    */
-  final FTOpt ftOpt(final FtIndexOptions opts, final FTOpt parent, final Data data)
-      throws QueryException {
+  final FTOpt ftOpt(final FtIndexOptions opts, final FTOpt parent, final Data data,
+      final QueryContext qc) throws QueryException {
     final FTOpt opt = new FTOpt();
     final Boolean fuzzy = opts.get(FtFuzzyOptions.FUZZY);
     if(fuzzy != null) opt.set(FZ, fuzzy);
@@ -47,7 +48,7 @@ abstract class FtAccessFn extends StandardFunc {
     if(opt.is(FZ)) opt.set(WC, false);
     else if(opt.is(WC)) opt.set(FZ, false);
     opt.assign(parent);
-    return data != null ? opt.defaults(data) : opt;
+    return opt.resolve(qc, data);
   }
 
   /**

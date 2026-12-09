@@ -23,6 +23,7 @@ import org.basex.query.value.node.*;
 import org.basex.query.value.seq.*;
 import org.basex.query.value.type.*;
 import org.basex.util.*;
+import org.basex.util.ft.*;
 import org.basex.util.list.*;
 
 /**
@@ -53,6 +54,9 @@ public final class QueryResources {
   private final Map<String, Value> dirs = new HashMap<>();
   /** Indicates if the first database in the context is globally opened. */
   private boolean globalData;
+  /** Resolved stop words, indexed by their unresolved originals and databases. */
+  private final IdentityHashMap<StopWords, IdentityHashMap<Data, StopWords>> stopWords =
+      new IdentityHashMap<>();
 
   /** Opened databases (both temporary and persistent ones). */
   private final ArrayList<Data> datas = new ArrayList<>(1);
@@ -460,6 +464,31 @@ public final class QueryResources {
     final IO io = sc.resolve(path, info);
     final String[] resource = texts.get(io.path());
     return resource != null ? resource : texts.get(io.name());
+  }
+
+  /**
+   * Returns resolved stop words, which are cached for the lifetime of the query.
+   * @param sw unresolved stop words
+   * @param data database for default stop words (can be {@code null})
+   * @param resolve resolves the stop words
+   * @return resolved stop words
+   * @throws QueryException query exception
+   */
+  public StopWords stopWords(final StopWords sw, final Data data,
+      final QuerySupplier<StopWords> resolve) throws QueryException {
+    final IdentityHashMap<Data, StopWords> map;
+    synchronized(stopWords) {
+      map = stopWords.computeIfAbsent(sw, k -> new IdentityHashMap<>());
+    }
+    // files are read without blocking the resolution of other stop words
+    synchronized(map) {
+      StopWords resolved = map.get(data);
+      if(resolved == null) {
+        resolved = resolve.get();
+        map.put(data, resolved);
+      }
+      return resolved;
+    }
   }
 
   /**

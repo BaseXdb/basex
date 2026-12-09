@@ -92,7 +92,11 @@ public final class ServerQuery extends Job {
    */
   public String parameters() throws IOException {
     parse();
-    return qp.qc.parameters().toString();
+    try {
+      return qp.qc.parameters().toString();
+    } catch(final QueryException ex) {
+      throw new BaseXException(ex);
+    }
   }
 
   /**

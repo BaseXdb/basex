@@ -118,11 +118,15 @@ public final class QueryContext extends Job implements Closeable {
   /** External variables and context to be bound at compile time. */
   private final QueryBindings bindings = new QueryBindings(this);
 
+  /** Output declarations: values and input infos, indexed by parameter names. */
+  private final LinkedHashMap<String, Object[]> outputs = new LinkedHashMap<>();
   /** Serialization options (can be {@code null}). */
   private SerializerOptions sopts;
   /** Indicates if the default serialization parameters are used. */
   private boolean defaultOutput;
 
+  /** Error of compilation or optimization, raised again on retries (can be {@code null}). */
+  private QueryException error;
   /** Indicates if the query has been compiled. */
   private boolean compiled;
   /** Indicates if the query has been optimized. */
@@ -289,18 +293,24 @@ public final class QueryContext extends Job implements Closeable {
    * @throws QueryException query exception
    */
   public void compile() throws QueryException {
+    if(error != null) throw error;
     if(compiled) return;
     compiled = true;
 
-    run(info.compiling, () -> {
-      options.compile();
+    try {
+      run(info.compiling, () -> {
+        options.compile();
 
-      bindings.assign();
-      bindContext();
+        bindings.assign();
+        bindContext();
 
-      compile(false);
-      return null;
-    });
+        compile(false);
+        return null;
+      });
+    } catch(final QueryException ex) {
+      error = ex;
+      throw ex;
+    }
   }
 
   /**
@@ -312,20 +322,25 @@ public final class QueryContext extends Job implements Closeable {
     if(optimized) return;
     optimized = true;
 
-    run(info.optimizing, () -> {
-      // bind opened database if it is locked by the query
-      if(parent == null && bindings.context() == null) {
-        final DBNodes nodes = context.current();
-        if(nodes != null && QueryLocking.locked(this, nodes.data())) {
-          bind(null, resources.compile(nodes), null, main.sc);
-          bindContext();
+    try {
+      run(info.optimizing, () -> {
+        // bind opened database if it is locked by the query
+        if(parent == null && bindings.context() == null) {
+          final DBNodes nodes = context.current();
+          if(nodes != null && QueryLocking.locked(this, nodes.data())) {
+            bind(null, resources.compile(nodes), null, main.sc);
+            bindContext();
+          }
         }
-      }
-      if(contextValue != null) finalContext = true;
+        if(contextValue != null) finalContext = true;
 
-      compile(true);
-      return null;
-    });
+        compile(true);
+        return null;
+      });
+    } catch(final QueryException ex) {
+      error = ex;
+      throw ex;
+    }
   }
 
   /**
@@ -352,7 +367,8 @@ public final class QueryContext extends Job implements Closeable {
     try {
       final CompileContext cc = new CompileContext(this, dynamic);
       // bound context values are known statically, declared ones only dynamically
-      if(contextValue != null && (dynamic || bindings.context() != null)) {
+      if(contextValue != null && (dynamic || bindings.context() != null &&
+          cc.evaluable(contextType))) {
         try {
           contextValue.compile(cc);
           focus.value = contextValue.value(this);
@@ -566,15 +582,32 @@ public final class QueryContext extends Job implements Closeable {
   }
 
   /**
+   * Registers an output declaration.
+   * @param name name of the serialization parameter
+   * @param value value and input info
+   */
+  public void output(final String name, final Object[] value) {
+    outputs.put(name, value);
+  }
+
+  /**
    * Returns query-specific or default serialization parameters.
    * @return serialization parameters
+   * @throws QueryException query exception
    */
-  public SerializerOptions parameters() {
-    if(sopts == null) {
-      sopts = new SerializerOptions(options().get(MainOptions.SERIALIZER));
-      defaultOutput = main != null;
+  public SerializerOptions parameters() throws QueryException {
+    synchronized(outputs) {
+      if(sopts == null) {
+        final SerializerOptions so = new SerializerOptions(options().get(MainOptions.SERIALIZER));
+        for(final Map.Entry<String, Object[]> output : outputs.entrySet()) {
+          final Object[] value = output.getValue();
+          so.parse(output.getKey(), (String) value[0], (InputInfo) value[1], this);
+        }
+        sopts = so;
+        defaultOutput = main != null && outputs.isEmpty();
+      }
+      return sopts;
     }
-    return sopts;
   }
 
   /**

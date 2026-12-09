@@ -94,9 +94,10 @@ public final class RestXqFunction extends WebFunction {
    * @param module web module
    * @param qc query context
    * @param index index of the path annotation to be assigned
+   * @throws QueryException query exception
    */
   public RestXqFunction(final StaticFunc function, final WebModule module, final QueryContext qc,
-      final int index) {
+      final int index) throws QueryException {
     super(function, module, qc);
     this.index = index;
   }

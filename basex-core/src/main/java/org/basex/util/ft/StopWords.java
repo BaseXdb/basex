@@ -4,12 +4,14 @@ import static org.basex.core.Text.*;
 import static org.basex.data.DataText.*;
 
 import java.io.*;
+import java.util.*;
 
 import org.basex.core.*;
 import org.basex.data.*;
 import org.basex.io.*;
 import org.basex.io.in.DataInput;
 import org.basex.io.out.DataOutput;
+import org.basex.query.*;
 import org.basex.util.*;
 import org.basex.util.hash.*;
 
@@ -22,12 +24,12 @@ import org.basex.util.hash.*;
 public final class StopWords {
   /** Tokens. */
   private final TokenSet set = new TokenSet();
-  /** Tokens excluded from the default stop words (if {@code null}, no defaults are added). */
-  private TokenSet excluded;
-  /** Stop words with the defaults of {@link #resolvedData} (can be {@code null}). */
-  private StopWords resolved;
-  /** Database of the resolved stop words (can be {@code null}). */
-  private Data resolvedData;
+  /** Operations that are applied when the stop words are resolved (can be {@code null}). */
+  private ArrayList<Pending> pending;
+  /** Indicates if the stop words of the database are added first. */
+  private boolean defaults;
+  /** Unresolved stop words with requested database defaults (can be {@code null}). */
+  private StopWords template;
 
   /**
    * Default constructor.
@@ -130,26 +132,11 @@ public final class StopWords {
   }
 
   /**
-   * Requests the stop words of the database, which are added when the query is optimized.
+   * Requests the stop words of the database, which are added when the stop words are resolved.
    */
   public void requestDefaults() {
-    excluded = new TokenSet();
-  }
-
-  /**
-   * Returns stop words with the requested stop words of the database.
-   * @param data data reference
-   * @return new stop words, or self reference if no defaults were requested
-   */
-  public StopWords defaults(final Data data) {
-    if(excluded == null) return this;
-    if(resolved == null || resolvedData != data) {
-      resolved = get(data);
-      resolvedData = data;
-      for(final byte[] token : excluded) resolved.set.remove(token);
-      for(final byte[] token : set) resolved.set.add(token);
-    }
-    return resolved;
+    defaults = true;
+    if(pending == null) pending = new ArrayList<>();
   }
 
   /**
@@ -197,8 +184,8 @@ public final class StopWords {
    * @param token token to be removed
    */
   public void remove(final byte[] token) {
-    set.remove(token);
-    if(excluded != null) excluded.add(token);
+    if(pending != null) pending.add(new Pending(token, null, null, true, null));
+    else set.remove(token);
   }
 
   /**
@@ -206,6 +193,65 @@ public final class StopWords {
    * @param token token to be added
    */
   public void add(final byte[] token) {
-    set.add(token);
+    if(pending != null) pending.add(new Pending(token, null, null, false, null));
+    else set.add(token);
   }
+
+  /**
+   * Adds a stop word file that will be read when the stop words are resolved.
+   * @param file file reference
+   * @param location location of the file
+   * @param exclude exclude stop words
+   * @param info input info (can be {@code null})
+   */
+  public void add(final IO file, final String location, final boolean exclude,
+      final InputInfo info) {
+    if(pending == null) pending = new ArrayList<>();
+    pending.add(new Pending(null, file, location, exclude, info));
+  }
+
+  /**
+   * Returns stop words with the database defaults and the contents of the stop word files.
+   * @param qc query context
+   * @param data database for default stop words (can be {@code null})
+   * @return resolved stop words, or self reference if nothing needs to be resolved
+   * @throws QueryException query exception
+   */
+  public StopWords resolve(final QueryContext qc, final Data data) throws QueryException {
+    if(template != null) return template.resolve(qc, data);
+    if(pending == null) return this;
+
+    // stop words are resolved once per query and database
+    final Data db = defaults ? data : null;
+    return qc.resources.stopWords(this, db, () -> {
+      final StopWords sw = db != null ? get(db) : new StopWords();
+      if(defaults) sw.template = this;
+      for(final byte[] token : set) sw.add(token);
+      for(final Pending op : pending) {
+        if(op.file == null) {
+          if(op.exclude) sw.remove(op.token);
+          else sw.add(op.token);
+        } else {
+          QueryResources.checkAccess(op.file, op.location, qc, op.info);
+          try {
+            sw.read(op.file, op.exclude);
+          } catch(final IOException ex) {
+            throw QueryError.NOSTOPFILE_X.get(op.info, op.file).cause(ex);
+          }
+        }
+      }
+      return sw;
+    });
+  }
+
+  /**
+   * Operation that is applied when the stop words are resolved.
+   * @param token stop word (can be {@code null})
+   * @param file stop word file (can be {@code null})
+   * @param location location of the file (can be {@code null})
+   * @param exclude exclude stop words
+   * @param info input info (can be {@code null})
+   */
+  private record Pending(byte[] token, IO file, String location, boolean exclude,
+      InputInfo info) { }
 }

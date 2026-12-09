@@ -31,8 +31,8 @@ public final class ModuleLoader {
 
   /** Database context. */
   private final Context context;
-  /** Java modules. */
-  private final HashSet<Object> javaModules = new HashSet<>();
+  /** Imported Java module classes and their instances (values are {@code null} until used). */
+  private final HashMap<Class<?>, Object> javaModules = new HashMap<>();
   /** Current class loaders. */
   private final ArrayList<Loader> loaders = new ArrayList<>();
   /** Resolved classes. */
@@ -53,7 +53,7 @@ public final class ModuleLoader {
    * implementing {@link QueryResource}.
    */
   public synchronized void close() {
-    for(final Object jm : javaModules) {
+    for(final Object jm : javaModules.values()) {
       if(jm instanceof final QueryResource qr) {
         try {
           qr.close();
@@ -120,13 +120,30 @@ public final class ModuleLoader {
       qp.checkExternal(className, info);
     }
 
-    // instantiate class
-    try {
-      javaModules.add(clz.getDeclaredConstructor().newInstance());
-      return true;
-    } catch(final Throwable ex) {
-      throw MODINST_X_X.get(info, className, ex);
+    // the class is instantiated when it is first used
+    javaModules.putIfAbsent(clz, null);
+    return true;
+  }
+
+  /**
+   * Returns the instance of an imported Java module, creating it on first use.
+   * @param clz module class
+   * @param info input info (can be {@code null})
+   * @return instance
+   * @throws QueryException query exception
+   */
+  public synchronized Object module(final Class<?> clz, final InputInfo info)
+      throws QueryException {
+    Object module = javaModules.get(clz);
+    if(module == null) {
+      try {
+        module = clz.getDeclaredConstructor().newInstance();
+      } catch(final Throwable ex) {
+        throw MODINST_X_X.get(info, clz.getName(), ex);
+      }
+      javaModules.put(clz, module);
     }
+    return module;
   }
 
   /**
@@ -273,13 +290,13 @@ public final class ModuleLoader {
   }
 
   /**
-   * Returns an instance of the specified Java module class.
-   * @param clz class to be found
-   * @return instance or {@code null}
+   * Returns an imported Java module class.
+   * @param name name of the class
+   * @return class (can be {@code null})
    */
-  public synchronized Object findModule(final String clz) {
-    for(final Object mod : javaModules) {
-      if(mod.getClass().getName().equals(clz)) return mod;
+  public synchronized Class<?> findModule(final String name) {
+    for(final Class<?> clz : javaModules.keySet()) {
+      if(clz.getName().equals(name)) return clz;
     }
     return null;
   }

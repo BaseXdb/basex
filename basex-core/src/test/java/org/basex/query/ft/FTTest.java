@@ -377,6 +377,25 @@ public class FTTest extends SandboxTest {
     query("'x q y' contains text 'x The y' using stop words ('the') using case sensitive", false);
   }
 
+  /**
+   * Stop word files: read when the query is compiled.
+   * @throws IOException I/O exception
+   */
+  @Test public void stopWordFiles() throws IOException {
+    final IOFile file = new IOFile(sandbox(), "stopwords.txt");
+    file.write("x y");
+    final String path = file.path();
+    // literals and files are applied in their order
+    query("'a q b' contains text 'x q' using stop words ('a') union at '" + path +
+        "' except ('x')", false);
+    query("'a q b' contains text 'q y' using stop words ('a') union at '" + path +
+        "' except ('x')", true);
+    // files of unused expressions are not read
+    query("if (random:double() > 1) then 'a' contains text 'b' "
+        + "using stop words at 'unknown.txt' else 'unused'", "unused");
+    error("'a' contains text 'b' using stop words at 'unknown.txt'", NOSTOPFILE_X);
+  }
+
   /** Atomization. */
   @Test public void atomization() {
     pre("//at[. contains text 'bad one']", 21);

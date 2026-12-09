@@ -103,7 +103,7 @@ public class QueryParser extends InputParser {
   /** Declared flags. */
   private final HashSet<String> decl = new HashSet<>();
   /** Output declarations. */
-  private final HashMap<String, Object> sparams = new HashMap<>();
+  private final HashMap<String, Object[]> sparams = new HashMap<>();
   /** Statically known namespaces at the current parsing position. */
   private NSScope nsScope;
   /** Local variable. */
@@ -582,15 +582,16 @@ public class QueryParser extends InputParser {
       check(';');
     }
 
-    // parse serialization parameters
+    // register serialization parameters; the parameter document is read when they are requested
     if(!sparams.isEmpty()) {
-      final QueryBiConsumer<String, Object[]> parse = (k, v) ->
-        qc.parameters().parse(k, (String) v[0], (InputInfo) v[1]);
       final String key = SerializerOptions.PARAMETER_DOCUMENT.name();
-      final Object value = sparams.remove(key);
-      if(value != null) parse.accept(key, (Object[]) value);
-      for(final Map.Entry<String, Object> entry : sparams.entrySet()) {
-        parse.accept(entry.getKey(), (Object[]) entry.getValue());
+      final Object[] doc = sparams.remove(key);
+      if(doc != null) qc.output(key, doc);
+      final SerializerOptions sopts = new SerializerOptions();
+      for(final Map.Entry<String, Object[]> entry : sparams.entrySet()) {
+        final Object[] value = entry.getValue();
+        sopts.parse(entry.getKey(), (String) value[0], (InputInfo) value[1], qc);
+        qc.output(entry.getKey(), value);
       }
     }
   }
@@ -742,7 +743,6 @@ public class QueryParser extends InputParser {
     if(eq(uri, OUTPUT_URI)) {
       // output declaration
       if(sc.module != null) throw error(OUTPUTLIB_X, name);
-      if(name.equals(SerializerOptions.PARAMETER_DOCUMENT.name())) checkExternal(value, info());
       if(sparams.put(name, new Object[] { value, info() }) != null) throw error(OUTDUPL_X, name);
     } else if(eq(uri, DB_URI)) {
       // project-specific declaration
@@ -4959,13 +4959,7 @@ public class QueryParser extends InputParser {
     } else if(wsConsumeWs(AT)) {
       // optional: resolve URI reference
       final String location = string(stringLiteral());
-      checkExternal(location, info());
-      final IO fl = qc.resources.stopWords(location, sc, info());
-      try {
-        sw.read(fl, except);
-      } catch(final IOException ex) {
-        throw error(NOSTOPFILE_X, fl).cause(ex);
-      }
+      sw.add(qc.resources.stopWords(location, sc, info()), location, except, info());
     } else {
       throw error(FTSTOP);
     }

@@ -110,15 +110,17 @@ public final class FTOpt extends ExprInfo {
   }
 
   /**
-   * Returns options with the requested default stop words of a database.
-   * @param data data reference
-   * @return new options, or self reference if no defaults were requested
+   * Returns options with resolved stop words.
+   * @param qc query context
+   * @param data database for default stop words (can be {@code null})
+   * @return new options, or self reference if the stop words need no resolution
+   * @throws QueryException query exception
    */
-  public FTOpt defaults(final Data data) {
-    final StopWords defaults = sw != null ? sw.defaults(data) : null;
-    if(defaults == sw) return this;
+  public FTOpt resolve(final QueryContext qc, final Data data) throws QueryException {
+    final StopWords resolved = sw != null ? sw.resolve(qc, data) : null;
+    if(resolved == sw) return this;
     final FTOpt opt = copy();
-    opt.sw = defaults;
+    opt.sw = resolved;
     return opt;
   }
 

@@ -37,7 +37,7 @@ public final class FtContains extends FtAccessFn {
     final FtContainsOptions options = toOptions(qc);
 
     final FTMode mode = options.get(FtIndexOptions.MODE);
-    final FTOpt opt = ftOpt(options, sc().ftOpt(), input.data());
+    final FTOpt opt = ftOpt(options, sc().ftOpt(), input.data(), qc);
 
     final FTDiacritics dc = options.get(FtContainsOptions.DIACRITICS);
     if(dc != null) opt.set(DC, dc == FTDiacritics.SENSITIVE);

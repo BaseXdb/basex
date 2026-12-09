@@ -90,7 +90,7 @@ public final class FTWords extends FTExpr {
     }
     query = query.compile(cc);
     if(db != null) db.compile(cc);
-    if(ftOpt == null) ftOpt = cc.ftOpt.copy();
+    if(ftOpt == null) ftOpt = cc.ftOpt.copy().resolve(cc.qc, null);
 
     return optimize(cc);
   }
@@ -106,8 +106,8 @@ public final class FTWords extends FTExpr {
   }
 
   @Override
-  void stopWords(final Data data) {
-    if(ftOpt != null) ftOpt = ftOpt.defaults(data);
+  void stopWords(final Data data, final QueryContext qc) throws QueryException {
+    if(ftOpt != null) ftOpt = ftOpt.resolve(qc, data);
   }
 
   /**

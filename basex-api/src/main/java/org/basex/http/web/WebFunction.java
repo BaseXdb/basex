@@ -50,8 +50,10 @@ public abstract class WebFunction implements Comparable<WebFunction> {
    * @param function user-defined function
    * @param module web module
    * @param qc query context
+   * @throws QueryException query exception
    */
-  protected WebFunction(final StaticFunc function, final WebModule module, final QueryContext qc) {
+  protected WebFunction(final StaticFunc function, final WebModule module, final QueryContext qc)
+      throws QueryException {
     this.function = function;
     this.module = module;
     sopts = qc.parameters();

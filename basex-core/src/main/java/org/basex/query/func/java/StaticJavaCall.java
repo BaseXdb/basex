@@ -24,8 +24,8 @@ import org.basex.util.hash.*;
  * @author Christian Gruen
  */
 public final class StaticJavaCall extends JavaCall {
-  /** Java module. */
-  private final Object module;
+  /** Java module class. */
+  private final Class<?> module;
   /** Method to be called. */
   private final Method method;
   /** Method signature. */
@@ -33,14 +33,14 @@ public final class StaticJavaCall extends JavaCall {
 
   /**
    * Constructor.
-   * @param module Java module
+   * @param module Java module class
    * @param signature signature of the method
    * @param args arguments
    * @param perm required permission
    * @param updating updating flag
    * @param info input info (can be {@code null})
    */
-  StaticJavaCall(final Object module, final JavaSignature signature, final Expr[] args,
+  StaticJavaCall(final Class<?> module, final JavaSignature signature, final Expr[] args,
       final Perm perm, final boolean updating, final InputInfo info) {
 
     super(args, perm, updating, info);
@@ -62,15 +62,16 @@ public final class StaticJavaCall extends JavaCall {
     if(jc == null) throw JAVAARGS_X_X_X.get(info, name(), paramTypes(method), argTypes(values));
 
     // assign query context if module is inheriting the {@link QueryModule} interface
-    if(module instanceof final QueryModule qm) {
+    final Object instance = qc.resources.modules().module(module, info);
+    if(instance instanceof final QueryModule qm) {
       qm.staticContext = sc();
       qm.queryContext = qc;
     }
 
     // invoke found method
     try {
-      final Object result = method.invoke(module, jc.arguments());
-      if(wrap == WrapOptions.INSTANCE) return new XQJava(module);
+      final Object result = method.invoke(instance, jc.arguments());
+      if(wrap == WrapOptions.INSTANCE) return new XQJava(instance);
       if(wrap == WrapOptions.VOID) return Empty.VALUE;
       return toValue(result, qc, info, wrap);
     } catch(final Throwable th) {
