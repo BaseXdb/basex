@@ -45,8 +45,6 @@ final class Formatter {
   private final String separators;
   /** Brackets of lists: if a list is broken, all its operands are placed on separate lines. */
   private final String lists;
-  /** Brackets of constructors whose content is enclosed in spaces. */
-  private final String padded;
   /** Indentation of a single level. */
   private final byte[] spaces;
   /** Line margin ({@code 0}: expressions will not be wrapped). */
@@ -107,7 +105,6 @@ final class Formatter {
     this.margin = margin;
     separators = syntax.separators();
     lists = syntax.lists();
-    padded = syntax.padded();
   }
 
   /**
@@ -116,6 +113,7 @@ final class Formatter {
    * @return formatted text
    */
   byte[] format(final byte[] text) {
+    if(syntax instanceof final SyntaxXQuery xquery) xquery.prepare(text);
     final BoolList direct = new BoolList();
     final IntList segments = new IntList();
     final IntList lengths = lengths(text, direct, segments);
@@ -184,7 +182,7 @@ final class Formatter {
           (length == MULTILINE || length >= margin / 4) && column + segments.get(index) > margin) &&
           syntax.wrappable(text, p, spans);
         index++;
-        pad = padded.indexOf(ch) != -1 && !syntax.operand(text, p);
+        pad = syntax.padded(text, p);
         brackets.push(new Bracket(wrap, wrap && lists.indexOf(ch) != -1, lastIndent, pad, inline));
         // the indentation of the line with the opening bracket is adopted by the enclosed lines
         if(wrap) {
@@ -396,12 +394,18 @@ final class Formatter {
    * @return position of the next code ({@code -1}: the line contains code)
    */
   private int comment(final byte[] text, final int pos) {
-    // skip whitespace and comments
-    final byte[] open = syntax.commentOpen(), close = syntax.commentEnd();
     int p = pos;
-    while(open.length > 0 && startsWith(text, open, p)) {
-      final int e = indexOf(text, close, p + open.length);
-      p = e == -1 ? text.length : Syntax.skipWs(text, e + close.length);
+    if(syntax instanceof final SyntaxXQuery xquery) {
+      final XQueryAnalysis data = xquery.prepare(text);
+      for(XQueryAnalysis.Comment range; (range = data.comment(p)) != null;) {
+        p = Syntax.skipWs(text, range.end());
+      }
+    } else {
+      final byte[] open = syntax.commentOpen(), close = syntax.commentEnd();
+      while(open.length > 0 && startsWith(text, open, p)) {
+        final int e = indexOf(text, close, p + open.length);
+        p = e == -1 ? text.length : Syntax.skipWs(text, e + close.length);
+      }
     }
     final int nl = indexOf(text, '\n', pos);
     return p != pos && (nl != -1 && nl < p || p == text.length) ? p : -1;

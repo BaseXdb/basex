@@ -12,12 +12,15 @@ package org.basex.gui.text;
  */
 public record Declaration(String name, String args, int pos, int line) {
   /**
-   * Returns the name without namespace prefix (variables keep their dollar sign).
+   * Returns the name without namespace prefix or braced URI (variables keep their dollar sign).
    * @return local name
    */
   public String local() {
-    final int c = name.indexOf(':');
-    return c == -1 ? name : (name.startsWith("$") ? "$" : "") + name.substring(c + 1);
+    final boolean variable = name.startsWith("$");
+    final int brace = name.startsWith("Q{", variable ? 1 : 0) ? name.indexOf('}') : -1;
+    final int colon = name.indexOf(':', brace + 1);
+    return brace == -1 && colon == -1 ? name :
+      (variable ? "$" : "") + name.substring(Math.max(brace, colon) + 1);
   }
 
   @Override

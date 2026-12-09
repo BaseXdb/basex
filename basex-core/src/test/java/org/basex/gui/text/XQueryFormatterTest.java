@@ -17,6 +17,14 @@ public final class XQueryFormatterTest {
   /** Line margin. */
   private static final int MARGIN = 80;
 
+  /** Boundary-space declarations are recognized by grammar, excluding literal lookalikes. */
+  @Test public void boundarySpace() {
+    final Syntax syntax = new SyntaxXQuery();
+    assertTrue(syntax.boundarySpace(Token.token("(: declare boundary-space preserve :) <a/>")));
+    assertTrue(syntax.boundarySpace(Token.token("'declare boundary-space preserve'")));
+    assertFalse(syntax.boundarySpace(Token.token("declare boundary-space preserve; <a/>")));
+  }
+
   /** Lines are indented by the nesting depth of their brackets. */
   @Test public void indent() {
     format("declare function local:f() {\nfor $i in 1 to 3\nreturn $i\n};",
@@ -81,6 +89,10 @@ public final class XQueryFormatterTest {
 
   /** Branches of switch expressions. */
   @Test public void branches() {
+    format("switch ((: c :) 1)\ncase 1 return 2\ndefault return 3",
+           "switch ((: c :) 1)\n  case 1 return 2\n  default return 3");
+    format("switch (')')\ncase 1 return 2\ndefault return 3",
+           "switch (')')\n  case 1 return 2\n  default return 3");
     format("switch ($a)\ncase 1 return 2\ndefault return 3",
            "switch ($a)\n  case 1 return 2\n  default return 3");
     format("let $x := switch ($a)\ncase 1 return 2\ndefault return 3\nreturn $x",
@@ -284,6 +296,110 @@ public final class XQueryFormatterTest {
     format("{", "{");
     format("}", "}");
     format("(1", "(1");
+  }
+
+  /** Grammar roles distinguish names from formatting keywords. */
+  @Test public void names() {
+    for(final String query : new String[] { "<for/>", "<return>x</return>", "$x/return",
+      "$x/for/let", "map { 'for': 1, 'return': 2 }", "local:for()", "$return" }) {
+      format(query, query);
+    }
+    format("(\nfor,\nlet,\nreturn\n)", "(\n  for,\n  let,\n  return\n)");
+    format("return\n1", "return\n1");
+  }
+
+  /** Array constructors and predicates are identified by their reductions. */
+  @Test public void arrayConstructors() {
+    for(final String query : new String[] { "$a[1]", "a-b[1]", "f()[1]", "(1, 2)[2]",
+      "<a/>[1]", "<a>x</a>[1]", "f()(: c :)[1]" }) {
+      format(query, query);
+    }
+    format("$x ! [1, 2]", "$x ! [ 1, 2 ]");
+    format("let $x := 1 return [1, 2]", "let $x := 1 return [ 1, 2 ]");
+    format("let $x := 1 return (: c :) [1, 2]", "let $x := 1 return (: c :) [ 1, 2 ]");
+    format("$a\n[1]", "$a\n  [1]");
+    format("f()(: c :)\n[1]", "f()(: c :)\n  [1]");
+    format("let $x := 1 return\n[1, 2]", "let $x := 1 return\n  [ 1, 2 ]");
+    format("let $[$a, $b] := [1, 2] return $a",
+           "let $[$a, $b] := [ 1, 2 ] return $a");
+  }
+
+  /** Comparison operators do not open direct constructors. */
+  @Test public void comparisons() {
+    for(final String query : new String[] { "f() < 2", "$a[1] < 2", "'a' < 'b'", "1 < 2",
+      "f() < <a/>" }) format(query, query);
+  }
+
+  /** Operator and dangling keywords retain continuation indentation. */
+  @Test public void operators() {
+    for(final String operator : new String[] { "and", "or", "div", "to", "union" }) {
+      format("$a\n" + operator + " $b", "$a\n  " + operator + " $b");
+    }
+    format("for $x in\n1 return $x", "for $x in\n  1 return $x");
+    format("some $x in 1 satisfies\n$x", "some $x in 1 satisfies\n  $x");
+    format("let $x :=\n1 return $x", "let $x :=\n  1 return $x");
+    format("if (1) then\n2 else\n3", "if (1) then\n  2 else\n  3");
+  }
+
+  /** Trailing comments do not hide dangling terminals. */
+  @Test public void danglingComments() {
+    format("if ($a) then (: c :)\n1", "if ($a) then (: c :)\n  1");
+    format("let $x := (: c :)\n1", "let $x := (: c :)\n  1");
+    format("if ($a) then (: c :)\n1 else 2", "if ($a) then (: c :)\n  1 else 2");
+    format("let $x := if ($a) then 1 else (: c :)\n2 return $x",
+           "let $x := if ($a) then 1 else (: c :)\n  2 return $x");
+    format("let $x := (: c :)\n1 return $x", "let $x := (: c :)\n  1 return $x");
+    format("for $x in 1 return (: c :)\n$x", "for $x in 1 return (: c :)\n  $x");
+    format("if ($a) then 1 else (: c :)\n2", "if ($a) then 1 else (: c :)\n2");
+  }
+
+  /** Window conditions and switch headers use grammar tokens. */
+  @Test public void headers() {
+    format("for tumbling window $w in 1 to 3\nstart $s when true()\n" +
+        "only end $e when true()\nreturn $w",
+        "for tumbling window $w in 1 to 3\n  start $s when true()\n" +
+        "  only end $e when true()\nreturn $w");
+    format("switch (f((: ( :) (')')))\ncase 1 return 2\ndefault return 3",
+           "switch (f((: ( :) (')')))\n  case 1 return 2\n  default return 3");
+    format("typeswitch (f((: ) :) ('(')))\ncase xs:string return 2\ndefault return 3",
+           "typeswitch (f((: ) :) ('(')))\n  case xs:string return 2\n  default return 3");
+  }
+
+  /** An erroneous prefix cannot replace the original roles of a recovered branch. */
+  @Test public void recoveredBranches() {
+    for(final String header : new String[] { "switch($a)\ncase 1",
+      "typeswitch($a)\ncase item()" }) {
+      final String query = header + " (: c :) return let $x := 1\nreturn $x\ndefault return 0";
+      final Syntax syntax = new SyntaxXQuery();
+      final String expected = "return " + Token.string(syntax.format(Token.token(query),
+        SPACES, MARGIN));
+      assertEquals(expected, Token.string(syntax.format(Token.token("return " + query),
+        SPACES, MARGIN)));
+    }
+  }
+
+  /** Nested comments are transparent to the continuation of the preceding line. */
+  @Test public void nestedComments() {
+    format("let $x :=\n(: outer (: inner :) tail :)\n1\nreturn $x",
+           "let $x :=\n  (: outer (: inner :) tail :)\n  1\nreturn $x");
+    format("declare function f() {\n(: c :)\n$a or\n$b\n};",
+           "declare function f() {\n  (: c :)\n  $a or\n  $b\n};");
+  }
+
+  /** Broken input preserves non-whitespace characters and literal content. */
+  @Test public void broken() {
+    for(final String query : new String[] { "'unterminated  string", "(: open  comment",
+      "<a v='a  b'>", "let $x := {\n1", "1 + )\n2" }) {
+      final Syntax syntax = new SyntaxXQuery();
+      final String formatted = Token.string(syntax.format(Token.token(query), SPACES, MARGIN));
+      assertEquals(query.replaceAll("\\s", ""), formatted.replaceAll("\\s", ""), query);
+      assertEquals(formatted, Token.string(syntax.format(Token.token(formatted), SPACES, MARGIN)));
+    }
+    format("'unterminated  string", "'unterminated  string");
+    format("(: open  comment", "(: open  comment");
+    format("<a v='a  b'>", "<a v='a  b'>");
+    format("<a v='a  b'><![CDATA[c  d]]><?p e  f ?></a>",
+           "<a v='a  b'><![CDATA[c  d]]><?p e  f ?></a>");
   }
 
   /**

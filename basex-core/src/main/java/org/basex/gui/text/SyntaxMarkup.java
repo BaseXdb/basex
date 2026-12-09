@@ -143,7 +143,6 @@ abstract class SyntaxMarkup extends Syntax {
       case CONTENT -> {
         if(ch == '<') yield open(text, pos);
         if(reference(text, pos)) yield purple;
-        enclosed(text, pos, CONTENT);
         yield plain;
       }
       case TAG -> {
@@ -171,13 +170,7 @@ abstract class SyntaxMarkup extends Syntax {
       case ATTR_D, ATTR_S -> {
         final int quote = mode == ATTR_D ? '"' : '\'';
         if(reference(text, pos)) yield purple;
-        if(ch == quote) {
-          // in XQuery, doubled quotes are escaped
-          if(quoteEscape() && cp(text, pos + 1) == quote) state[SKIP] = 1;
-          else close(0);
-        } else if(enclosed(text, pos, mode)) {
-          yield plain;
-        }
+        if(ch == quote) close(0);
         yield middleGray;
       }
       case CDATA, XMLCOMMENT, XMLPI -> {
@@ -218,7 +211,7 @@ abstract class SyntaxMarkup extends Syntax {
     } else if(startsWith(text, pos, "<!")) {
       mode = DOCTYPE;
       skip = 1;
-    } else if(XMLToken.isNCStartChar(cp(text, pos + 1)) && element(text, pos)) {
+    } else if(XMLToken.isNCStartChar(cp(text, pos + 1))) {
       mode = TAG;
       skip = 0;
     } else {
@@ -267,37 +260,6 @@ abstract class SyntaxMarkup extends Syntax {
   }
 
   // OVERRIDABLE METHODS ==========================================================================
-
-  /**
-   * Checks if an angle bracket opens an element constructor.
-   * @param text text
-   * @param pos position
-   * @return result of check
-   */
-  @SuppressWarnings("unused")
-  boolean element(final byte[] text, final int pos) {
-    return true;
-  }
-
-  /**
-   * Processes an enclosed expression and its escaped curly braces.
-   * @param text text
-   * @param pos position
-   * @param mode enclosing mode
-   * @return {@code true} if an enclosed expression was entered
-   */
-  @SuppressWarnings("unused")
-  boolean enclosed(final byte[] text, final int pos, final int mode) {
-    return false;
-  }
-
-  /**
-   * Indicates if a doubled quote escapes a quote in an attribute value.
-   * @return result of check
-   */
-  boolean quoteEscape() {
-    return false;
-  }
 
   /**
    * Classifies a name that was resolved by {@link #name(byte[], int)}.

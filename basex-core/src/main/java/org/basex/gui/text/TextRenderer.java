@@ -2,6 +2,9 @@ package org.basex.gui.text;
 
 import java.awt.*;
 import java.util.*;
+import java.util.concurrent.*;
+
+import javax.swing.*;
 
 import org.basex.gui.*;
 import org.basex.gui.layout.*;
@@ -17,6 +20,18 @@ import org.basex.util.list.*;
  * @author Christian Gruen
  */
 final class TextRenderer extends BaseXBack {
+  /** XQuery layout needs no lexical state. */
+  private static final int[] NO_STATE = {};
+  /** Background syntax coloring. */
+  private static final ScheduledThreadPoolExecutor COLORS = new ScheduledThreadPoolExecutor(1,
+      runnable -> {
+        final Thread thread = new Thread(runnable, "basex-editor-colors");
+        thread.setDaemon(true);
+        return thread;
+      });
+  static {
+    COLORS.setRemoveOnCancelPolicy(true);
+  }
   /** Editor options. */
   private final EditorOptions opts;
   /** Offset. */
@@ -80,6 +95,14 @@ final class TextRenderer extends BaseXBack {
 
   /** Syntax highlighter. */
   private Syntax syntax = Syntax.SIMPLE;
+  /** Text being colored. */
+  private volatile byte[] colorText;
+  /** Parser-derived colors. */
+  private XQueryColors.Span[] colors;
+  /** Current parser-derived contexts. */
+  private XQueryAnalysis analysis;
+  /** Pending analysis. */
+  private ScheduledFuture<?> coloring;
   /** Visibility of text cursor. */
   private boolean caret;
 
@@ -103,6 +126,40 @@ final class TextRenderer extends BaseXBack {
     this.custom = custom;
     this.opts = opts;
     setFont(GUIConstants.dmfont);
+  }
+
+  @Override
+  public void removeNotify() {
+    colorText = null;
+    colors = null;
+    analysis = null;
+    if(coloring != null) coloring.cancel(false);
+    super.removeNotify();
+  }
+
+  /** Schedules background analysis after a text change. */
+  void colors() {
+    final byte[] txt = syntax instanceof SyntaxXQuery ? text.text() : null;
+    if(colorText == txt) return;
+    colors = txt != null && colorText != null && colors != null ?
+      XQueryColors.rebase(colors, colorText, txt) : null;
+    colorText = txt;
+    analysis = null;
+    if(coloring != null) coloring.cancel(false);
+    if(txt != null) {
+      coloring = COLORS.schedule(() -> {
+        final XQueryAnalysis result = XQueryAnalysis.parse(txt, () -> colorText != txt);
+        if(result != null) SwingUtilities.invokeLater(() -> {
+          if(colorText == txt && text.text() == txt) {
+            colors = result.colors;
+            analysis = result;
+            ((SyntaxXQuery) syntax).analysis(result);
+            firePropertyChange("analysis", null, result);
+            repaint();
+          }
+        });
+      }, 50, TimeUnit.MILLISECONDS);
+    }
   }
 
   @Override
@@ -462,7 +519,7 @@ final class TextRenderer extends BaseXBack {
     final int r0 = cache.beginUpdate(txt, cacheWidth(), offset);
     if(r0 < 0) {
       cache.reset();
-      cache.add(layout.y, 0, syntax.state());
+      cache.add(layout.y, 0, syntaxState());
     } else {
       // resume at the first changed line
       final int sp = cache.startPos();
@@ -472,16 +529,16 @@ final class TextRenderer extends BaseXBack {
       layout.line = r0 + 1;
       iter.pos(sp);
       iter.posEnd(sp);
-      syntax.state(st);
+      if(!(syntax instanceof SyntaxXQuery)) syntax.state(st);
       cache.add(layout.y, sp, st);
     }
     int endY = -1;
     while(more(layout)) {
       // advance the highlighter state so it can be restored when rendering resumes mid-document
-      syntax.getColor(iter);
+      if(!(syntax instanceof SyntaxXQuery)) syntax.getColor(iter);
       if(next(layout)) {
         final int p = iter.posEnd();
-        final int[] state = syntax.state();
+        final int[] state = syntaxState();
         // the line that was left behind ends at the remembered row position
         cache.lineWidth(layout.rowX - offset);
         // incremental update: stop as soon as the layout re-converges with the unchanged tail
@@ -576,7 +633,15 @@ final class TextRenderer extends BaseXBack {
     if(p > layout.iter.caret() && !cache.valid(text.size(), cacheWidth())) return;
     position(layout, idx, -top);
     // restore the highlighter state captured for this line so colors resume correctly
-    syntax.state(cache.state(idx));
+    if(!(syntax instanceof SyntaxXQuery)) syntax.state(cache.state(idx));
+  }
+
+  /**
+   * Returns layout state for languages that require a forward scan.
+   * @return state
+   */
+  private int[] syntaxState() {
+    return syntax instanceof SyntaxXQuery ? NO_STATE : syntax.state();
   }
 
   /**
@@ -798,9 +863,12 @@ final class TextRenderer extends BaseXBack {
     }
 
     // advance the highlighter, and choose color for enabled text, depending on highlighting or link
-    final Color syntaxColor = syntax.getColor(iter);
+    final boolean xquery = syntax instanceof SyntaxXQuery;
+    final Color syntaxColor = xquery ? GUIConstants.textColor : syntax.getColor(iter);
     final Color color = isEnabled() ? layout.markNext ? GUIConstants.green : layout.link ?
       GUIConstants.color4 : syntaxColor : GUIConstants.gray;
+    final boolean parserColors = xquery && isEnabled() && !layout.link && !layout.markNext &&
+      colors != null && colorText == iter.text();
     final int cp = iter.curr();
     layout.markNext = cp == TokenBuilder.MARK;
 
@@ -810,9 +878,15 @@ final class TextRenderer extends BaseXBack {
     final int x = layout.x, y = layout.y, lineY = layout.lineY, sw = layout.stringWidth;
 
     // pair brackets in editable code, but not in strings, comments or element content
-    final boolean code = edit && (syntax.codeBefore() || syntax.codeAfter());
-    final int opening = code ? Syntax.OPENING.indexOf(cp) : -1;
-    final int closing = code ? Syntax.CLOSING.indexOf(cp) : -1;
+    final boolean known = edit && (!xquery || analysis != null &&
+      analysis.text == iter.text() && analysis.known(pos, iter.posEnd()));
+    if(xquery && !known) parentheses.reset();
+    final boolean before = known &&
+      (xquery ? syntax.code(analysis.mode(pos)) : syntax.codeBefore());
+    final boolean after = known && (xquery ? syntax.code(analysis.mode(iter.posEnd())) :
+      syntax.codeAfter());
+    final int opening = after ? Syntax.OPENING.indexOf(cp) : -1;
+    final int closing = before ? Syntax.CLOSING.indexOf(cp) : -1;
     if(opening != -1 || closing != -1) {
       // a bracket at the caret is highlighted even if its counterpart is not rendered
       final boolean marked = cpos == pos || cpos == pos + 1;
@@ -871,7 +945,11 @@ final class TextRenderer extends BaseXBack {
         } else {
           // draw non-whitespace string
           g.setColor(color);
-          font.draw(g, iter.text(), pos, iter.posEnd(), x, y);
+          if(parserColors) {
+            drawColors(g, iter, x, y);
+          } else {
+            font.draw(g, iter.text(), pos, iter.posEnd(), x, y);
+          }
         }
       }
       // underline linked text and references
@@ -901,6 +979,34 @@ final class TextRenderer extends BaseXBack {
 
     // finish step
     next(layout);
+  }
+
+  /**
+   * Draws the colored parts of a layout token.
+   * @param g graphics
+   * @param iter iterator
+   * @param x x position
+   * @param y y position
+   */
+  private void drawColors(final Graphics g, final TextIterator iter, final int x, final int y) {
+    int lo = 0, hi = colors.length;
+    final int start = iter.pos(), end = iter.posEnd();
+    while(lo < hi) {
+      final int mid = lo + hi >>> 1;
+      if(colors[mid].end() <= start) lo = mid + 1;
+      else hi = mid;
+    }
+    int p = start, xx = x;
+    while(p < end) {
+      final XQueryColors.Span span = lo < colors.length ? colors[lo] : null;
+      final boolean colored = span != null && span.start() <= p;
+      final int e = Math.min(end, span == null ? end : colored ? span.end() : span.start());
+      g.setColor(colored ? XQueryColors.color(span.kind()) : GUIConstants.textColor);
+      font.draw(g, iter.text(), p, e, xx, y);
+      xx += font.stringWidth(iter.text(), p, e);
+      p = e;
+      if(colored) lo++;
+    }
   }
 
   /**
@@ -1161,7 +1267,13 @@ final class TextRenderer extends BaseXBack {
    * @param s syntax highlighter
    */
   void syntax(final Syntax s) {
-    if(syntax != s) cache.reset();
+    if(syntax != s) {
+      cache.reset();
+      colorText = null;
+      colors = null;
+      analysis = null;
+      if(coloring != null) coloring.cancel(false);
+    }
     syntax = s;
   }
 

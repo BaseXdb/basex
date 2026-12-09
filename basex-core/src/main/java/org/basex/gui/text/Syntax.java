@@ -107,7 +107,7 @@ abstract class Syntax {
     // stateless highlighter: everything is code
     if(state.length == 0) return plain;
 
-    final int mode = state[MODE];
+    final int mode = before(text, pos);
     final Color color;
     if(state[SKIP] > 0) {
       // remaining characters of a delimiter: keep the current color
@@ -123,6 +123,17 @@ abstract class Syntax {
     modeBefore = mode;
     modeAfter = state[MODE];
     return color;
+  }
+
+  /**
+   * Returns the context before a character, including scans starting mid-document.
+   * @param text text
+   * @param pos position
+   * @return mode
+   */
+  @SuppressWarnings("unused")
+  int before(final byte[] text, final int pos) {
+    return state[MODE];
   }
 
   /**
@@ -164,6 +175,16 @@ abstract class Syntax {
    */
   final boolean code() {
     return codeBefore() && codeAfter();
+  }
+
+  /**
+   * Indicates if the last processed character is code, using the inner side of a bracket.
+   * @param ch character
+   * @return result of check
+   */
+  final boolean codeCharacter(final int ch) {
+    return OPENING.indexOf(ch) != -1 ? codeAfter() :
+      CLOSING.indexOf(ch) != -1 ? codeBefore() : code();
   }
 
   /**
@@ -235,6 +256,27 @@ abstract class Syntax {
       state = Arrays.copyOf(st, length);
       nested.state(Arrays.copyOfRange(st, length, sl - 1));
     }
+  }
+
+  /**
+   * Prepares context for a navigation or selection command.
+   * @param text current text
+   * @return syntax, or {@code null} if analysis is unavailable
+   */
+  @SuppressWarnings("unused")
+  Syntax navigation(final byte[] text) {
+    return this;
+  }
+
+  /**
+   * Checks if a range has known lexical context.
+   * @param start start
+   * @param end end
+   * @return result
+   */
+  @SuppressWarnings("unused")
+  boolean known(final int start, final int end) {
+    return true;
   }
 
   // MODE STACK ===================================================================================
@@ -377,7 +419,7 @@ abstract class Syntax {
    * @param local compare local names
    * @return declaration, or {@code null} if it is not found
    */
-  final Declaration declaration(final byte[] text, final String name, final boolean local) {
+  Declaration declaration(final byte[] text, final String name, final boolean local) {
     for(final Declaration declaration : declarations(text)) {
       if((local ? declaration.local() : declaration.name()).equals(name)) return declaration;
     }
@@ -462,6 +504,45 @@ abstract class Syntax {
   }
 
   /**
+   * Resolves a definition including imported modules.
+   * @param text text
+   * @param pos position
+   * @param modules module resolver
+   * @return definition, or {@code null}
+   */
+  @SuppressWarnings("unused")
+  Definition definition(final byte[] text, final int pos,
+      final BiFunction<String, String, ArrayList<IOFile>> modules) {
+    return definition(text, pos);
+  }
+
+  /**
+   * Finds a declaration with the specified argument count.
+   * @param text text
+   * @param name name
+   * @param arity argument count
+   * @return declaration, or {@code null}
+   */
+  @SuppressWarnings("unused")
+  Declaration declaration(final byte[] text, final String name, final int arity) {
+    return declaration(text, name, true);
+  }
+
+  /**
+   * Finds a declaration by name category and argument count.
+   * @param text text
+   * @param name name
+   * @param arity argument count
+   * @param type type reference
+   * @return declaration, or {@code null}
+   */
+  @SuppressWarnings("unused")
+  Declaration declaration(final byte[] text, final String name, final int arity,
+      final boolean type) {
+    return declaration(text, name, arity);
+  }
+
+  /**
    * Returns the outline of a referenced function or variable.
    * @param text text
    * @param definition definition of the referenced name
@@ -480,7 +561,7 @@ abstract class Syntax {
    * @param caret caret position
    * @return result of check
    */
-  final boolean completable(final byte[] text, final int caret) {
+  boolean completable(final byte[] text, final int caret) {
     if(caret == 0) return true;
     // the state of a character is known after it has been processed
     scan(text, caret);
@@ -668,11 +749,14 @@ abstract class Syntax {
   }
 
   /**
-   * Returns the opening brackets of constructors whose non-empty content is enclosed in spaces.
-   * @return brackets
+   * Indicates if a constructor's non-empty content is enclosed in spaces.
+   * @param text text
+   * @param pos opening bracket
+   * @return result of check
    */
-  String padded() {
-    return "";
+  @SuppressWarnings("unused")
+  boolean padded(final byte[] text, final int pos) {
+    return false;
   }
 
   /**

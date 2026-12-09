@@ -83,6 +83,7 @@ final class CompletionPopup extends TextPopup {
   void show(final ArrayList<Completion> candidates, final String word, final int strt,
       final Point point) {
     hide();
+    list.clearSelection();
     start = strt;
     update(candidates, word);
     open(point);
@@ -102,14 +103,18 @@ final class CompletionPopup extends TextPopup {
    * @param word completed string
    */
   void update(final ArrayList<Completion> candidates, final String word) {
+    final Completion selected = list.getSelectedValue();
     input = word.toLowerCase(Locale.ENGLISH);
     final ArrayList<Completion> values = new ArrayList<>(candidates.size());
     groups = new BoolList(candidates.size());
+    int selection = 0;
     boolean group = false;
     for(final Completion candidate : candidates) {
       if(candidate == null) {
         group = true;
       } else {
+        if(selected != null && selected.value().equals(candidate.value()))
+          selection = values.size();
         values.add(candidate);
         groups.add(group);
         group = false;
@@ -126,8 +131,9 @@ final class CompletionPopup extends TextPopup {
     list.setFixedCellWidth(fm.charWidth('a') * CHARS);
     list.setFixedCellHeight(fm.getHeight());
     list.setVisibleRowCount(Math.min(values.size(), ROWS));
-    list.setSelectedIndex(0);
+    list.setSelectedIndex(selection);
     pack();
+    list.ensureIndexIsVisible(selection);
   }
 
   /**
@@ -180,7 +186,7 @@ final class CompletionPopup extends TextPopup {
    */
   private static String label(final Completion candidate) {
     // line breaks of multi-line candidates are indicated by a symbol
-    return candidate.label().replace("\n", "⏎");
+    return candidate.label().replace("\n", "\u23ce");
   }
 
   /** Renderer that highlights the matched characters of a candidate. */
