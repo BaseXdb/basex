@@ -88,11 +88,11 @@ public final class User {
       final XNode child = (XNode) gchild;
       final QNm qname = child.qname();
       if(qname.eq(Q_PASSWORD)) {
-        // skip codes of the removed digest algorithm (BaseX < 13.0)
-        final byte[] alg = attribute(child, Q_ALGORITHM, name);
-        if(eq(alg, DIGEST)) continue;
+        // skip unknown algorithms (e.g. digest, removed in BaseX 13.0)
+        final Algorithm algorithm = Enums.get(Algorithm.class,
+            string(attribute(child, Q_ALGORITHM, name)));
+        if(algorithm == null) continue;
         final EnumMap<Code, String> ec = new EnumMap<>(Code.class);
-        final Algorithm algorithm = value(name, alg, Algorithm.values());
         if(passwords.containsKey(algorithm)) throw new BaseXException(
             "%: Algorithm % supplied more than once.", name, algorithm);
         passwords.put(algorithm, ec);
