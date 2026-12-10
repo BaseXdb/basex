@@ -96,7 +96,8 @@ public final class HTTPContext {
 
     // create context
     if(soptions == null) {
-      soptions = new StaticOptions(false);
+      // read existing options file, but never create one in the web application
+      soptions = new StaticOptions(new IOFile(Prop.HOMEDIR, IO.BASEXSUFFIX).exists());
     } else {
       soptions.setSystem();
     }
