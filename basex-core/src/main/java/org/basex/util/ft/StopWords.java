@@ -223,7 +223,7 @@ public final class StopWords {
 
     // stop words are resolved once per query and database
     final Data db = defaults ? data : null;
-    return qc.resources.stopWords(this, db, () -> {
+    return qc.resources.resolve(Arrays.asList(this, db), () -> {
       final StopWords sw = db != null ? get(db) : new StopWords();
       if(defaults) sw.template = this;
       for(final byte[] token : set) sw.add(token);

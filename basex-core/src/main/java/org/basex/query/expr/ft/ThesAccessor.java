@@ -33,8 +33,6 @@ public final class ThesAccessor {
   /** Default maximum level. */
   public static final int LEVELS = 1;
 
-  /** Thesaurus sources, indexed by the full-text options for normalizing terms. */
-  private final HashMap<List<Object>, Source> sources = new HashMap<>();
   /** Input info (can be {@code null}). */
   private final InputInfo info;
   /** Requested relation. */
@@ -45,67 +43,31 @@ public final class ThesAccessor {
   private final long max;
 
   /** Thesaurus root node (can be {@code null}). */
-  private XNode node;
+  private final XNode node;
   /** Thesaurus location: database name or file path (can be {@code null}). */
-  private String location;
+  private final String location;
   /** File reference (can be {@code null}). */
-  private IO file;
+  private final IO file;
 
   /**
    * Constructor.
-   * @param location thesaurus location: database name or file path
-   * @param file file reference
+   * @param node thesaurus root node (can be {@code null})
+   * @param location thesaurus location: database name or file path (can be {@code null})
+   * @param file file reference (can be {@code null})
    * @param relation requested relation
    * @param min requested minimum level
    * @param max requested maximum level
    * @param info input info (can be {@code null})
    */
-  public ThesAccessor(final String location, final IO file, final byte[] relation,
-      final long min, final long max, final InputInfo info) {
-    this(relation, min, max, info);
+  public ThesAccessor(final XNode node, final String location, final IO file,
+      final byte[] relation, final long min, final long max, final InputInfo info) {
+    this.node = node;
     this.location = location;
     this.file = file;
-  }
-
-  /**
-   * Constructor.
-   * @param node thesaurus root node
-   * @param relation requested relation
-   * @param min requested minimum level
-   * @param max requested maximum level
-   * @param info input info (can be {@code null})
-   */
-  public ThesAccessor(final XNode node, final byte[] relation, final long min, final long max,
-      final InputInfo info) {
-    this(relation, min, max, info);
-    this.node = node;
-  }
-
-  /**
-   * Constructor.
-   * @param relation requested relation
-   * @param min requested minimum level
-   * @param max requested maximum level
-   * @param info input info (can be {@code null})
-   */
-  private ThesAccessor(final byte[] relation, final long min, final long max,
-      final InputInfo info) {
     this.relation = relation;
     this.min = min;
     this.max = max;
     this.info = info;
-  }
-
-  /**
-   * Checks if this accessor was created for the specified thesaurus node and options.
-   * @param nd thesaurus root node
-   * @param rel requested relation
-   * @param mn requested minimum level
-   * @param mx requested maximum level
-   * @return result of check
-   */
-  public boolean matches(final XNode nd, final byte[] rel, final long mn, final long mx) {
-    return node != null && node.is(nd) && eq(relation, rel) && min == mn && max == mx;
   }
 
   /**
@@ -139,7 +101,7 @@ public final class ThesAccessor {
    * @return source
    * @throws QueryException query exception
    */
-  private synchronized Source source(final FTOpt opt, final QueryContext qc) throws QueryException {
+  private Source source(final FTOpt opt, final QueryContext qc) throws QueryException {
     // options for normalizing terms: unassigned options are adopted from the database
     final FTOpt norm = new FTOpt();
     norm.cs = opt.cs;
@@ -148,40 +110,46 @@ public final class ThesAccessor {
     for(final FTFlag flag : new FTFlag[] { DC, ST }) {
       if(opt.isSet(flag)) norm.set(flag, opt.is(flag));
     }
-    final List<Object> key = Arrays.asList(norm.cs, norm.ln, norm.sd,
+    // sources are shared by all accessors of a thesaurus, regardless of relation and levels
+    final List<Object> key = Arrays.asList(node, location, file, norm.cs, norm.ln, norm.sd,
         norm.isSet(DC) ? norm.is(DC) : null, norm.isSet(ST) ? norm.is(ST) : null);
-    Source source = sources.get(key);
-    if(source == null) {
-      // favor database with the same name; files require ADMIN permission
-      final boolean db = location != null && Databases.validName(location) &&
-          qc.context.soptions.dbExists(location);
-      if(file != null && !db) QueryResources.checkAccess(file, location, qc, info);
-      final Data thesData = db ? qc.resources.database(location, qc, false, info) : null;
-      final DiskData data = thesData instanceof final DiskData dd ? dd :
-        node instanceof final DBNode dbnode && node.kind() == Kind.DOCUMENT &&
-        dbnode.data() instanceof final DiskData dd && dd.resources.docs().size() == 1 ? dd : null;
-      if(data != null) norm.assign(new FTOpt().assign(data.meta));
-      try {
-        final String name = db ? location : data != null ? data.meta.name :
-          file != null ? file.path() : "node";
-        final ThesIndex index = data != null && data.meta.thesindex ? data.thesIndex() : null;
-        if(index != null && index.compatible(norm)) {
-          source = new Source(norm, index);
-          qc.evalInfo("Thesaurus \"" + name + "\": index");
-        } else {
-          qc.evalInfo("Thesaurus \"" + name + "\": main memory" + (data == null ? "" :
-            !data.meta.createthes ? " (no index)" : index == null ? " (index is outdated)" :
-            !index.current() ? " (index format is outdated)" : " (full-text options differ)"));
-          final Value roots = node != null ? node : db ?
-            DBNodeSeq.get(thesData.resources.docs(), thesData, true, true) : new DBNode(file);
-          source = new Source(norm, new Thesaurus(norm, roots));
-        }
-      } catch(final IOException ex) {
-        throw QueryError.NOTHES_X.get(info, db ? location : file).cause(ex);
+    return qc.resources.resolve(key, () -> create(norm, qc));
+  }
+
+  /**
+   * Creates a thesaurus source.
+   * @param norm full-text options for normalizing terms
+   * @param qc query context
+   * @return source
+   * @throws QueryException query exception
+   */
+  private Source create(final FTOpt norm, final QueryContext qc) throws QueryException {
+    // favor database with the same name; files require ADMIN permission
+    final boolean db = location != null && Databases.validName(location) &&
+        qc.context.soptions.dbExists(location);
+    if(file != null && !db) QueryResources.checkAccess(file, location, qc, info);
+    final Data thesData = db ? qc.resources.database(location, qc, false, info) : null;
+    final DiskData data = thesData instanceof final DiskData dd ? dd :
+      node instanceof final DBNode dbnode && node.kind() == Kind.DOCUMENT &&
+      dbnode.data() instanceof final DiskData dd && dd.resources.docs().size() == 1 ? dd : null;
+    if(data != null) norm.assign(new FTOpt().assign(data.meta));
+    try {
+      final String name = db ? location : data != null ? data.meta.name :
+        file != null ? file.path() : "node";
+      final ThesIndex index = data != null && data.meta.thesindex ? data.thesIndex() : null;
+      if(index != null && index.compatible(norm)) {
+        qc.evalInfo("Thesaurus \"" + name + "\": index");
+        return new Source(norm, index);
       }
-      sources.put(key, source);
+      qc.evalInfo("Thesaurus \"" + name + "\": main memory" + (data == null ? "" :
+        !data.meta.createthes ? " (no index)" : index == null ? " (index is outdated)" :
+        !index.current() ? " (index format is outdated)" : " (full-text options differ)"));
+      final Value roots = node != null ? node : db ?
+        DBNodeSeq.get(thesData.resources.docs(), thesData, true, true) : new DBNode(file);
+      return new Source(norm, new Thesaurus(norm, roots));
+    } catch(final IOException ex) {
+      throw QueryError.NOTHES_X.get(info, db ? location : file).cause(ex);
     }
-    return source;
   }
 
   /**

@@ -4985,7 +4985,7 @@ public class QueryParser extends InputParser {
       min = ((ANum) range[0]).itr();
       max = ((ANum) range[1]).itr();
     }
-    queries.add(new ThesAccessor(location, fl, rel, min, max, info()));
+    queries.add(new ThesAccessor(null, location, fl, rel, min, max, info()));
   }
 
   /**

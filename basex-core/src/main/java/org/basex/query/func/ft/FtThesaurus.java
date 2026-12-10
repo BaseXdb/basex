@@ -18,9 +18,6 @@ import org.basex.util.ft.*;
  * @author Christian Gruen
  */
 public final class FtThesaurus extends StandardFunc {
-  /** Most recently used thesaurus accessor (can be {@code null}). */
-  private volatile ThesAccessor recent;
-
   @Override
   public Value value(final QueryContext qc) throws QueryException {
     final XNode node = toNode(arg(0), qc);
@@ -34,11 +31,7 @@ public final class FtThesaurus extends StandardFunc {
     if(!range) throw INVALIDOPTION_X.get(info, "Option 'levels': range of integers expected.");
     final long min = levels[0], max = levels[ll - 1];
 
-    ThesAccessor accessor = recent;
-    if(accessor == null || !accessor.matches(node, relation, min, max)) {
-      accessor = new ThesAccessor(node, relation, min, max, info);
-      recent = accessor;
-    }
+    final ThesAccessor accessor = new ThesAccessor(node, null, null, relation, min, max, info);
     return StrSeq.get(accessor.find(term, new FTOpt().assign(sc().ftOpt()), qc));
   }
 }

@@ -42,7 +42,7 @@ public final class StaticFuncs extends ExprInfo implements Iterable<StaticFunc> 
   private final TokenObjectMap<QNmMap<ArrayList<StaticFunc>>> funcsByModule =
       new TokenObjectMap<>();
   /** Unresolved function references. */
-  private final ArrayList<FuncRef> unresolvedRefs = new ArrayList<>();
+  private final ArrayList<Unresolved> unresolvedRefs = new ArrayList<>();
   /** Function calls with unassigned default values. */
   private final ArrayList<StaticFuncCall> unassignedCalls = new ArrayList<>();
   /** Indicates if functions may be invoked by calls outside the query tree. */
@@ -89,8 +89,8 @@ public final class StaticFuncs extends ExprInfo implements Iterable<StaticFunc> 
    * @return unresolved function reference
    */
   public Expr newRef(final QuerySupplier<Expr> resolve) {
-    final FuncRef fr = new FuncRef(resolve);
-    unresolvedRefs.add(fr);
+    final FuncRef fr = new FuncRef();
+    unresolvedRefs.add(new Unresolved(fr, resolve));
     return fr;
   }
 
@@ -129,7 +129,7 @@ public final class StaticFuncs extends ExprInfo implements Iterable<StaticFunc> 
    * @throws QueryException query exception
    */
   public void resolve() throws QueryException {
-    for(final FuncRef fr : unresolvedRefs) fr.resolve();
+    for(final Unresolved ur : unresolvedRefs) ur.ref.expr = ur.resolve.get();
     unresolvedRefs.clear();
 
     // reject circular default values before assigning them
@@ -433,28 +433,22 @@ public final class StaticFuncs extends ExprInfo implements Iterable<StaticFunc> 
   }
 
   /**
+   * An unresolved function reference and the function that resolves it.
+   * @param ref function reference
+   * @param resolve function to resolve the reference
+   */
+  private record Unresolved(FuncRef ref, QuerySupplier<Expr> resolve) { }
+
+  /**
    * A reference to an initially unresolved function call or named function item, to be resolved
    * after parsing, when all user-defined function declarations have been processed.
    */
   private static final class FuncRef extends Single {
-    /** Function to resolve this reference. */
-    private final QuerySupplier<Expr> resolve;
-
     /**
      * Constructor.
-     * @param resolve function to resolve the reference
      */
-    FuncRef(final QuerySupplier<Expr> resolve) {
+    FuncRef() {
       super(null, null, Types.ITEM_ZM);
-      this.resolve = resolve;
-    }
-
-    /**
-     * Resolves the function reference.
-     * @throws QueryException query exception
-     */
-    void resolve() throws QueryException {
-      expr = resolve.get();
     }
 
     @Override
