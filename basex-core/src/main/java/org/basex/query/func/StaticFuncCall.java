@@ -132,7 +132,8 @@ public final class StaticFuncCall extends FuncCall {
   }
 
   @Override
-  public StaticFuncCall copy(final CompileContext cc, final IntObjectMap<Var> vm) {
+  public Expr copy(final CompileContext cc, final IntObjectMap<Var> vm) {
+    if(external != null) return external.copy(cc, vm);
     return copyType(new StaticFuncCall(name, Arr.copyAll(cc, vm, exprs), func, info));
   }
 

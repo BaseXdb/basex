@@ -261,6 +261,7 @@ public final class XQuery4Test extends SandboxTest {
   @Test public void paramDefaults() {
     query("declare function local:f($x := 1 + 1) { $x }; local:f()", 2);
     query("declare function local:f($x := 1) { $x }; local:f(2)", 2);
+    query("declare function local:f($x := Q{java:java.lang.Math}abs(-1)) { $x }; local:f()", 1);
     // defaults without focus are fixed
     query("declare function local:f($x := <a/>) { $x }; local:f() is local:f()", true);
     query("declare function local:f($x := <a/>) { $x }; local:f#0() is local:f()", true);
