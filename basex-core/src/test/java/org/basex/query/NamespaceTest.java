@@ -79,6 +79,8 @@ public final class NamespaceTest extends SandboxTest {
     query("declare default element namespace 'x'; count(in-scope-prefixes(<a/>))", 2);
     query("declare default element namespace 'x'; count(in-scope-prefixes(<a xmlns=''/>))", 1);
     query("declare default element namespace 'x'; count(in-scope-prefixes(<a xmlns=''/>))", 1);
+    query("declare default element namespace 'x'; count(<a xmlns='y'/>/self::Q{y}a)", 1);
+    query("declare default element namespace 'x'; count(<a xmlns=''/>/self::Q{}a)", 1);
 
     query("exists(<e xmlns:p='u'>{ <a/>/p:x }</e>)", true);
     query("count(namespace p { 'u' })", 1);
@@ -1382,6 +1384,19 @@ public final class NamespaceTest extends SandboxTest {
     check("count(" + _DB_GET.args(NAME) + "//c)", 1, empty(Itr.class));
     query("count(" + _DB_GET.args(NAME) + "//*:c)", 2);
     query("count(" + _DB_GET.args(NAME) + "//Q{urn:d}c)", 1);
+  }
+
+  /**
+   * Optimizes a shared name test for two databases with different namespace structures.
+   */
+  @Test public void sharedNameTest() {
+    final String name2 = NAME + '2';
+    query(_DB_CREATE.args(NAME, " <x xmlns:p='u' p:a=''/>", "a.xml"));
+    query(_DB_CREATE.args(name2, " <x a=''><y xmlns:p='u' p:a=''/><z xmlns:q='u' q:a=''/></x>",
+        "a.xml"));
+    query("declare function f($d) { count($d//@Q{u}a) }; f(" + _DB_GET.args(NAME) + "), f(" +
+        _DB_GET.args(name2) + ')', "1\n2");
+    query(_DB_DROP.args(name2));
   }
 
   /**

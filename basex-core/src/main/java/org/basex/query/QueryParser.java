@@ -2795,7 +2795,7 @@ public class QueryParser extends InputParser {
       p = pos;
       if(consume(':') && !consume('*')) {
         // name test: *:name
-        return nameTest.apply(new QNm(ncName(QNAME_X, true)), NameTest.Scope.LOCAL);
+        return nameTest.apply(qc.shared.qName(ncName(QNAME_X, true)), NameTest.Scope.LOCAL);
       }
       // name test: *
       pos = p;
@@ -2805,12 +2805,12 @@ public class QueryParser extends InputParser {
       // name test: Q{uri}*
       final byte[] uri = bracedURILiteral();
       if(consume('*')) {
-        return nameTest.apply(new QNm(cpToken(':'), uri), NameTest.Scope.URI);
+        return nameTest.apply(qc.shared.qName(cpToken(':'), uri), NameTest.Scope.URI);
       }
     }
     pos = p;
 
-    final InputInfo ii = info();
+    final int start = p;
     final boolean eqName = consume("Q{");
     pos = p;
     QNm name = eQName(SKIPCHECK, null);
@@ -2826,7 +2826,7 @@ public class QueryParser extends InputParser {
           pos = p;
           if(consume(":*")) {
             // name test: prefix:*
-            name = new QNm(concat(name.string(), cpToken(':')));
+            name = resolveQNm(concat(name.string(), cpToken(':')), null, start);
             scope = NameTest.Scope.URI;
           } else if(!eqName) {
             scope = kind == Kind.ELEMENT && sc.elemNsAny ? NameTest.Scope.LOCAL
@@ -2834,7 +2834,9 @@ public class QueryParser extends InputParser {
           }
         }
         // name test: prefix:name, name, Q{uri}name
-        resolveQNm(name, kind == Kind.ELEMENT ? nsScope.elemNS() : null, ii);
+        if(!name.hasURI()) {
+          name = resolveQNm(name.string(), kind == Kind.ELEMENT ? nsScope.elemNS() : null, start);
+        }
         return nameTest.apply(name, scope);
       }
     }
@@ -3476,7 +3478,7 @@ public class QueryParser extends InputParser {
    * @throws QueryException query exception
    */
   private Expr dirElement(final boolean root) throws QueryException {
-    final InputInfo ii = info();
+    final int p = pos;
     final byte[] qnm = qName(root ? null : ELEMNAME_X);
     consumeWS();
     final int cp = current();
@@ -3535,10 +3537,9 @@ public class QueryParser extends InputParser {
               ns.add(prefix, uri);
             }
           } else {
-            final QNm attn = new QNm(atn);
+            final QNm attn = resolveQNm(atn, null, pos);
             if(atts == null) atts = new ArrayList<>(1);
             atts.add(attn);
-            resolveQNm(attn, null, info());
             add(cont, new CAttr(info(), false, attn, attv.finish()));
           }
         }
@@ -3547,8 +3548,7 @@ public class QueryParser extends InputParser {
     }
 
     // resolve element name
-    final QNm name = new QNm(qnm);
-    resolveQNm(name, nsScope.dirNS(), ii);
+    final QNm name = resolveQNm(qnm, nsScope.dirNS(), p);
 
     if(consume('/')) {
       check('>');
@@ -3580,20 +3580,23 @@ public class QueryParser extends InputParser {
   }
 
   /**
-   * Finalizes a QName by assigning its namespace URI.
-   * @param name QName to be resolved
-   * @param elemNS default element namespace or {@code null}
-   * @param info input info
+   * Returns a shared QName with its namespace URI.
+   * @param name name (possibly prefixed)
+   * @param dflt default namespace URI for unprefixed names (can be {@code null})
+   * @param p position for errors
+   * @return QName
    * @throws QueryException query exception
    */
-  private void resolveQNm(final QNm name, final byte[] elemNS, final InputInfo info)
+  private QNm resolveQNm(final byte[] name, final byte[] dflt, final int p)
       throws QueryException {
-    if(name.hasPrefix()) {
-      name.uri(nsScope.uri(name.prefix()));
-      if(!name.hasURI()) throw error(NOURI_X, info, undeclared(name.prefix()));
-    } else if(elemNS != null) {
-      name.uri(elemNS);
+    final byte[] prefix = prefix(name);
+    if(prefix.length == 0) return qc.shared.qName(name, dflt);
+    final byte[] uri = nsScope.uri(prefix);
+    if(uri == null) {
+      pos = p;
+      throw error(NOURI_X, undeclared(prefix));
     }
+    return qc.shared.qName(name, uri);
   }
 
   /**
@@ -4177,7 +4180,7 @@ public class QueryParser extends InputParser {
       // choice item type, e.g. (xs:date | xs:dateTime)
       type = choiceItemType().type;
     } else {
-      final QNm name = eQName(null, TYPEINVALID_X);
+      QNm name = eQName(null, TYPEINVALID_X);
       final byte[] local = name.hasURI() ? null : name.local();
       final Type ft = FuncType.get(name);
       if(eq(local, token(ENUM))) {
@@ -4189,7 +4192,7 @@ public class QueryParser extends InputParser {
         type = functionTest(AnnList.EMPTY, ft);
       } else {
         // attach default element namespace, or schema namespace if default is ##any
-        if(!name.hasURI()) name.uri(nsScope.typeNS());
+        if(!name.hasURI()) name = qc.shared.qName(name.string(), nsScope.typeNS());
         // schema type, list type, or (forward) reference to a named item type
         type = ListType.get(name);
         if(type == null) {
@@ -4287,7 +4290,7 @@ public class QueryParser extends InputParser {
     SeqType st = null;
     Type type;
     boolean function = false;
-    final QNm name = eQName(null, TYPEINVALID_X);
+    QNm name = eQName(null, TYPEINVALID_X);
     final byte[] local = name.hasURI() ? null : name.local();
     if(eq(local, token(ENUM))) {
       // enumeration
@@ -4312,7 +4315,7 @@ public class QueryParser extends InputParser {
       }
     } else {
       // attach default element namespace, or schema namespace if default element namespace is ##any
-      if(!name.hasURI()) name.uri(nsScope.typeNS());
+      if(!name.hasURI()) name = qc.shared.qName(name.string(), nsScope.typeNS());
       // basic type
       type = BasicType.get(name, false);
       // declared type
@@ -4527,7 +4530,7 @@ public class QueryParser extends InputParser {
     } else {
       return null;
     }
-    return NameTest.get(new QNm(name), Kind.PROCESSING_INSTRUCTION);
+    return NameTest.get(qc.shared.qName(name), Kind.PROCESSING_INSTRUCTION);
   }
 
   /**
@@ -5179,11 +5182,11 @@ public class QueryParser extends InputParser {
           final byte[] name2 = ncName(null, true);
           if(name2.length != 0) {
             if(uri.length == 0) throw error(PREFIXNOURI_X, name2);
-            return new QNm(name1, name2, uri);
+            return qc.shared.qName(name1, name2, uri);
           }
           pos = p;
         }
-        return new QNm(name1, uri);
+        return qc.shared.qName(name1, uri);
       }
       pos = p;
     }
@@ -5191,19 +5194,8 @@ public class QueryParser extends InputParser {
     // parse QName (null will only be returned if no error was raised)
     final byte[] nm = qName(error);
     if(nm.length == 0) return null;
-    if(ns == SKIPCHECK) return new QNm(nm);
-
-    // create new EQName and set namespace
-    final QNm name = new QNm(nm);
-    if(name.hasPrefix()) name.uri(nsScope.uri(name.prefix()));
-    if(!name.hasURI()) {
-      if(name.hasPrefix()) {
-        pos = p;
-        throw error(NOURI_X, undeclared(name.prefix()));
-      }
-      name.uri(ns);
-    }
-    return name;
+    // unresolved names are resolved by the caller
+    return ns == SKIPCHECK ? new QNm(nm) : resolveQNm(nm, ns, p);
   }
 
   /**
@@ -5610,6 +5602,6 @@ public class QueryParser extends InputParser {
 
   @Override
   public final InputInfo info() {
-    return new InputInfo(this, nsScope, declaration);
+    return info(nsScope, declaration);
   }
 }

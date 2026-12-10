@@ -44,10 +44,10 @@ public final class NameTest extends Test {
   /** Default element namespace. */
   public final byte[] ns;
 
-  /** Local name; assigned if URI can be ignored at runtime (can be {@code null}). */
-  public byte[] name;
+  /** Indicates if the URI can be ignored at runtime. */
+  private final boolean local;
   /** Database name; assigned if the test matches a single name (can be {@code null}). */
-  private byte[] dbName;
+  private final byte[] dbName;
   /** Filter resolved for the last accessed database (can be {@code null}). */
   private volatile Resolved resolved;
 
@@ -86,8 +86,25 @@ public final class NameTest extends Test {
     this.qname = qname;
     this.scope = scope;
     this.ns = ns != null ? ns : Token.EMPTY;
-    if(scope == Scope.LOCAL) name = qname.local();
+    local = scope == Scope.LOCAL;
+    dbName = null;
     jkey = scope == Scope.FLEXIBLE && kind == Kind.NODE ? JNodeTest.key(qname) : null;
+  }
+
+  /**
+   * Constructor for a test that has been optimized for a database.
+   * @param test original test
+   * @param local indicates if the URI can be ignored at runtime
+   * @param dbName database name (can be {@code null})
+   */
+  private NameTest(final NameTest test, final boolean local, final byte[] dbName) {
+    super(test.kind, test.filter);
+    qname = test.qname;
+    scope = test.scope;
+    ns = test.ns;
+    jkey = test.jkey;
+    this.local = local;
+    this.dbName = dbName;
   }
 
   @Override
@@ -110,14 +127,15 @@ public final class NameTest extends Test {
     // resolve the namespaces of all database names with the same local name
     final TokenList all = names(data).lexical(qname.local(), !data.nspaces.isEmpty());
     final TokenList matches = matches(all, data);
-    dbName = matches != null && matches.size() == 1 ? matches.get(0) : null;
-    resolved = new Resolved(data, data.modifications(), filter(matches, data));
-    if(matches == null) return this;
     // no matching name: no results
-    if(matches.isEmpty()) return null;
-    // all names match: namespace can be ignored at runtime
-    if(matches.size() == all.size()) name = qname.local();
-    return this;
+    if(matches != null && matches.isEmpty()) return null;
+
+    // tests may be shared by several expressions: create a new test for the database
+    final boolean lcl = scope == Scope.LOCAL || matches != null && matches.size() == all.size();
+    final byte[] dn = matches != null && matches.size() == 1 ? matches.get(0) : null;
+    final NameTest nt = lcl == local && Token.eq(dn, dbName) ? this : new NameTest(this, lcl, dn);
+    nt.resolved = new Resolved(data, data.modifications(), filter(matches, data));
+    return nt;
   }
 
   /**
@@ -261,7 +279,7 @@ public final class NameTest extends Test {
   public boolean matches(final QNm qName) {
     return scope == Scope.ALL || (
       // namespace wildcard: only check local name
-      name != null ? qName.eqLocal(name) :
+      local ? qName.eqLocal(qname.local()) :
       // name wildcard: only check namespace
       scope == Scope.URI ? qname.eqUri(qName) :
       // check everything
@@ -321,7 +339,7 @@ public final class NameTest extends Test {
         if(nt.matches(qname)) return this;
       } else if(nt.scope == Scope.URI) {
         // *:local1 = Q{uri2}* → Q{uri2}local1
-        return get(kind, new QNm(name, nt.qname.uri()), Scope.FULL, ns);
+        return get(kind, new QNm(qname.local(), nt.qname.uri()), Scope.FULL, ns);
       } else {
         // *:local1 = Q{uri2}local2, Q{uri1}* = Q{uri2}local2, Q{uri1}* = *:local2
         return test.intersect(this);

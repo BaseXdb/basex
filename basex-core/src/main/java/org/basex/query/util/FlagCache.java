@@ -15,10 +15,12 @@ public final class FlagCache {
   /** Invalidations of false properties that were computed within an enclosing computation. */
   private static final ThreadLocal<ArrayList<Runnable>> NESTED = new ThreadLocal<>();
 
-  /** Cached properties. */
-  private final EnumMap<Flag, Boolean> props = new EnumMap<>(Flag.class);
   /** Computes a property. */
   private final Predicate<Flag> compute;
+  /** Cached properties (bit mask, indexed by flag ordinals). */
+  private int cached;
+  /** Values of the cached properties (bit mask, indexed by flag ordinals). */
+  private int values;
 
   /**
    * Constructor.
@@ -37,9 +39,9 @@ public final class FlagCache {
   public boolean has(final Flag... flags) {
     boolean missing = false;
     for(final Flag flag : flags) {
-      final Boolean prop = props.get(flag);
-      if(prop == null) missing = true;
-      else if(prop) return true;
+      final int bit = 1 << flag.ordinal();
+      if((cached & bit) == 0) missing = true;
+      else if((values & bit) != 0) return true;
     }
     if(!missing) return false;
 
@@ -55,9 +57,10 @@ public final class FlagCache {
    * @return result of check
    */
   private boolean has(final Flag flag) {
+    final int bit = 1 << flag.ordinal();
+    if((cached & bit) != 0) return (values & bit) != 0;
     // recursive references: properties that are currently computed are assumed to be false
-    final Boolean cached = props.putIfAbsent(flag, Boolean.FALSE);
-    if(cached != null) return cached;
+    cached |= bit;
 
     ArrayList<Runnable> nested = NESTED.get();
     final boolean outermost = nested == null;
@@ -68,12 +71,12 @@ public final class FlagCache {
     } finally {
       if(outermost) NESTED.remove();
     }
-    props.put(flag, prop);
+    if(prop) values |= bit;
     if(outermost) {
       // nested results may rely on assumptions that turned out to be wrong
       if(prop) nested.forEach(Runnable::run);
     } else if(!prop) {
-      nested.add(() -> props.remove(flag));
+      nested.add(() -> cached &= ~bit);
     }
     return prop;
   }
@@ -82,6 +85,7 @@ public final class FlagCache {
    * Invalidates all cached properties.
    */
   public void clear() {
-    props.clear();
+    cached = 0;
+    values = 0;
   }
 }

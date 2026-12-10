@@ -3,6 +3,11 @@ package org.basex.util;
 import static org.basex.core.Text.*;
 import static org.basex.util.Token.*;
 
+import java.util.*;
+
+import org.basex.query.util.*;
+import org.basex.util.list.*;
+
 /**
  * Base class for parsing various inputs, such as database commands or queries.
  *
@@ -24,15 +29,33 @@ public class InputParser {
   public int pos;
   /** Marked input position. */
   public int mark;
+  /** Start positions of the lines (can be {@code null}). */
+  private int[] lines;
+  /** Index of the most recently requested line. */
+  private int lastLine;
+  /** Origin of the most recently created input info (can be {@code null}). */
+  private InputInfo.Origin origin;
 
   /**
    * Constructor.
    * @param input input
    */
   public InputParser(final String input) {
-    this.input = (input.indexOf('\r') == -1 ? input : input.replaceAll("\r\n?", "\n")).
-        codePoints().toArray();
-    length = this.input.length;
+    // convert to codepoints, normalize newlines (surrogate pairs and CRLF shrink, nothing grows)
+    final int sl = input.length();
+    final int[] cps = new int[sl];
+    int l = 0;
+    for(int s = 0; s < sl;) {
+      int cp = input.codePointAt(s);
+      s += Character.charCount(cp);
+      if(cp == '\r') {
+        cp = '\n';
+        if(s < sl && input.charAt(s) == '\n') s++;
+      }
+      cps[l++] = cp;
+    }
+    this.input = l == sl ? cps : Arrays.copyOf(cps, l);
+    length = l;
   }
 
   /**
@@ -180,6 +203,46 @@ public class InputParser {
    * @return input info
    */
   public InputInfo info() {
-    return new InputInfo(this);
+    return info(null, null);
+  }
+
+  /**
+   * Creates input information.
+   * @param ns statically known namespaces (can be {@code null})
+   * @param decl enclosing declaration (can be {@code null})
+   * @return input info
+   */
+  protected final InputInfo info(final NSScope ns, final String decl) {
+    final int p = Math.min(pos, length), l = line(p);
+    // input infos of the same scope share their origin
+    if(origin == null || origin.path != path || origin.decl != decl || origin.ns != ns) {
+      origin = new InputInfo.Origin(path, decl, ns);
+    }
+    return new InputInfo(origin, l + 1, p - lines[l] + 1);
+  }
+
+  /**
+   * Returns the index of the line that contains the specified position.
+   * @param position position
+   * @return line index
+   */
+  private int line(final int position) {
+    if(lines == null) {
+      final IntList list = new IntList();
+      list.add(0);
+      for(int i = 0; i < length; i++) {
+        if(input[i] == '\n') list.add(i + 1);
+      }
+      lines = list.finish();
+    }
+    final int[] ls = lines;
+    // positions are mostly requested in ascending order: check the last line first
+    int l = lastLine;
+    if(ls[l] > position || l + 1 < ls.length && ls[l + 1] <= position) {
+      l = Arrays.binarySearch(ls, position);
+      if(l < 0) l = -l - 2;
+      lastLine = l;
+    }
+    return l;
   }
 }
