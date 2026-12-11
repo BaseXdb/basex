@@ -21,7 +21,7 @@
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
     <project.lib.directory>lib</project.lib.directory>
-    <jetty.version>12.1.15</jetty.version>
+    <jetty.version>12.1.16</jetty.version>
     <websocket.version>2.2.0</websocket.version>
     <junit.version>6.1.3</junit.version>
   </properties>
@@ -351,7 +351,7 @@
         <plugin>
           <groupId>org.codehaus.mojo</groupId>
           <artifactId>buildnumber-maven-plugin</artifactId>
-          <version>3.4.0</version>
+          <version>3.4.1</version>
           <executions>
             <execution>
               <phase>validate</phase>
