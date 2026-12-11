@@ -13,7 +13,7 @@
   </parent>
 
   <properties>
-    <greenmail.version>2.1.16</greenmail.version>
+    <greenmail.version>2.1.17</greenmail.version>
   </properties>
 
   <dependencies>
