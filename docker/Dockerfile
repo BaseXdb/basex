@@ -1,5 +1,5 @@
 # Fetch stage: plain Alpine suffices (busybox wget is built in, only unzip is added).
-FROM alpine:3.24 AS fetch
+FROM alpine:3.25 AS fetch
 
 # Release paths use the dotted version (12.4), the zip name the undotted one (BaseX124.zip).
 ARG BASEX_VERSION=12.4
