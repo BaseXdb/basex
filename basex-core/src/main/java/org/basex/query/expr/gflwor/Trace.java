@@ -5,6 +5,7 @@ import static org.basex.query.QueryText.*;
 import org.basex.query.*;
 import org.basex.query.expr.*;
 import org.basex.query.util.*;
+import org.basex.query.value.*;
 import org.basex.query.value.type.*;
 import org.basex.query.var.*;
 import org.basex.util.*;
@@ -33,7 +34,8 @@ public final class Trace extends SingleClause {
       public boolean next(final QueryContext qc) throws QueryException {
         if(!sub.next(qc)) return false;
         try {
-          qc.trace(null, expr.value(qc));
+          final Value value = expr.value(qc);
+          if(!value.isEmpty()) qc.trace(null, value);
         } catch(final QueryException ex) {
           qc.trace(null, ex::getLocalizedMessage);
         }
