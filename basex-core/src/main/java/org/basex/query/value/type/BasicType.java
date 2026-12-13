@@ -850,30 +850,14 @@ public enum BasicType implements Type {
   }
 
   @Override
-  public final Type union(final Type type) {
-    if(this == ERROR) return type;
-    if(type == ERROR) return this;
-    if(type instanceof ChoiceItemType || type instanceof EnumType) return type.union(this);
-    if(type.instanceOf(this)) return this;
-    if(instanceOf(type)) return type;
-    if(type instanceof final BasicType bt) {
-      final List<BasicType> ancestors = new ArrayList<>(8);
-      for(BasicType p = bt; p != null; p = p.parent) ancestors.add(p);
-      for(BasicType p = this; p != null; p = p.parent) {
-        if(ancestors.contains(p)) return p;
+  public final Type unionOther(final Type type) {
+    if(type instanceof EnumType) return union(STRING);
+    if(type instanceof BasicType) {
+      for(BasicType p = parent; p != null; p = p.parent) {
+        if(type.instanceOf(p)) return p;
       }
     }
     return ITEM;
-  }
-
-  @Override
-  public final Type intersect(final Type type) {
-    // xs:error is the bottom type, so it is the intersection (greatest lower bound) with any type
-    if(ERROR.oneOf(this, type)) return ERROR;
-    if(type instanceof ChoiceItemType) return type.intersect(this);
-    if(instanceOf(type)) return this;
-    if(type.instanceOf(this)) return type;
-    return null;
   }
 
   @Override

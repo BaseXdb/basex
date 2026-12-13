@@ -166,17 +166,6 @@ public final class RecordType extends ShapeType {
   }
 
   /**
-   * Checks if a type is a record type derived from the specified record type.
-   * @param type type to check
-   * @param target target type
-   * @return result of check
-   */
-  public static boolean derives(final Type type, final Type target) {
-    return type.deref() instanceof final RecordType rt && rt.base != null &&
-        target.deref() instanceof final RecordType tt && rt.base.ancestor(tt) != null;
-  }
-
-  /**
    * Returns the annotations of this record type.
    * @return annotations
    */

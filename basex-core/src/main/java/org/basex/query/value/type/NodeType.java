@@ -213,10 +213,7 @@ public final class NodeType implements Type {
   }
 
   @Override
-  public Type union(final Type type) {
-    if(type instanceof final ChoiceItemType cit) return cit.union(this);
-    if(type.instanceOf(this)) return this;
-    if(instanceOf(type)) return type;
+  public Type unionOther(final Type type) {
     if(type instanceof final NodeType nt) {
       if(nt.kind != kind) return get(kind.union(nt.kind));
       return get(Test.get(Arrays.asList(test, nt.test)));
@@ -225,10 +222,7 @@ public final class NodeType implements Type {
   }
 
   @Override
-  public Type intersect(final Type type) {
-    if(type instanceof final ChoiceItemType cit) return cit.intersect(this);
-    if(instanceOf(type)) return this;
-    if(type.instanceOf(this)) return type;
+  public Type intersectOther(final Type type) {
     if(type instanceof final NodeType nt) {
       final Test t = (test != null ? test : NodeTest.get(kind)).intersect(
         nt.test != null ? nt.test : NodeTest.get(nt.kind));

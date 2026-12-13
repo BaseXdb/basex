@@ -25,6 +25,13 @@ public abstract class FType implements Type {
   }
 
   @Override
+  public Item cast(final Item item, final QueryContext qc, final InputInfo info)
+      throws QueryException {
+    if(instance(item)) return item;
+    throw typeError(item, this, info);
+  }
+
+  @Override
   public final Item cast(final Object value, final QueryContext qc, final InputInfo info)
       throws QueryException {
     throw FUNCCAST_X_X.get(info, this, value);

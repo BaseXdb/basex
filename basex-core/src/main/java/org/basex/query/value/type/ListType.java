@@ -110,18 +110,6 @@ public enum ListType implements Type {
   }
 
   @Override
-  public final Type union(final Type tp) {
-    return this == tp ? tp : tp instanceof ChoiceItemType ? tp.union(this) :
-      tp.instanceOf(this) ? this : BasicType.ITEM;
-  }
-
-  @Override
-  public final Type intersect(final Type tp) {
-    return tp instanceof ChoiceItemType ? tp.intersect(this) : instanceOf(tp) ? this :
-      tp.instanceOf(this) ? tp : null;
-  }
-
-  @Override
   public final BasicType atomic() {
     return type;
   }

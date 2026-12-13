@@ -4,6 +4,7 @@ import static org.basex.query.QueryError.*;
 
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.function.*;
 
 import org.basex.query.*;
 import org.basex.query.value.*;
@@ -96,13 +97,7 @@ public class ShapeType extends MapType {
       if(derived == null) derived = new ConcurrentHashMap<>();
       // do not cache shapes that are derived from arbitrarily many field names
       if(derived.size() < MAX_DERIVED) {
-        final Derived key = new Derived(field, seqType);
-        ShapeType shape = derived.get(key);
-        if(shape == null) {
-          shape = create(field, seqType);
-          derived.putIfAbsent(key, shape);
-        }
-        return shape;
+        return derived.computeIfAbsent(new Derived(field, seqType), k -> create(field, seqType));
       }
     }
     return create(field, seqType);
@@ -302,13 +297,7 @@ public class ShapeType extends MapType {
   @Override
   public final boolean instanceOf(final Type type) {
     final Type tp = type.deref();
-    if(this == tp || tp.oneOf(Types.MAP, Types.FUNCTION, BasicType.ITEM)) return true;
-    if(tp instanceof final ChoiceItemType cit) {
-      for(final Type t : cit.types) {
-        if(instanceOf(t)) return true;
-      }
-      return false;
-    }
+    if(this == tp) return true;
     // record(*) is only matched by labeled record types
     if(tp == Types.RECORD) return labeled();
     if(tp instanceof final ShapeType sh) {
@@ -365,13 +354,7 @@ public class ShapeType extends MapType {
   }
 
   @Override
-  public final Type union(final Type type) {
-    if(type == this) return this;
-    if(type instanceof ChoiceItemType) return type.union(this);
-    if(type == Types.MAP) return Types.MAP;
-    if(type.subtypeOf(this)) return this;
-    if(subtypeOf(type)) return type;
-
+  public final Type unionOther(final Type type) {
     if(type instanceof final ShapeType sh) {
       if(labeled() && sh.labeled()) {
         // labeled record types: closest common type in the extension chain
@@ -386,10 +369,9 @@ public class ShapeType extends MapType {
         }
         return new ShapeType(map);
       }
-      // fallback (map supertype)
-      return union(sh.keyType(), sh.valueType());
     }
-    return super.union(type);
+    // fallback (map supertype)
+    return super.unionOther(type);
   }
 
   @Override
@@ -449,47 +431,41 @@ public class ShapeType extends MapType {
   }
 
   @Override
-  public final Type intersect(final Type type) {
-    if(type == this) return this;
-    if(type instanceof ChoiceItemType) return type.intersect(this);
-    if(instanceOf(type)) return this;
-    if(type.instanceOf(this)) return type;
-
+  public final Type intersectOther(final Type type) {
     if(type instanceof final ShapeType sh) {
       // record(*) and a simple record type: the simple type includes the intersection
-      if(any()) return sh;
-      if(sh.any()) return this;
+      if(any() || sh.any()) return any() ? sh : this;
       // a record has a single label
       if(labeled() && sh.labeled()) return null;
-      if(!sameFields(sh)) {
-        // labeled and simple type: records of derived types may have the additional fields
-        if(labeled() == sh.labeled()) return null;
-        return labeled() ? fieldsOf(sh) ? this : null : sh.fieldsOf(this) ? sh : null;
-      }
-      final TokenObjectMap<ShapeField> map = new TokenObjectMap<>();
-      for(final byte[] key : fields) {
-        final ShapeField rf = fields.get(key);
-        final SeqType is = rf.seqType().intersect(sh.fields.get(key).seqType());
-        if(is == null) return null;
-        map.put(key, rf.with(is));
-      }
-      // the declared field types of a labeled record are needed for coercion
-      return labeled() ? this : sh.labeled() ? sh : new ShapeType(map);
+      // labeled and simple type: records of derived types may have the additional fields
+      final ShapeType st = sh.labeled() ? sh : this, ot = st == this ? sh : this;
+      if(st.labeled() ? !st.fieldsOf(ot) : !sameFields(sh)) return null;
+      return st.intersectFields(key -> ot.fields.get(key).seqType());
     }
     if(type instanceof final MapType mt) {
       // record(*) has no fields to narrow, record() includes the empty map
       if(fields.isEmpty()) return this;
       if(mt.keyType().intersect(BasicType.STRING) == null) return null;
-      final TokenObjectMap<ShapeField> map = new TokenObjectMap<>();
-      for(final byte[] key : fields) {
-        final ShapeField rf = fields.get(key);
-        final SeqType is = rf.seqType().intersect(mt.valueType());
-        if(is == null) return null;
-        map.put(key, rf.with(is));
-      }
-      return labeled() ? this : new ShapeType(map);
+      return intersectFields(key -> mt.valueType());
     }
     return type instanceof final FuncType ft && callable(ft) ? this : null;
+  }
+
+  /**
+   * Intersects the field types with the types returned by the specified function.
+   * @param types function that returns the type of a field name
+   * @return this type if it is labeled, a new shape, or {@code null} if a field has no instances
+   */
+  private ShapeType intersectFields(final Function<byte[], SeqType> types) {
+    final TokenObjectMap<ShapeField> map = new TokenObjectMap<>();
+    for(final byte[] key : fields) {
+      final ShapeField rf = fields.get(key);
+      final SeqType is = rf.seqType().intersect(types.apply(key));
+      if(is == null) return null;
+      map.put(key, rf.with(is));
+    }
+    // the declared field types of a labeled record are needed for coercion
+    return labeled() ? this : new ShapeType(map);
   }
 
   /**

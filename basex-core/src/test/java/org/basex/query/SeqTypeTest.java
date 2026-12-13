@@ -235,6 +235,11 @@ public final class SeqTypeTest {
     assertFalse(f.instanceOf(FuncType.get(DECIMAL_ZO, ANY_ATOMIC_TYPE_O).seqType()));
     assertFalse(f.instanceOf(FuncType.get(BOOLEAN_O, BOOLEAN_O).seqType()));
 
+    // wildcard types are subtypes of equivalent choice types
+    final SeqType cst = ChoiceItemType.get(ITEM, STRING).seqType(ZERO_OR_MORE);
+    assertTrue(ARRAY.instanceOf(ArrayType.get(cst)));
+    assertTrue(MAP.instanceOf(MapType.get(ANY_ATOMIC_TYPE, cst)));
+
     // maps
     final MapType m = MapType.get(STRING, INTEGER_O);
     assertTrue(m.instanceOf(m));

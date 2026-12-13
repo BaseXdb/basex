@@ -203,12 +203,8 @@ public final class SeqType {
         Value cast = null;
         if(dt instanceof final ArrayType at) {
           if(it instanceof final XQArray array) cast = array.castTo(at, error, qc, info);
-        } else if(dt instanceof final RecordType rt) {
-          if(it instanceof final XQMap map) cast = map.castTo(rt, error, qc, info);
-        } else if(dt instanceof final ShapeType sh) {
-          if(it instanceof final XQMap map) cast = map.castTo(sh, error, qc, info);
-        } else if(dt instanceof final MapType mt) {
-          if(it instanceof final XQMap map) cast = map.castTo(mt, error, qc, info);
+        } else if(it instanceof final XQMap map) {
+          cast = map.castTo((MapType) dt, error, qc, info);
         }
         if(cast == null) return castError(value, error, info);
         vb.add(cast);
@@ -364,19 +360,9 @@ public final class SeqType {
   public Value coerce(final Value value, final QueryContext qc, final InputInfo info,
       final QNm name, final CompileContext cc) throws QueryException {
 
-    // instance check
     if(instance(value)) return value;
-
-    // coerce items if required
-    final ValueBuilder vb = new ValueBuilder(qc, value.size());
-    for(final Item item : value) {
-      qc.checkStop();
-      final Value val = coerce(item, name, qc, cc, info);
-      if(val == null) throw typeError(value, this, name, info);
-      vb.add(val);
-    }
-    final Value val = vb.value(type.toAttachable());
-    if(!occ.check(val.size())) throw typeError(value, this, name, info);
+    final Value val = coerceItems(value, name, qc, cc, info);
+    if(val == null || !occ.check(val.size())) throw typeError(value, this, name, info);
     return val;
   }
 
@@ -425,8 +411,6 @@ public final class SeqType {
       if(fitem instanceof final XQArray array) {
         if(dt instanceof final ArrayType at) return array.coerceTo(at, qc, info, cc);
       } else if(fitem instanceof final XQMap map) {
-        if(dt instanceof final RecordType rt) return map.coerceTo(rt, qc, info, cc);
-        if(dt instanceof final ShapeType sh) return map.coerceTo(sh, qc, info, cc);
         if(dt instanceof final MapType mt) return map.coerceTo(mt, qc, info, cc);
       }
       if(dt instanceof final FuncType ft) return fitem.coerceTo(ft, qc, cc, info);
@@ -453,11 +437,12 @@ public final class SeqType {
 
     final ValueBuilder vb = new ValueBuilder(qc, value.size());
     for(final Item it : value) {
+      qc.checkStop();
       final Value cast = coerce(it, name, qc, cc, info);
       if(cast == null) return null;
       vb.add(cast);
     }
-    return vb.value();
+    return vb.value(type.toAttachable());
   }
 
   /**
@@ -476,7 +461,7 @@ public final class SeqType {
     // xs:error has no values: coercion fails, the caller raises XPTY0004
     if(tp == ERROR) return null;
 
-    Item relabel = null;
+    boolean relabel = false;
     if(at == UNTYPED_ATOMIC) {
       if(tp.oneOf(QNAME, NOTATION)) throw NSSENS_X_X.get(info, at, type);
       if(tp == NUMERIC) return info.sc().numericType().cast(item, qc, info);
@@ -493,16 +478,15 @@ public final class SeqType {
     ) {
       // item will be cast
     } else if(!tp.union(at).oneOf(ANY_ATOMIC_TYPE, NUMERIC)) {
-      // item will be relabeled (3 → xs:short): remember old item for comparison
-      relabel = item;
+      // item will be relabeled (3 → xs:short)
+      relabel = true;
     } else {
       return null;
     }
     // relabeling is no cast: if the value is outside the value space, a type error is raised
-    final boolean lenient = tp instanceof EnumType || relabel != null;
-    final Item cast = (Item) cast(item, !lenient, qc, info);
-    return cast != null && (relabel == null || cast.compare(relabel, null, false, qc, info) == 0) ?
-        cast : null;
+    final Item cast = (Item) cast(item, !relabel && !(tp instanceof EnumType), qc, info);
+    return cast != null && (!relabel || cast.compare(item, null, false, qc, info) == 0) ? cast :
+      null;
   }
 
   /**
@@ -654,21 +638,21 @@ public final class SeqType {
    * @return occurrence indicator
    */
   public Occ coercedOcc(final Type tp) {
-    if(type.instanceOf(tp)) return Occ.EXACTLY_ONE;
+    if(type.instanceOf(tp)) return EXACTLY_ONE;
     if(tp.instanceOf(ANY_ATOMIC_TYPE)) return itemAtomOcc();
-    Occ occ = Occ.EXACTLY_ONE;
+    Occ cocc = EXACTLY_ONE;
     // JNodes that do not match the target type are replaced with their values
     if(mayBeJNode() && !NodeType.JNODE.instanceOf(tp)) {
       final SeqType vt = valueType();
-      occ = vt != null && !vt.mayBeJNode() ? vt.occ : Occ.ZERO_OR_MORE;
+      cocc = vt != null && !vt.mayBeJNode() ? vt.occ : ZERO_OR_MORE;
     }
     // items may be atomized for atomic alternatives of a choice type
     if(tp.deref() instanceof final ChoiceItemType cit) {
       for(final Type t : cit.types) {
-        if(t.instanceOf(ANY_ATOMIC_TYPE)) return occ.union(itemAtomOcc());
+        if(t.instanceOf(ANY_ATOMIC_TYPE)) return cocc.union(itemAtomOcc());
       }
     }
-    return occ;
+    return cocc;
   }
 
   /**
@@ -684,7 +668,7 @@ public final class SeqType {
    * @return result of check
    */
   public boolean atomizesToOne() {
-    return itemAtomOcc() == Occ.EXACTLY_ONE;
+    return itemAtomOcc() == EXACTLY_ONE;
   }
 
   /**
@@ -718,7 +702,7 @@ public final class SeqType {
   private Occ itemAtomOcc() {
     // jnode(*, xs:integer): the atomized value; array(xs:integer): any number of items
     final SeqType vt = valueType();
-    return vt != null ? vt.atomOcc() : mayBeWrapped() ? Occ.ZERO_OR_MORE : Occ.EXACTLY_ONE;
+    return vt != null ? vt.atomOcc() : mayBeWrapped() ? ZERO_OR_MORE : EXACTLY_ONE;
   }
 
   /**
@@ -831,8 +815,7 @@ public final class SeqType {
    * @return result of check
    */
   public boolean eq(final SeqType st) {
-    if(this == st) return true;
-    return occ == st.occ && TypeRef.eq(type, st.type);
+    return this == st || occ == st.occ && TypeRef.eq(type, st.type);
   }
 
   @Override

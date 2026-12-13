@@ -84,27 +84,18 @@ public final class EnumType implements Type {
   }
 
   @Override
-  public Type union(final Type type) {
-    if(type == this) return this;
-    if(type instanceof ChoiceItemType) return type.union(this);
-    if(type.instanceOf(this)) return this;
+  public Type unionOther(final Type type) {
     if(type instanceof final EnumType et) {
-      final TokenSet tv = et.values;
       final TokenSet ts = new TokenSet();
       for(final byte[] value : values) ts.add(value);
-      for(final byte[] value : tv) ts.add(value);
-      final int sz = ts.size();
-      return sz == values.size() ? this : sz == tv.size() ? et : new EnumType(ts);
+      for(final byte[] value : et.values) ts.add(value);
+      return new EnumType(ts);
     }
-    return type.instanceOf(BasicType.STRING) ? BasicType.STRING :
-      type.instanceOf(BasicType.ANY_ATOMIC_TYPE) ? BasicType.ANY_ATOMIC_TYPE : BasicType.ITEM;
+    return BasicType.STRING.union(type);
   }
 
   @Override
-  public Type intersect(final Type type) {
-    if(type instanceof ChoiceItemType) return type.intersect(this);
-    if(instanceOf(type)) return this;
-    if(type.instanceOf(this)) return type;
+  public Type intersectOther(final Type type) {
     if(type instanceof final EnumType et) {
       final TokenSet ts = new TokenSet();
       final TokenSet tv = et.values;

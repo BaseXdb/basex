@@ -255,19 +255,14 @@ public final class FuncType extends FType {
     if(type instanceof ChoiceItemType) return type.intersect(this);
 
     // subtype: the intersection is that operand, but still meet its refined type with the other's
-    if(instanceOf(type)) {
+    final boolean sub = instanceOf(type);
+    if(sub || type.instanceOf(this)) {
+      final Type lower = sub ? this : type;
       if(type instanceof final FuncType ft) {
         final SeqType rf = refinedType.intersect(ft.refinedType);
-        return rf == null ? this : withRefinedType(rf);
+        if(rf != null) return ((FuncType) lower).withRefinedType(rf);
       }
-      return this;
-    }
-    if(type.instanceOf(this)) {
-      if(type instanceof final FuncType ft) {
-        final SeqType rf = refinedType.intersect(ft.refinedType);
-        return rf == null ? type : ft.withRefinedType(rf);
-      }
-      return type;
+      return lower;
     }
 
     if(type instanceof MapType || type instanceof ArrayType) return type.intersect(this);

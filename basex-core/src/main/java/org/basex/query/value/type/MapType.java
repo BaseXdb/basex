@@ -1,6 +1,5 @@
 package org.basex.query.value.type;
 
-import static org.basex.query.QueryError.*;
 import static org.basex.query.value.type.Types.*;
 
 import java.io.*;
@@ -10,7 +9,6 @@ import org.basex.io.in.DataInput;
 import org.basex.query.*;
 import org.basex.query.value.item.*;
 import org.basex.query.value.map.*;
-import org.basex.util.*;
 
 /**
  * XDM map types.
@@ -80,13 +78,6 @@ public class MapType extends FType {
   }
 
   @Override
-  public final XQMap cast(final Item item, final QueryContext qc, final InputInfo info)
-      throws QueryException {
-    if(item instanceof final XQMap map && map.instanceOf(this)) return map;
-    throw typeError(item, this, info);
-  }
-
-  @Override
   public final XQMap read(final DataInput in, final QueryContext qc)
       throws IOException, QueryException {
     int size = in.readNum();
@@ -108,18 +99,14 @@ public class MapType extends FType {
     if(this == type || type.oneOf(MAP, FUNCTION, BasicType.ITEM)) return true;
     if(type instanceof ShapeType) return false;
     if(type instanceof final MapType mt) {
-      return this != MAP && valueType.instanceOf(mt.valueType) &&
-        keyType.instanceOf(mt.keyType.deref());
+      return valueType.instanceOf(mt.valueType) && keyType.instanceOf(mt.keyType.deref());
     }
     if(type instanceof final FuncType ft) return ft.accepts(ANY_ATOMIC_TYPE_O, funcType().declType);
     return type instanceof final ChoiceItemType cit && cit.hasInstance(this);
   }
 
   @Override
-  public Type union(final Type type) {
-    if(type instanceof ChoiceItemType || type instanceof ShapeType) return type.union(this);
-    if(type.subtypeOf(this)) return this;
-    if(subtypeOf(type)) return type;
+  public Type unionOther(final Type type) {
     if(type instanceof final MapType mt) return union(mt.keyType, mt.valueType);
     return type instanceof ArrayType ? FUNCTION :
            type instanceof FuncType ? type.union(this) : BasicType.ITEM;
@@ -137,11 +124,8 @@ public class MapType extends FType {
   }
 
   @Override
-  public Type intersect(final Type type) {
-    if(type instanceof ChoiceItemType || type instanceof ShapeType) return type.intersect(this);
-    if(instanceOf(type)) return this;
-    if(type.instanceOf(this)) return type;
-
+  public Type intersectOther(final Type type) {
+    if(type instanceof ShapeType) return type.intersectOther(this);
     if(type instanceof final MapType mt) {
       // disjoint key or value types: the empty map is still an instance of both types
       final Type kt = keyType.intersect(mt.keyType.deref());

@@ -1,6 +1,5 @@
 package org.basex.query.value.type;
 
-import static org.basex.query.QueryError.*;
 import static org.basex.query.value.type.Types.*;
 
 import java.io.*;
@@ -9,8 +8,6 @@ import org.basex.core.*;
 import org.basex.io.in.DataInput;
 import org.basex.query.*;
 import org.basex.query.value.array.*;
-import org.basex.query.value.item.*;
-import org.basex.util.*;
 
 /**
  * XDM array types.
@@ -58,13 +55,6 @@ public final class ArrayType extends FType {
   }
 
   @Override
-  public XQArray cast(final Item item, final QueryContext qc, final InputInfo info)
-      throws QueryException {
-    if(item instanceof final XQArray array && array.instanceOf(this)) return array;
-    throw typeError(item, this, info);
-  }
-
-  @Override
   public XQArray read(final DataInput in, final QueryContext qc)
       throws IOException, QueryException {
     int size = in.readNum();
@@ -82,18 +72,15 @@ public final class ArrayType extends FType {
   public boolean instanceOf(final Type type) {
     if(this == type || type.oneOf(ARRAY, FUNCTION, BasicType.ITEM)) return true;
     if(type instanceof final ArrayType at) {
-      return this != ARRAY && memberType.instanceOf(at.memberType);
+      return memberType.instanceOf(at.memberType);
     }
     if(type instanceof final FuncType ft) return ft.accepts(INTEGER_O, memberType);
     return type instanceof final ChoiceItemType cit && cit.hasInstance(this);
   }
 
   @Override
-  public Type union(final Type type) {
-    return type instanceof ChoiceItemType ? type.union(this) :
-      type.subtypeOf(this) ? this :
-      subtypeOf(type) ? type :
-      type instanceof final ArrayType at ? union(at.memberType) :
+  public Type unionOther(final Type type) {
+    return type instanceof final ArrayType at ? union(at.memberType) :
       type instanceof MapType ? FUNCTION :
       type instanceof FuncType ? type.union(this) : BasicType.ITEM;
   }
@@ -108,11 +95,7 @@ public final class ArrayType extends FType {
   }
 
   @Override
-  public Type intersect(final Type type) {
-    if(type instanceof ChoiceItemType) return type.intersect(this);
-    if(instanceOf(type)) return this;
-    if(type.instanceOf(this)) return type;
-
+  public Type intersectOther(final Type type) {
     if(type instanceof final ArrayType at) {
       // disjoint member types: the empty array is still an instance of both types
       final SeqType mt = memberType.intersect(at.memberType);

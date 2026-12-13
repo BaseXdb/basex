@@ -425,6 +425,8 @@ public abstract class XQMap extends XQStruct {
   public final XQMap coerceTo(final MapType mt, final QueryContext qc, final InputInfo ii,
       final CompileContext cc) throws QueryException {
 
+    if(mt instanceof final RecordType rt) return coerceTo(rt, qc, ii, cc);
+    if(mt instanceof final ShapeType sh) return coerceTo(sh, qc, ii, cc);
     final SeqType kt = mt.keyType().seqType(), vt = mt.valueType();
     final MapBuilder mb = new MapBuilder(structSize());
     forEach((key, value) -> {
@@ -445,7 +447,7 @@ public abstract class XQMap extends XQStruct {
    * @return coerced map
    * @throws QueryException query exception
    */
-  public final XQMap coerceTo(final RecordType rt, final QueryContext qc, final InputInfo ii,
+  private XQMap coerceTo(final RecordType rt, final QueryContext qc, final InputInfo ii,
       final CompileContext cc) throws QueryException {
 
     // record(*) is abstract: it is matched, but never constructed, by coercion
@@ -463,7 +465,7 @@ public abstract class XQMap extends XQStruct {
    * @return coerced map
    * @throws QueryException query exception
    */
-  public final XQMap coerceTo(final ShapeType sh, final QueryContext qc, final InputInfo ii,
+  private XQMap coerceTo(final ShapeType sh, final QueryContext qc, final InputInfo ii,
       final CompileContext cc) throws QueryException {
 
     // entries keep their order; a field that cannot be coerced is named in the error message
@@ -488,7 +490,7 @@ public abstract class XQMap extends XQStruct {
    * @return cast map, or {@code null} if casting failed and no error was raised
    * @throws QueryException query exception
    */
-  public final XQMap castTo(final ShapeType sh, final boolean error, final QueryContext qc,
+  private XQMap castTo(final ShapeType sh, final boolean error, final QueryContext qc,
       final InputInfo info) throws QueryException {
 
     // entries keep their order, undeclared entries are discarded
@@ -542,6 +544,8 @@ public abstract class XQMap extends XQStruct {
    */
   public final XQMap castTo(final MapType mt, final boolean error, final QueryContext qc,
       final InputInfo info) throws QueryException {
+    if(mt instanceof final RecordType rt) return castTo(rt, error, qc, info);
+    if(mt instanceof final ShapeType sh) return castTo(sh, error, qc, info);
     if(mt == Types.MAP) return this;
     final SeqType kt = mt.keyType().seqType(), vt = mt.valueType();
     final MapBuilder mb = new MapBuilder(structSize());
@@ -570,7 +574,7 @@ public abstract class XQMap extends XQStruct {
    * @return cast record, or {@code null} if casting failed and no error was raised
    * @throws QueryException query exception
    */
-  public final XQMap castTo(final RecordType rt, final boolean error, final QueryContext qc,
+  private XQMap castTo(final RecordType rt, final boolean error, final QueryContext qc,
       final InputInfo info) throws QueryException {
     // record(*) is abstract: only records can be cast to it
     if(rt.any()) return instanceOf(rt) ? this : null;

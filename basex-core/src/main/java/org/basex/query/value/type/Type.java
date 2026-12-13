@@ -278,14 +278,44 @@ public interface Type {
    * @param type other type (dereferenced by the caller)
    * @return union type
    */
-  Type union(Type type);
+  default Type union(final Type type) {
+    if(type instanceof ChoiceItemType) return type.union(this);
+    if(type.instanceOf(this)) return this;
+    if(instanceOf(type)) return type;
+    return unionOther(type);
+  }
+
+  /**
+   * Computes the union with a type that is neither a choice, a subtype nor a supertype.
+   * @param type other type
+   * @return union type
+   */
+  @SuppressWarnings("unused")
+  default Type unionOther(final Type type) {
+    return BasicType.ITEM;
+  }
 
   /**
    * Computes the intersection of this type and the given one, i.e., their most general subtype.
    * @param type other type (dereferenced by the caller)
    * @return intersection type (can be {@code null})
    */
-  Type intersect(Type type);
+  default Type intersect(final Type type) {
+    if(type instanceof ChoiceItemType) return type.intersect(this);
+    if(instanceOf(type)) return this;
+    if(type.instanceOf(this)) return type;
+    return intersectOther(type);
+  }
+
+  /**
+   * Computes the intersection with a type that is neither a choice, a subtype nor a supertype.
+   * @param type other type
+   * @return intersection type (can be {@code null})
+   */
+  @SuppressWarnings("unused")
+  default Type intersectOther(final Type type) {
+    return null;
+  }
 
   /**
    * Checks if items of this type are known to atomize to numbers.
