@@ -62,7 +62,7 @@ public final class TypeCheck extends Single {
     }
     if((ZERO_OR_ONE.is(expr) || EXACTLY_ONE.is(expr) || ONE_OR_MORE.is(expr)) &&
         st.occ.instanceOf(expr.seqType().occ) &&
-        (!atomic || expr.arg(0).seqType().atomizesToOne())) {
+        expr.arg(0).seqType().coercedOcc(type) == Occ.EXACTLY_ONE) {
       // exactly-one(ITEM) coerce as item() → ITEM coerce as item()
       expr = cc.replaceWith(expr, expr.arg(0));
     }
@@ -76,8 +76,11 @@ public final class TypeCheck extends Single {
     final SeqType et = expr.seqType();
     cardinality = et.with(st.occ).instanceOf(st);
 
-    // refine type check (atomic target type: atomized input, arrays may change the size)
-    final SeqType it = atomic ? SeqType.get(et.type.atomicOrAny(), et.atomOcc()) : et;
+    // refine type check (atomized input, or JNodes replaced with their values, may change the size)
+    final Occ iocc = et.coercedOcc(type), occ = et.occ.multiply(iocc);
+    final boolean one = iocc == Occ.EXACTLY_ONE;
+    final SeqType it = atomic ? SeqType.get(et.type.atomicOrAny(), occ) :
+      one ? et : SeqType.get(type, occ);
     // occurrence indicator:
     //   exactly-one/one-or-more → exactly-one
     final Occ nocc = it.occ.intersect(st.occ);
@@ -105,8 +108,9 @@ public final class TypeCheck extends Single {
     }
     // adopt result size and data reference from input expression
     final Expr dataExpr = type.instanceOf(NodeType.XNODE) ? expr : null;
-    final long size = it.occ != st.occ ? -1 : atomic ? expr.atomSize() : expr.size();
-    exprType.assign(st, nocc, size).data(dataExpr);
+    final long size = one && it.occ == st.occ ? expr.size() : -1;
+    // keep occurrence if non-empty input atomizes to empty (empty-sequence() would skip coercion)
+    exprType.assign(st, nocc == Occ.ZERO && !et.zero() ? st.occ : nocc, size).data(dataExpr);
 
     // remove redundant type check
     if(expr instanceof final TypeCheck tc && st.instanceOf(et)) {

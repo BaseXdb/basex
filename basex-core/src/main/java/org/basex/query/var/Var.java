@@ -192,10 +192,10 @@ public final class Var extends ExprInfo {
         throw typeError(declType, st, null, name, info);
       }
       if(!st.instanceOf(declType)) {
-        // coercion may change the items: their number is kept if each item atomizes to one item
+        // coercion may change the items: their number is kept if each item yields one item
         final SeqType dt = exprType.seqType();
         final Occ occ = dt.occ.intersect(st.occ);
-        if(occ != null && st.atomizesToOne()) {
+        if(occ != null && st.coercedOcc(declType.type) == Occ.EXACTLY_ONE) {
           exprType.assign(dt, occ, occ.check(size) ? size : -1);
         }
         return;

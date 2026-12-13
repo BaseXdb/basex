@@ -402,16 +402,7 @@ public final class SeqType {
       } catch(final QueryException ex) {
         throw atomizeError(ex, item, name, info);
       }
-      if(value.isEmpty()) return value;
-      if(value instanceof final Item it) return coerce(it, name, qc, cc, info);
-
-      final ValueBuilder vb = new ValueBuilder(qc, value.size());
-      for(final Item it : value) {
-        final Value cast = coerce(it, name, qc, cc, info);
-        if(cast == null) return null;
-        vb.add(cast);
-      }
-      return vb.value();
+      return coerceItems(value, name, qc, cc, info);
     }
     if(dt instanceof final ChoiceItemType cit) {
       // coerce to the first matching alternative
@@ -440,9 +431,33 @@ public final class SeqType {
       }
       if(dt instanceof final FuncType ft) return fitem.coerceTo(ft, qc, cc, info);
     } else if(item instanceof final JNode jnode) {
-      return coerce(jnode.value.unwrappedItem(qc, info), name, qc, cc, info);
+      return coerceItems(jnode.value, name, qc, cc, info);
     }
     return type.instance(item) ? item : null;
+  }
+
+  /**
+   * Coerces the items of the specified value to this sequence type.
+   * @param value value
+   * @param name variable name for error messages (can be {@code null})
+   * @param qc query context
+   * @param cc compilation context, unless called at runtime (can be {@code null})
+   * @param info input info (can be {@code null})
+   * @return coerced value (can be {@code null})
+   * @throws QueryException query exception
+   */
+  private Value coerceItems(final Value value, final QNm name, final QueryContext qc,
+      final CompileContext cc, final InputInfo info) throws QueryException {
+    if(value.isEmpty()) return value;
+    if(value instanceof final Item it) return coerce(it, name, qc, cc, info);
+
+    final ValueBuilder vb = new ValueBuilder(qc, value.size());
+    for(final Item it : value) {
+      final Value cast = coerce(it, name, qc, cc, info);
+      if(cast == null) return null;
+      vb.add(cast);
+    }
+    return vb.value();
   }
 
   /**
@@ -631,6 +646,29 @@ public final class SeqType {
    */
   public boolean mayBeJNode() {
     return mayBe(Check.JNODE);
+  }
+
+  /**
+   * Returns the occurrence indicator of the items that a single item yields when coerced.
+   * @param tp target item type
+   * @return occurrence indicator
+   */
+  public Occ coercedOcc(final Type tp) {
+    if(type.instanceOf(tp)) return Occ.EXACTLY_ONE;
+    if(tp.instanceOf(ANY_ATOMIC_TYPE)) return itemAtomOcc();
+    Occ occ = Occ.EXACTLY_ONE;
+    // JNodes that do not match the target type are replaced with their values
+    if(mayBeJNode() && !NodeType.JNODE.instanceOf(tp)) {
+      final SeqType vt = valueType();
+      occ = vt != null && !vt.mayBeJNode() ? vt.occ : Occ.ZERO_OR_MORE;
+    }
+    // items may be atomized for atomic alternatives of a choice type
+    if(tp.deref() instanceof final ChoiceItemType cit) {
+      for(final Type t : cit.types) {
+        if(t.instanceOf(ANY_ATOMIC_TYPE)) return occ.union(itemAtomOcc());
+      }
+    }
+    return occ;
   }
 
   /**

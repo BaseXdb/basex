@@ -141,10 +141,8 @@ public final class Otherwise extends Arr {
     // (A otherwise B) coerce as T → (A coerce as T?) otherwise (B coerce as T)
     final SeqType st = tc.seqType(), lst = st.union(Occ.ZERO);
     final int el = exprs.length;
-    if(st.type.instanceOf(BasicType.ANY_ATOMIC_TYPE)) {
-      for(int e = 0; e < el - 1; e++) {
-        if(!exprs[e].seqType().atomizesToOne()) return null;
-      }
+    for(int e = 0; e < el - 1; e++) {
+      if(exprs[e].seqType().coercedOcc(st.type) != Occ.EXACTLY_ONE) return null;
     }
     boolean changed = false;
     for(int e = 0; e < el; e++) {

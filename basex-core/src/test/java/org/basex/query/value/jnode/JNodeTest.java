@@ -712,6 +712,37 @@ public final class JNodeTest extends SandboxTest {
     query("atomic-equal({ 'a': 1 }/a, 1)", true);
   }
 
+  /** Coercion: JNodes that do not match the required type are replaced with their values. */
+  @Test public void coerce() {
+    // dynamic input, prevents pre-evaluation
+    final String j = "(if(random:double() < 2) then { 'e': (), 'm': ({ 'a': 1 }, { 'a': 2 }) } "
+        + "else {})";
+    final String f = "declare function f($m as %s) { count($m) }; f(%s)";
+
+    // atomized JNode with empty value
+    query(String.format(f, "xs:base64Binary?", "{ 'e': () }/e"), 0);
+    query(String.format(f, "xs:base64Binary?", j + "/e"), 0);
+    query("let $x as xs:string? := { 'e': () }/e return empty($x)", true);
+
+    // non-atomic target types
+    query(String.format(f, "map(*)?", "{ 'e': () }/e"), 0);
+    query(String.format(f, "map(*)?", j + "/e"), 0);
+    query(String.format(f, "map(*)*", "{ 'm': ({ 'a': 1 }, { 'a': 2 }) }/m"), 2);
+    query(String.format(f, "map(*)*", j + "/m"), 2);
+    query(String.format(f, "map(*)*", j + "/e"), 0);
+    error(String.format(f, "map(*)", j + "/m"), INVTYPE_X);
+    query("count(" + j + "/m coerce as fn(*)*)", 2);
+    query("count(" + j + "/m coerce as (map(*) | xs:string)*)", 2);
+    query("count(" + j + "/m coerce as jnode())", 1);
+    query("count(zero-or-one(" + j + "/m) coerce as map(*)*)", 2);
+    query("empty((" + j + "/e otherwise { 'b': 1 }) coerce as map(*)?)", true);
+
+    // choice with atomic alternative: arrays are atomized
+    final String a = "(if(random:double() < 2) then [ 1, 2 ] else [])";
+    query("count(" + a + " coerce as (map(*) | xs:integer)*)", 2);
+    query("let $x as (map(*) | xs:integer)* := " + a + " return count($x)", 2);
+  }
+
   /** EBV. */
   @Test public void ebv() {
     query("boolean([] => jtree())", true);
