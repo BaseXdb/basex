@@ -48,6 +48,15 @@ public final class XsltModuleTest extends SandboxTest {
     query(func.args(" <a xmlns:p='urn:p'><p:b/></a>", ' ' + style),
         "<a xmlns:p=\"urn:p\"><p:b/></a>");
     query(func.args(" <a xmlns='urn:d'/>", ' ' + style), "<a xmlns=\"urn:d\"/>");
+
+    // cached string and node stylesheets with the same base URI
+    final String x = wrap("<xsl:template match='/'><X/></xsl:template>");
+    final String y = wrap("<xsl:template match='/'><Y/></xsl:template>");
+    final String cache = " { 'cache': true() }";
+    query(func.args(doc, x, " ()", cache), "<X/>");
+    query(func.args(doc, y, " ()", cache), "<Y/>");
+    query(func.args(doc, ' ' + x, " ()", cache), "<X/>");
+    query(func.args(doc, ' ' + y, " ()", cache), "<Y/>");
   }
 
   /** Test method. */

@@ -188,10 +188,9 @@ public final class Xslt {
   private static Transformer transformer(final IO stylesheet, final boolean cache,
       final boolean trusted, final QueryContext qc) throws TransformerException {
 
-    // only stylesheets that are supplied by location are cached: string and node
-    // representations may share their base URI with other stylesheets
-    final String key = cache && !(stylesheet instanceof IOContent) ?
-      (trusted ? "" : "!") + stylesheet.url() : null;
+    // string and node stylesheets may share their base URI: include a digest of the content
+    final String key = cache ? (trusted ? "" : "!") + (stylesheet instanceof final IOContent io ?
+      "#" + string(hex(Blake2b.digest(io.read()), false)) : "") + stylesheet.url() : null;
     final URIResolver ur = qc.options().resolver().uriResolver();
 
     // retrieve new or cached templates object
