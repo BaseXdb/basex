@@ -776,8 +776,9 @@ public final class PermissionTest extends SandboxTest {
     no(new DropUser(NAME), testSession);
     no(new DropUser(NAME), adminSession);
     ok(new Exit(), testSession);
-    // give the server some time to close the client session
-    Performance.sleep(50);
+    // wait until the server has closed the client session
+    waitUntil(() -> server.context.sessions.stream().
+        noneMatch(cl -> cl.context().user().name().equals(NAME)));
     ok(new DropUser(NAME), adminSession);
   }
 

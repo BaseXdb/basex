@@ -131,9 +131,9 @@ public final class WsPoolTest extends WsTest {
     try {
       wsa.sendText("ping", true).get(5, TimeUnit.SECONDS);
       assertEquals("other:ping", lb.pollText());
-      // sender should not have received anything; allow some time and assert absence
-      Thread.sleep(200);
-      assertNull(la.texts.poll(), "Sender should not have received broadcast.");
+      // messages are delivered in order: the sender's first message stems from the next broadcast
+      wsb.sendText("pong", true).get(5, TimeUnit.SECONDS);
+      assertEquals("other:pong", la.pollText(), "Sender should not have received broadcast.");
     } finally {
       close(wsa);
       close(wsb);
@@ -167,8 +167,10 @@ public final class WsPoolTest extends WsTest {
       wsa.sendText(bid + ',' + cid, true).get(5, TimeUnit.SECONDS);
       assertEquals("target:" + aid, lb.pollText());
       assertEquals("target:" + aid, lc.pollText());
-      Thread.sleep(200);
-      assertNull(la.texts.poll(), "Sender (a) should not have received its own send().");
+      // messages are delivered in order: a's first message stems from the next send()
+      wsb.sendText(aid, true).get(5, TimeUnit.SECONDS);
+      assertEquals("target:" + bid, la.pollText(),
+          "Sender (a) should not have received its own send().");
     } finally {
       close(wsa);
       close(wsb);

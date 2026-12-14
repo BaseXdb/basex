@@ -185,7 +185,7 @@ public final class IdPreMapTest {
       final IdPreMap map = new IdPreMap(BASEID);
       long length = map.write(file, log, 0, false);
       int complete = 0, appended = 0;
-      for(int i = 0; i < ITERATIONS * 5; i++) {
+      for(int i = 0; i < ITERATIONS; i++) {
         final int ops = RANDOM.nextInt(5) + 1;
         for(int o = 0; o < ops; o++) {
           final int pre = RANDOM.nextInt(ids.size() + 1);

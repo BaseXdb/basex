@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.concurrent.*;
 
+import org.basex.core.jobs.*;
+import org.basex.http.*;
 import org.basex.util.*;
 import org.basex.util.http.MediaType;
 import org.junit.jupiter.api.*;
@@ -49,8 +51,9 @@ public final class RESTDeadlockTest extends RESTTest {
       final Future<?> p = exec.submit(() -> post("<commands><xquery>db:create('" + DB_P +
           "'), prof:sleep(1000)</xquery></commands>", MediaType.APPLICATION_XML, ""));
 
-      // give the writer time to acquire its lock
-      Thread.sleep(500);
+      // wait until the writer has acquired its lock
+      waitUntil(() -> HTTPContext.get().context().jobs.active.values().stream().anyMatch(job ->
+        job.state == JobState.RUNNING && job.jc().locks.writes.contains(DB_P)));
 
       // two jobs that hold a global read lock and a local write lock at the same time
       final Future<?> a = exec.submit(() -> post("<commands><list/><xquery>db:create('" + DB_A +

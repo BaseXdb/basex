@@ -278,8 +278,7 @@ public final class DBATest extends WebappTest {
       });
       try {
         // the server may register the socket after the client handshake has completed
-        final long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-        while(WsPool.ids().isEmpty() && System.nanoTime() < end) Performance.sleep(10);
+        waitUntil(() -> !WsPool.ids().isEmpty());
         action.execute();
         assertNotNull(closed.get(10, TimeUnit.SECONDS));
       } finally {
@@ -320,10 +319,11 @@ public final class DBATest extends WebappTest {
      * @throws IOException I/O exception
      */
     @Test public void createAndDrop() throws IOException {
-      assertTrue(create().contains("was created"), "new database not reported");
-      assertTrue(get("databases").contains(DB), "database missing from list");
-      post("databases/drop", Map.of("name", DB));
-      assertFalse(get("databases").contains(DB + "<"), "database still listed after drop");
+      final String page = create();
+      assertTrue(page.contains("was created"), "new database not reported");
+      assertTrue(page.contains(DB + "<"), "database missing from list");
+      assertFalse(post("databases/drop", Map.of("name", DB)).contains(DB + "<"),
+          "database still listed after drop");
     }
 
     /**
@@ -351,8 +351,9 @@ public final class DBATest extends WebappTest {
      * @throws IOException I/O exception
      */
     @Test public void createWithOptions() throws IOException {
-      post("databases/create", Map.of("name", DB, "opts", "textindex", "lang", "en"));
-      final String dialog = dialog(get("databases?name=" + DB), "properties");
+      final String page = post("databases/create",
+          Map.of("name", DB, "opts", "textindex", "lang", "en"));
+      final String dialog = dialog(page, "properties");
       assertTrue(dialog.contains("value=\"textindex\" checked"), "text index not enabled");
       assertFalse(dialog.contains("value=\"attrindex\" checked"), "attribute index not disabled");
     }
@@ -363,8 +364,9 @@ public final class DBATest extends WebappTest {
      * @throws IOException I/O exception
      */
     @Test public void createWithMixedContent() throws IOException {
-      post("databases/create", Map.of("name", DB, "opts", "ftmixed", "ftinclude", "p"));
-      final String dialog = dialog(get("databases?name=" + DB), "properties");
+      final String page = post("databases/create",
+          Map.of("name", DB, "opts", "ftmixed", "ftinclude", "p"));
+      final String dialog = dialog(page, "properties");
       assertTrue(dialog.contains("value=\"ftmixed\" checked"), "mixed content not enabled");
       assertTrue(dialog.contains("name=\"ftinclude\" value=\"p\""), "element names not offered");
     }
@@ -375,9 +377,9 @@ public final class DBATest extends WebappTest {
      * @throws IOException I/O exception
      */
     @Test public void createWithNames() throws IOException {
-      post("databases/create", Map.of("name", DB, "opts", "autooptimize",
+      final String page = post("databases/create", Map.of("name", DB, "opts", "autooptimize",
           "textinclude", "a", "attrinclude", "b", "tokeninclude", "c"));
-      final String dialog = dialog(get("databases?name=" + DB), "properties");
+      final String dialog = dialog(page, "properties");
       assertTrue(dialog.contains("value=\"autooptimize\" checked"), "optimization not enabled");
       assertTrue(dialog.contains("name=\"textinclude\" value=\"a\""), "text names not offered");
       assertTrue(dialog.contains("name=\"attrinclude\" value=\"b\""), "attribute names lost");
@@ -387,14 +389,14 @@ public final class DBATest extends WebappTest {
     /**
      * Incremental indexing can be changed by the properties dialog: the optimization is then
      * full.
-     * @throws IOException I/O exception
+     * @throws Exception exception
      */
-    @Test public void optimizeIncremental() throws IOException {
-      post("databases/create", Map.of("name", DB, "opts", "textindex"));
+    @Test public void optimizeIncremental() throws Exception {
+      execute("db:create('" + DB + "', (), (), { 'textindex': true() })");
       final String page = post("databases/optimize-db", Map.of("name", DB, "opts", "updindex"));
       assertTrue(page.contains("optimized"), "optimization failed");
-      final String dialog = dialog(get("databases?name=" + DB), "properties");
-      assertTrue(dialog.contains("value=\"updindex\" checked"), "incremental indexing not enabled");
+      assertTrue(dialog(page, "properties").contains("value=\"updindex\" checked"),
+          "incremental indexing not enabled");
     }
 
     /**
@@ -500,15 +502,14 @@ public final class DBATest extends WebappTest {
 
     /**
      * Renames a database; the selection follows the new name.
-     * @throws IOException I/O exception
+     * @throws Exception exception
      */
-    @Test public void rename() throws IOException {
-      create();
-      assertTrue(post("databases/rename", Map.of("name", DB, "newname", OTHER)).
-          contains("was renamed"), "database not renamed");
-      assertTrue(get("databases?name=" + OTHER).contains("Database: "),
-          "renamed database not shown");
-      assertFalse(get("databases").contains(DB + "<"), "old name still listed");
+    @Test public void rename() throws Exception {
+      execute("db:create('" + DB + "')");
+      final String page = post("databases/rename", Map.of("name", DB, "newname", OTHER));
+      assertTrue(page.contains("was renamed"), "database not renamed");
+      assertTrue(page.contains("Database: "), "renamed database not shown");
+      assertFalse(page.contains(DB + "<"), "old name still listed");
     }
 
     /**
@@ -673,10 +674,10 @@ public final class DBATest extends WebappTest {
     /**
      * The properties of a database are listed with stable column widths: a long value is
      * truncated instead of widening the panel.
-     * @throws IOException I/O exception
+     * @throws Exception exception
      */
-    @Test public void informationPanel() throws IOException {
-      create();
+    @Test public void informationPanel() throws Exception {
+      execute("db:create('" + DB + "')");
       final String dialog = dialog(get("databases?name=" + DB), "properties");
       assertTrue(dialog.contains("\"information-panel-tab\"><table class=\"fixed\">"),
           "properties are not listed in a table of fixed width");
@@ -685,19 +686,19 @@ public final class DBATest extends WebappTest {
     /**
      * The index block creates and drops the index it browses; the name indexes that every
      * database has are rejected.
-     * @throws IOException I/O exception
+     * @throws Exception exception
      */
-    @Test public void indexCreateAndDrop() throws IOException {
-      create();
-      assertTrue(post("databases/index-create", Map.of("name", DB, "index", "text")).
-          contains("was created"), "index not created");
-      assertTrue(dialog(get("databases?name=" + DB), "properties").
-          contains("value=\"textindex\" checked"), "text index not enabled");
+    @Test public void indexCreateAndDrop() throws Exception {
+      execute("db:create('" + DB + "')");
+      String page = post("databases/index-create", Map.of("name", DB, "index", "text"));
+      assertTrue(page.contains("was created"), "index not created");
+      assertTrue(dialog(page, "properties").contains("value=\"textindex\" checked"),
+          "text index not enabled");
 
-      assertTrue(post("databases/index-drop", Map.of("name", DB, "index", "text")).
-          contains("was dropped"), "index not dropped");
-      assertFalse(dialog(get("databases?name=" + DB), "properties").
-          contains("value=\"textindex\" checked"), "text index not disabled");
+      page = post("databases/index-drop", Map.of("name", DB, "index", "text"));
+      assertTrue(page.contains("was dropped"), "index not dropped");
+      assertFalse(dialog(page, "properties").contains("value=\"textindex\" checked"),
+          "text index not disabled");
 
       assertTrue(post("databases/index-create", Map.of("name", DB, "index", "element-name")).
           contains("Index cannot be created or dropped."), "name index not rejected");
@@ -1633,7 +1634,12 @@ public final class DBATest extends WebappTest {
      */
     @Test public void sortByDuration() throws Exception {
       execute("job:eval('prof:sleep(10000)', (), { 'id': 'junit-long' })");
-      Thread.sleep(500);
+      // wait until the first job has been running for a while
+      waitUntil(() -> {
+        final Job job = HTTPContext.get().context().jobs.active.get("junit-long");
+        final Performance perf = job != null ? job.jc().performance : null;
+        return perf != null && perf.nanoRuntime(false) >= 100_000_000;
+      });
       execute("job:eval('prof:sleep(10000)', (), { 'id': 'junit-short' })");
       connect("/activity");
       sendMessage("{ \"type\": \"panels\", \"open\": [ \"jobs-panel\" ], " +
@@ -1937,25 +1943,23 @@ public final class DBATest extends WebappTest {
      * @throws IOException I/O exception
      */
     @Test public void addAndRemove() throws IOException {
-      assertTrue(add("", false, "'key'", "'value'").contains("Entry “key” was added."),
-          "entry not added");
-      assertTrue(get("stores?name=" + STORE).contains("data-select=\"key\""),
-          "entry missing from the list");
-      assertTrue(post("stores/remove", Map.of("name", STORE, "path", "", "step", "key")).
-          contains("Entry “key” was removed."), "entry not removed");
-      assertFalse(get("stores?name=" + STORE).contains("data-select=\"key\""),
-          "entry still listed after removal");
+      String page = add("", false, "'key'", "'value'");
+      assertTrue(page.contains("Entry “key” was added."), "entry not added");
+      assertTrue(page.contains("data-select=\"key\""), "entry missing from the list");
+      page = post("stores/remove", Map.of("name", STORE, "path", "", "step", "key"));
+      assertTrue(page.contains("Entry “key” was removed."), "entry not removed");
+      assertFalse(page.contains("data-select=\"key\""), "entry still listed after removal");
     }
 
     /**
      * An entry that exists is not replaced.
-     * @throws IOException I/O exception
+     * @throws Exception exception
      */
-    @Test public void rejectExisting() throws IOException {
-      add("", false, "'key'", "'value'");
-      assertTrue(add("", false, "'key'", "'other'").contains("Entry already exists: key."),
-          "existing entry not rejected");
-      assertTrue(get("stores?name=" + STORE + "&key=key").contains(">\"value\"</textarea>"),
+    @Test public void rejectExisting() throws Exception {
+      put("'key'", "'value'");
+      final String page = add("", false, "'key'", "'other'");
+      assertTrue(page.contains("Entry already exists: key."), "existing entry not rejected");
+      assertTrue(page.contains(">\"value\"</textarea>"),
           "value of the existing entry was replaced");
     }
 
@@ -1965,13 +1969,11 @@ public final class DBATest extends WebappTest {
      * @throws Exception exception
      */
     @Test public void stringKey() throws Exception {
-      add("", false, "'map'", "{ 'a': 1 }");
-      assertTrue(add("map", false, "'abcde'", "'text'").contains("Entry “abcde” was added."),
-          "child not added");
-
-      final String level = get("stores?name=" + STORE + "&path=map");
-      assertTrue(level.contains("data-select=\"abcde\""), "key not addressed by itself");
-      assertFalse(level.contains("{&quot;pos&quot;"), "key addressed by its position");
+      put("'map'", "{ 'a': 1 }");
+      final String page = add("map", false, "'abcde'", "'text'");
+      assertTrue(page.contains("Entry “abcde” was added."), "child not added");
+      assertTrue(page.contains("data-select=\"abcde\""), "key not addressed by itself");
+      assertFalse(page.contains("{&quot;pos&quot;"), "key addressed by its position");
 
       final String value = value("map.abcde");
       assertTrue(value.contains("\\\"text\\\""), "value not shown in the editor");
@@ -1980,10 +1982,10 @@ public final class DBATest extends WebappTest {
 
     /**
      * An invalid key is rejected, and the selection stays on the level of the store.
-     * @throws IOException I/O exception
+     * @throws Exception exception
      */
-    @Test public void invalidKeyKeepsLevel() throws IOException {
-      add("", false, "'map'", "{ 'a': 1 }");
+    @Test public void invalidKeyKeepsLevel() throws Exception {
+      put("'map'", "{ 'a': 1 }");
       final String page = add("map", false, "1 +", "2");
       assertTrue(page.contains("Expecting expression"), "invalid key not rejected");
       assertTrue(page.contains("data-path=\"map\""), "selection did not stay on the level");
@@ -1995,7 +1997,7 @@ public final class DBATest extends WebappTest {
      * @throws Exception exception
      */
     @Test public void emptyValues() throws Exception {
-      add("", false, "'map'", "{ 'none': (), 'list': [ 1 ] }");
+      put("'map'", "{ 'none': (), 'list': [ 1 ] }");
       assertTrue(value("map.none").contains("empty sequence"), "empty value not shown");
       assertTrue(add("", false, " ", "1").contains("No key was supplied."),
           "missing key not reported");
@@ -2008,51 +2010,50 @@ public final class DBATest extends WebappTest {
 
     /**
      * A path that leads to a value without children lists the closest level that has some.
-     * @throws IOException I/O exception
+     * @throws Exception exception
      */
-    @Test public void scalarLevel() throws IOException {
-      add("", false, "'map'", "{ 'a': 1 }");
+    @Test public void scalarLevel() throws Exception {
+      put("'map'", "{ 'a': 1 }");
       assertTrue(get("stores?name=" + STORE + "&path=map.a").contains("data-path=\"map\""),
           "parent level not listed");
     }
 
     /**
      * A child of a sequence is appended: its position is not asked for.
-     * @throws IOException I/O exception
+     * @throws Exception exception
      */
-    @Test public void appendToSequence() throws IOException {
-      add("", false, "'seq'", "(1, 2, 3)");
+    @Test public void appendToSequence() throws Exception {
+      put("'seq'", "(1, 2, 3)");
       final String level = get("stores?name=" + STORE + "&path=seq");
       assertFalse(level.contains("Index:"), "position asked for");
       assertTrue(level.contains("name=\"step\" value=\"4\""), "position to append at not offered");
 
-      assertTrue(add("seq", true, "4", "4").contains("Entry “4” was added."), "child not added");
-      assertTrue(get("stores?name=" + STORE + "&path=seq").
-          contains("name=\"step\" value=\"5\""), "child not appended");
+      final String page = add("seq", true, "4", "4");
+      assertTrue(page.contains("Entry “4” was added."), "child not added");
+      assertTrue(page.contains("name=\"step\" value=\"5\""), "child not appended");
     }
 
     /**
      * A member of an array is appended.
-     * @throws IOException I/O exception
+     * @throws Exception exception
      */
-    @Test public void appendToArray() throws IOException {
-      add("", false, "'array'", "[ 'a' ]");
+    @Test public void appendToArray() throws Exception {
+      put("'array'", "[ 'a' ]");
       assertTrue(get("stores?name=" + STORE + "&path=array").
           contains("name=\"step\" value=\"2\""), "position to append at not offered");
 
-      assertTrue(add("array", true, "2", "'b'").contains("Entry “2” was added."),
-          "member not added");
-      assertTrue(get("stores?name=" + STORE + "&path=array").
-          contains("name=\"step\" value=\"3\""), "member not appended");
+      final String page = add("array", true, "2", "'b'");
+      assertTrue(page.contains("Entry “2” was added."), "member not added");
+      assertTrue(page.contains("name=\"step\" value=\"3\""), "member not appended");
     }
 
     /**
      * The entries are sorted ignoring case, and the first one is looked at if none is chosen.
-     * @throws IOException I/O exception
+     * @throws Exception exception
      */
-    @Test public void firstEntry() throws IOException {
-      add("", false, "'Zoo'", "'z'");
-      add("", false, "'apple'", "'a'");
+    @Test public void firstEntry() throws Exception {
+      put("'Zoo'", "'z'");
+      put("'apple'", "'a'");
 
       final String page = get("stores?name=" + STORE);
       assertTrue(page.indexOf("data-select=\"apple\"") < page.indexOf("data-select=\"Zoo\""),
@@ -2064,13 +2065,11 @@ public final class DBATest extends WebappTest {
 
     /**
      * The stores are listed in the order the table sorts them, ignoring case.
-     * @throws IOException I/O exception
+     * @throws Exception exception
      */
-    @Test public void storeOrder() throws IOException {
-      add("", false, "'key'", "1");
-      post("stores/add", Map.of("name", OTHER, "path", "", "index", "false", "step", "'key'",
-          "value", "1"));
-
+    @Test public void storeOrder() throws Exception {
+      put("'key'", "1");
+      execute("store:put('key', 1, '" + OTHER + "')");
       final String page = get("stores");
       assertTrue(page.indexOf(STORE) < page.indexOf(OTHER), "stores not sorted, ignoring case");
     }
@@ -2091,10 +2090,10 @@ public final class DBATest extends WebappTest {
 
     /**
      * A store is written to disk, read again and closed.
-     * @throws IOException I/O exception
+     * @throws Exception exception
      */
-    @Test public void writeReadClose() throws IOException {
-      add("", false, "'key'", "'value'");
+    @Test public void writeReadClose() throws Exception {
+      put("'key'", "'value'");
       final Map<String, String> store = Map.of("name", STORE);
       assertTrue(post("stores/write", store).contains("was written to disk"), "store not written");
       assertTrue(post("stores/read", store).contains("was read from disk"), "store not read");
@@ -2106,7 +2105,7 @@ public final class DBATest extends WebappTest {
      * @throws Exception exception
      */
     @Test public void typedKey() throws Exception {
-      add("", false, "'map'", "{}");
+      put("'map'", "{}");
       assertTrue(add("map", false, "1", "'int'").contains("Entry “1” was added."),
           "child not added");
       assertTrue(value("map.1").contains("\\\"int\\\""), "integer key not addressed by its value");
@@ -2142,6 +2141,16 @@ public final class DBATest extends WebappTest {
         final String value) throws IOException {
       return post("stores/add", Map.of("name", STORE, "path", path, "index",
           String.valueOf(index), "step", step, "value", value));
+    }
+
+    /**
+     * Writes an entry to the test store without a request.
+     * @param key expression that yields the key
+     * @param value expression that yields the value
+     * @throws Exception exception
+     */
+    private static void put(final String key, final String value) throws Exception {
+      execute("store:put(" + key + ", " + value + ", '" + STORE + "')");
     }
 
     /**

@@ -650,8 +650,10 @@ public final class SegmentedValuesTest extends SandboxTest {
     final IOFile file = new IOFile(sandbox(), "read.xq"), out = new IOFile(sandbox(), "read.txt");
     write(file, query);
     try {
-      final Process process = new ProcessBuilder(java, "-cp", System.getProperty("java.class.path"),
-          dbpath, BaseX.class.getName(), file.path()).redirectErrorStream(true).
+      // C1 only: the short-lived process starts faster
+      final Process process = new ProcessBuilder(java, "-XX:TieredStopAtLevel=1",
+          "-XX:+UseSerialGC", "-cp", System.getProperty("java.class.path"), dbpath,
+          BaseX.class.getName(), file.path()).redirectErrorStream(true).
           redirectOutput(out.file()).start();
       if(!process.waitFor(1, TimeUnit.MINUTES)) {
         process.destroyForcibly();

@@ -103,8 +103,8 @@ public final class LockingTest extends SandboxTest {
     assertTrue(held.await(WAIT, TimeUnit.MILLISECONDS), "Writer should acquire lock.");
     gw1.start();
     gw2.start();
-    // give both jobs time to enter the global-read/local-write monitor
-    Thread.sleep(WAIT);
+    // wait until both jobs are blocked in the global-read/local-write monitor
+    waitUntil(() -> waiting(gw1) && waiting(gw2));
     writer.release();
     assertTrue(done.await(5000, TimeUnit.MILLISECONDS),
       "Both jobs should be able to acquire their locks (deadlock otherwise).");
@@ -549,8 +549,8 @@ public final class LockingTest extends SandboxTest {
         sync, new String[] { "1" }, new String[] { "2", "3" }, test3);
 
     th1.start();
-    // Make sure thread 1 has wl(3)
-    Thread.sleep(WAIT);
+    // make sure thread 1 has wl(3)
+    assertTrue(sync.await(5000, TimeUnit.MILLISECONDS), "Thread 1 should acquire lock.");
     th2.start();
     th3.start();
     th1.release();
@@ -615,6 +615,17 @@ public final class LockingTest extends SandboxTest {
     assertTrue(
       allDone.await(FUZZING_THREADS * FUZZING_REPEATS * HOLD_TIME, TimeUnit.MILLISECONDS),
       "Looks like thread is stuck in a deadlock.");
+  }
+
+  /**
+   * Checks if a thread is blocked or waiting.
+   * @param thread thread
+   * @return result of check
+   */
+  private static boolean waiting(final Thread thread) {
+    final Thread.State state = thread.getState();
+    return state == Thread.State.BLOCKED || state == Thread.State.WAITING ||
+        state == Thread.State.TIMED_WAITING;
   }
 
   /**

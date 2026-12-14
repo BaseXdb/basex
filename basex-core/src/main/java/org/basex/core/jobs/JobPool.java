@@ -382,10 +382,11 @@ public final class JobPool {
    */
   public boolean remove(final String id) {
     // stop scheduled task; the job is stopped as well, as it may not be registered yet
-    final QueryJobTask task = tasks.remove(id);
+    final QueryJobTask task = tasks.get(id);
     if(task != null) {
       task.cancel();
       task.job.stop();
+      if(task.job.discard()) tasks.remove(id);
     }
     // send stop signal to job
     final Job job = active.get(id);

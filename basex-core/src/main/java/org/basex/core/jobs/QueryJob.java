@@ -48,6 +48,8 @@ public final class QueryJob extends Job implements Runnable {
   private volatile boolean remove;
   /** Running flag. */
   private final AtomicBoolean running = new AtomicBoolean();
+  /** Indicates if the job has been started at least once. */
+  private volatile boolean started;
 
   /**
    * Constructor, which creates and registers the specified job.
@@ -241,8 +243,43 @@ public final class QueryJob extends Job implements Runnable {
     if(running.compareAndSet(false, true)) jc().context.jobs.execute(this);
   }
 
+  /**
+   * Discards a stopped job and logs it if it was never started.
+   * @return {@code true} if the job is not running and can be dropped from the task list
+   */
+  boolean discard() {
+    // a pending run concludes the job and removes it from the task list
+    remove = true;
+    if(!running.compareAndSet(false, true)) return false;
+    final String log = started ? null : log();
+    if(log != null) {
+      final Context ctx = jc().context;
+      ctx.log.write(LogType.REQUEST, log, null, address(), ctx);
+      ctx.log.write(LogType.ERROR, Text.INTERRUPTED, null, address(), ctx);
+    }
+    return true;
+  }
+
+  /**
+   * Returns the log string.
+   * @return log string (can be {@code null})
+   */
+  private String log() {
+    final String log = job.options.get(JobOptions.LOG);
+    return log == null || log.isEmpty() ? null : log;
+  }
+
+  /**
+   * Returns the address of the job's log entries.
+   * @return address
+   */
+  private String address() {
+    return "JOB:" + jc().id();
+  }
+
   @Override
   public void run() {
+    started = true;
     // clear a possibly stale interrupt status
     Thread.interrupted();
     final JobContext jc = jc();
@@ -254,9 +291,8 @@ public final class QueryJob extends Job implements Runnable {
       final JobOptions opts = job.options;
       final boolean cache = opts.get(JobOptions.CACHE) == Boolean.TRUE;
 
-      String log = opts.get(JobOptions.LOG);
-      if(log != null && log.isEmpty()) log = null;
-      if(log != null) ctx.log.write(LogType.REQUEST, log, null, "JOB:" + id, ctx);
+      final String log = log();
+      if(log != null) ctx.log.write(LogType.REQUEST, log, null, address(), ctx);
 
       final Performance perf = new Performance();
       final QueryInfo qi = opts.get(JobOptions.INFO) ? new QueryInfo(ctx, true) : null;
@@ -378,6 +414,15 @@ public final class QueryJob extends Job implements Runnable {
             state(JobState.SCHEDULED);
           }
 
+          // log before unregistering, so that the entry exists when job:wait returns;
+          // errors that cannot be retrieved are always logged
+          final QueryException ex = result.exception;
+          if(log != null || ex != null && !cache && notify == null) {
+            final String error = ex != null ? ex.getMessage() :
+              outcome == JobState.STOPPED ? Text.INTERRUPTED : null;
+            ctx.log.write(error != null ? LogType.ERROR : LogType.OK, error, perf, address(), ctx);
+          }
+
           if(qp != null) {
             qp.close();
             if(registered) {
@@ -385,15 +430,6 @@ public final class QueryJob extends Job implements Runnable {
               popJob();
             }
             qp = null;
-          }
-
-          // write concluding log entry; errors that cannot be retrieved are always logged
-          final QueryException ex = result.exception;
-          if(log != null || ex != null && !cache && notify == null) {
-            final String error = ex != null ? ex.getMessage() :
-              outcome == JobState.STOPPED ? Text.INTERRUPTED : null;
-            ctx.log.write(error != null ? LogType.ERROR : LogType.OK, error, perf,
-                "JOB:" + id, ctx);
           }
         } finally {
           // invalidate performance measurements

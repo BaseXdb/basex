@@ -3976,7 +3976,6 @@ return
           Util.errln(ex);
         }
       }).start();
-      Performance.sleep(100);
 
       // load module m1 with same options
       query("let $opts1 := { 'location-hints': '" + url + "/m1.xqm' }\n"

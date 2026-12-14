@@ -3,7 +3,6 @@ package org.basex.query.func;
 import static org.basex.query.func.Function.*;
 
 import org.basex.*;
-import org.basex.util.*;
 import org.junit.jupiter.api.*;
 
 /**
@@ -61,7 +60,7 @@ xquery:fork-join(
     final String slow = "xquery:fork-join((1 to 64) ! fn() { (1 to 10000000000)[. = 1] })";
     final String id = query(_JOB_EVAL.args(slow));
     // wait until the fork-join job is running
-    while(context.jobs.active.get(id) == null) Performance.sleep(1);
+    awaitActive(id);
     // cancel all branches, including those that start after the stop
     query(_JOB_REMOVE.args(id));
     query(_JOB_WAIT.args(id));

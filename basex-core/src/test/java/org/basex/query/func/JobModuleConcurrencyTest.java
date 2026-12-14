@@ -10,7 +10,6 @@ import org.basex.*;
 import org.basex.core.cmd.*;
 import org.basex.core.jobs.*;
 import org.basex.query.*;
-import org.basex.util.*;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.Test;
 
@@ -27,7 +26,7 @@ public final class JobModuleConcurrencyTest extends SandboxTest {
   /** Wait until all queued jobs have been processed and consume cached results. */
   @AfterEach public void clean() {
     query(_JOB_LIST.args() + "[. != " + _JOB_CURRENT.args() + "] ! " + _JOB_WAIT.args(" ."));
-    query("for $id in " + _JOB_LIST_DETAILS.args() + "[@cached = 'true'] " +
+    query("for $id in " + _JOB_LIST_DETAILS.args() + "[@state = 'cached']/@id " +
         " return try { " + _JOB_RESULT.args(" $id") + " } catch * {}");
   }
 
@@ -94,7 +93,7 @@ public final class JobModuleConcurrencyTest extends SandboxTest {
    * @throws Exception exception
    */
   @Test @Timeout(10) public void concurrentStop() throws Exception {
-    final int jobs = 100, block = 30000, timeout = 5000;
+    final int jobs = 100, block = 30000;
 
     // queue more jobs than can run at a time: some are running, the others are still queued
     final ArrayList<String> ids = new ArrayList<>(jobs);
@@ -105,13 +104,8 @@ public final class JobModuleConcurrencyTest extends SandboxTest {
     for(final String id : ids) tasks.add(() -> query(_JOB_REMOVE.args(id)));
     parallel(tasks);
 
-    // the query that asks the question is the only job that may be left
-    final long end = System.nanoTime() + timeout * 1000000L;
-    do {
-      if(Integer.parseInt(query("count(" + _JOB_LIST.args() + ')')) == 1) return;
-      Performance.sleep(20);
-    } while(System.nanoTime() < end);
-    fail("Jobs are still registered: " + query(_JOB_LIST_DETAILS.args()));
+    // no job may be left
+    waitUntil(() -> context.jobs.active.isEmpty() && context.jobs.tasks.isEmpty());
   }
 
   /**
@@ -180,9 +174,10 @@ public final class JobModuleConcurrencyTest extends SandboxTest {
     final String id = query(_JOB_EVAL.args("insert node <a/> into db:get('" + NAME + "')/root, " +
         "void(Q{java:" + JobModuleConcurrencyTest.class.getName() + "}hold())"));
     // the job is running once it has acquired its locks
-    for(Job job; (job = context.jobs.active.get(id)) == null || job.state != JobState.RUNNING;) {
-      Performance.sleep(1);
-    }
+    waitUntil(() -> {
+      final Job job = context.jobs.active.get(id);
+      return job != null && job.state == JobState.RUNNING;
+    });
     return id;
   }
 
@@ -194,9 +189,8 @@ public final class JobModuleConcurrencyTest extends SandboxTest {
    */
   private static String blocked(final String query) throws Exception {
     final CompletableFuture<String> result = CompletableFuture.supplyAsync(() -> query(query));
-    while(context.jobs.active.values().stream().noneMatch(job -> job.state == JobState.QUEUED)) {
-      Performance.sleep(1);
-    }
+    waitUntil(() -> context.jobs.active.values().stream().
+        anyMatch(job -> job.state == JobState.QUEUED));
     assertFalse(result.isDone());
     latch.countDown();
     return result.get();

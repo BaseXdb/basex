@@ -28,6 +28,8 @@ import org.junit.jupiter.api.*;
 public final class JobModuleTest extends SandboxTest {
   /** Very slow query. */
   private static final String VERY_SLOW_QUERY = "(1 to 10000000000)[.=1]";
+  /** Query that waits until it is stopped. */
+  private static final String IDLE_QUERY = "prof:sleep(100000)";
   /** Slow query. */
   private static final String SLOW_QUERY = "(1 to 10000000)[.=1]";
   /** Query that allocates a limited amount of memory and keeps it referenced. The variable is
@@ -40,7 +42,7 @@ public final class JobModuleTest extends SandboxTest {
     // wait for running jobs
     query(_JOB_LIST.args() + "[. != " + _JOB_CURRENT.args() + "] ! " + _JOB_WAIT.args(" ."));
     // consume cached results
-    query("for $id in " + _JOB_LIST_DETAILS.args() + "[@cached = 'true'] " +
+    query("for $id in " + _JOB_LIST_DETAILS.args() + "[@state = 'cached']/@id " +
         " return try { " + _JOB_RESULT.args(" $id") + " } catch * {}");
   }
 
@@ -49,9 +51,8 @@ public final class JobModuleTest extends SandboxTest {
     final Function func = _JOB_BINDINGS;
 
     final int ms = 500;
-    final String id = query(_JOB_EVAL.args("declare variable $ms external;"
-        + "prof:sleep($ms)", " { 'ms': " + ms + " }"));
-    Performance.sleep(ms / 2);
+    final String id = awaitActive(query(_JOB_EVAL.args("declare variable $ms external;"
+        + "prof:sleep($ms)", " { 'ms': " + ms + " }")));
     query(func.args(id) + "?ms", ms);
   }
 
@@ -150,7 +151,7 @@ public final class JobModuleTest extends SandboxTest {
   /** Test method. */
   @Test public void evalTimeout() {
     final Function func = _JOB_EVAL;
-    final String id = query(func.args(VERY_SLOW_QUERY, " ()",
+    final String id = query(func.args(IDLE_QUERY, " ()",
         " { 'cache': true(), 'timeout': 0.1 }"));
     query(_JOB_WAIT.args(id));
     error(_JOB_RESULT.args(id), XQUERY_TIMEOUT);
@@ -179,16 +180,19 @@ public final class JobModuleTest extends SandboxTest {
   @Test public void evalMemoryVictim() {
     final Function func = _JOB_EVAL;
     final String options = " { 'cache': true(), 'memory': 10 }";
-    // job that allocates nothing, but whose limit is exceeded by the heap usage of the other job
-    final String idle = query(func.args("prof:sleep(1000)", " ()", options));
-    final String greedy = query(func.args("(1 to 10000000000000) ! <a/>", " ()", options));
+    // job that allocates nothing, but whose limit is exceeded by the heap usage of the other job;
+    // it runs until the result of the other job has been cached (at most 2000 iterations)
+    final String greedy = UUID.randomUUID().toString();
+    final String idle = awaitActive(query(func.args(" \"while-do(0, fn($i) { $i < 2000 and " +
+        "not(job:list-details('" + greedy + "')/@state = 'cached') }, " +
+        "fn($i) { prof:sleep(10), $i + 1 })\"", " ()", options)));
+    query(func.args("(1 to 10000000000000) ! <a/>", " ()",
+        " { 'id': '" + greedy + "', 'cache': true(), 'memory': 10 }"));
 
-    query(_JOB_WAIT.args(greedy));
-    error(_JOB_RESULT.args(greedy), XQUERY_MEMORY);
     // the idle job was still running when the greedy one was stopped, and it survived
-    query(_JOB_LIST.args() + " = '" + idle + '\'', true);
     query(_JOB_WAIT.args(idle));
-    query(_JOB_RESULT.args(idle));
+    query(_JOB_RESULT.args(idle) + " < 2000", true);
+    error(_JOB_RESULT.args(greedy), XQUERY_MEMORY);
   }
 
   /** Test method. */
@@ -241,27 +245,26 @@ public final class JobModuleTest extends SandboxTest {
   @Test public void evalCron() {
     // run every second, and check that the job is registered and repeated
     final Function func = _JOB_EVAL;
-    final String id = query(func.args("prof:sleep(400)", " ()",
-        " { 'cron': '* * * * * *', 'end': 'PT2S' }"));
+    final String id = UUID.randomUUID().toString();
+    query(func.args("prof:sleep(100)", " ()",
+        " { 'id': '" + id + "', 'log': '" + id + "', 'cron': '* * * * * *', 'end': 'PT3S' }"));
     query(_JOB_LIST_DETAILS.args(id) + "/@cron/string()", "* * * * * *");
-    Performance.sleep(1200);
-    query(_JOB_LIST.args() + "='" + id + '\'', true);
     // job is removed after the end time has been exceeded
-    assertEquals("true", waitUntil("not(" + _JOB_LIST.args() + "='" + id + "')"));
+    waitUntil(unlisted(id));
+    query("count(" + logs(id) + "[@type = 'REQUEST']) >= 2", true);
   }
 
   /** Test method. */
   @Test public void evalStart() {
     // delayed execution
     final Function func = _JOB_EVAL;
-    final String id = query(func.args(" 'prof:sleep(200)'", " ()", " { 'start': 'PT0.2S' }"));
-    // ensure that query is not run again
-    Performance.sleep(100);
+    final String id = query(func.args(" 'prof:sleep(200)'", " ()", " { 'start': 'PT0.5S' }"));
+    // the query is not started yet, then started, then finished
     query(_JOB_FINISHED.args(id), true);
-    Performance.sleep(200);
-    query(_JOB_FINISHED.args(id), false);
-    Performance.sleep(200);
-    query(_JOB_FINISHED.args(id), true);
+    waitUntil("not(" + _JOB_FINISHED.args(id) + ')');
+    waitUntil(_JOB_FINISHED.args(id));
+    // the query is not scheduled again
+    waitUntil(unlisted(id));
   }
 
   /** Test method. */
@@ -269,30 +272,26 @@ public final class JobModuleTest extends SandboxTest {
     // scheduled execution
     final Function func = _JOB_EVAL;
     final String id = query(func.args("prof:sleep(400)", " ()", " { 'interval': 'PT1S' }"));
-    // ensure that query is running
-    Performance.sleep(200);
-    query(_JOB_FINISHED.args(id), false);
-    // ensure that query is scheduled
-    Performance.sleep(700);
-    query(_JOB_FINISHED.args(id), true);
-    // ensure that next query is running
-    Performance.sleep(200);
-    query(_JOB_FINISHED.args(id), false);
-    // stop query, ensure that query is not run again
+    final String running = "not(" + _JOB_FINISHED.args(id) + ')';
+    // query is running, then scheduled, then running again
+    waitUntil(running);
+    waitUntil(_JOB_FINISHED.args(id));
+    waitUntil(running);
+    // stop query, ensure that query is not scheduled again
     query(_JOB_REMOVE.args(id));
-    Performance.sleep(400);
-    query(_JOB_FINISHED.args(id), true);
+    waitUntil(unlisted(id));
   }
 
   /** Test method. */
   @Test public void evalEnd() {
-    // job is removed if it is still running when the end time is exceeded
+    // job is completed if it is still running when the end time is exceeded, and not repeated
     final Function func = _JOB_EVAL;
-    final String slow = query(func.args("prof:sleep(1000)", " ()",
-      " { 'interval': 'PT1S', 'end': 'PT0.5S' }"));
-    Performance.sleep(700);
-    query(_JOB_LIST.args() + "='" + slow + '\'', true);
-    assertEquals("true", waitUntil("not(" + _JOB_LIST.args() + "='" + slow + "')"));
+    final String slow = UUID.randomUUID().toString();
+    query(func.args("prof:sleep(1000)", " ()", " { 'id': '" + slow + "', 'log': '" + slow +
+        "', 'interval': 'PT1S', 'end': 'PT0.5S' }"));
+    awaitActive(slow);
+    waitUntil(unlisted(slow));
+    query("string-join(" + logs(slow) + "/@type, ' ')", "REQUEST OK");
 
     // error
     error(func.args("1", " ()",
@@ -437,22 +436,21 @@ public final class JobModuleTest extends SandboxTest {
     query(_JOB_REMOVE.args("RESTART"));
     // restart: reschedule all services
     context.services.init(context);
-    final String scheduled = query("exists(" + _JOB_LIST_DETAILS.args("RESTART") + ')');
-
-    // the task is listed as finished as soon as it has been executed
-    final String executed = waitUntil(_JOB_LIST_DETAILS.args("RESTART") +
-        "/@state = 'finished'");
-
-    query(_JOB_REMOVE.args("RESTART", " { 'service': true() }"));
-    assertEquals("true", scheduled);
-    assertEquals("true", executed);
+    try {
+      query("exists(" + _JOB_LIST_DETAILS.args("RESTART") + ')', true);
+      // the task is listed as finished as soon as it has been executed
+      waitUntil(_JOB_LIST_DETAILS.args("RESTART") + "/@state = 'finished'");
+    } finally {
+      query(_JOB_REMOVE.args("RESTART", " { 'service': true() }"));
+    }
   }
 
   /** Test method. */
   @Test public void evalSleep() {
     final Function func = _JOB_EVAL;
     query(func.args("1", " ()", " { 'cache': true() }") + " ! (" +
-        _PROF_SLEEP.args(500) + ", " + _JOB_LIST_DETAILS.args(" .") + "/@duration = 'PT0S'"
+        _JOB_WAIT.args(" .") + ", " + _PROF_SLEEP.args(500) + ", " +
+        _JOB_LIST_DETAILS.args(" .") + "/@duration = 'PT0S'"
     + ")", true);
   }
 
@@ -479,25 +477,32 @@ public final class JobModuleTest extends SandboxTest {
 
   /** Errors of uncached jobs are logged without the log option. */
   @Test public void evalLogError() {
-    final String id = UUID.randomUUID().toString(), date = DateTime.DATE.format(LocalDate.now());
+    final String id = UUID.randomUUID().toString();
     query(_JOB_EVAL.args("error(xs:QName('zz'), '" + id + "')", " ()", " { 'id': '" + id + "' }"));
     query(_JOB_WAIT.args(id));
-    final String entries = _ADMIN_LOGS.args(date) + "[@address = 'JOB:" + id + "']";
-    assertEquals("true", waitUntil("count(" + entries + ") = 1"));
-    query("string(" + entries + "/@type)", "ERROR");
+    final String entries = logs(id);
+    query("string-join(" + entries + "/@type, ' ')", "ERROR");
     query("contains(" + entries + ", '" + id + "')", true);
 
     // cached errors are not logged
     final String cid = UUID.randomUUID().toString();
     query(_JOB_EVAL.args("error()", " ()", " { 'id': '" + cid + "', 'cache': true() }"));
     query(_JOB_WAIT.args(cid));
-    query("count(" + _ADMIN_LOGS.args(date) + "[@address = 'JOB:" + cid + "'])", 0);
+    query("count(" + logs(cid) + ')', 0);
     error(_JOB_RESULT.args(cid), FUNERR1);
   }
 
   /** Stopped jobs are logged as errors. */
   @Test public void evalLogStopped() {
-    assertEquals("REQUEST ERROR", logTypes(VERY_SLOW_QUERY, true));
+    assertEquals("REQUEST ERROR", logTypes(IDLE_QUERY, true));
+
+    // jobs that are removed before they have been started are logged as well
+    final String id = UUID.randomUUID().toString();
+    query(_JOB_EVAL.args("1", " ()",
+        " { 'id': '" + id + "', 'log': '" + id + "', 'start': 'PT10S' }"));
+    query(_JOB_REMOVE.args(id));
+    query("string-join(" + logs(id) + "/@type, ' ')", "REQUEST ERROR");
+    query(unlisted(id), true);
   }
 
   /** Discarded results are not materialized, but their lazy items are loaded. */
@@ -523,13 +528,21 @@ public final class JobModuleTest extends SandboxTest {
   private static String logTypes(final String query, final boolean stop) {
     final String id = UUID.randomUUID().toString();
     query(_JOB_EVAL.args(query, " ()", " { 'id': '" + id + "', 'log': '" + id + "' }"));
-    if(stop) query(_JOB_REMOVE.args(id));
-    // the concluding entry is written after the job has finished
+    // stop the job while it is running
+    if(stop) query(_JOB_REMOVE.args(awaitActive(id)));
+    // the concluding entry is written before job:wait returns
     query(_JOB_WAIT.args(id));
-    final String entries = _ADMIN_LOGS.args(DateTime.DATE.format(LocalDate.now())) +
+    return query("string-join(" + logs(id) + "/@type, ' ')");
+  }
+
+  /**
+   * Returns a query for the log entries of a job.
+   * @param id job ID
+   * @return query
+   */
+  private static String logs(final String id) {
+    return _ADMIN_LOGS.args(DateTime.DATE.format(LocalDate.now())) +
         "[@address = 'JOB:" + id + "']";
-    assertEquals("true", waitUntil("count(" + entries + ") = 2"));
-    return query("string-join(" + entries + "/@type, ' ')");
   }
 
   /** Executes a job. */
@@ -769,15 +782,18 @@ public final class JobModuleTest extends SandboxTest {
     query(_DB_CREATE.args("db"));
     try {
       // a function job locks the same databases as the equivalent query
-      final String body = "db:get('db'), prof:sleep(500)";
-      final String fn = query(func.args(" fn() { " + body + " }", " ()",
-          " { 'cache': true() }"));
-      final String str = query(func.args(body, " ()", " { 'cache': true() }"));
-      Performance.sleep(200);
-      query(_JOB_LIST_DETAILS.args(fn) + "/@reads/string()", "db");
-      query(_JOB_LIST_DETAILS.args(str) + "/@reads/string()", "db");
-      query(_JOB_WAIT.args(fn));
-      query(_JOB_WAIT.args(str));
+      final String body = "db:get('db'), " + IDLE_QUERY;
+      final String fn = awaitActive(query(func.args(" fn() { " + body + " }")));
+      final String str = awaitActive(query(func.args(body)));
+      try {
+        query(_JOB_LIST_DETAILS.args(fn) + "/@reads/string()", "db");
+        query(_JOB_LIST_DETAILS.args(str) + "/@reads/string()", "db");
+      } finally {
+        query(_JOB_REMOVE.args(fn));
+        query(_JOB_REMOVE.args(str));
+        query(_JOB_WAIT.args(fn));
+        query(_JOB_WAIT.args(str));
+      }
 
       // the database is opened in the job's own context
       query(_JOB_EXECUTE.args(" fn() { count(db:get('db')) }"), 0);
@@ -894,7 +910,7 @@ public final class JobModuleTest extends SandboxTest {
 
   /** Test method. */
   @Test public void finished() {
-    final String id = verySlowQuery();
+    final String id = idleJob();
     try {
       query(_JOB_FINISHED.args(id), false);
     } finally {
@@ -953,7 +969,7 @@ public final class JobModuleTest extends SandboxTest {
 
   /** Test method. */
   @Test public void list() {
-    final String id = verySlowQuery();
+    final String id = idleJob();
     try {
       query(_JOB_LIST.args() + " = '" + id + '\'', true);
     } finally {
@@ -963,7 +979,7 @@ public final class JobModuleTest extends SandboxTest {
 
   /** Test method. */
   @Test public void listDetails() {
-    final String id = verySlowQuery();
+    final String id = idleJob();
     try {
       final String list = query(_JOB_LIST_DETAILS.args() + "[@id = '" + id + "']");
       query(list + "/@user/string()", UserText.ADMIN);
@@ -988,32 +1004,33 @@ public final class JobModuleTest extends SandboxTest {
 
     // jobs without cached result are listed for a while, but are no longer registered
     String id = query(_JOB_EVAL.args("1"));
-    assertEquals("true", waitUntil(_JOB_LIST_DETAILS.args(id) + finished));
+    waitUntil(_JOB_LIST_DETAILS.args(id) + finished);
     query(_JOB_LIST_DETAILS.args() + "[@id = '" + id + "']" + finished, true);
     query(_JOB_LIST_DETAILS.args(id) + "/@duration/string() castable as xs:dayTimeDuration",
         true);
-    query(_JOB_LIST.args() + " = '" + id + '\'', false);
+    // the finished job is unregistered after it has been listed
+    waitUntil(unlisted(id));
+    query(_JOB_LIST_DETAILS.args(id) + finished, true);
     query(_JOB_REMOVE.args(id));
     query(_JOB_LIST_DETAILS.args(id), "");
 
     // failed jobs, timeouts
     id = query(_JOB_EVAL.args("error()"));
-    assertEquals("true", waitUntil(_JOB_LIST_DETAILS.args(id) + finished));
-    id = query(_JOB_EVAL.args(VERY_SLOW_QUERY, " ()", " { 'timeout': 0.1 }"));
-    assertEquals("true", waitUntil(_JOB_LIST_DETAILS.args(id) + "/@state = 'timeout'"));
+    waitUntil(_JOB_LIST_DETAILS.args(id) + finished);
+    id = query(_JOB_EVAL.args(IDLE_QUERY, " ()", " { 'timeout': 0.1 }"));
+    waitUntil(_JOB_LIST_DETAILS.args(id) + "/@state = 'timeout'");
     query("xs:dayTimeDuration(" + _JOB_LIST_DETAILS.args(id) + "/@duration) >= " +
         "xs:dayTimeDuration('PT0.1S')", true);
 
     // stopped jobs are dropped
-    id = verySlowQuery();
+    id = idleJob();
     query(_JOB_REMOVE.args(id));
     query(_JOB_WAIT.args(id));
-    Performance.sleep(100);
     query(_JOB_LIST_DETAILS.args(id), "");
 
     // a reused ID replaces the finished job
     query(_JOB_EVAL.args("1", " ()", " { 'id': 'FINISHED' }"));
-    assertEquals("true", waitUntil(_JOB_LIST_DETAILS.args("FINISHED") + finished));
+    waitUntil(_JOB_LIST_DETAILS.args("FINISHED") + finished);
     query(_JOB_EVAL.args("1", " ()", " { 'id': 'FINISHED', 'cache': true() }"));
     query(_JOB_WAIT.args("FINISHED"));
     query(_JOB_RESULT.args("FINISHED"), 1);
@@ -1026,7 +1043,7 @@ public final class JobModuleTest extends SandboxTest {
   @Test public void remove() throws Exception {
     final Function func = _JOB_REMOVE;
 
-    final String id = verySlowQuery();
+    final String id = idleJob();
     try {
       eval(_JOB_RESULT.args(id));
     } catch(final QueryException ex) {
@@ -1035,23 +1052,18 @@ public final class JobModuleTest extends SandboxTest {
     }
 
     query(func.args(id));
-    Performance.sleep(100);
+    query(_JOB_WAIT.args(id));
 
     // check if query was successfully stopped
     assertEquals("", eval(_JOB_RESULT.args(id)));
   }
 
-  /**
-   * Test method.
-   * @throws Exception exception
-   */
-  @Test public void result() throws Exception {
+  /** Test method. */
+  @Test public void result() {
     // receive result of asynchronous execution
     final Function func = _JOB_RESULT;
-    query("let $q :=" + _JOB_EVAL.args(SLOW_QUERY, " ()", " { 'cache': true() }") +
-      " return (" + WHILE_DO.args(" ()",
-        " function($_) { not(" + _JOB_FINISHED.args(" $q") + ") }",
-        " function($_) { " + _PROF_SLEEP.args(1) + " }") + "," + func.args(" $q") + ")", 1);
+    query("let $q := " + _JOB_EVAL.args(SLOW_QUERY, " ()", " { 'cache': true() }") +
+      " return (" + _JOB_WAIT.args(" $q") + ", " + func.args(" $q") + ")", 1);
 
     // ensure that the result will not be cached
     String id = query(_JOB_EVAL.args(SLOW_QUERY));
@@ -1059,16 +1071,8 @@ public final class JobModuleTest extends SandboxTest {
 
     // receive cached result
     id = query(_JOB_EVAL.args(SLOW_QUERY, " ()", " { 'cache': true() }"));
-    while(true) {
-      try {
-        assertEquals("1", eval(func.args(id)));
-        break;
-      } catch(final QueryException ex) {
-        // query is still running: check error code
-        assertSame(JOBS_RUNNING_X, ex.error());
-      }
-      Performance.sleep(10);
-    }
+    query(_JOB_WAIT.args(id));
+    query(func.args(id), 1);
 
     // errors: an inherited base URI is not reported as module
     query("declare base-uri 'http://x.x/a/'; let $q := " +
@@ -1126,7 +1130,7 @@ public final class JobModuleTest extends SandboxTest {
     final Function func = _JOB_RESULT;
     final String id = query(_JOB_EVAL.args("()", " ()", " { 'cache': true() }"));
     query(_JOB_WAIT.args(id));
-    assertEquals("true", waitUntil(_JOB_LIST_DETAILS.args(id) + "/@state = 'finished'"));
+    waitUntil(_JOB_LIST_DETAILS.args(id) + "/@state = 'finished'");
     query(func.args(id), "");
   }
 
@@ -1187,26 +1191,19 @@ public final class JobModuleTest extends SandboxTest {
   }
 
   /**
-   * Waits until a very slow query has been started.
+   * Starts a job that waits until it is stopped, and waits until it has been registered.
    * @return query ID
    */
-  private static String verySlowQuery() {
-    final String id = query(_JOB_EVAL.args(VERY_SLOW_QUERY));
-    while(context.jobs.active.get(id) == null) Performance.sleep(1);
-    return id;
+  private static String idleJob() {
+    return awaitActive(query(_JOB_EVAL.args(IDLE_QUERY)));
   }
 
   /**
-   * Evaluates a boolean query until it yields true, or until the time limit has been exceeded.
-   * @param query query to evaluate
-   * @return last query result
+   * Returns a query that checks if a job is neither scheduled nor running.
+   * @param id job ID
+   * @return query
    */
-  private static String waitUntil(final String query) {
-    String result = query(query);
-    for(int i = 0; i < 500 && !result.equals("true"); i++) {
-      Performance.sleep(10);
-      result = query(query);
-    }
-    return result;
+  private static String unlisted(final String id) {
+    return "not(" + _JOB_LIST.args() + " = '" + id + "')";
   }
 }

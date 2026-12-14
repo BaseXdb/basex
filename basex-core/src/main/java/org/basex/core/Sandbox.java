@@ -8,6 +8,7 @@ import java.io.*;
 import java.lang.reflect.*;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.function.BooleanSupplier;
 import java.util.stream.*;
 
 import org.basex.*;
@@ -550,6 +551,36 @@ public abstract class Sandbox {
       Util.stack(ex);
       fail(ex);
     }
+  }
+
+  /**
+   * Waits until a condition is met, and fails if it is not met within 20 seconds.
+   * @param condition condition
+   */
+  protected static void waitUntil(final BooleanSupplier condition) {
+    final long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+    while(!condition.getAsBoolean()) {
+      if(System.nanoTime() > end) fail("Condition was not met in time.");
+      Performance.sleep(10);
+    }
+  }
+
+  /**
+   * Waits until a query yields {@code true}, and fails if it does not within 20 seconds.
+   * @param query query
+   */
+  protected static void waitUntil(final String query) {
+    waitUntil(() -> query(query).equals("true"));
+  }
+
+  /**
+   * Waits until a job has been registered.
+   * @param id job ID
+   * @return job ID
+   */
+  protected static String awaitActive(final String id) {
+    waitUntil(() -> context.jobs.active.get(id) != null);
+    return id;
   }
 
   /**

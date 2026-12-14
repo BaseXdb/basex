@@ -25,8 +25,8 @@ public final class ProcModuleTest extends SandboxTest {
   private static final String[][] PROGRAMS = {
     // copies standard input to standard output
     { "Echo", "System.in.transferTo(System.out);" },
-    // writes a file after 1.5 seconds
-    { "Sleep", "Thread.sleep(1500); " +
+    // writes a file after 1.2 seconds
+    { "Sleep", "Thread.sleep(1200); " +
       "java.nio.file.Files.writeString(java.nio.file.Path.of(args[0]), \"x\");" },
     // copies standard input to a file
     { "Copy", "java.nio.file.Path path = java.nio.file.Path.of(args[0]); " +
@@ -167,7 +167,7 @@ public final class ProcModuleTest extends SandboxTest {
 
     // the process is terminated when the timeout is exceeded
     error(_PROC_SYSTEM.args("java", args, " { 'timeout': 1 }"), PROC_TIMEOUT);
-    Performance.sleep(1000);
+    Performance.sleep(500);
     assertFalse(file.exists());
   }
 
