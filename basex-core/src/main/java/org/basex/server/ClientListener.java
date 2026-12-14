@@ -66,8 +66,6 @@ public final class ClientListener extends Thread implements ClientInfo {
   private final Object monitor = new Object();
   /** Query ID counter. */
   private int id;
-  /** Indicates if the server thread is running. */
-  private volatile boolean authenticated;
   /** Indicates if the server has been closed. */
   private boolean closed;
 
@@ -88,22 +86,15 @@ public final class ClientListener extends Thread implements ClientInfo {
 
   @Override
   public void run() {
-    if(!authenticate()) {
-      close();
-      return;
-    }
-
     try {
-      while(authenticated) {
+      if(!authenticate()) return;
+      while(true) {
         command(null);
         String cmd = null;
         try {
           final int b = in.read();
-          if(b == -1) {
-            // end of stream: exit session
-            close();
-            break;
-          }
+          // end of stream: exit session
+          if(b == -1) return;
 
           last = System.currentTimeMillis();
           perf.nanoRuntime();
@@ -120,54 +111,41 @@ public final class ClientListener extends Thread implements ClientInfo {
         } catch(final IOException ex) {
           // this exception may be thrown if a session is stopped
           Util.debug(ex);
-          close();
-          break;
+          return;
         }
         if(cmd == null) continue;
 
-        // parse input and create command instance
+        // parse and execute command, send {RESULT}
+        boolean ok = false;
+        String info;
         try {
           command(CommandParser.get(cmd, context).parseSingle());
           log(LogType.REQUEST, command.toString(true));
-        } catch(final QueryException ex) {
-          // log invalid command, send 0 to mark end of potential result, send error info
-          log(LogType.REQUEST, cmd);
-          out.write(0);
-          info(ex.getMessage(), false);
-          continue;
-        }
-
-        // execute command and send {RESULT}
-        boolean ok = true;
-        String info;
-        try {
-          // run command
           command.execute(context, new ServerOutput(out));
           info = command.info();
+          ok = true;
+        } catch(final QueryException ex) {
+          // log invalid command
+          log(LogType.REQUEST, cmd);
+          info = ex.getMessage();
         } catch(final BaseXException ex) {
           Util.debug(ex);
-          ok = false;
           info = ex.getMessage();
         }
-
-        // send 0 to mark end of result
+        // send 0 to mark end of result, send info
         out.write(0);
-        // send info
         info(info, ok);
 
         // stop console
-        if(command instanceof Exit) {
-          command(null);
-          close();
-        }
+        if(command instanceof Exit) return;
       }
     } catch(final IOException ex) {
       Util.debug(ex);
       log(LogType.ERROR, Util.message(ex));
+    } finally {
       command(null);
       close();
     }
-    command(null);
   }
 
   /**
@@ -221,19 +199,21 @@ public final class ClientListener extends Thread implements ClientInfo {
           null;
         return hash != null && stored != null && Strings.sha256(stored + nonce).equals(hash);
       });
+      if(ok) {
+        // register the session before the pending login is released, unless it has timed out
+        synchronized(this) {
+          ok = !closed;
+          if(ok) {
+            context.user(user);
+            context.sessions.add(this);
+          }
+        }
+      } else if(!name.isEmpty()) {
+        log(LogType.ERROR, Util.info(ACCESS_DENIED_X, name));
+      }
       // release the pending login before the client receives the reply
       server.remove(this);
-
-      // write log information
-      if(ok) {
-        context.user(user);
-        // send {OK}
-        send(true);
-        context.sessions.add(this);
-      } else {
-        if(!name.isEmpty()) log(LogType.ERROR, Util.info(ACCESS_DENIED_X, name));
-        send(false);
-      }
+      send(ok);
     } catch(final IOException ex) {
       if(ok) {
         Util.stack(ex);
@@ -243,7 +223,6 @@ public final class ClientListener extends Thread implements ClientInfo {
     } finally {
       server.remove(this);
     }
-    authenticated = ok;
     return ok;
   }
 
@@ -404,31 +383,27 @@ public final class ClientListener extends Thread implements ClientInfo {
         final String val = value ? in.readString() : null;
         final String typ = value ? in.readString() : null;
         qp = queries.get(arg);
-        // ID has already been removed
         if(qp == null) {
+          // ID has already been removed
           if(sc != ServerCmd.CLOSE) throw new IOException("Unknown Query ID: " + arg);
-        } else if(bind) {
-          qp.bind(key, val, typ);
-          info.append(key).append('=').append(val);
-          if(!typ.isEmpty()) info.append(" as ").append(typ);
-        } else if(sc == ServerCmd.CONTEXT) {
-          qp.context(val, typ);
-          info.append(val);
-          if(!typ.isEmpty()) info.append(" as ").append(typ);
-        } else if(sc == ServerCmd.RESULTS) {
-          qp.execute(out, true, true, false);
-        } else if(sc == ServerCmd.EXEC) {
-          qp.execute(out, false, true, false);
-        } else if(sc == ServerCmd.FULL) {
-          qp.execute(out, true, true, true);
-        } else if(sc == ServerCmd.INFO) {
-          out.print(qp.info());
-        } else if(sc == ServerCmd.OPTIONS) {
-          out.print(qp.parameters());
-        } else if(sc == ServerCmd.UPDATING) {
-          out.print(Boolean.toString(qp.updating()));
-        } else if(sc == ServerCmd.CLOSE) {
-          queries.remove(arg);
+        } else {
+          switch(sc) {
+            case BIND -> qp.bind(key, val, typ);
+            case CONTEXT -> qp.context(val, typ);
+            case RESULTS -> qp.execute(out, true, true, false);
+            case EXEC -> qp.execute(out, false, true, false);
+            case FULL -> qp.execute(out, true, true, true);
+            case INFO -> out.print(qp.info());
+            case OPTIONS -> out.print(qp.parameters());
+            case UPDATING -> out.print(Boolean.toString(qp.updating()));
+            case CLOSE -> queries.remove(arg);
+            default -> { }
+          }
+          if(value) {
+            if(bind) info.append(key).append('=');
+            info.append(val);
+            if(!typ.isEmpty()) info.append(" as ").append(typ);
+          }
         }
         // send 0 as end marker
         out.write(0);
