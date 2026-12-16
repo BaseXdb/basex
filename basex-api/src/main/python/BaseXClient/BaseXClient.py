@@ -43,6 +43,8 @@ or ``recv_single_byte()``."""
         """cache next bytes"""
         if self.__bpos >= self.__bsize:
             self.__bsize = self.__s.recv_into(self.__buf)
+            if not self.__bsize:
+                raise IOError('Connection closed by server.')
             self.__bpos = 0
 
     # Returns a single byte from the socket.
