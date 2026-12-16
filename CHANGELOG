@@ -1,3 +1,24 @@
+VERSION 13.2 (December 16, 2026) ---------------------------------------
+
+  GUI
+  - editor: CSS, DTD, script and config highlighting
+
+  XQUERY
+  - Java bindings: typed arrays, overloads, null values, JDK calls
+  - new regex parser; trace clause: no output for empty results
+  - element-to-map: inferred attribute types, plan types
+  - namespaces: copies, undeclarations, inherited bindings
+
+  PERFORMANCE
+  - hashed comparisons, slimmer parse graphs, smaller node copies
+  - XSLT: cached stylesheets; full-text: thesauri cached per query
+  - lazy loading of stop words, parameters and Java modules
+
+  CORE & STORAGE
+  - client/server: fixed desyncs and session registration races
+  - read-only processes never write on close
+  - XML 1.1: line ends, characters, namespace undeclarations
+
 VERSION 13.1 (November 25, 2026) ---------------------------------------
 
   XQUERY
