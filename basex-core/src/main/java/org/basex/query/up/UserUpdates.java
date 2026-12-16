@@ -15,7 +15,7 @@ import org.basex.query.up.primitives.*;
  */
 final class UserUpdates {
   /** List of update operations. */
-  private final List<UserUpdate> userUpdates = new LinkedList<>();
+  private final List<UserUpdate> userUpdates = new ArrayList<>();
 
   /**
    * Adds an update to the list.

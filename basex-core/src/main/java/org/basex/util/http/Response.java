@@ -129,11 +129,7 @@ public final class Response {
     final String href = href(response, "");
 
     final MapBuilder headers = new MapBuilder();
-    headers(response, (name, values) -> {
-      final TokenList list = new TokenList();
-      for(final String value : values) list.add(value);
-      headers.put(name, StrSeq.get(list));
-    });
+    headers(response, (name, values) -> headers.put(name, StrSeq.get(new TokenList(values))));
 
     final XQMap fields = headers.map();
     try {

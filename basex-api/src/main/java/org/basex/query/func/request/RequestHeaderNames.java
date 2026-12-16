@@ -15,8 +15,6 @@ import org.basex.util.list.*;
 public final class RequestHeaderNames extends ApiFunc {
   @Override
   public Value value(final QueryContext qc) throws QueryException {
-    final TokenList list = new TokenList();
-    for(final String name : state(qc).headerNames()) list.add(name);
-    return StrSeq.get(list);
+    return StrSeq.get(new TokenList(state(qc).headerNames()));
   }
 }

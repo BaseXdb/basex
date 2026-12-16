@@ -72,11 +72,11 @@ final class CaseVariants {
     final ArrayList<int[]> variants = new ArrayList<>();
     final int cl = cps.size();
     for(int c = 0; c < cl; c++) {
-      final IntList vs = new IntList(groups.get(c)[0].toArray());
-      for(final int v : groups.get(c)[1].toArray()) vs.addUnique(v);
+      final IntList[] group = groups.get(c);
+      final IntList vs = new IntList(group[0].toArray()).add(group[1].toArray()).ddo();
       if(vs.size() > 1) {
         cased.add(cps.get(c));
-        variants.add(vs.sort().finish());
+        variants.add(vs.finish());
       }
     }
     return new Table(cased.finish(), variants.toArray(int[][]::new));

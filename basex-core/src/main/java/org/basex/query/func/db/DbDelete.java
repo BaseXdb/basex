@@ -9,6 +9,7 @@ import org.basex.query.up.primitives.db.*;
 import org.basex.query.up.primitives.node.*;
 import org.basex.query.value.*;
 import org.basex.query.value.seq.*;
+import org.basex.util.list.*;
 
 /**
  * Function implementation.
@@ -24,9 +25,9 @@ public final class DbDelete extends DbAccessFn {
 
     // delete XML resources
     final Updates updates = qc.updates();
-    for(final int pre : data.resources.docs(path).toArray()) {
-      updates.add(new DeleteNode(pre, data, info), qc);
-    }
+    final IntList docs = data.resources.docs(path);
+    final int ds = docs.size();
+    for(int d = 0; d < ds; d++) updates.add(new DeleteNode(docs.get(d), data, info), qc);
     // delete file resources
     for(final ResourceType type : Resources.BINARIES) {
       final IOFile bin = data.meta.file(path, type);

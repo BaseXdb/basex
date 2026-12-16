@@ -323,8 +323,6 @@ public final class ValueAccess extends IndexAccess {
    */
   private Expr toExpr() {
     if(tokens == null) return expr;
-    final TokenList tl = new TokenList(tokens.size());
-    for(final byte[] token : tokens) tl.add(token);
-    return StrSeq.get(tl);
+    return StrSeq.get(new TokenList(tokens));
   }
 }

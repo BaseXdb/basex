@@ -48,6 +48,15 @@ public final class TokenList extends ObjectList<byte[], TokenList> {
   }
 
   /**
+   * Constructor, adding the specified strings as tokens.
+   * @param strings strings to be added
+   */
+  public TokenList(final Collection<String> strings) {
+    this(strings.size());
+    for(final String string : strings) add(string);
+  }
+
+  /**
    * Lightweight constructor, assigning the specified array.
    * @param elements initial array
    */

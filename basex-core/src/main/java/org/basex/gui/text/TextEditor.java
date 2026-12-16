@@ -1385,7 +1385,7 @@ public final class TextEditor {
         // calculate indentation, add indentation and remaining spaces
         i = shift ? Math.max(0, i - ind) : i + ind;
         for(int c = 0; c < i / ind; c++) tb.add(spaces);
-        for(int c = 0; c < i % ind; c++) tb.add(' ');
+        tb.repeat(' ', i % ind);
       }
       if(p < e) tb.addByte(text[p]);
     }

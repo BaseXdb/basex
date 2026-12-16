@@ -17,7 +17,7 @@ import org.basex.util.list.*;
  */
 final class NameUpdates {
   /** List of update operations. */
-  private final List<NameUpdate> nameUpdates = new LinkedList<>();
+  private final List<NameUpdate> nameUpdates = new ArrayList<>();
 
   /**
    * Adds an update to the list.

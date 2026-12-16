@@ -105,7 +105,7 @@ final class TextLineCache {
    * @return result of check
    */
   boolean valid(final int len, final int w) {
-    return !ps.isEmpty() && text != null && text.length == len && width == w;
+    return positionable(w) && text.length == len;
   }
 
   /**
@@ -218,7 +218,7 @@ final class TextLineCache {
    */
   int beginUpdate(final byte[] newText, final int w, final int off) {
     // reuse requires a valid previous cache with an identical layout
-    if(text == null || width != w || offset != off || ps.isEmpty()) return -1;
+    if(!positionable(w) || offset != off) return -1;
 
     final byte[] old = text;
     final int oldLen = old.length, newLen = newText.length;
@@ -241,17 +241,17 @@ final class TextLineCache {
     tailY = new int[tl];
     tailPos = new int[tl];
     tailWidth = new int[tl];
-    tailState = new int[tl][];
     for(int i = 0; i < tl; i++) {
       tailY[i] = ys.get(r0 + i);
       tailPos[i] = ps.get(r0 + i);
       tailWidth[i] = ws.get(r0 + i);
-      tailState[i] = states.get(r0 + i);
     }
+    final List<int[]> tail = states.subList(r0, sz);
+    tailState = tail.toArray(int[][]::new);
+    tail.clear();
     ys.size(r0);
     ps.size(r0);
     ws.size(r0);
-    states.subList(r0, sz).clear();
     return r0;
   }
 

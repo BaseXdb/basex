@@ -135,9 +135,7 @@ public final class Caches {
     final Cache cache = caches.get(name);
     if(cache == null) return new TokenList(0);
     cache.cleanup();
-    final TokenList list = new TokenList(cache.size());
-    for(final String key : cache.keySet()) list.add(key);
-    return list;
+    return new TokenList(cache.keySet());
   }
 
   /**

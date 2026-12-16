@@ -17,8 +17,6 @@ public final class WsNames extends WsFn {
   public Value value(final QueryContext qc) throws QueryException {
     final WebSocket client = client(qc);
 
-    final TokenList names = new TokenList(client.atts.size());
-    for(final String key : client.atts.keySet()) names.add(key);
-    return StrSeq.get(names);
+    return StrSeq.get(new TokenList(client.atts.keySet()));
   }
 }

@@ -7,7 +7,6 @@ import static org.basex.gui.GUIConstants.*;
 import java.awt.*;
 import java.awt.event.*;
 import java.awt.image.*;
-import java.util.*;
 
 import javax.swing.*;
 
@@ -502,35 +501,31 @@ public final class TreeView extends View {
     int rn = 0;
     final int rl = roots.length;
     while(rn < rl) {
-      final int ml = marked.length;
-      final LinkedList<Integer> marklink = new LinkedList<>();
-      for(int m = 0; m < ml; m++) marklink.add(m, marked[m]);
-
+      // nodes that have not been drawn yet
+      final IntList marks = new IntList(marked.length).add(marked);
       for(int lv = 0; lv < sub.subtreeHeight(rn); lv++) {
         final int y = getYperLevel(lv);
-        final ListIterator<Integer> li = marklink.listIterator();
-        if(tr.bigRect(sub, rn, lv)) {
-          while(li.hasNext()) {
-            final int pre = li.next();
-            final TreeRect rect = tr.searchRect(sub, rn, lv, pre);
+        final boolean big = tr.bigRect(sub, rn, lv);
+        final int ms = marks.size();
+        int left = 0;
+        for(int m = 0; m < ms; m++) {
+          final int pre = marks.get(m);
+          final TreeRect rect = tr.searchRect(sub, rn, lv, pre);
+          if(big) {
             final int ix = sub.preIndex(rn, lv, pre);
             if(ix > -1) {
-              li.remove();
               final int x = (int) (rect.w() * ix / (double) sub.levelSize(rn, lv));
               mg.setColor(colormark1);
               mg.fillRect(rect.x() + x, y, 2, nodeHeight + 1);
+              continue;
             }
+          } else if(rect != null) {
+            drawRectangle(mg, rn, lv, rect, pre, Draw.MARK);
+            continue;
           }
-        } else {
-          while(li.hasNext()) {
-            final int pre = li.next();
-            final TreeRect rect = tr.searchRect(sub, rn, lv, pre);
-            if(rect != null) {
-              li.remove();
-              drawRectangle(mg, rn, lv, rect, pre, Draw.MARK);
-            }
-          }
+          marks.set(left++, pre);
         }
+        marks.size(left);
       }
       ++rn;
     }

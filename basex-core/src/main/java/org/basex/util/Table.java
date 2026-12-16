@@ -111,26 +111,18 @@ public final class Table {
     for(int u = 0; u < size; u++) {
       final byte[] s = header.get(u);
       final int is = ind[u] - s.length + DIST;
-      tb.add(s);
-      for(int i = 0; i < is; i++) tb.add(' ');
+      tb.add(s).repeat(' ', is);
     }
     tb.add(NL);
-    for(int u = 0; u < size; u++) {
-      for(int i = 0; i < ind[u] + (u + 1 == size ? 0 : DIST); i++) tb.add('-');
-    }
+    for(int u = 0; u < size; u++) tb.repeat('-', ind[u] + (u + 1 == size ? 0 : DIST));
     tb.add(NL);
     for(final TokenList e : contents) {
       for(int u = 0; u < size; u++) {
         final byte[] s = e.get(u);
         final int is = ind[u] - s.length;
-        if(u < align.size() && align.get(u)) {
-          for(int i = 0; i < is; i++) tb.add(' ');
-          tb.add(s);
-        } else {
-          tb.add(s);
-          for(int i = 0; i < is; i++) tb.add(' ');
-        }
-        for(int i = 0; i < DIST; i++) tb.add(' ');
+        if(u < align.size() && align.get(u)) tb.repeat(' ', is).add(s);
+        else tb.add(s).repeat(' ', is);
+        tb.repeat(' ', DIST);
       }
       tb.add(NL);
     }

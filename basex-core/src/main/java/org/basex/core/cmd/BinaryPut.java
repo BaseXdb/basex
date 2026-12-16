@@ -83,7 +83,8 @@ public final class BinaryPut extends ACreate {
     if(options.get(MainOptions.REPLACE) || docs.isEmpty() && data.resources.files(path) == 0) {
       // delete XML documents
       final AtomicUpdateCache auc = new AtomicUpdateCache(data);
-      for(final int pre : docs.toArray()) auc.addDelete(pre);
+      final int ds = docs.size();
+      for(int d = 0; d < ds; d++) auc.addDelete(docs.get(d));
       auc.execute(false);
 
       put(in, bin);

@@ -161,9 +161,7 @@ public final class Stores implements Closeable {
       else names.add(entry.getKey());
     }
     names.remove("");
-    final TokenList list = new TokenList(names.size());
-    for(final String name : names) list.add(name);
-    return StrSeq.get(list);
+    return StrSeq.get(new TokenList(names));
   }
 
   /**

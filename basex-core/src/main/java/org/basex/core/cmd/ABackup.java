@@ -31,7 +31,7 @@ abstract class ABackup extends Command {
    */
   final void addBackupLocks(final LockList list, final int index) {
     final String name = index < args.length && args[index] != null ? args[index] : "";
-    final String db = name.matches(".*[?*,].*") ? "" : Databases.name(name);
+    final String db = Databases.glob(name) ? "" : Databases.name(name);
     if(db.isEmpty()) list.addGlobal();
     else list.add(Locking.backup(db));
   }

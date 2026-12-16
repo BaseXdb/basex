@@ -78,7 +78,7 @@ public final class Put extends DBUpdate {
   @Override
   public void merge(final Update update) {
     final Put put = (Put) update;
-    for(final String path : put.paths) paths.add(path);
+    paths.add(put.paths);
     options.addAll(put.options);
   }
 

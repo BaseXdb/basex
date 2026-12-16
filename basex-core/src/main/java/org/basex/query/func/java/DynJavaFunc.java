@@ -81,8 +81,7 @@ final class DynJavaFunc extends DynJavaCall {
     if(field != null || !methods.isEmpty()) return true;
     if(!enforce) return false;
 
-    final TokenList names = new TokenList();
-    for(final String mthd : allMethods.keySet()) names.add(mthd);
+    final TokenList names = new TokenList(allMethods.keySet());
     for(final Field fld : clazz.getFields()) names.add(fld.getName());
     throw noMember(name, types, arity, arities, names.finish(), info, name());
   }

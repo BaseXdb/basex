@@ -204,6 +204,15 @@ public final class Databases {
   }
 
   /**
+   * Checks if the specified name pattern uses glob syntax.
+   * @param pattern pattern
+   * @return result of check
+   */
+  public static boolean glob(final String pattern) {
+    return REGEX.matcher(pattern).matches();
+  }
+
+  /**
    * Returns a regular expression for the specified name pattern.
    * @param pattern pattern (can be {@code null})
    * @param suffix regular expression suffix
@@ -211,7 +220,7 @@ public final class Databases {
    */
   private static Pattern regex(final String pattern, final String suffix) {
     if(pattern == null) return null;
-    final String nm = REGEX.matcher(pattern).matches() ? IOFile.regex(pattern) :
+    final String nm = glob(pattern) ? IOFile.regex(pattern) :
       Pattern.quote(pattern) + suffix;
     return Pattern.compile(nm, Prop.CASE ? 0 : Pattern.CASE_INSENSITIVE);
   }

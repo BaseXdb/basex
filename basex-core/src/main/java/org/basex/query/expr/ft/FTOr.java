@@ -97,8 +97,7 @@ public final class FTOr extends FTExpr {
   private static void or(final FTNode i1, final FTNode i2) {
     final FTMatches all1 = i1.matches(), all2 = i2.matches();
     final FTMatches all = new FTMatches((byte) Math.max(all1.pos, all2.pos));
-    for(final FTMatch m : all1) all.add(m);
-    for(final FTMatch m : all2) all.add(m);
+    all.add(all1).add(all2);
     i1.score(Scoring.avg(i1.score() + i2.score(), 2));
     i1.matches(all);
   }

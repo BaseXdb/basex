@@ -166,6 +166,17 @@ public final class TokenBuilder {
   }
 
   /**
+   * Adds the specified character multiple times.
+   * @param cp codepoint of the character
+   * @param count number of repetitions
+   * @return self reference
+   */
+  public TokenBuilder repeat(final int cp, final int count) {
+    for(int c = 0; c < count; c++) add(cp);
+    return this;
+  }
+
+  /**
    * Removes the last character.
    * @return self reference
    */
@@ -264,8 +275,7 @@ public final class TokenBuilder {
    */
   public TokenBuilder addLong(final long value, final int digits) {
     final byte[] token = token(value);
-    for(int d = token.length; d < digits; d++) add('0');
-    return add(token);
+    return repeat('0', digits - token.length).add(token);
   }
 
   /**

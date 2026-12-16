@@ -406,13 +406,8 @@ final class NSEntries {
    */
   private int blockIndex(final int n, final int pre) {
     // the stored PRE values precede their blocks: find the first one that is not smaller
-    int l = blockStarts[n], h = blockStarts[n + 1] - 1;
-    while(l <= h) {
-      final int m = l + h >>> 1;
-      if(blockPres[m] < pre) l = m + 1;
-      else h = m - 1;
-    }
-    return l - blockStarts[n];
+    final int s = blockStarts[n], i = Arrays.binarySearch(blockPres, s, blockStarts[n + 1], pre);
+    return (i >= 0 ? i : -i - 1) - s;
   }
 
   /**
@@ -482,14 +477,8 @@ final class NSEntries {
    * @return position, or {@code -1} if all entries are greater
    */
   private static int search(final int[] array, final int value) {
-    int l = 0, h = array.length - 1;
-    while(l <= h) {
-      final int m = l + h >>> 1, v = array[m];
-      if(v == value) return m;
-      if(v < value) l = m + 1;
-      else h = m - 1;
-    }
-    return l - 1;
+    final int i = Arrays.binarySearch(array, value);
+    return i >= 0 ? i : -i - 2;
   }
 
   // Writing Namespaces ===========================================================================

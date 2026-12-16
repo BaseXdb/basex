@@ -17,7 +17,6 @@ import org.basex.query.value.*;
 import org.basex.query.value.item.*;
 import org.basex.tests.bxapi.xdm.*;
 import org.basex.util.*;
-import org.basex.util.list.*;
 
 /**
  * Wrapper for evaluating XQuery expressions.
@@ -102,10 +101,8 @@ public final class XQuery implements Iterable<XdmItem>, Closeable {
    * @param paths document paths
    */
   public void addCollection(final String name, final String[] paths) {
-    final StringList sl = new StringList();
-    for(final String p : paths) sl.add(p);
     try {
-      qp.qc.resources.addCollection(name, sl.toArray(), qp.sc);
+      qp.qc.resources.addCollection(name, paths, qp.sc);
     } catch(final QueryException ex) {
       throw new XQueryException(ex);
     }

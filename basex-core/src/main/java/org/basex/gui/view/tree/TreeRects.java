@@ -111,7 +111,7 @@ final class TreeRects {
       if(slim) {
         final double boxMiddle = xx + ww / 2.0f;
         final byte[] text = text(sub.prePerIndex(rn, lv, i));
-        int o = calcOptimalRectWidth(text) + 10;
+        int o = BaseXLayout.width(g, text) + 10;
         if(o < MIN_TXT_SPACE) o = MIN_TXT_SPACE;
         if(w > o) {
           xx = boxMiddle - o / 2.0d;
@@ -152,15 +152,6 @@ final class TreeRects {
    */
   byte[] text(final int pre) {
     return ViewData.label(view.gui.gopts, nodes.data(), pre);
-  }
-
-  /**
-   * Calculates optimal rectangle width.
-   * @param string string
-   * @return optimal rectangle width
-   */
-  private int calcOptimalRectWidth(final byte[] string) {
-    return BaseXLayout.width(g, string);
   }
 
   /**

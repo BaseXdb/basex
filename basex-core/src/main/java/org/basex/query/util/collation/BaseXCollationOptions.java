@@ -93,8 +93,8 @@ public final class BaseXCollationOptions extends CollationOptions {
   private Collator collator(final HashMap<String, String> args) throws BaseXException {
     if(fallback) {
       final String name = STRENGTH.name();
-      if(args.containsKey(name)) {
-        String value = args.get(name);
+      String value = args.get(name);
+      if(value != null) {
         if(eq(value, "1")) value = Strength.PRIMARY.toString();
         else if(eq(value, "2")) value = Strength.SECONDARY.toString();
         else if(eq(value, "3")) value = Strength.TERTIARY.toString();

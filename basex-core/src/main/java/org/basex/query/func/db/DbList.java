@@ -30,10 +30,7 @@ public class DbList extends DbAccessFn {
    * @return databases
    */
   Iter list(final QueryContext qc) {
-    final StringList dbs = databases(qc);
-    final TokenList list = new TokenList(dbs.size());
-    for(final String name : dbs) list.add(name);
-    return StrSeq.get(list).iter();
+    return StrSeq.get(Token.tokens(databases(qc).finish())).iter();
   }
 
   /**

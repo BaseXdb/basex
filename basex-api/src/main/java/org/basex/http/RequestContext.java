@@ -99,9 +99,7 @@ public final class RequestContext implements RequestScope {
     if(headers == null) {
       final MapBuilder map = new MapBuilder();
       for(final String name : state.headerNames()) {
-        final TokenList list = new TokenList(1);
-        for(final String value : state.headers(name)) list.add(value);
-        map.put(name, StrSeq.get(list));
+        map.put(name, StrSeq.get(new TokenList(state.headers(name))));
       }
       headers = map.map();
     }

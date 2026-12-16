@@ -507,8 +507,9 @@ public abstract class Formatter extends FormatUtil {
   private static void digits(final TokenBuilder tb, final int num, final int width,
       final int zero) {
     final String string = Integer.toString(num);
-    for(int s = string.length(); s < width; s++) tb.add(zero);
-    for(final char ch : string.toCharArray()) tb.add(zero + ch - '0');
+    final int sl = string.length();
+    tb.repeat(zero, width - sl);
+    for(int s = 0; s < sl; s++) tb.add(zero + string.charAt(s) - '0');
   }
 
   /**
@@ -540,7 +541,7 @@ public abstract class Formatter extends FormatUtil {
     } else {
       tb.addLong(n);
     }
-    while(tb.size() - sz < min) tb.add(' ');
+    tb.repeat(' ', min - tb.size() + sz);
   }
 
   /**
@@ -705,7 +706,7 @@ public abstract class Formatter extends FormatUtil {
     final TokenParser tp = new TokenParser(token);
     int p = -1;
     while(++p < max && tp.more()) tb.add(tp.next());
-    while(p++ < min) tb.add(' ');
+    tb.repeat(' ', min - p);
     return tb.finish();
   }
 }

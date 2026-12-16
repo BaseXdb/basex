@@ -40,7 +40,7 @@ public abstract class Serializer implements Closeable {
   protected static final String V50 = "5.0";
 
   /** Stack with names of opened elements. */
-  protected final Stack<QNm> opened = new Stack<>();
+  protected final ArrayList<QNm> opened = new ArrayList<>();
   /** Current level. */
   protected int level;
   /** Current element name. */
@@ -313,10 +313,10 @@ public abstract class Serializer implements Closeable {
       opening = false;
       closed = elem;
     } else {
-      elem = opened.peek();
+      elem = opened.getLast();
       level--;
       finishClose();
-      closed = opened.pop();
+      closed = opened.removeLast();
     }
   }
 
@@ -803,7 +803,7 @@ public abstract class Serializer implements Closeable {
     if(!opening) return;
     opening = false;
     finishOpen();
-    opened.push(elem);
+    opened.add(elem);
     level++;
   }
 

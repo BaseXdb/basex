@@ -19,8 +19,7 @@ public final class RequestHeader extends ApiFunc {
   public Value value(final QueryContext qc) throws QueryException {
     final String name = toString(arg(0), qc);
 
-    final TokenList list = new TokenList(1);
-    for(final String value : state(qc).headers(name)) list.add(value);
+    final TokenList list = new TokenList(state(qc).headers(name));
     if(list.isEmpty()) {
       final Expr dflt = arg(1);
       for(final Item item : dflt.atomValue(qc, info)) list.add(toToken(item, dflt));

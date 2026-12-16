@@ -352,7 +352,7 @@ public abstract class Command extends Job {
   protected final void addLocks(final LockList list, final int index) {
     if(index < args.length && args[index] != null) {
       final String db = args[index];
-      if(db.isEmpty() || db.matches(".*[?*,].*")) {
+      if(db.isEmpty() || Databases.glob(db)) {
         list.addGlobal();
       } else {
         list.add(db);

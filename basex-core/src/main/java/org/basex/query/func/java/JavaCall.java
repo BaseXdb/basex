@@ -363,9 +363,8 @@ public abstract class JavaCall extends Arr {
     final ArrayList<Method> candidates = candidates(allMethods, name, types, arity, arities, true);
     final int cs = candidates.size();
     if(cs == 0) {
-      final TokenList names = new TokenList();
-      for(final String method : allMethods.keySet()) names.add(method);
-      throw noMember(name, types, arity, arities, names.finish(), info, string(qname.string()));
+      throw noMember(name, types, arity, arities, new TokenList(allMethods.keySet()).finish(),
+          info, string(qname.string()));
     }
     if(cs > 1) throw ambiguous(string(qname.string()), candidates.getFirst(), info);
 

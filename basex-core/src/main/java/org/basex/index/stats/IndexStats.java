@@ -108,10 +108,7 @@ public final class IndexStats {
     for(int o = 0; o < ol; o++) {
       final int tl = txt[o].length;
       if(tl == 0) continue;
-      tb.add("  ").add(txt[o]);
-      final int jl = len - tl;
-      for(int j = 0; j < jl; j++) tb.add(' ');
-      tb.addInt(ocs[o]).add('x').add(NL);
+      tb.add("  ").add(txt[o]).repeat(' ', len - tl).addInt(ocs[o]).add('x').add(NL);
     }
   }
 }

@@ -357,9 +357,7 @@ public final class JobPool {
       Long.compare(Long.parseLong(id1.substring(pl)), Long.parseLong(id2.substring(pl))) :
       id1.compareTo(id2));
 
-    final TokenList ids = new TokenList(list.size());
-    for(final String id : list) ids.add(id);
-    return ids;
+    return new TokenList(list);
   }
 
   /**

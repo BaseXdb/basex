@@ -236,7 +236,7 @@ abstract class MarkupSerializer extends StandardSerializer {
     if(opened.isEmpty()) checkRoot(null);
     if(ftp == null) {
       final QNmSet qnames = cdata();
-      if(qnames.isEmpty() || opened.isEmpty() || !qnames.contains(opened.peek())) {
+      if(qnames.isEmpty() || opened.isEmpty() || !qnames.contains(opened.getLast())) {
         expand(value, this::printUnmapped);
       } else {
         // CDATA sections: normalization, but no character mapping

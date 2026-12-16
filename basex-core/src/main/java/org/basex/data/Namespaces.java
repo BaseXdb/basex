@@ -703,8 +703,7 @@ public final class Namespaces {
     final IntList list = range(start, end);
     final int ls = list.size();
     for(int l = 0; l < ls; l += 4) {
-      tb.add(NL);
-      for(int i = list.get(l + 2); i > 0; i--) tb.add("  ");
+      tb.add(NL).repeat(' ', list.get(l + 2) * 2);
       tb.add("Pre[").add(Integer.toString(list.get(l))).add("] ");
       final int[] values = sets.get(list.get(l + 3));
       final int vl = values.length;

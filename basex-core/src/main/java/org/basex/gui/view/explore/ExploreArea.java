@@ -76,7 +76,7 @@ final class ExploreArea extends BaseXPanel implements ActionListener {
     final Data data = gui.context.data();
     if(!main.visible() || data == null || panel.getComponentCount() != 0) return;
 
-    addKeys(gui.context.data());
+    addKeys(data);
     panel.revalidate();
     panel.repaint();
   }
@@ -150,18 +150,10 @@ final class ExploreArea extends BaseXPanel implements ActionListener {
   @Override
   public void actionPerformed(final ActionEvent e) {
     if(e != null) {
-      final Object source = e.getSource();
-
-      // find modified component
-      int cp = 0;
-      final int cs = panel.getComponentCount();
-      for(int c = 0; c < cs; c++) {
-        if(panel.getComponent(c) == source) cp = c;
-      }
-
+      final BaseXCombo combo = (BaseXCombo) e.getSource();
+      final int cp = panel.getComponentZOrder(combo);
       if((cp & 1) == 0) {
         // combo box with element/attribute names
-        final BaseXCombo combo = (BaseXCombo) source;
         panel.remove(cp + 1);
 
         final Data data = gui.context.data();

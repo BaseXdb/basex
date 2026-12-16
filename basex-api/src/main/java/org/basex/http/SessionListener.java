@@ -35,9 +35,7 @@ public final class SessionListener implements HttpSessionListener {
    * @return session IDs
    */
   public static TokenList ids() {
-    final TokenList ids = new TokenList(SESSIONS.size());
-    for(final String key : SESSIONS.keySet()) ids.add(key);
-    return ids;
+    return new TokenList(SESSIONS.keySet());
   }
 
   /**

@@ -54,7 +54,8 @@ public final class FnLoadXQueryModule extends StandardFunc {
       modCache = qc.globalCaches.loadedModules();
       cacheKey = new TokenBuilder(modUri).add('#').add(toToken(hints.itemAt(0))).add('#').
           add(perm.toString()).toString();
-      if(modCache.containsKey(cacheKey)) return modCache.get(cacheKey);
+      final XQMap cached = modCache.get(cacheKey);
+      if(cached != null) return cached;
     }
 
     final List<IO> srcs = new ArrayList<>();

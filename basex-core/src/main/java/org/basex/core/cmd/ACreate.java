@@ -53,11 +53,11 @@ public abstract class ACreate extends Command {
       io = IO.get(args[1]);
     } else if(in != null) {
       if(in.getCharacterStream() != null) {
-        final StringBuilder sb = new StringBuilder();
+        final StringWriter sw = new StringWriter();
         try(Reader r = in.getCharacterStream()) {
-          for(int c; (c = r.read()) != -1;) sb.append((char) c);
+          r.transferTo(sw);
         }
-        io = new IOContent(sb.toString());
+        io = new IOContent(sw.toString());
       } else if(in.getByteStream() != null) {
         io = new IOStream(in.getByteStream());
       } else if(in.getSystemId() != null) {

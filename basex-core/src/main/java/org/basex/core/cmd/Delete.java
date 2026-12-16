@@ -34,10 +34,10 @@ public final class Delete extends ACreate {
     return update(data, () -> {
       // delete XML documents
       final AtomicUpdateCache auc = new AtomicUpdateCache(data);
-      for(final int pre : docs.toArray()) auc.addDelete(pre);
+      int size = docs.size();
+      for(int d = 0; d < size; d++) auc.addDelete(docs.get(d));
       auc.execute(false);
       // delete binaries
-      int size = docs.size();
       for(final ResourceType type : Resources.BINARIES) {
         size += binaries(data, path, type);
       }

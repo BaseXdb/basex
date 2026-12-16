@@ -37,9 +37,7 @@ public final class WsPool {
    * @return client IDs
    */
   public static TokenList ids() {
-    final TokenList ids = new TokenList(CLIENTS.size());
-    for(final String key : CLIENTS.keySet()) ids.add(key);
-    return ids;
+    return new TokenList(CLIENTS.keySet());
   }
 
   /**

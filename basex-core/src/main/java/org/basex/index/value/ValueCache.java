@@ -1,6 +1,7 @@
 package org.basex.index.value;
 
 import java.util.*;
+import java.util.function.*;
 
 import org.basex.data.*;
 import org.basex.index.*;
@@ -25,7 +26,7 @@ final class ValueCache implements Iterable<byte[]> {
    * @param data data reference
    */
   ValueCache(final int pre, final int size, final IndexType type, final Data data) {
-    this(pres(pre, size), type, data);
+    this(size, p -> pre + p, type, data);
   }
 
   /**
@@ -35,29 +36,27 @@ final class ValueCache implements Iterable<byte[]> {
    * @param data data reference
    */
   ValueCache(final IntList pres, final IndexType type, final Data data) {
+    this(pres.size(), pres::get, type, data);
+  }
+
+  /**
+   * Caches texts of the PRE values returned by the specified function.
+   * @param size number of PRE values
+   * @param pres function returning the PRE value at a position
+   * @param type index type
+   * @param data data reference
+   */
+  private ValueCache(final int size, final IntUnaryOperator pres, final IndexType type,
+      final Data data) {
     final IndexNames in = new IndexNames(type, data);
-    final int pl = pres.size();
-    for(int p = 0; p < pl; p++) {
-      final int pre = pres.get(p);
+    for(int p = 0; p < size; p++) {
+      final int pre = pres.applyAsInt(p);
       if(in.unit(pre)) {
         final int id = data.id(pre);
         ValueIndex.keys(data, type, pre,
             (key, pos) -> ids.computeIfAbsent(key, IntList::new).add(id));
       }
     }
-  }
-
-  /**
-   * Returns the PRE values in the specified database range.
-   * @param pre PRE value
-   * @param size size value
-   * @return list of PRE values
-   */
-  private static IntList pres(final int pre, final int size) {
-    final IntList pres = new IntList(size);
-    final int last = pre + size;
-    for(int curr = pre; curr < last; curr++) pres.add(curr);
-    return pres;
   }
 
   /**

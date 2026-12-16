@@ -21,8 +21,6 @@ public final class StringNgrams extends StringFn {
     final int n = n(options);
     final boolean padding = options.get(NgramOptions.PADDING);
 
-    final TokenList tokens = new TokenList();
-    for(final String gram : NGram.grams(cps(value, ftOpt(options)), n, padding)) tokens.add(gram);
-    return StrSeq.get(tokens);
+    return StrSeq.get(new TokenList(NGram.grams(cps(value, ftOpt(options)), n, padding)));
   }
 }

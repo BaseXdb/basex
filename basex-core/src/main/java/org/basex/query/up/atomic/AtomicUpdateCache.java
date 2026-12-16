@@ -445,7 +445,7 @@ public final class AtomicUpdateCache {
    */
   private void resolveTextAdjacency() {
     // Text node merges are also gathered on a separate list to leverage optimizations.
-    final List<Delete> deletes = new LinkedList<>();
+    final ArrayDeque<Delete> deletes = new ArrayDeque<>();
 
     // keep track of the visited locations to avoid superfluous checks
     int smallestVisited = Integer.MAX_VALUE;

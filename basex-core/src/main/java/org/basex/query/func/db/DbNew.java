@@ -244,7 +244,8 @@ abstract class DbNew extends DbAccessFn {
     if(!put(docs, data.resources.files(path), options)) return;
     if(data.resources.isDir(path, type)) throw DB_PATH_DIR_X.get(info, path);
     final Updates updates = qc.updates();
-    for(final int pre : docs.toArray()) updates.add(new DeleteNode(pre, data, info), qc);
+    final int ds = docs.size();
+    for(int d = 0; d < ds; d++) updates.add(new DeleteNode(docs.get(d), data, info), qc);
     updates.add(up, qc);
     deleteFiles(data, path, type, qc);
   }

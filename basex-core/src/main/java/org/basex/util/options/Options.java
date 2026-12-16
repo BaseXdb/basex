@@ -1024,7 +1024,7 @@ public class Options implements Iterable<Option<?>> {
         final StringList list = new StringList();
         final Object value2 = option.value();
         if(value instanceof final String[] strings) {
-          for(final String s : strings) list.add(s);
+          list.add(strings);
         } else if(value instanceof final int[] ints) {
           for(final int i : ints) list.add(Integer.toString(i));
         } else if(value instanceof Options) {
@@ -1119,11 +1119,10 @@ public class Options implements Iterable<Option<?>> {
       case final NumbersOption no when options != null -> {
         final int v = Strings.toInt(value);
         if(v == Integer.MIN_VALUE) return Util.info(Text.OPT_NUMBER_X_X, name, value);
-        int[] ii = (int[]) options.get(option);
+        final int[] ii = (int[]) options.get(option);
         if(index == -1) {
-          if(ii == null) ii = new int[0];
-          final IntList il = new IntList(ii.length + 1);
-          for(final int i : ii) il.add(i);
+          final IntList il = new IntList();
+          if(ii != null) il.add(ii);
           assign.accept(il.add(v).finish());
         } else {
           if(index < 0 || index >= ii.length) return Util.info(Text.OPT_OFFSET_X, name);
@@ -1134,11 +1133,10 @@ public class Options implements Iterable<Option<?>> {
         }
       }
       case final StringsOption so when options != null -> {
-        String[] ss = (String[]) options.get(option);
+        final String[] ss = (String[]) options.get(option);
         if(index == -1) {
-          if(ss == null) ss = new String[0];
-          final StringList sl = new StringList(ss.length + 1);
-          for(final String s : ss) sl.add(s);
+          final StringList sl = new StringList();
+          if(ss != null) sl.add(ss);
           assign.accept(sl.add(value).finish());
         } else if(index == 0) {
           final int i = Strings.toInt(value);
