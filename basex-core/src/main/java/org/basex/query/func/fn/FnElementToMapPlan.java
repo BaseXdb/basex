@@ -48,12 +48,10 @@ public final class FnElementToMapPlan extends PlanFn {
         Str.get(pe.layout.toString()),
         pe.child != null ? Str.get(pe.child.uri().length != 0 ? pe.child.eqName() :
           pe.child.local()) : Empty.VALUE,
-        pe.type != null && pe.type != PlanType.STRING ? Str.get(pe.type.toString()) :
-          Empty.VALUE);
+        pe.type != null ? Str.get(pe.type.toString()) : Empty.VALUE);
       ecm.put(name.unique(), plan);
     }
     for(final QNm attr : attrNames) {
-      // string types are output as well: absent entries are inferred per node
       final PlanType pt = PlanType.get(attrNames.get(attr).finish());
       final XQMap acm = XQMap.get(Records.ATTRIBUTE_CONVERSION_PLAN.get(),
           Str.get(pt.toString()));

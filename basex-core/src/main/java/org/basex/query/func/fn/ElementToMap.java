@@ -91,17 +91,19 @@ public final class ElementToMap {
   }
 
   /**
-   * Casts a string value to a selected type.
-   * @param type selected type (can be {@code null})
+   * Casts the string value of a node to a selected type.
+   * @param selected selected type (if {@code null}, it is inferred from the node)
    * @param explicit type was prescribed by the supplied plan
-   * @param value string value
+   * @param node element or attribute node
    * @return cast item
    * @throws QueryException query exception
    */
-  private Item cast(final PlanType type, final boolean explicit, final byte[] value)
+  private Item cast(final PlanType selected, final boolean explicit, final GNode node)
       throws QueryException {
+    final byte[] value = node.string();
+    final PlanType type = selected != null ? selected : PlanType.get(node);
     // empty and whitespace-only content is never cast
-    if(type != null && type != PlanType.STRING && !Token.ws(value)) {
+    if(type != PlanType.STRING && !Token.ws(value)) {
       try {
         final Item cast = switch(type) {
           case BOOLEAN -> {
@@ -188,10 +190,10 @@ public final class ElementToMap {
       case EMPTY_PLUS ->
         attributes(node).map();
       case SIMPLE ->
-        cast(pe.type, pe.explicitType, node.string());
+        cast(pe.type, pe.explicitType, node);
       case SIMPLE_PLUS -> {
         final MapBuilder mb = attributes(node);
-        yield mb.put(contentKey(mb), cast(pe.type, pe.explicitType, node.string())).map();
+        yield mb.put(contentKey(mb), cast(pe.type, pe.explicitType, node)).map();
       }
       case LIST ->
         list(node);
@@ -232,12 +234,8 @@ public final class ElementToMap {
    */
   private Item attribute(final GNode attr) throws QueryException {
     final PlanEntry entry = attributeEntry(attr.qname());
-    final byte[] value = attr.string();
-    if(entry != null) {
-      return entry.type == PlanType.SKIP ? null : cast(entry.type, entry.explicitType, value);
-    }
-    // attributes without plan entry: the type is inferred from the individual value
-    return cast(PlanType.get(attr), false, value);
+    if(entry == null) return cast(null, false, attr);
+    return entry.type == PlanType.SKIP ? null : cast(entry.type, entry.explicitType, attr);
   }
 
   /**

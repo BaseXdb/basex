@@ -390,9 +390,9 @@ public final class ElementMapRoundtripTest extends SandboxTest {
         INVALIDOPTION_X);
     error("element-to-map(<a/>, { 'plan': { 'a': {} } })", INVALIDOPTION_X);
     error("element-to-map(<a/>, { 'plan': { '@x': { 'layout': 'simple' } } })", INVALIDOPTION_X);
-    // an attribute entry without a type is equivalent to the type 'string'
+    // an attribute entry without a type is inferred from the value
     query("element-to-map(<a x='1'/>, { 'plan': { '@x': {} } })"
-        + "?a?('@x') instance of xs:untypedAtomic", true);
+        + "?a?('@x') instance of xs:integer", true);
     error("element-to-map(<a>1</a>, { 'plan': { 'a': { 'layout': 'simple', 'type': 'skip' } } })",
         INVALIDOPTION_X);
     error("element-to-map(<a/>, { 'plan': { 'a': { 'layout': 'empty', 'child': 'b' } } })",

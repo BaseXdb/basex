@@ -1941,11 +1941,11 @@ public final class FnModuleTest extends SandboxTest {
     error(func.args(" <a b='x'/>", " { 'plan': { '@b': { 'type': 'integer' } } }"), PLAN_TYPE_X_X);
     query(func.args(" <a b='x'/>", " { 'plan': { '@b': { 'type': 'integer' } }, "
         + "'liberal': true() }") + "?a?('@b') instance of xs:untypedAtomic", true);
-    // an empty attribute type is equivalent to 'string'
+    // an empty attribute type is inferred from the value
     query(func.args(" <a b='1'/>", " { 'plan': { '@b': { 'type': () } } }") +
-        "?a?('@b') instance of xs:untypedAtomic", true);
+        "?a?('@b') instance of xs:integer", true);
     query(func.args(" <a b='1'/>", " { 'plan': { '@b': {} } }") +
-        "?a?('@b') instance of xs:untypedAtomic", true);
+        "?a?('@b') instance of xs:integer", true);
 
     // content-key option
     query(func.args(" <price currency='USD'>12.16</price>",
