@@ -74,9 +74,10 @@ public final class Arith extends Arr {
     if(expr == this && Function.COUNT.is(expr1) && calc == Calc.ADD && Function.COUNT.is(expr2)) {
       expr = cc.function(Function.COUNT, info, List.get(cc, info, expr1.arg(0), expr2.arg(0)));
     }
-    // sum(E) div count(E) → avg(E)
+    // sum(E) div count(E) → avg(E), if E is non-empty and atomizes to as many items
     if(expr == this && Function.SUM.is(expr1) && expr1.args().length == 1 &&
         calc == Calc.DIVIDE && Function.COUNT.is(expr2) && expr1.arg(0).equals(expr2.arg(0)) &&
+        expr2.arg(0).seqType().oneOrMore() && !expr2.arg(0).seqType().mayBeWrapped() &&
         !has(Flag.NDT)) {
       expr = cc.function(Function.AVG, info, expr1.arg(0));
     }
@@ -99,7 +100,7 @@ public final class Arith extends Arr {
           // E * 3 * 2 → E * (3 * 2), unless the integer product overflows
           expr = new Arith(info, arg1, new Arith(info, arg2, expr2, calc).optimize(cc),
               calc).optimize(cc);
-        } else if(calc == Calc.DIVIDE) {
+        } else if(calc == Calc.DIVIDE && expr2 instanceof final ANum num && num.dbl() != 0) {
           // NUMBER * E div NUMBER → E
           final Expr arg = arg2.equals(expr2) ? arg1 : arg1.equals(expr2) ? arg2 : null;
           final Expr cast = arg != null ? Calc.cast(arg, type, BasicType.DECIMAL, info, cc) : null;

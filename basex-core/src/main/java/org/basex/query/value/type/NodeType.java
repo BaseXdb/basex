@@ -173,6 +173,11 @@ public final class NodeType implements Type {
   }
 
   @Override
+  public boolean refinable() {
+    return this == XNODE;
+  }
+
+  @Override
   public GNode cast(final Item item, final QueryContext qc, final InputInfo info)
       throws QueryException {
     if(item.type == this) return (GNode) item;

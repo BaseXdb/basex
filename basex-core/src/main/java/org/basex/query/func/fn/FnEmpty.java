@@ -66,9 +66,6 @@ public class FnEmpty extends StandardFunc {
           args[0].seqType().type.isStringOrUntyped()) {
         input = new CmpG(info, args[0], args[1], CmpOp.EQ).optimize(cc);
       }
-    } else if(STRING_TO_CODEPOINTS.is(input) || CHARACTERS.is(input)) {
-      // exists(string-to-codepoints(E)) → boolean(string(E))
-      input = cc.function(STRING, info, input.args());
     }
     if(input != arg(0)) return cc.function(exists ? BOOLEAN : NOT, info, input);
 

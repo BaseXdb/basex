@@ -43,12 +43,11 @@ public final class Cast extends Convert {
 
     final Boolean test = castable(st);
     if(test == Boolean.FALSE) throw typeError(expr, seqType, info);
-    // xs:int(E) cast as xs:int? → xs:int(E); kept if E may yield a subtype: xs:integer($byte)
-    if(test == Boolean.TRUE && !(st.type.deref() instanceof final BasicType bt &&
-        bt.refinable() && bt != BasicType.NUMERIC)) return cc.replaceWith(this, expr);
-
-    final Expr arg = simplify(st, cc);
-    if(arg != null) return new Cast(info, arg, seqType).optimize(cc);
+    // xs:int(E) cast as xs:int? → xs:int(E)
+    // kept if E may yield a subtype: xs:integer($byte), $string cast as (xs:string | xs:int)
+    final Type ct = st.type.deref();
+    if(test == Boolean.TRUE && (!ct.refinable() || ct == BasicType.NUMERIC))
+      return cc.replaceWith(this, expr);
 
     return expr instanceof Value ? cc.preEval(this) : this;
   }

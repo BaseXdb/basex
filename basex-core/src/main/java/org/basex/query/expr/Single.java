@@ -101,11 +101,13 @@ public abstract class Single extends ParseExpr {
     final SeqType est = expr.seqType(), dst = seqType();
     if(est.occ.instanceOf(dst.occ) && est.atomizesToOne()) {
       final Type et = est.type, dt = dst.type;
-      if(mode.stringifying() && et.isStringOrUntyped() &&
-           dt.oneOf(BasicType.STRING, BasicType.UNTYPED_ATOMIC) ||
+      if(mode.stringifying() && et.isStringOrUntyped() && (dt == BasicType.STRING ||
+           // ($string coerce as xs:untypedAtomic) must raise an error
+           dt == BasicType.UNTYPED_ATOMIC && et.isUntyped()) ||
          mode == Simplify.NUMBER && (et.isUntyped() && dt == BasicType.DOUBLE ||
            et.instanceOf(BasicType.INT) && et.instanceOf(dt)) ||
-         mode == Simplify.DATA && et.atomic() == dt) {
+         // data(xs:string($token)) must remove the subtype
+         mode == Simplify.DATA && et.atomic() == dt && !dt.refinable()) {
         // string(xs:string($s)) → string($s)
         ex = expr;
       }

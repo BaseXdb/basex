@@ -1,7 +1,10 @@
 package org.basex.query.func.array;
 
+import static org.basex.query.func.Function.*;
+
 import org.basex.query.*;
 import org.basex.query.expr.*;
+import org.basex.query.expr.constr.*;
 import org.basex.query.util.*;
 import org.basex.query.value.array.*;
 import org.basex.query.value.item.*;
@@ -20,10 +23,19 @@ public final class ArraySize extends ArrayFn {
   }
 
   @Override
-  protected Expr opt(final CompileContext cc) {
+  protected Expr opt(final CompileContext cc) throws QueryException {
     final Expr array = arg(0);
-    final long size = arraySize(array);
+    if(array.has(Flag.NDT)) return this;
+
+    // array:size(array:reverse(A)) → array:size(A)
+    if(_ARRAY_REVERSE.is(array) || _ARRAY_SORT.is(array) || _ARRAY_FOR_EACH.is(array))
+      return cc.function(_ARRAY_SIZE, info, array.arg(0));
+    // array:size(array { E }) → count(E)
+    if(array instanceof final CItemArray ca) return cc.function(COUNT, info, ca.expr);
+    if(_ARRAY_BUILD.is(array)) return cc.function(COUNT, info, array.arg(0));
+
     // array:size($array) → INTEGER  (statically known size)
-    return size == -1 || array.has(Flag.NDT) ? this : Itr.get(size);
+    final long size = arraySize(array);
+    return size == -1 ? this : Itr.get(size);
   }
 }

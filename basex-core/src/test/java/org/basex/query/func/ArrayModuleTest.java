@@ -464,6 +464,14 @@ public final class ArrayModuleTest extends SandboxTest {
     query(func.args(_ARRAY_REVERSE.args(ARRAY)), 2);
     query(func.args(_ARRAY_SORT.args(ARRAY)), 2);
     query(func.args(_ARRAY_APPEND.args(ARRAY, 9)), 3);
+
+    check(func.args(ARRAY), 2, root(COUNT));
+    check(func.args(_ARRAY_BUILD.args(" (1 to 3)[. > " + wrap(1) + "]", " fn { [ ., . ] }")), 2,
+        root(COUNT));
+    check(func.args(_ARRAY_REVERSE.args(" [ " + wrap(1) + ", 2 ]")), 2, empty(_ARRAY_REVERSE));
+    check(func.args(_ARRAY_SORT.args(" [ " + wrap(1) + ", 2 ]")), 2, empty(_ARRAY_SORT));
+    check(func.args(_ARRAY_FOR_EACH.args(" [ " + wrap(1) + ", 2 ]", " fn { (., .) }")), 2,
+        empty(_ARRAY_FOR_EACH));
   }
 
   /** Test method. */

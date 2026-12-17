@@ -36,8 +36,12 @@ abstract class Convert extends Single {
     // only atomizing casts benefit from string simplification (not item(), arrays, maps, records)
     final Type dt = seqType.type.deref();
     if(dt != BasicType.ITEM && !(dt instanceof FType)) {
-      // xs:integer(string($string)) → xs:integer($string)
-      expr = expr.simplifyFor(Simplify.STRING, cc);
+      // xs:string(string($uri)) → xs:string($uri), but xs:int(string($uri)) ≠ xs:int($uri)
+      expr = expr.simplifyFor(dt.instanceOf(BasicType.STRING) || dt.isUntyped() ?
+        Simplify.STRING : Simplify.DATA, cc);
+      // xs:int(string($node)) → xs:int($node)
+      final Expr arg = FnNumber.stringInput(expr, cc);
+      if(arg != null) expr = arg;
     }
     return this;
   }
@@ -81,29 +85,6 @@ abstract class Convert extends Single {
           (et.eq(ct) || ct == BasicType.NUMERIC) && ct != BasicType.ERROR) return true;
     }
     return null;
-  }
-
-  /**
-   * Checks if the argument can be simplified.
-   * @param castType type to cast to
-   * @param cc compilation context
-   * @return simplified argument or {@code null}
-   */
-  final Expr simplify(final SeqType castType, final CompileContext cc) {
-    final SeqType est = expr.seqType();
-    Expr arg = null;
-    if(est.atomOcc() == Occ.EXACTLY_ONE && castType.type.instanceOf(BasicType.NUMERIC)) {
-      // xs:int(string(I)) → xs:int(I), xs:int(xs:double(I)) → xs:int(I)
-      arg = FnNumber.simplify(expr, cc);
-      if(arg == null && expr instanceof final Cast cast && (
-        castType.type.instanceOf(est.type) ||
-        castType.type.instanceOf(BasicType.INT) && est.type == BasicType.DOUBLE ||
-        castType.type.instanceOf(BasicType.SHORT) && est.type == BasicType.FLOAT
-      )) {
-        arg = cast.expr;
-      }
-    }
-    return arg;
   }
 
   @Override

@@ -719,14 +719,6 @@ public final class RewritingsTest extends SandboxTest {
 
     check("for $a in (1 to 6)[. != 0] return <a/>[exists(($a[. = 1], $a[. = 1]))]",
         "<a/>", count(CmpSimpleG.class, 2), empty(EXISTS));
-    check("exists(string-to-codepoints(<?_ x?>))",
-        true, empty(STRING_TO_CODEPOINTS), empty(EXISTS), exists(BOOLEAN), exists(STRING));
-    check("empty(string-to-codepoints(<?_ x?>))",
-        false, empty(STRING_TO_CODEPOINTS), empty(EMPTY), exists(NOT), exists(STRING));
-    check("exists(" + CHARACTERS.args(" <?_ x?> ") + ')',
-        true, empty(CHARACTERS), empty(EXISTS), exists(BOOLEAN), exists(STRING));
-    check("empty(" + CHARACTERS.args(" <?_ x?> ") + ')',
-        false, empty(CHARACTERS), empty(EMPTY), exists(NOT), exists(STRING));
 
     check("exists(map:keys(map:entry(1, <_/>)))",
         true, root(Bln.class));
@@ -1880,39 +1872,19 @@ public final class RewritingsTest extends SandboxTest {
 
   /** Merge redundant casts. */
   @Test public void gh2036() {
-    final String loop = "(1 to 6) ! ";
-    final String string = "1\n2\n3\n4\n5\n6";
+    // conversions of single strings and untyped items are removed
+    final String nodes = "<_><a>1</a><a>2</a></_>/a ! ", strings = nodes + "string() ! ";
+    check(nodes + "number(string())", "1\n2", empty(STRING));
+    check(nodes + "xs:int(string(.))", "1\n2", empty(STRING));
+    check(nodes + "number(xs:untypedAtomic(.))", "1\n2", empty(Cast.class));
+    check(strings + "xs:int(xs:string(.))", "1\n2", count(Cast.class, 1));
+    check(strings + "(xs:untypedAtomic(.) castable as xs:int)", "true\ntrue", empty(Cast.class));
 
-    check(loop + "number(string())", string, empty(STRING));
-    check(loop + "number(string(.))", string, empty(STRING));
-    check(loop + "xs:double(.) ! number(string())", string, empty(NUMBER), empty(STRING));
-    check(loop + "xs:double(.) ! number(string(.))", string, empty(NUMBER), empty(STRING));
-    check(loop + "xs:double(.) ! number(xs:string(.))", string, count(Cast.class, 1));
-    check(loop + "xs:double(.) ! number(xs:untypedAtomic(.))", string, count(Cast.class, 1));
-
-    check(loop + "xs:int(string())", string, empty(STRING));
-    check(loop + "xs:int(string(.))", string, empty(STRING));
-    check(loop + "xs:double(.) ! xs:int(string())", string, empty(STRING), count(Cast.class, 1));
-    check(loop + "xs:double(.) ! xs:int(string(.))", string, empty(STRING), count(Cast.class, 1));
-    check(loop + "xs:double(.) ! xs:int(xs:string(.))", string, count(Cast.class, 1));
-    check(loop + "xs:double(.) ! xs:int(xs:untypedAtomic(.))", string, count(Cast.class, 1));
-
-    check(loop + "xs:integer(xs:decimal(.))", string, count(Cast.class, 1));
-    check(loop + "xs:int(xs:double(.))", string, count(Cast.class, 1));
-    check(loop + "xs:short(xs:float(.))", string, count(Cast.class, 1));
-
-    check(loop + "xs:decimal(xs:byte(.))", string, count(Cast.class, 2));
-    check(loop + "xs:integer(xs:double(.))", string, count(Cast.class, 2));
-    check(loop + "xs:int(xs:float(.))", string, count(Cast.class, 2));
-
-    check("let $n := %basex:inline function($v as xs:anyAtomicType) { number($v) } " +
-        "return <_><a>1</a><a>b</a></_>/a ! $n(.)",
-        "1\nNaN",
-        empty(TypeCheck.class));
-    check("let $n := %basex:inline function($v as xs:untypedAtomic) { number($v) } " +
-        "return <_><a>1</a><a>b</a></_>/a ! $n(.)",
-        "1\nNaN",
-        empty(TypeCheck.class));
+    // other conversions are preserved: number(string(1.5)) ≠ number(1.5)
+    final String loop = "(1 to 6) ! ", ints = "1\n2\n3\n4\n5\n6";
+    check(loop + "number(string())", ints, exists(STRING));
+    check(loop + "xs:int(string())", ints, exists(STRING));
+    check(loop + "xs:int(xs:double(.))", ints, count(Cast.class, 2));
   }
 
   /** Attribute constructor. */
@@ -3357,6 +3329,52 @@ public final class RewritingsTest extends SandboxTest {
 
     // positional predicates: division by zero must be raised
     error(String.format(ints, "$n[last() div 0]"), DIVZERO_X);
+
+    // casts remove subtypes
+    final String strings = "declare %%basex:inline(0) function f($s as item()?) as xs:string? "
+        + "{ %s }; f(xs:normalizedString('a')) instance of xs:normalizedString";
+    check(String.format(strings, "xs:string(string($s))"), false, exists(Cast.class));
+    check(String.format(strings, "data(xs:string(string($s)))"), false, exists(Cast.class));
+    check(String.format(strings, "{ 'a': xs:string(string($s)), 'b': 1 }?a"), false,
+        exists(Cast.class));
+    check(String.format(strings, "$s cast as (xs:string | xs:integer)"), false,
+        exists(Cast.class));
+  }
+
+  /** Nested conversions and arithmetic must preserve results and errors. */
+  @Test public void conversions() {
+    final String items = "declare %%basex:inline(0) function f($x as item()*) as %s { $x }; %s";
+    // number(), numeric casts
+    query(String.format(items, "xs:boolean", "number(string(f(true())))"), "NaN");
+    query(String.format(items, "xs:boolean", "number(xs:string(f(true())))"), "NaN");
+    query(String.format(items, "xs:float", "number(string(f(xs:float(0.1))))"), 0.1);
+    query(String.format(items, "xs:decimal", "number(string(f(1.5)))"), 1.5);
+    error(String.format(items, "xs:double", "xs:int(string(f(1.5)))"), FUNCCAST_X_X);
+    error(String.format(items, "xs:integer?", "xs:int(string(f(())))"), FUNCCAST_X_X);
+    error(String.format(items, "xs:double", "xs:int(xs:untypedAtomic(f(1.5)))"),
+        FUNCCAST_X_X);
+    query(String.format(items, "xs:anyURI", "xs:int(string(f(xs:anyURI('1'))))"), 1);
+    query(String.format(items, "xs:string", "xs:int(xs:double(f('1.5')))"), 1);
+    query(String.format(items, "xs:string", "xs:short(xs:float(f('1e0')))"), 1);
+    query(String.format(items, "xs:string", "xs:integer(xs:decimal(f('1.5')))"), 1);
+    query(String.format(items, "xs:decimal", "xs:int(xs:double(f(0.99999999999999999999)))"), 1);
+
+    // string-length accepts all atomic items: argument must be coerced
+    error(String.format(items, "item()", "count(characters(f(12)))"), INVTYPE_X);
+    check(String.format(items, "item()", "count(characters(f(<a>12</a>)))"), 2,
+        exists(STRING_LENGTH));
+
+    // string consumers: failing coercions must not be removed
+    error(String.format(items, "xs:string", "string-length(f('a') coerce as xs:untypedAtomic)"),
+        INVTYPE_X);
+
+    // division by zero must be raised
+    error(String.format(items, "xs:integer", "f(0) div f(0)"), DIVZERO_X);
+    error(String.format(items, "xs:integer", "f(0) idiv f(0)"), DIVZERO_X);
+    error(String.format(items, "xs:integer", "f(0) mod f(0)"), DIVZERO_X);
+    error(String.format(items, "xs:integer", "f(5) * f(0) div f(0)"), DIVZERO_X);
+    error(String.format(items, "xs:integer*", "sum(f(())) div count(f(()))"), DIVZERO_X);
+    query(String.format(items, "array(*)*", "sum(f([ 1, 2 ])) div count(f([ 1, 2 ]))"), 3);
   }
 
   /** Branches are optimized with the operand type guaranteed by the condition. */

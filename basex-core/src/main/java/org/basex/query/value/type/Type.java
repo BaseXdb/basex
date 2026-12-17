@@ -359,6 +359,14 @@ public interface Type {
   }
 
   /**
+   * Checks if items of this type may be instances of more specific types.
+   * @return result of check
+   */
+  default boolean refinable() {
+    return false;
+  }
+
+  /**
    * Returns the type of the atomized items if the items are atomizable and the type is known.
    * @return atomic type (can be {@code null})
    */

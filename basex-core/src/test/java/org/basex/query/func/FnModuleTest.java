@@ -634,7 +634,7 @@ public final class FnModuleTest extends SandboxTest {
   /** Test method. */
   @Test public void codepointsToString() {
     final Function func = CODEPOINTS_TO_STRING;
-    check(func.args(" string-to-codepoints(" + wrap("ABC") + ')'), "ABC", root(STRING));
+    check(func.args(" string-to-codepoints(" + wrap("ABC") + ')'), "ABC", root(func));
 
     query(func.args(" ()"), "");
     query(func.args(" (1 to 1000)[. > 1000]"), "");
@@ -923,9 +923,9 @@ public final class FnModuleTest extends SandboxTest {
 
     final String tokens = " tokenize(" + wrap("a b") + ")", array = " array {" + tokens + " }";
     check(func.args(" " + _ARRAY_MEMBERS.args(array)), 2,
-        exists(_ARRAY_SIZE), empty(_ARRAY_MEMBERS));
+        root(COUNT), empty(_ARRAY_MEMBERS));
     check(func.args(" " + _ARRAY_SPLIT.args(array)), 2,
-        exists(_ARRAY_SIZE), empty(_ARRAY_SPLIT));
+        root(COUNT), empty(_ARRAY_SPLIT));
     check(func.args(" " + _MAP_ENTRIES.args(" " + _MAP_MERGE.args(tokens + " ! " +
         _MAP_ENTRY.args(" .", 1)))), 2, exists(_MAP_SIZE), empty(_MAP_ENTRIES));
 
@@ -2975,11 +2975,11 @@ public final class FnModuleTest extends SandboxTest {
     check(EXISTS.args(" " + _MAP_KEYS.args(" " + _MAP_MERGE.args(seq + " !" +
         _MAP_ENTRY.args(" .", 1)))), true, exists(_MAP_SIZE), empty(_MAP_KEYS));
     check(EMPTY.args(" " + _ARRAY_MEMBERS.args(" array {" + seq + " }")), false,
-        exists(_ARRAY_SIZE), empty(_ARRAY_MEMBERS));
+        root(EMPTY), empty(_ARRAY_MEMBERS));
     check(EXISTS.args(" " + _MAP_ENTRIES.args(" " + _MAP_MERGE.args(seq + " !" +
         _MAP_ENTRY.args(" .", 1)))), true, exists(_MAP_SIZE), empty(_MAP_ENTRIES));
     check(EMPTY.args(" " + _ARRAY_SPLIT.args(" array {" + seq + " }")), false,
-        exists(_ARRAY_SIZE), empty(_ARRAY_SPLIT));
+        root(EMPTY), empty(_ARRAY_SPLIT));
 
     final String max = " xs:integer(" + wrap(3) + ")";
     check(EXISTS.args(" 1 to" + max), true, empty(Range.class), empty(EXISTS));
@@ -6802,9 +6802,9 @@ return
     error("string(<a>{ " + REPLICATE.args("a", 3000000000L) + " }</a>)", MAX_SIZE_X_X);
     error("string(<a>{ " + REPLICATE.args("a", " 3000000000 + " + _RANDOM_INTEGER.args(1)) +
         " }</a>)", MAX_SIZE_X_X);
-    check(func.args(CHARACTERS.args(wrap("ABC"))), "ABC", root(STRING));
+    check(func.args(CHARACTERS.args(wrap("ABC"))), "ABC", root(func));
     check(func.args(" string-to-codepoints(" + wrap("ABC") + ") ! codepoints-to-string(.)"),
-        "ABC", root(STRING));
+        "ABC", root(func), exists(CHARACTERS));
 
     // single item: string-join($item) → string($item)
     check(func.args(" " + _RANDOM_INTEGER.args(1)), 0, root(STRING));

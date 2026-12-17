@@ -183,6 +183,11 @@ public final class TypeRef implements Type {
   }
 
   @Override
+  public boolean refinable() {
+    return deref().refinable();
+  }
+
+  @Override
   public BasicType atomic() {
     return deref().atomic();
   }

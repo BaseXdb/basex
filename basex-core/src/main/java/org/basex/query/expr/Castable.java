@@ -36,9 +36,6 @@ public final class Castable extends Convert {
     // xs:int(E) castable as xs:int? → true()
     if(test != null) return cc.replaceWith(this, Bln.get(test));
 
-    final Expr arg = simplify(st, cc);
-    if(arg != null) return new Castable(info, arg, seqType).optimize(cc);
-
     return expr instanceof Value && cc.evaluable(seqType) ? cc.preEval(this) : this;
   }
 

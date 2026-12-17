@@ -34,11 +34,9 @@ public final class FnNumber extends ContextFn {
     // $double[number() = 1] → $double[. = 1]
     if(type == DOUBLE) return contextExpr(value, cc);
 
-    // number(string(E))
-    // number(xs:untypedAtomic(E))
-    // number(ITEM coerce as xs:untypedAtomic) → number(E)
+    // number(string(E)), number(xs:untypedAtomic(E)) → number(E)
     if(type != null) {
-      final Expr arg = simplify(value, cc);
+      final Expr arg = stringInput(value, cc);
       if(arg != null) return cc.function(Function.NUMBER, info, arg);
     }
     return this;
@@ -59,21 +57,26 @@ public final class FnNumber extends ContextFn {
   }
 
   /**
-   * Simplifies a numeric cast.
+   * Returns the input of a conversion to a string or untyped item.
    * @param arg argument
    * @param cc compilation context
-   * @return embedded argument or {@code null}
+   * @return input or {@code null}
    */
-  public static Expr simplify(final Expr arg, final CompileContext cc) {
+  public static Expr stringInput(final Expr arg, final CompileContext cc) {
+    // string(E), xs:string(E), xs:untypedAtomic(E)
     final Type type = arg.seqType().type;
+    Expr expr = null;
     if(Function.STRING.is(arg)) {
-      return ((FnString) arg).usesContext() ? ContextValue.get(cc, arg.info()) : arg.arg(0);
-    } else if(arg instanceof final Cast cast && type.isStringOrUntyped()) {
-      return cast.expr;
-    } else if(arg instanceof final TypeCheck tc && (type.isUntyped() || type == ANY_ATOMIC_TYPE)) {
-      final Expr expr = tc.expr;
-      if(expr.seqType().one() && expr.seqType().type.isUntyped()) return expr;
+      expr = ((FnString) arg).usesContext() ? ContextValue.get(cc, arg.info()) : arg.arg(0);
+    } else if(arg instanceof final Cast cast && (type == STRING || type.isUntyped())) {
+      expr = cast.expr;
+    } else {
+      return null;
     }
-    return null;
+
+    // E must yield a single string or untyped item: number(string(1.5)), xs:int(string(()))
+    final SeqType st = expr.seqType();
+    final Type at = st.type.atomic();
+    return st.one() && at != null && (at.instanceOf(STRING) || at.isUntyped()) ? expr : null;
   }
 }

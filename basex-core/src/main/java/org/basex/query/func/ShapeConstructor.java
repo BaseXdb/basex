@@ -5,6 +5,7 @@ import java.util.function.*;
 
 import org.basex.core.users.*;
 import org.basex.query.*;
+import org.basex.query.CompileContext.*;
 import org.basex.query.expr.*;
 import org.basex.query.util.*;
 import org.basex.query.value.*;
@@ -59,6 +60,12 @@ public final class ShapeConstructor extends StandardFunc {
       values[f] = typed[f] ? value : shapeType.coerce(f + 1, value, qc, info, null);
     }
     return shapeType.build(values, true, qc, info);
+  }
+
+  @Override
+  protected Simplify simplifyMode(final Type type) {
+    // values are stored: { 'a': xs:string($token) } must not return the subtype
+    return Simplify.DATA;
   }
 
   @Override

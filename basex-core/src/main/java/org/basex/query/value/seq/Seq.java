@@ -201,7 +201,7 @@ public abstract class Seq extends Value {
   @Override
   public boolean refineType() {
     boolean same = true;
-    if(type instanceof final BasicType bt ? bt.refinable() : type == NodeType.XNODE) {
+    if(type.refinable()) {
       Type refined = null;
       for(final Item item : this) {
         final Type tp = item.type;

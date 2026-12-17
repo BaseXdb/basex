@@ -132,16 +132,17 @@ public final class ArithTest extends SandboxTest {
     check("for $i in (2, 4)[. != 0] return $i div 1e0", "2\n4",
         exists(Cast.class));
 
-    // identical arguments
+    // identical arguments: no rewrite, as 0 div 0 must raise an error
     check("for $i in (1, xs:double('NaN'))[. != 0] return $i div $i",
         "1\nNaN", exists(Arith.class));
     check("for $i in (2.0, 4.0)[. != 0] return $i div $i", "1\n1",
-        empty(Arith.class), empty(GFLWOR.class));
+        exists(Arith.class), empty(GFLWOR.class));
+    error("xs:decimal(" + wrap(0) + ") ! (. div .)", DIVZERO_X);
 
     error("xs:dayTimeDuration('PT0S') div xs:dayTimeDuration('PT0S')", DIVZERO_X);
     error("xs:yearMonthDuration('P0M') div xs:yearMonthDuration('P0M')", DIVZERO_X);
 
-    check("xs:decimal(" + wrap(3) + ") ! (. div .)", 1, root(Dec.class));
+    check("xs:decimal(" + wrap(3) + ") ! (. div .)", 1, exists(Arith.class));
     check(wrap(3) + "! (. * . div .)", 3, exists(Arith.class));
     query("xs:double(" + wrap(0) + ") ! (math:pow(., 2) div .)", "NaN");
 
@@ -166,8 +167,10 @@ public final class ArithTest extends SandboxTest {
     check("for $i in (2, 4)[. != 0] return 1 idiv $i", "0\n0", exists(Arith.class));
 
     // neutral number
+    // integers are converted to doubles (precision loss)
     check("for $i in (2, 4) return $i idiv 1e0", "2\n4",
-        empty(Arith.class), empty(GFLWOR.class));
+        exists(Arith.class), empty(GFLWOR.class));
+    query("9007199254740993 idiv 1e0", 9007199254740992L);
     check("for $i in (2, 4) return $i idiv 1", "2\n4",
         empty(Arith.class), empty(GFLWOR.class));
     check("for $i in (2, 4) return $i idiv 1", "2\n4",
@@ -176,9 +179,10 @@ public final class ArithTest extends SandboxTest {
     // identical arguments
     error("for $i in (1, xs:double('NaN')) return $i idiv $i", INVIDIV_X);
     check("for $i in (2, 4) return $i idiv $i", "1\n1",
-        empty(Arith.class), empty(GFLWOR.class));
+        exists(Arith.class), empty(GFLWOR.class));
+    error("for $i in (0, 4) return $i idiv $i", DIVZERO_X);
 
-    check("xs:decimal(" + wrap(3) + ") ! (. idiv .)", 1, root(Itr.class));
+    check("xs:decimal(" + wrap(3) + ") ! (. idiv .)", 1, exists(Arith.class));
 
     // GH-2111
     check("xs:float  (1.13) idiv xs:float  (1.13)", 1, root(Itr.class));
@@ -198,7 +202,7 @@ public final class ArithTest extends SandboxTest {
     check("(" + i + "+ 1 - 1)[. instance of xs:integer]", 1, root(Cast.class));
     check("xs:integer(" + wrap(6) + ") * 3 * 2", 36, count(Arith.class, 1));
     check("(1 to 2) ! (" + i + "+ . - .)", "1\n1", empty(Arith.class));
-    check("(1 to 2) ! (" + i + "* . div .)", "1\n1", empty(Arith.class));
+    check("(1 to 2) ! (" + i + "* . div .)", "1\n1", exists(Arith.class));
     check("(1 to 6) ! (. + 1 - .)", "1\n1\n1\n1\n1\n1",
         empty(Arith.class), root(SingletonSeq.class));
     query(i + "* 7 idiv 3 idiv 2", 1);
@@ -337,10 +341,8 @@ public final class ArithTest extends SandboxTest {
     check("sum((" + wrap(1) + ", " + wrap(2) + ") ! (. * 2))", 6, exists(SimpleMap.class));
     check("sum(" + e + " ! (. * 2), 0)", 30, exists(SimpleMap.class));
 
-    // sum(E) div count(E) → avg(E)
-    check("let $e := " + e + " return sum($e) div count($e)", 3, exists(Function.AVG),
-        empty(Function.SUM));
-  }
+    // sum(E) div count(E) → avg(E), unless E may be empty
+    check("let $e := " + e + " return sum($e) div count($e)", 3, empty(Function.AVG));  }
 
   /** Ranges. */
   @Test public void range() {
@@ -402,7 +404,8 @@ public final class ArithTest extends SandboxTest {
     check(n + "$n * 6 mod 3", 0, root(Itr.class));
     check(n + "$n * 6 mod 4", 2, count(Arith.class, 2));
     check(n + "$n mod 4 mod 4", 1, mods + " = 1");
-    check(n + "$n mod $n", 0, root(Itr.class));
+    check(n + "$n mod $n", 0, exists(Arith.class));
+    error("xs:integer(" + wrap(0) + ") ! (. mod .)", DIVZERO_X);
     check("xs:decimal(" + wrap("2.5") + ") ! (. mod .)", 0, empty(Dec.class));
     check(d + "$d mod $d", 0, mods + " = 1");
     query("xs:double(" + wrap("INF") + ") ! (. mod .)", "NaN");

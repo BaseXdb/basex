@@ -277,11 +277,6 @@ public enum Calc {
       if(expr2 instanceof final ANum num && num.dbl() == 1) {
         return cast(expr1, type(type1, type2, preferred), DECIMAL, info, cc);
       }
-      // check for identical operands; ignore floating numbers due to special cases (NaN, INF)
-      // $x div $x → 1
-      if(expr1.equals(expr2)) {
-        return type1.instanceOf(DECIMAL) ? Dec.ONE : null;
-      }
       return unnegate(expr1, expr2, info, cc);
     }
 
@@ -324,16 +319,10 @@ public enum Calc {
         final InputInfo info, final CompileContext cc) throws QueryException {
 
       // check for neutral number
-      final Type type1 = expr1.seqType().atomType();
-      final Type type = numType(type1, expr2.seqType().atomType(), preferred);
+      final Type type = numType(expr1.seqType().atomType(), expr2.seqType().atomType(), preferred);
       // $x idiv 1 → xs:integer($x)
-      if(type1.instanceOf(INTEGER) && expr2 instanceof final ANum num && num.dbl() == 1) {
+      if(type == INTEGER && expr2 instanceof final ANum num && num.dbl() == 1) {
         return new Cast(info, expr1, Types.INTEGER_O).optimize(cc);
-      }
-      // check for identical operands; ignore floating numbers due to special cases (NaN, INF)
-      // $x idiv $x → 1
-      if(expr1.equals(expr2)) {
-        return type1.instanceOf(DECIMAL) ? Itr.ONE : null;
       }
       // $x * 6 idiv 3 → $x * 2, $x * 2 idiv 6 → $x idiv 3
       if(type == INTEGER && expr1 instanceof final Arith arth && arth.calc == MULTIPLY &&
@@ -384,8 +373,6 @@ public enum Calc {
       final Type type = numType(expr1.seqType().atomType(), expr2.seqType().atomType(), preferred);
       // $x mod 1 → 0
       if(type == INTEGER && expr2 == Itr.ONE) return Itr.ZERO;
-      // $x mod $x → 0; ignore floating numbers (NaN, INF) and decimals (may be integers)
-      if(expr1.equals(expr2)) return type == INTEGER ? Itr.ZERO : null;
       if(expr1 instanceof final Arith arth) {
         // $x * 6 mod 3 → 0
         if(type == INTEGER && arth.calc == MULTIPLY && arth.arg(1) instanceof final Itr itr1 &&

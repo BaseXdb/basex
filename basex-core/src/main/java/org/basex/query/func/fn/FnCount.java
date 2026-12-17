@@ -64,8 +64,11 @@ public final class FnCount extends StandardFunc {
       return cc.function(_ARRAY_SIZE, info, input.args());
     // count(string-to-codepoints(E)) → string-length(E)
     // count(characters(E)) → string-length(E)
-    if(STRING_TO_CODEPOINTS.is(input) || CHARACTERS.is(input))
-      return cc.function(STRING_LENGTH, info, input.args());
+    // argument is coerced, as string-length accepts all atomic items
+    if(STRING_TO_CODEPOINTS.is(input) || CHARACTERS.is(input)) {
+      final Expr arg = new TypeCheck(info, input.arg(0), Types.STRING_ZO).optimize(cc);
+      return cc.function(STRING_LENGTH, info, arg);
+    }
 
     return embed(cc, true);
   }

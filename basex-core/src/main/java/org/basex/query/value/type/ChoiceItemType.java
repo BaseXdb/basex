@@ -181,6 +181,11 @@ public final class ChoiceItemType implements Type {
   }
 
   @Override
+  public boolean refinable() {
+    return true;
+  }
+
+  @Override
   public BasicType atomic() {
     BasicType atomic = null;
     for(final Type tp : types) {

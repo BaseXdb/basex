@@ -1024,10 +1024,7 @@ public enum BasicType implements Type {
     return true;
   }
 
-  /**
-   * Checks if the type has subtypes.
-   * @return result of check
-   */
+  @Override
   public final boolean refinable() {
     return refinable;
   }
