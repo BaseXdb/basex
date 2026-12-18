@@ -1305,15 +1305,16 @@ public final class RecordTest extends SandboxTest {
     error("declare record local:s(a) where ?a; local:s(())", RECORDCONSTRAINT_X_X);
     error("declare record local:s(a) where error(); local:s(1)", FUNERR1);
 
-    // the focus is the labeled candidate record: no recursion
+    // the focus is the unlabeled candidate: coercing it to the record type recurses (qtspecs#3144)
     final String s = "declare record local:s(a as xs:integer*) where local:size(.) le 2; "
         + "declare function local:size($s as local:s) { count($s?a) }; ";
-    query(s + "local:s((1, 2))?a", "1\n2");
-    error(s + "local:s((1, 2, 3))", RECORDCONSTRAINT_X_X);
+    error(s + "local:s((1, 2))?a", BASEX_OVERFLOW);
+    error(s + "local:s((1, 2, 3))", BASEX_OVERFLOW);
     final String m = "declare record local:m(a as xs:integer*, "
         + "%fixed size := fn($m as local:m) { count($m?a) }) where . =?> size() le 2; ";
-    query(m + "local:m((1, 2)) =?> size()", 2);
-    error(m + "local:m((1, 2, 3))", RECORDCONSTRAINT_X_X);
+    // the unlabeled candidate supplies a fixed field: type error
+    error(m + "local:m((1, 2)) =?> size()", INVTYPE_X);
+    error(m + "local:m((1, 2, 3))", INVTYPE_X);
 
     // global variables
     query("declare variable $max := 2; declare record local:s(a) where ?a le $max; "
