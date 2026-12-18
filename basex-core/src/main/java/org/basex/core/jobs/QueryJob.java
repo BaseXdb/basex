@@ -397,7 +397,7 @@ public final class QueryJob extends Job implements Runnable {
         // the state is reset below, as the job may be repeated
         final JobState outcome = outcome();
         // no measurement if the job failed to start
-        if(registered) result.time += perf.nanoRuntime();
+        if(registered) result.time += perf.nanoRuntime(false);
         // an empty result is dropped, unless query information is attached to it
         if(result.value != null && result.value.isEmpty() && result.info == null)
           ctx.jobs.removeResult(id);
