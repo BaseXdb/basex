@@ -88,15 +88,17 @@ public final class RecordType extends ShapeType {
   @Override
   public XQMap build(final Value[] values, final boolean error, final QueryContext qc,
       final InputInfo ii) throws QueryException {
-    // the labeled candidate record is the focus of the integrity constraints of all base types
-    final XQMap record = XQMap.get(this, values);
-    for(final Expr constr : constraints) {
-      if(!((FItem) constr.item(qc, ii)).invoke(qc, ii, record).ebv(qc, ii)) {
-        if(error) throw RECORDCONSTRAINT_X_X.get(ii, this, record);
-        return null;
+    // the unlabeled candidate is the focus of the integrity constraints of all base types
+    if(constrained()) {
+      final XQMap candidate = XQMap.get(shape(), values);
+      for(final Expr constr : constraints) {
+        if(!((FItem) constr.item(qc, ii)).invoke(qc, ii, candidate).ebv(qc, ii)) {
+          if(error) throw RECORDCONSTRAINT_X_X.get(ii, this, candidate);
+          return null;
+        }
       }
     }
-    return record;
+    return XQMap.get(this, values);
   }
 
   /**
