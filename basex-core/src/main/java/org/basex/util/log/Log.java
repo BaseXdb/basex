@@ -116,18 +116,31 @@ public final class Log implements QueryTracer {
    */
   public void write(final Object type, final String info, final Performance perf,
       final String address, final Context ctx) {
-    write(type, info, perf, address, ctx.clientName());
+    write(type, info, perf != null ? perf.toString() : null, address, ctx.clientName());
+  }
+
+  /**
+   * Writes an entry with a measured runtime to the log file.
+   * @param type type ({@link LogType}, HTTP status code or custom string)
+   * @param info info string (can be {@code null})
+   * @param nano runtime in nanoseconds
+   * @param address address/source (can be {@code null})
+   * @param ctx database context
+   */
+  public void write(final Object type, final String info, final long nano,
+      final String address, final Context ctx) {
+    write(type, info, Performance.formatNano(nano), address, ctx.clientName());
   }
 
   /**
    * Writes an entry to the log file.
    * @param type type ({@link LogType}, HTTP status code or custom string)
    * @param info info string (can be {@code null})
-   * @param perf performance object (can be {@code null})
+   * @param runtime formatted runtime (can be {@code null})
    * @param address address/source ({@code SERVER} is written if value is {@code null})
    * @param user user ({@code admin} is written if value is {@code null})
    */
-  private synchronized void write(final Object type, final String info, final Performance perf,
+  private synchronized void write(final Object type, final String info, final String runtime,
       final String address, final String user) {
 
     if(noTargets()) return;
@@ -156,7 +169,7 @@ public final class Log implements QueryTracer {
     entry.user = user != null ? normalize(user) : UserText.ADMIN;
     entry.type = type.toString();
     entry.info = inf;
-    if(perf != null) entry.runtime = perf.toString();
+    entry.runtime = runtime;
 
     // write log entry to requested targets
     for(final LogTarget target : targets) {

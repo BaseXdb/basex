@@ -475,6 +475,15 @@ public final class JobModuleTest extends SandboxTest {
     query(_ADMIN_LOGS.args(date) + " = '" + uuid + "'", true);
   }
 
+  /** The concluding log entry includes the evaluation time. */
+  @Test public void evalLogRuntime() {
+    final String id = UUID.randomUUID().toString();
+    query(_JOB_EVAL.args("prof:sleep(200)", " ()",
+        " { 'id': '" + id + "', 'log': '" + id + "' }"));
+    query(_JOB_WAIT.args(id));
+    query("xs:double(" + logs(id) + "[@type = 'OK']/@ms) >= 200", true);
+  }
+
   /** Errors of uncached jobs are logged without the log option. */
   @Test public void evalLogError() {
     final String id = UUID.randomUUID().toString();
