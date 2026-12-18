@@ -13,7 +13,7 @@
   </parent>
 
   <properties>
-    <geotools.version>35.2</geotools.version>
+    <geotools.version>35.3</geotools.version>
   </properties>
 
   <repositories>
