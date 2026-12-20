@@ -553,6 +553,16 @@ public abstract class ADate extends ADateDur {
   }
 
   /**
+   * Returns the implicit timezone in minutes if the item has no timezone, or {@code 0}.
+   * @param qc query context (can be {@code null})
+   * @return offset
+   * @throws QueryException query exception
+   */
+  public final int implicitOffset(final QueryContext qc) throws QueryException {
+    return has(ZON) ? 0 : implicitTz(qc);
+  }
+
+  /**
    * Returns the day count since 1970-01-01.
    * @return days
    */
@@ -608,7 +618,7 @@ public abstract class ADate extends ADateDur {
    * @throws QueryException query exception
    */
   public final Instant toInstant(final QueryContext qc) throws QueryException {
-    final BigDecimal sc = toSeconds(implicitTz(qc));
+    final BigDecimal sc = toSeconds(implicitOffset(qc));
     return Instant.ofEpochSecond(sc.longValue(), nanos(sc));
   }
 

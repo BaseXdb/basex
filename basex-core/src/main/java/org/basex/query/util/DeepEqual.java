@@ -179,7 +179,7 @@ public final class DeepEqual {
    * @throws QueryException query exception
    */
   public static int hash(final Item item, final QueryContext qc) throws QueryException {
-    return item instanceof final ADate date ? date.hash(ADate.implicitTz(qc)) : hash(item, 0);
+    return item instanceof final ADate date ? date.hash(date.implicitOffset(qc)) : hash(item, 0);
   }
 
   /**
