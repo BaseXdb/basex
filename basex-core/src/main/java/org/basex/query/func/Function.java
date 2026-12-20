@@ -1520,7 +1520,7 @@ public enum Function implements AFunction {
       params(STRING_O, STRING_O), ANY_ATOMIC_TYPE_O, flag(NDT), DB_URI),
   /** XQuery function. */
   _DB_PROPERTY_MAP(DbPropertyMap::new, "property-map(database)",
-      params(STRING_O), STRING_ITEM_SEQ_MAP.seqType(), DB_URI),
+      params(STRING_O), STRING_ITEM_SEQ_MAP.seqType(), flag(NDT), DB_URI),
   /** XQuery function. */
   _DB_PUT(DbPut::new, "put(database, input, path, options?)",
       params(STRING_O, ChoiceItemType.get(NodeType.XNODE, STRING_OR_BINARY).seqType(), STRING_O,
