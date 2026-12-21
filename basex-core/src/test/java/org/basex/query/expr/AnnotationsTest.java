@@ -25,6 +25,7 @@ public final class AnnotationsTest extends SandboxTest {
     query("declare %public variable $x := 1; $x", 1);
     query("declare %private variable $x := 1; $x", 1);
     query("declare namespace a='a';declare %a:a variable $x := 1; $x", 1);
+    query("declare namespace a='a';declare %a:a() variable $x := 1; $x", 1);
     query("declare namespace a='a';declare %a:a(1) %a:b(2) variable $x:=1; $x", 1);
     query("declare namespace a='a';declare %a:a(#x) %a:b(#Q{y}z) variable $x:=1; $x", 1);
     query("declare namespace a='a';declare %a:a(# x) %a:b(# Q{y}z) variable $x:=1; $x", 1);
@@ -35,10 +36,23 @@ public final class AnnotationsTest extends SandboxTest {
     error("declare %local:x(.) variable $a := 1; $a", NUMBER_X);
   }
 
+  /** Empty argument list is equivalent to no argument list. */
+  @Test public void emptyArguments() {
+    query("deep-equal(function-annotations(%local:x fn() { 1 }), "
+        + "function-annotations(%local:x() fn() { 1 }))", true);
+    query("declare %private() function local:f() { 1 }; "
+        + "(local:f#0 instance of %private() fn(*)) and (local:f#0 instance of %private fn(*))",
+        true);
+    query("declare function local:f() { 1 }; "
+        + "(local:f#0 instance of %public() fn(*)) and (local:f#0 instance of %public fn(*))",
+        true);
+  }
+
   /** Parsing errors and conflicts. */
   @Test public void conflicts() {
-    error("declare namespace a='a';declare %a:a() variable $x:=1; $x", ANNVALUE_X);
-    error("declare namespace a='a';declare %a:a() variable $x:=1; $x", ANNVALUE_X);
+    error("declare namespace a='a';declare %a:a(1,) variable $x:=1; $x", ANNVALUE_X);
+    error("declare namespace a='a';declare %a:a(,) variable $x:=1; $x", ANNVALUE_X);
+    error("declare namespace a='a';declare %a:a(b) variable $x:=1; $x", ANNVALUE_X);
     error("declare %pfff:public variable $x := 1; $x", NOURI_X);
     error("declare %public %public variable $x := 1; $x", DUPLVARVIS);
     error("declare %public %private variable $x := 1; $x", DUPLVARVIS);

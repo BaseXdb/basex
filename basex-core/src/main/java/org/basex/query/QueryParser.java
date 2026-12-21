@@ -614,12 +614,14 @@ public class QueryParser extends InputParser {
 
         final ItemList items = new ItemList();
         if(wsConsume("(")) {
-          do {
-            final Item item = literal(true, false);
-            if(item == null) throw error(ANNVALUE_X, found());
-            items.add(item);
-          } while(wsConsume(","));
-          wsCheck(")");
+          if(!wsConsume(")")) {
+            do {
+              final Item item = literal(true, false);
+              if(item == null) throw error(ANNVALUE_X, found());
+              items.add(item);
+            } while(wsConsume(","));
+            wsCheck(")");
+          }
         }
 
         // check if annotation is a pre-defined one
