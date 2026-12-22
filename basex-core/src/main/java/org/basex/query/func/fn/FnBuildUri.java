@@ -3,6 +3,7 @@ package org.basex.query.func.fn;
 import static org.basex.util.Token.*;
 
 import org.basex.query.*;
+import org.basex.query.func.*;
 import org.basex.query.value.*;
 import org.basex.query.value.item.*;
 import org.basex.query.value.map.*;
@@ -17,7 +18,7 @@ import org.basex.util.*;
 public final class FnBuildUri extends FnParseUri {
   @Override
   public Str value(final QueryContext qc) throws QueryException {
-    final XQMap parts = toMap(arg(0), qc);
+    final XQMap parts = (XQMap) coerce(arg(0), Records.URI_STRUCTURE.get().seqType(), qc);
     final UriOptions options = toOptions(qc);
 
     final TokenBuilder uri = new TokenBuilder();

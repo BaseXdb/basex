@@ -542,6 +542,21 @@ public final class FnModuleTest extends SandboxTest {
   }
 
   /** Test method. */
+  @Test public void buildUri() {
+    final Function func = BUILD_URI;
+    query(func.args(" { 'scheme': 'http', 'host': 'a.b', 'port': 81, 'path': '/c' }"),
+        "http://a.b:81/c");
+    query(func.args(" { 'scheme': <_>http</_>, 'host': 'a.b' }"), "http://a.b");
+    query(func.args(" { 'scheme': 'http', 'host': 'a.b', 'query-parameters': { 'q': '1' } }"),
+        "http://a.b?q=1");
+    query(func.args(" jtree({ 'scheme': 'http', 'host': 'a.b' })"), "http://a.b");
+    query(func.args(" parse-uri('http://a.b/c?d=e#f')"), "http://a.b/c?d=e#f");
+    // coercion to record type
+    error(func.args(" { 'scheme': 'http', 'host': 'a.b', 'unknown': 1 }"), INVTYPE_X);
+    error(func.args(" { 'scheme': 'http', 'host': 'a.b', 'port': 'x' }"), INVTYPE_X);
+  }
+
+  /** Test method. */
   @Test public void charr() {
     final Function func = CHAR;
 
