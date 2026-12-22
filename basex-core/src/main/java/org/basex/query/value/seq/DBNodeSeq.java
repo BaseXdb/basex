@@ -11,6 +11,7 @@ import org.basex.query.*;
 import org.basex.query.CompileContext.*;
 import org.basex.query.expr.*;
 import org.basex.query.expr.path.*;
+import org.basex.query.util.list.*;
 import org.basex.query.value.*;
 import org.basex.query.value.item.*;
 import org.basex.query.value.node.*;
@@ -171,6 +172,19 @@ public class DBNodeSeq extends NativeSeq {
   public boolean equals(final Object obj) {
     return this == obj || (obj instanceof final DBNodeSeq ds ?
       data == ds.data && Arrays.equals(pres, ds.pres) : super.equals(obj));
+  }
+
+  @Override
+  public final void toXml(final QueryPlan plan) {
+    final int max = (int) Math.min(size, 5);
+    final ExprList list = new ExprList(max);
+    for(int p = 0; p < max; p++) {
+      // assign type of sequence: the kind cannot be looked up if the database is already closed
+      final DBNode node = new DBNode(data, pres[p], Data.DOC);
+      node.type = type;
+      list.add(node);
+    }
+    plan.add(plan.create(this), list.finish());
   }
 
   @Override

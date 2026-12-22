@@ -105,6 +105,35 @@ public final class QueryInfoTest extends SandboxTest {
     assertTrue(info.contains("db:get-pre"), info);
   }
 
+  /** Subsequences of database nodes are output after the database was closed. */
+  @Test public void closedDatabase() {
+    final String docs = createDocs();
+    for(final String input : new String[] { docs, "replicate(" + docs + ", 2)" }) {
+      final XQuery query = new XQuery("count(subsequence(" + input + ", 2, 5)/x)");
+      assertEquals("5", execute(query));
+      final String optimized = value(query.sections().sections(), "optimized-query");
+      assertTrue(optimized.contains("db:get-pre"), optimized);
+    }
+  }
+
+  /**
+   * Query plans with database nodes are created after the database was closed.
+   * @throws Exception exception
+   */
+  @Test public void closedDatabasePlan() throws Exception {
+    final String docs = createDocs();
+    for(final String input : new String[] { docs, "subsequence(" + docs + ", 2, 5)",
+        "subsequence(replicate(" + docs + ", 2), 2, 5)" }) {
+      try(QueryProcessor qp = new QueryProcessor(input + "[random:integer(9) >= 0]", context)) {
+        qp.optimize();
+        qp.close();
+        final String plan = qp.toXml().serialize().toString();
+        assertTrue(plan.contains("<DBNode pre=\"2\" type=\"document-node()\" size=\"1\" " +
+            "database=\"" + NAME + "\"/>"), plan);
+      }
+    }
+  }
+
   /** Adding predicates to a path does not change the original path. */
   @Test public void pathPredicates() {
     final XQuery query = new XQuery("count(<a><b/></a>/b -> .[c])");
@@ -166,6 +195,16 @@ public final class QueryInfoTest extends SandboxTest {
     } finally {
       set(MainOptions.XMLPLAN, false);
     }
+  }
+
+  /**
+   * Creates a database with ten documents that is not opened.
+   * @return query that returns the documents
+   */
+  private static String createDocs() {
+    execute(new Close());
+    query("db:create('" + NAME + "', (1 to 10) ! <x/>, (1 to 10) ! (. || '.xml'))");
+    return "db:get('" + NAME + "')";
   }
 
   /**

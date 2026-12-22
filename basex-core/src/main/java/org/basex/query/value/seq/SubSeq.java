@@ -5,6 +5,7 @@ import java.util.function.*;
 import org.basex.core.jobs.*;
 import org.basex.data.*;
 import org.basex.query.*;
+import org.basex.query.func.Function;
 import org.basex.query.value.*;
 import org.basex.query.value.item.*;
 import org.basex.query.value.type.*;
@@ -61,5 +62,31 @@ public final class SubSeq extends Seq {
   @Override
   public Value shrink(final QueryContext qc) throws QueryException {
     return rebuild(qc);
+  }
+
+  /**
+   * Checks if items must not be accessed for output, as their database may already be closed.
+   * @return result of check
+   */
+  private boolean lazy() {
+    return sub instanceof DBNodeSeq || sub instanceof SingletonSeq;
+  }
+
+  @Override
+  public void toXml(final QueryPlan plan) {
+    if(lazy()) {
+      plan.add(plan.create(this, QueryText.START, start + 1), sub);
+    } else {
+      super.toXml(plan);
+    }
+  }
+
+  @Override
+  public void toString(final QueryString qs) {
+    if(!qs.error() && lazy()) {
+      qs.function(Function.SUBSEQUENCE, sub, start + 1, size);
+    } else {
+      super.toString(qs);
+    }
   }
 }
