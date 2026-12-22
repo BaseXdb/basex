@@ -27,7 +27,7 @@ public final class DbBackups extends BackupFn {
     final StringList backups = new StringList();
     for(final String backup : name == null ? ctx.databases.backups() :
       ctx.databases.backups(name)) {
-      if(Databases.permitted(qc.user, Perm.READ, backup)) backups.add(backup);
+      if(Databases.permitted(qc.user(), Perm.READ, backup)) backups.add(backup);
     }
     return new BasicIter<FNode>(backups.size()) {
       final IOFile dbpath = ctx.soptions.dbPath();

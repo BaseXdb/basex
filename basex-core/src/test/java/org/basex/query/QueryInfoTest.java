@@ -170,8 +170,28 @@ public final class QueryInfoTest extends SandboxTest {
     assertFalse(info.contains("/b[c]"), info);
   }
 
+  /** Compile messages of cached queries are available if they are requested. */
+  @Test public void cachedMessages() {
+    try {
+      for(final boolean info : new boolean[] { false, true, false }) {
+        set(MainOptions.QUERYINFO, info);
+        XQuery xq = null;
+        // the third run is based on cached code
+        for(int r = 0; r < 3; r++) {
+          xq = new XQuery("1 + 2");
+          execute(xq);
+          assertEquals(info, xq.sections().sections().containsKey("compilation"));
+        }
+        checkCached(xq, true);
+      }
+    } finally {
+      set(MainOptions.QUERYINFO, true);
+    }
+  }
+
   /** Messages for flattened and internal expressions. */
   @Test public void internalExprs() {
+    assumeUncached();
     final XQuery query = new XQuery("declare variable $n external := <a><b/><c/></a>; "
         + "declare variable $i external := random:integer(9); "
         + "declare variable $b external := random:integer(2) = 1; "
@@ -218,6 +238,22 @@ public final class QueryInfoTest extends SandboxTest {
       assertFalse(new Set(MainOptions.XMLPLAN, "foo").run(context));
       assertFalse(new Set(MainOptions.XMLPLAN, "parsed; XQUERY 1").run(context));
       assertEquals("compiled", context.options.get(MainOptions.XMLPLAN));
+    } finally {
+      set(MainOptions.XMLPLAN, false);
+    }
+  }
+
+  /** Templates are compiled with the current options. */
+  @Test public void cachedPlans() {
+    final String query = "declare function local:f($i) { $i + 1 }; local:f(random:integer(1))";
+    try {
+      set(MainOptions.XMLPLAN, "optimized");
+      for(int r = 0; r < 3; r++) {
+        inline(false);
+        assertTrue(plan(query).contains("<StaticFuncCall"));
+        inline(true);
+        assertFalse(plan(query).contains("<StaticFuncCall"));
+      }
     } finally {
       set(MainOptions.XMLPLAN, false);
     }

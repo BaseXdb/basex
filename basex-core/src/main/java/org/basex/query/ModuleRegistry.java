@@ -34,6 +34,8 @@ public final class ModuleRegistry {
 
   /** Custom URI resolver for parsed modules (can be {@code null}). */
   public UriResolver resolver;
+  /** Module files, which are recorded before they are read (can be {@code null}). */
+  public ModuleFiles files;
   /** Indicates if the root library module is supplied as string, without location. */
   public boolean inlineModule;
 
@@ -63,6 +65,14 @@ public final class ModuleRegistry {
    */
   public void realPaths(final Map<String, String> paths) {
     realPaths = paths;
+  }
+
+  /**
+   * Returns the normalized module paths.
+   * @return normalized module paths, indexed by file path
+   */
+  Map<String, String> realPaths() {
+    return realPaths;
   }
 
   /**
@@ -179,6 +189,14 @@ public final class ModuleRegistry {
   }
 
   /**
+   * Indicates if module files have been pre-declared.
+   * @return result of check
+   */
+  boolean hasDecls() {
+    return !declared.isEmpty();
+  }
+
+  /**
    * Adopts the pre-declared module files of other modules.
    * @param modules modules
    */
@@ -193,5 +211,18 @@ public final class ModuleRegistry {
    */
   public TokenList declared(final byte[] uri) {
     return declared.get(uri);
+  }
+
+  /**
+   * Adds the entries of this registry and copies of its libraries to the specified target.
+   * @param target target registry
+   * @param cc compilation context
+   */
+  void copy(final ModuleRegistry target, final CompileContext cc) {
+    for(final byte[] path : parsed) target.parsed.put(path, parsed.get(path));
+    for(final byte[] path : libraries) target.libraries.put(path, libraries.get(path).copy(cc));
+    target.types.addAll(types);
+    for(final TypeDecl type : publicTypes.values()) target.publicType(type);
+    target.resolver = resolver;
   }
 }

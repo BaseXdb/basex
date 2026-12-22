@@ -59,6 +59,14 @@ public final class XMLResolver {
   }
 
   /**
+   * Returns the assigned resolver instance.
+   * @return resolver instance (can be {@code null})
+   */
+  public Object custom() {
+    return catalog.isEmpty() ? resolver : null;
+  }
+
+  /**
    * Indicates if this is a standard resolver.
    * @return result of check
    */

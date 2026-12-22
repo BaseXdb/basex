@@ -37,6 +37,7 @@ import org.basex.io.parse.xml.*;
 import org.basex.query.*;
 import org.basex.query.func.*;
 import org.basex.query.func.fn.*;
+import org.basex.query.scope.*;
 import org.basex.query.value.item.*;
 import org.basex.query.value.node.*;
 import org.basex.util.*;
@@ -834,7 +835,8 @@ public final class EditorView extends View {
         qc.parse(input, file.path());
         if(gui.gopts.get(GUIOptions.COMPILERT)) {
           qc.compile();
-          final QueryException ex = qc.main != null ? FnError.compileError(qc.main.expr) : null;
+          final MainModule main = qc.code.main;
+          final QueryException ex = main != null ? FnError.compileError(main.expr) : null;
           if(ex != null) throw ex;
         }
       } catch(final QueryException ex) {

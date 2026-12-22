@@ -63,7 +63,8 @@ public abstract class Docs extends DynamicFn {
       if(item.isEmpty()) return value(cc.qc);
       // target is a database or not a remote URL
       queryInput = queryInput(toToken(item, arg(0)));
-      if(queryInput == null || sc().withdb && queryInput.dbExists(cc.qc.context.soptions)) {
+      if(queryInput == null || cc.qc.option(MainOptions.WITHDB) &&
+          queryInput.dbExists(cc.qc.context.soptions)) {
         return value(cc.qc);
       }
       try {
@@ -77,9 +78,9 @@ public abstract class Docs extends DynamicFn {
 
   @Override
   public boolean accept(final ASTVisitor visitor) {
-    return visitor.lock(() -> {
+    return visitor.lock(mopts -> {
       final ArrayList<String> list = new ArrayList<>(1);
-      if(sc().withdb) {
+      if(mopts.get(MainOptions.WITHDB)) {
         // lock default collection (only collection functions can have 0 arguments)
         if(defined(0)) {
           // check if input argument is a static string
@@ -89,7 +90,7 @@ public abstract class Docs extends DynamicFn {
             queryInput = queryInput(uri);
             if(queryInput != null && queryInput.dbName != null) list.add(queryInput.dbName);
             // lock opened database if it will be favored
-            if(sc().defaultdb) list.add(Locking.COLLECTION);
+            if(mopts.get(MainOptions.DEFAULTDB)) list.add(Locking.COLLECTION);
           } else {
             // empty sequence: default collection; otherwise, enforce global lock
             list.add(arg(0).seqType().zero() ? Locking.COLLECTION : null);

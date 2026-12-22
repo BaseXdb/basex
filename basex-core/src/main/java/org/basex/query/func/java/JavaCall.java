@@ -371,7 +371,7 @@ public abstract class JavaCall extends Arr {
     // single method found: add module locks to query context
     final Method method = candidates.getFirst();
     final Lock lock = method.getAnnotation(Lock.class);
-    if(lock != null) qc.locks.add(Locking.BASEX_PREFIX + lock.value());
+    if(lock != null) qc.code.locks.add(Locking.BASEX_PREFIX + lock.value());
     return method;
   }
 

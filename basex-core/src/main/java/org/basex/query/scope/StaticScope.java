@@ -48,7 +48,7 @@ public abstract class StaticScope extends ExprInfo implements Scope {
   protected SeqType declType;
 
   /** Documentation string. */
-  private byte[] doc = Token.EMPTY;
+  protected byte[] doc = Token.EMPTY;
 
   /**
    * Constructor.
@@ -64,6 +64,21 @@ public abstract class StaticScope extends ExprInfo implements Scope {
    */
   public void doc(final String string) {
     if(string != null) doc = Token.token(string.trim());
+  }
+
+  /**
+   * Assigns a copy of the expression to a copy of this scope.
+   * @param copy copy of this scope
+   * @param cc compilation context
+   */
+  final void copyExpr(final StaticScope copy, final CompileContext cc) {
+    if(expr == null) return;
+    cc.pushScope(copy.vs);
+    try {
+      copy.expr = expr.copy(cc, new IntObjectMap<>());
+    } finally {
+      cc.removeScope();
+    }
   }
 
   /**

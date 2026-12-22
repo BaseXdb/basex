@@ -7,6 +7,7 @@ import org.basex.core.locks.*;
 import org.basex.core.users.*;
 import org.basex.data.*;
 import org.basex.io.random.*;
+import org.basex.query.*;
 import org.basex.query.util.pkg.*;
 import org.basex.query.value.seq.*;
 import org.basex.server.*;
@@ -55,6 +56,8 @@ public final class Context {
   public final Stores stores;
   /** Cache. */
   public final Caches caches;
+  /** Query cache. */
+  public final QueryCache queryCache;
 
   /** External objects (HTTP context, HTTP requests). */
   private final HashSet<Object> external;
@@ -123,6 +126,7 @@ public final class Context {
     services = ctx.services;
     stores = ctx.stores;
     caches = ctx.caches;
+    queryCache = ctx.queryCache;
     external = new HashSet<>(ctx.external);
   }
 
@@ -148,6 +152,7 @@ public final class Context {
     external = new HashSet<>();
     stores = new Stores(this);
     caches = new Caches(this);
+    queryCache = new QueryCache(soptions);
     client = null;
   }
 
@@ -192,6 +197,7 @@ public final class Context {
     closed = true;
     stores.close();
     jobs.close();
+    queryCache.clear();
     sessions.close();
     datas.close();
     log.close();
@@ -369,6 +375,16 @@ public final class Context {
       final Object detached = object instanceof final RequestScope rs ? rs.detach() : object;
       if(detached != null) ctx.external.add(detached);
     }
+    return ctx;
+  }
+
+  /**
+   * Returns a copy of this context without client, database and external objects.
+   * @return new context
+   */
+  public Context parseContext() {
+    final Context ctx = new Context(this);
+    ctx.external.clear();
     return ctx;
   }
 

@@ -67,7 +67,8 @@ public final class StaticFuncs extends ExprInfo implements Iterable<StaticFunc> 
       final Expr expr, final AnnList anns, final String doc, final VarScope vs,
       final InputInfo info, final SeqType castType) throws QueryException {
 
-    final StaticFunc sf = new StaticFunc(name, params, expr, anns, vs, info, doc, castType);
+    final StaticFunc sf = new StaticFunc(name, params.seqType(), params.vars(), params.defaults(),
+        expr, anns, vs, info, doc, castType);
     final StaticFunc dupl = get(sc, name, sf.min, sf.arity(), false);
     // a private function only clashes with public functions of other modules if they are imported
     if(dupl != null && (dupl.sc == sc || !anns.contains(Annotation.PRIVATE) ||
@@ -189,6 +190,13 @@ public final class StaticFuncs extends ExprInfo implements Iterable<StaticFunc> 
    */
   public void checkMemo() throws QueryException {
     for(final StaticFunc func : this) func.checkMemo();
+  }
+
+  /**
+   * Resets the compiled default expressions of all functions.
+   */
+  public void resetDefaults() {
+    for(final StaticFunc func : this) func.resetDefaults();
   }
 
   /**
@@ -403,6 +411,15 @@ public final class StaticFuncs extends ExprInfo implements Iterable<StaticFunc> 
     return WHICHFUNC_X.get(info, similar(name, similar, qnm ->
       qname.hasPrefix() && Token.eq(qnm.uri(), uri) ? qname.withLocal(qnm.local()) :
       qnm.prefixString(FN_URI)));
+  }
+
+  /**
+   * Adds the copies of all functions to the specified target.
+   * @param target target functions
+   * @param cc compilation context
+   */
+  public void copy(final StaticFuncs target, final CompileContext cc) {
+    cc.decls(funcsByModule, target.funcsByModule);
   }
 
   @Override

@@ -7,6 +7,7 @@ import java.util.*;
 import org.basex.query.*;
 import org.basex.query.ann.*;
 import org.basex.query.expr.*;
+import org.basex.query.scope.*;
 import org.basex.query.util.hash.*;
 import org.basex.query.util.list.*;
 import org.basex.query.value.*;
@@ -34,8 +35,10 @@ public final class Variables extends ExprInfo implements Iterable<StaticVar> {
   /** Variables grouped by module URI, then by QName (private variables may share names). */
   private final TokenObjectMap<QNmMap<ArrayList<StaticVar>>> varsByModule =
       new TokenObjectMap<>();
-  /** Variables with the initializing expressions of record fields. */
-  private final ArrayList<StaticVar> fields = new ArrayList<>();
+  /** Variables of record field initializers, indexed by the declared variables. */
+  private final LinkedHashMap<StaticVar, StaticVar> fields = new LinkedHashMap<>();
+  /** Copies of record field variables of other queries, indexed by the declared variables. */
+  private final IdentityHashMap<StaticVar, StaticVar> adopted = new IdentityHashMap<>();
 
   /**
    * Declares a new static variable in a given module.
@@ -87,7 +90,7 @@ public final class Variables extends ExprInfo implements Iterable<StaticVar> {
    */
   public Expr declareField(final Var var, final Expr expr, final VarScope vs) {
     final StaticVar sv = new StaticVar(var, expr, AnnList.EMPTY, false, vs, "", true);
-    fields.add(sv);
+    fields.put(sv, sv);
     final StaticVarRef ref = new StaticVarRef(var.info, var.name);
     ref.init(sv);
     return ref;
@@ -102,12 +105,91 @@ public final class Variables extends ExprInfo implements Iterable<StaticVar> {
   }
 
   /**
+   * Adds the record field variables to the specified collection.
+   * @param list collection
+   */
+  public void addFields(final Collection<? super StaticVar> list) {
+    list.addAll(fields.values());
+  }
+
+  /**
+   * Returns the variable of this query that replaces a declared field variable.
+   * @param var variable
+   * @return replacing variable, or {@code null} if the variable was not declared by this query
+   */
+  public StaticVar field(final StaticVar var) {
+    if(!var.field) return null;
+    final StaticVar sv = fields.get(var);
+    return sv != null ? sv : adopted.get(var);
+  }
+
+  /**
+   * Returns the replacement of a declared field variable, or the variable itself.
+   * @param var variable
+   * @return replacing or supplied variable
+   */
+  public StaticVar mapped(final StaticVar var) {
+    final StaticVar sv = field(var);
+    return sv != null ? sv : var;
+  }
+
+  /**
+   * Returns the variable of a query or its parent queries that replaces a declared field variable.
+   * @param var variable
+   * @param qc query context
+   * @return replacing variable (can be {@code null})
+   */
+  static StaticVar findField(final StaticVar var, final QueryContext qc) {
+    for(QueryContext context = qc; context != null; context = context.parent) {
+      final StaticVar sv = context.vars.field(var);
+      if(sv != null) return sv;
+    }
+    return null;
+  }
+
+  /**
+   * Returns the compiled variable that replaces a declared field variable.
+   * @param var variable
+   * @param qc query context
+   * @return replacing variable
+   * @throws QueryException query exception
+   */
+  StaticVar compiled(final StaticVar var, final QueryContext qc) throws QueryException {
+    final Map<StaticVar, StaticVar> evaluated = qc.globals.fields;
+    StaticVar sv = findField(var, qc);
+    if(sv != null) {
+      // functions with this type may be returned to the parent query
+      if(qc.parent != null && sv != var) evaluated.put(var, sv);
+      return sv;
+    }
+    // variable has already been compiled by another query
+    if(var.compiled()) return var;
+    sv = evaluated.get(var);
+    if(sv != null) return sv;
+
+    // record type of another query: register copy before compilation, as it may refer to itself
+    sv = QueryCode.copy(var, qc);
+    adopted.put(var, sv);
+    try {
+      sv.compile(new CompileContext(qc, true));
+    } catch(final QueryException | RuntimeException | Error ex) {
+      // permissions may have been denied: incompletely compiled code must not be evaluated
+      adopted.remove(var);
+      throw ex;
+    }
+    final StaticVar old = evaluated.putIfAbsent(var, sv);
+    if(old == null) return sv;
+    adopted.put(var, old);
+    return old;
+  }
+
+  /**
    * Ensures that none of the variable expressions is updating.
    * @throws QueryException query exception
    */
   public void checkUp() throws QueryException {
     for(final StaticVar var : this) var.checkUp();
-    for(final StaticVar var : fields) var.checkUp();
+    for(final StaticVar var : fields.values()) var.checkUp();
   }
 
   /**
@@ -159,7 +241,7 @@ public final class Variables extends ExprInfo implements Iterable<StaticVar> {
    * @throws QueryException query exception
    */
   public void compileFields(final CompileContext cc) throws QueryException {
-    for(final StaticVar var : fields) var.compile(cc);
+    for(final StaticVar var : fields.values()) var.compile(cc);
   }
 
   /**
@@ -250,6 +332,25 @@ public final class Variables extends ExprInfo implements Iterable<StaticVar> {
         }
       }
     }
+  }
+
+  /**
+   * Adds the copies of all variables and the record field variables to the specified target.
+   * @param target target variables
+   * @param cc compilation context
+   */
+  public void copy(final Variables target, final CompileContext cc) {
+    cc.decls(varsByModule, target.varsByModule);
+    // record types keep referencing the declared field variables
+    fields.forEach((declared, sv) -> target.fields.put(declared, cc.decl(sv)));
+  }
+
+  /**
+   * Indexes the copies of the record field variables by the declared variables they replace.
+   * @param decls map with copied declarations
+   */
+  public void mapFields(final Map<StaticDecl, StaticDecl> decls) {
+    fields.forEach((declared, sv) -> decls.put(declared, decls.get(sv)));
   }
 
   @Override

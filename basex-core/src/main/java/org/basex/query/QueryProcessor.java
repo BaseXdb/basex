@@ -68,7 +68,7 @@ public final class QueryProcessor extends Job implements Closeable {
     qc = pushJob(new QueryContext(ctx, null, info));
     if(options != null) qc.optionsState(options);
     if(perm != null) {
-      qc.user = new User(qc.user, perm);
+      qc.user(new User(qc.user(), perm));
       qc.maxPerm = perm;
     }
     sc = new StaticContext(qc);
@@ -76,13 +76,13 @@ public final class QueryProcessor extends Job implements Closeable {
   }
 
   /**
-   * Parses the query.
+   * Copies the code of a cached query, or parses the query.
    * @throws QueryException query exception
    */
   public void parse() throws QueryException {
     if(parsed) return;
     try {
-      qc.parseMain(query, null, sc);
+      qc.parseCached(query, sc);
     } finally {
       parsed = true;
       updating = qc.updating;
@@ -175,7 +175,7 @@ public final class QueryProcessor extends Job implements Closeable {
    */
   public QueryProcessor variable(final String name, final Object value, final String type)
       throws QueryException {
-    qc.bind(name, value, type, sc);
+    qc.bind(name, value, type, mainSc());
     return this;
   }
 
@@ -198,7 +198,7 @@ public final class QueryProcessor extends Job implements Closeable {
    * @throws QueryException query exception
    */
   public QueryProcessor context(final Object value, final String type) throws QueryException {
-    qc.bind(null, value, type, sc);
+    qc.bind(null, value, type, mainSc());
     return this;
   }
 
@@ -238,10 +238,18 @@ public final class QueryProcessor extends Job implements Closeable {
   public Serializer serializer(final OutputStream os) throws IOException, QueryException {
     compile();
     try {
-      return Serializer.get(os, qc.parameters()).sc(sc);
+      return Serializer.get(os, qc.parameters()).sc(mainSc());
     } catch(final QueryIOException ex) {
       throw ex.getCause();
     }
+  }
+
+  /**
+   * Returns the static context of the main module, which differs from {@link #sc} for cached code.
+   * @return static context
+   */
+  StaticContext mainSc() {
+    return qc.code.main != null ? qc.code.main.sc : sc;
   }
 
   /**

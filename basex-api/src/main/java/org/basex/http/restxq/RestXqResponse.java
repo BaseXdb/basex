@@ -54,7 +54,7 @@ public final class RestXqResponse extends WebResponse {
   protected Expr[] init(final WebFunction function, final Object data)
       throws QueryException, IOException {
 
-    qc = function.module.qc(ctx);
+    qc = function.module.qc(ctx, function.function);
     qc.jc().type(RESTXQ);
     qc.jc().listed = true;
     ctx.setExternal(conn.requestCtx);

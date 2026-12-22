@@ -14,6 +14,7 @@ import java.util.stream.*;
 import org.basex.*;
 import org.basex.api.client.*;
 import org.basex.core.cmd.Set;
+import org.basex.core.cmd.XQuery;
 import org.basex.core.jobs.*;
 import org.basex.core.users.*;
 import org.basex.io.*;
@@ -28,6 +29,7 @@ import org.basex.query.value.seq.*;
 import org.basex.util.*;
 import org.basex.util.list.*;
 import org.basex.util.options.*;
+import org.junit.jupiter.api.Assumptions;
 
 /**
  * If this class is extended, tests will be run in a sandbox.
@@ -45,6 +47,8 @@ public abstract class Sandbox {
   protected static final int STOP_PORT = 9864;
   /** HTTP port. */
   protected static final int HTTP_PORT = 9865;
+  /** Flag for running all queries with cached code. */
+  private static final boolean CACHED = Boolean.getBoolean(Prop.DBPREFIX + "test.cached");
   /** Concurrent client logins (the server limits the pending logins per address). */
   private static final Semaphore LOGINS = new Semaphore(BaseXServer.PENDING / 2);
 
@@ -76,6 +80,13 @@ public abstract class Sandbox {
       Util.stack(ex);
       return fail(ex);
     }
+  }
+
+  /**
+   * Skips a test that examines uncached queries if all queries are run with cached code.
+   */
+  protected static void assumeUncached() {
+    Assumptions.assumeFalse(CACHED, "queries are cached");
   }
 
   /**
@@ -303,7 +314,8 @@ public abstract class Sandbox {
         final FNode doc = FDoc.build().node(plan).finish();
         try(QueryProcessor qp2 = new QueryProcessor(test, context).context(doc)) {
           if(qp2.value() != Bln.TRUE) fail(Prop.NL + "QUERY: " + query + Prop.NL +
-              "OPTIMIZED: " + qp.qc.main + Prop.NL + "TEST: " + test + Prop.NL + serialize(plan));
+              "OPTIMIZED: " + qp.qc.code.main + Prop.NL + "TEST: " + test + Prop.NL +
+              serialize(plan));
         }
       }
     } catch(final QueryException | QueryIOException ex) {
@@ -540,6 +552,16 @@ public abstract class Sandbox {
   }
 
   /**
+   * Checks if the code of an executed query was copied from a cached template.
+   * @param query executed query
+   * @param cached expected result
+   */
+  protected static void checkCached(final XQuery query, final boolean cached) {
+    final QueryInfo.Section result = query.sections().sections().get(QueryInfo.RESULT);
+    assertTrue(result.entries().contains(new QueryInfo.Entry("cached", String.valueOf(cached))));
+  }
+
+  /**
    * Writes a test file.
    * @param file file
    * @param data data to write
@@ -599,6 +621,7 @@ public abstract class Sandbox {
     Prop.put(StaticOptions.REPOPATH, path + "/repo");
     Prop.put(StaticOptions.SERVERPORT, Integer.toString(DB_PORT));
     context = new Context();
+    context.queryCache.forced = CACHED;
 
     // disable loop unrolling and function inlining
     context.options.set(MainOptions.UNROLLLIMIT, 0);

@@ -34,6 +34,17 @@ public class MainModule extends AModule {
     this.vs = vs;
   }
 
+  /**
+   * Creates a copy of this module.
+   * @param cc compilation context
+   * @return copy
+   */
+  public MainModule copy(final CompileContext cc) {
+    final MainModule mm = new MainModule(null, new VarScope(), sc);
+    copyExpr(mm, cc);
+    return mm;
+  }
+
   @Override
   public Expr compile(final CompileContext cc) throws QueryException {
     cc.pushScope(vs);
@@ -172,8 +183,7 @@ public class MainModule extends AModule {
       }
 
       @Override
-      public boolean staticFuncCall(final StaticFuncCall call) {
-        final StaticFunc func = call.func();
+      public boolean staticFunc(final StaticFunc func) {
         if(func != null && visited.add(func)) {
           func.visit(this);
           decls.add(func);

@@ -57,7 +57,7 @@ final class ClassLoaderCache {
     return CACHE.compute(keys, (k, v) -> {
       if(v != null) {
         if(Arrays.equals(v.stamps, stamps) && v.loader.deps.equals(deps)) {
-          v.refs.incrementAndGet();
+          v.retain();
           return v;
         }
         v.invalidate();
@@ -184,10 +184,26 @@ final class ClassLoaderCache {
     }
 
     /**
+     * Adds a reference to this loader.
+     */
+    void retain() {
+      refs.incrementAndGet();
+    }
+
+    /**
      * Releases this Loader after use, but keeps it cached.
      */
     void release() {
       if(refs.decrementAndGet() == 0 && stale) close();
+    }
+
+    /**
+     * Adds the files of this loader and its dependencies to the specified list.
+     * @param files list of files
+     */
+    void files(final List<IOFile> files) {
+      for(final URL url : loader.getURLs()) files.add((IOFile) IO.get(url.toString()));
+      for(final Loader dep : loader.deps) dep.files(files);
     }
 
     /**

@@ -52,13 +52,14 @@ public abstract class CNode extends Arr {
   }
 
   /**
-   * Assigns the type and the nested flag of this constructor to the specified copy.
+   * Assigns the type and the flags of this constructor to the specified copy.
    * @param <T> constructor type
    * @param copy copied constructor
    * @return specified copy
    */
   final <T extends CNode> T copyNode(final T copy) {
     copy.nested = nested;
+    copy.skipCopy = skipCopy;
     return copyType(copy);
   }
 

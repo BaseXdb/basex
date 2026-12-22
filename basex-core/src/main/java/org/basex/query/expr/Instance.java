@@ -111,8 +111,9 @@ public final class Instance extends Single {
     if(expr instanceof ContextValue && expr.seqType().type instanceof final NodeType it &&
         it.kind() != Kind.NODE && seqType.type instanceof final NodeType nt) {
       // E[. instance of element(a)] → E[self::a]
-      final Test test = nt.test;
-      final Expr step = Step.self(cc, null, info, test != null ? test : NodeTest.get(nt.kind()));
+      // tests of types are shared: steps may assign references to databases
+      final Test test = nt.test != null ? nt.test.copy() : NodeTest.get(nt.kind());
+      final Expr step = Step.self(cc, null, info, test);
       return step != Empty.VALUE ? Path.get(cc, info, null, step) : Bln.FALSE;
     }
     return this;

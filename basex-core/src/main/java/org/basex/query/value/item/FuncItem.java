@@ -107,6 +107,13 @@ public final class FuncItem extends FItem implements Scope {
   }
 
   @Override
+  public Value copy(final CompileContext cc, final IntObjectMap<Var> vm) {
+    // templates have no function items, as their bodies may refer to declarations
+    if(cc.decls != null) throw Util.notExpected(this);
+    return this;
+  }
+
+  @Override
   public int arity() {
     return params.length;
   }

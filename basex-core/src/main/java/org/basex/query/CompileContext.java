@@ -15,6 +15,7 @@ import org.basex.query.func.Function;
 import org.basex.query.func.fn.*;
 import org.basex.query.scope.*;
 import org.basex.query.util.*;
+import org.basex.query.util.hash.*;
 import org.basex.query.util.list.*;
 import org.basex.query.value.*;
 import org.basex.query.value.item.*;
@@ -180,6 +181,18 @@ public final class CompileContext {
 
   /** Limit for the size of sequences that are pre-evaluated. */
   public static final int MAX_PREEVAL = 1 << 18;
+  /** Visitor that rejects values with function items. */
+  private static final ASTVisitor NO_FUNCITEMS = new ASTVisitor() {
+    @Override
+    public boolean value(final Value value) {
+      return funcItems(value);
+    }
+
+    @Override
+    public boolean funcItem(final FuncItem func) {
+      return false;
+    }
+  };
 
   /** Query context. */
   public final QueryContext qc;
@@ -193,6 +206,10 @@ public final class CompileContext {
   Map<StaticFunc, ArrayList<StaticFuncCall>> calls;
   /** Full-text options of the currently compiled full-text selection (can be {@code null}). */
   public FTOpt ftOpt;
+  /** Copies of static declarations, indexed by their originals (can be {@code null}). */
+  public Map<StaticDecl, StaticDecl> decls;
+  /** Default expressions that are currently compiled. */
+  public final Set<Expr> defaults = Collections.newSetFromMap(new IdentityHashMap<>());
   /** Number of optimizations while an expression is narrowed ({@code -1}: none is narrowed). */
   private int narrowed = -1;
 
@@ -209,6 +226,55 @@ public final class CompileContext {
   public CompileContext(final QueryContext qc, final boolean dynamic) {
     this.qc = qc;
     this.dynamic = dynamic;
+  }
+
+  /**
+   * Returns the copy of a static declaration, or the declaration itself if it was not copied.
+   * @param <T> declaration type
+   * @param decl static declaration (can be {@code null})
+   * @return declaration (can be {@code null})
+   */
+  @SuppressWarnings("unchecked")
+  public <T extends StaticDecl> T decl(final T decl) {
+    // if no code is copied, declared field variables are replaced by those of the query
+    final StaticDecl copy = decls != null ? decls.get(decl) :
+      decl instanceof final StaticVar sv ? qc.vars.field(sv) : null;
+    return copy != null ? (T) copy : decl;
+  }
+
+  /**
+   * Returns a list with the copies of static declarations, skipping declarations without copy.
+   * @param <T> declaration type
+   * @param list static declarations
+   * @return new list
+   */
+  @SuppressWarnings("unchecked")
+  public <T extends StaticDecl> ArrayList<T> decls(final ArrayList<T> list) {
+    final ArrayList<T> copy = new ArrayList<>(list.size());
+    for(final T decl : list) {
+      // declarations that are not reachable have no copy
+      final StaticDecl dc = decls.get(decl);
+      if(dc != null) copy.add((T) dc);
+    }
+    return copy;
+  }
+
+  /**
+   * Adds the copies of static declarations, grouped by module URI and name, to a target map.
+   * @param <T> declaration type
+   * @param source declarations
+   * @param target target map
+   */
+  public <T extends StaticDecl> void decls(final TokenObjectMap<QNmMap<ArrayList<T>>> source,
+      final TokenObjectMap<QNmMap<ArrayList<T>>> target) {
+    for(final byte[] uri : source) {
+      final QNmMap<ArrayList<T>> byName = source.get(uri), copies = new QNmMap<>();
+      for(final QNm name : byName) {
+        final ArrayList<T> list = decls(byName.get(name));
+        if(!list.isEmpty()) copies.put(name, list);
+      }
+      target.put(uri, copies);
+    }
   }
 
   /**
@@ -333,12 +399,35 @@ public final class CompileContext {
    * @return result of check
    */
   public boolean evaluable(final SeqType st) {
-    if(st == null || dynamicContext() || !qc.vars.fields()) return true;
+    if(st == null) return true;
+    // templates: function items are created by each query
+    if(qc.generic && hasFuncs(st.type, Collections.newSetFromMap(new IdentityHashMap<>())))
+      return false;
+    if(!qc.vars.fields() || dynamicContext()) return true;
     // record initializers and constraints may access databases, which are not locked yet
     for(final Expr init : RecordType.inits(st.type)) {
-      if(!(init instanceof final StaticVarRef ref && ref.constant())) return false;
+      if(!(init instanceof final StaticVarRef ref && ref.constant(qc))) return false;
     }
     return true;
+  }
+
+  /**
+   * Indicates if the specified type is or contains a function type.
+   * @param type type
+   * @param visited visited record types
+   * @return result of check
+   */
+  private static boolean hasFuncs(final Type type, final Set<Type> visited) {
+    final Type tp = type.deref();
+    return switch(tp) {
+      case final ChoiceItemType cit -> Checks.any(cit.types, t -> hasFuncs(t, visited));
+      // record types may be recursive
+      case final ShapeType st -> visited.add(st) &&
+        Checks.any(st.fields().values(), f -> hasFuncs(f.seqType().type, visited));
+      case final MapType mt -> hasFuncs(mt.valueType().type, visited);
+      case final ArrayType at -> hasFuncs(at.memberType().type, visited);
+      default -> tp instanceof FuncType;
+    };
   }
 
   /**
@@ -459,14 +548,28 @@ public final class CompileContext {
     Expr result;
     try {
       result = expr.value(qc);
+      // templates: bodies of function items may refer to declarations, which will be copied
+      if(qc.generic && !result.accept(NO_FUNCITEMS)) result = expr;
     } catch(final QueryException ex) {
       result = FnError.get(ex);
     } catch(final StackOverflowError | ArraySizeException ex) {
-      result = FnError.get(QueryError.limitError(ex, expr.info()));
+      // templates: the available stack size depends on the query
+      result = qc.generic ? expr : FnError.get(QueryError.limitError(ex, expr.info()));
+    } catch(final Deferred ignore) {
+      result = expr;
+    } finally {
+      // discard caches of the evaluated expression
+      qc.exprCaches.remove(expr);
     }
-    // discard caches of the evaluated expression
-    qc.exprCaches.remove(expr);
     return replaceWith(expr, result, result instanceof Value);
+  }
+
+  /** Raised if an expression of a template cannot be pre-evaluated, but only by each query. */
+  public static final class Deferred extends RuntimeException {
+    /** Constructor. */
+    Deferred() {
+      super(null, null, false, false);
+    }
   }
 
   /**
@@ -545,6 +648,7 @@ public final class CompileContext {
     } catch(final QueryException ex) {
       qe = ex;
     } catch(final StackOverflowError | ArraySizeException ex) {
+      qc.checkGeneric();
       qe = QueryError.limitError(ex, expr.info());
     }
     // replace original expression with error
@@ -605,7 +709,7 @@ public final class CompileContext {
    */
   public ExprList unroll(final Expr expr, final boolean single) {
     final Consumer<ExprList> add;
-    final long size = expr.size(), limit = qc.options().get(MainOptions.UNROLLLIMIT);
+    final long size = expr.size(), limit = qc.option(MainOptions.UNROLLLIMIT);
     if(single && size == 1) {
       // expression yielding single item: <a/>
       add = exprs -> exprs.add(expr);
@@ -665,7 +769,7 @@ public final class CompileContext {
     } else if(anns.contains(Annotation._BASEX_LOCK)) {
       limit = 0;
     } else {
-      limit = qc.options().get(MainOptions.INLINELIMIT);
+      limit = qc.option(MainOptions.INLINELIMIT);
       if(unlimited && limit > 0) return true;
     }
     return limit > 0 && expr.exprSize() < limit;

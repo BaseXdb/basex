@@ -30,8 +30,10 @@ public abstract class WebFunction implements Comparable<WebFunction> {
   /** Single template pattern. */
   private static final Pattern TEMPLATE = Pattern.compile("\\s*\\{\\s*\\$(.+?)\\s*}\\s*");
 
-  /** User-defined function. */
+  /** Declaration of the user-defined function (without body). */
   public final StaticFunc function;
+  /** Return type of the function. */
+  public final SeqType seqType;
   /** Web module (only required if used as function template). */
   public final WebModule module;
   /** Serialization parameters. */
@@ -54,7 +56,8 @@ public abstract class WebFunction implements Comparable<WebFunction> {
    */
   protected WebFunction(final StaticFunc function, final WebModule module, final QueryContext qc)
       throws QueryException {
-    this.function = function;
+    this.function = function.copyDecl(new CompileContext(qc, false));
+    seqType = function.seqType();
     this.module = module;
     sopts = qc.parameters();
   }

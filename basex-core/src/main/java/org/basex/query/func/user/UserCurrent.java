@@ -12,6 +12,6 @@ import org.basex.query.value.item.*;
 public final class UserCurrent extends UserFn {
   @Override
   public Str value(final QueryContext qc) {
-    return Str.get(qc.user.name());
+    return Str.get(qc.user().name());
   }
 }

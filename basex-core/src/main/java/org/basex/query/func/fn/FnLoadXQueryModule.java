@@ -109,10 +109,7 @@ public final class FnLoadXQueryModule extends StandardFunc {
     mqc.modules.declare(qc.modules);
     int nParsed = 0;
     final Value ctx = contextValue(opt);
-    if(ctx != null) {
-      mqc.contextValue = new ContextScope(ctx, mqc.contextType, new VarScope(), sc(), null, null);
-      mqc.finalContext = true;
-    }
+    if(ctx != null) mqc.code.bindCtx(ctx, sc());
     for(final IO src : srcs) {
       // skip modules that were imported by a previously loaded module
       final byte[] parsed = mqc.modules.uri(mqc.modules.path(src));
@@ -137,11 +134,11 @@ public final class FnLoadXQueryModule extends StandardFunc {
         throw ex.error() != INVTYPE_X ? ex : MODULE_PARAMETER_TYPE_X_X.get(info, modUri,
             ex.getLocalizedMessage()).cause(ex);
       }
-      if(ctx != null && lib.sc.contextType != null && !lib.sc.contextType.instance(ctx)) {
+      if(ctx != null && lib.sc.ctxType != null && !lib.sc.ctxType.instance(ctx)) {
         throw MODULE_CONTEXT_TYPE_X_X.get(info, modUri, ctx.seqType());
       }
       mqc.compile(true);
-      if(mqc.main != null) throw MODULE_FOUND_MAIN_X.get(info, modUri);
+      if(mqc.code.main != null) throw MODULE_FOUND_MAIN_X.get(info, modUri);
       final byte[] uri = mqc.modules.uri(nParsed + 1);
       if(!Token.eq(modUri, uri)) {
         final String path = src.path();
@@ -156,7 +153,7 @@ public final class FnLoadXQueryModule extends StandardFunc {
     for(final StaticVar var : mqc.vars) var.global = global;
 
     final QNmMap<Map<Integer, Expr>> funcs = new QNmMap<>();
-    for(final StaticFunc sf : mqc.functions) {
+    for(final StaticFunc sf : mqc.funcs) {
       if(sf.updating()) mqc.updating();
       if(!sf.anns.contains(Annotation.PRIVATE) && Token.eq(sf.name.uri(), modUri)) {
         for(int a = sf.minItemArity(); a <= sf.arity(); a++) {

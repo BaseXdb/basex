@@ -106,7 +106,7 @@ public final class Functions {
     }
 
     // constructor function for a named item type: cast with the static context of the call
-    final StaticFunc sf = qc.functions.get(fb.info.sc(), name, fb.arity, fb.runtime);
+    final StaticFunc sf = qc.funcs.get(fb.info.sc(), name, fb.arity, fb.runtime);
     if(sf != null && sf.castType != null) return constructorCall(sf.castType, name, fb, false);
 
     // user-defined function
@@ -213,7 +213,7 @@ public final class Functions {
     }
 
     // user-defined function
-    final StaticFunc sf = qc.functions.get(info.sc(), name, arity, runtime);
+    final StaticFunc sf = qc.funcs.get(info.sc(), name, arity, runtime);
     if(sf != null) {
       // function lookup: no function item is returned if a required parameter follows the arity
       if(runtime && call == null && arity < sf.minItemArity()) return null;
@@ -231,7 +231,7 @@ public final class Functions {
     }
     if(runtime) return null;
 
-    throw qc.functions.unknownFunctionError(name, arity, true, info);
+    throw qc.funcs.unknownFunctionError(name, arity, true, info);
   }
 
   /**
@@ -252,9 +252,9 @@ public final class Functions {
     // explicitly declared default function namespace: no search for no-namespace functions
     final byte[] ns = sc.funcNS;
     if(ns != null) return ns.length == 0 ? name : new QNm(name.local(), ns);
-    if(qc.functions.get(sc, name, arity, false) != null) return name;
+    if(qc.funcs.get(sc, name, arity, false) != null) return name;
     final QNm dflt = new QNm(name.local(), FN_URI);
-    return builtIn(dflt) == null && qc.functions.exists(sc, name) ? name : dflt;
+    return builtIn(dflt) == null && qc.funcs.exists(sc, name) ? name : dflt;
   }
 
   /**
@@ -358,10 +358,10 @@ public final class Functions {
   private static StaticFuncCall staticCall(final QNm name, final Expr[] args,
       final FuncBuilder fb, final QueryContext qc) throws QueryException {
 
-    if(NSGlobal.reserved(name.uri())) throw qc.functions.similarError(name, fb.info);
+    if(NSGlobal.reserved(name.uri())) throw qc.funcs.similarError(name, fb.info);
 
     final StaticFuncCall call = new StaticFuncCall(name, args, fb.keywords, fb.info);
-    qc.functions.setFunc(call, fb.runtime, qc);
+    qc.funcs.setFunc(call, fb.runtime, qc);
     return call;
   }
 

@@ -21,7 +21,7 @@ public final class FnPartialApply extends StandardFunc {
   @Override
   protected Expr opt(final CompileContext cc) throws QueryException {
     // pre-evaluate if arguments are values: the resulting function call can be inlined
-    return values(false, cc) ? value(cc.qc, cc) : this;
+    return !cc.qc.generic && values(false, cc) ? value(cc.qc, cc) : this;
   }
 
   @Override

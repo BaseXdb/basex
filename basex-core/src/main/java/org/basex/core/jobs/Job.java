@@ -165,6 +165,15 @@ public abstract class Job {
   }
 
   /**
+   * Removes the specified child job and assigns it a job context of its own.
+   * @param job child job to remove
+   */
+  public final void detachJob(final Job job) {
+    popJob(job);
+    job.jobContext(new JobContext(job));
+  }
+
+  /**
    * Stops a job or sub job.
    */
   public final void stop() {

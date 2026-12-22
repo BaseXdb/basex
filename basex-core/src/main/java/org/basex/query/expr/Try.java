@@ -150,6 +150,7 @@ public final class Try extends Single {
       } catch(final QueryException ex) {
         error = ex;
       } catch(final StackOverflowError | ArraySizeException ex) {
+        qc.checkGeneric();
         // the stack has been unwound to this expression, so the catch clause has room to run
         error = limitError(ex, info);
       } finally {
@@ -226,6 +227,7 @@ public final class Try extends Single {
     } catch(final QueryException ex) {
       inlined = FnError.get(ex);
     } catch(final StackOverflowError | ArraySizeException ex) {
+      ic.cc.qc.checkGeneric();
       inlined = FnError.get(limitError(ex, info));
     }
     if(inlined != null) expr = inlined;

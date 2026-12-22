@@ -29,6 +29,8 @@ public final class GlobalValues {
 
   /** States of the variables that have been requested. */
   private final ConcurrentHashMap<StaticVar, Global> globals = new ConcurrentHashMap<>();
+  /** Evaluated record field variables of nested queries, indexed by the declared variables. */
+  final ConcurrentHashMap<StaticVar, StaticVar> fields = new ConcurrentHashMap<>();
   /** Variables that contexts are waiting for. */
   private final IdentityHashMap<QueryContext, StaticVar> waiting = new IdentityHashMap<>();
 

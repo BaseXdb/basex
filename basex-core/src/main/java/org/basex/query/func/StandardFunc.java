@@ -83,7 +83,22 @@ public abstract class StandardFunc extends Arr {
 
   @Override
   public final Expr optimize(final CompileContext cc) throws QueryException {
-    checkPerm(cc.qc);
+    try {
+      checkPerm(cc.qc);
+      return optimized(cc);
+    } catch(final CompileContext.Deferred ignore) {
+      // templates: functions that depend on the query are checked and optimized per query
+      return this;
+    }
+  }
+
+  /**
+   * Optimizes the function.
+   * @param cc compilation context
+   * @return optimized or original expression
+   * @throws QueryException query exception
+   */
+  private Expr optimized(final CompileContext cc) throws QueryException {
     simplifyArgs(cc);
     // parse constant options, check keys and constant values of others
     final Supplier<? extends Options> options = definition.options;
@@ -261,7 +276,11 @@ public abstract class StandardFunc extends Arr {
   private boolean ndtArgs() {
     final int hof = hofOffsets(), al = args().length;
     for(int a = 0; a < al; a++) {
-      if((hof & 1 << a) != 0 && (!(arg(a) instanceof final FuncItem fi) || fi.ndt())) return true;
+      if((hof & 1 << a) != 0 && switch(arg(a)) {
+        case final FuncItem fi -> fi.ndt();
+        case final Closure closure -> closure.has(Flag.NDT);
+        default -> true;
+      }) return true;
     }
     return false;
   }
@@ -1275,7 +1294,7 @@ public abstract class StandardFunc extends Arr {
    */
   protected final boolean dataLock(final Expr expr, final boolean backup, final boolean write,
       final ASTVisitor visitor) {
-    return visitor.lock(() -> {
+    return visitor.lock(mopts -> {
       final ArrayList<String> list = new ArrayList<>(1);
       String name = dbName(expr);
       if(name != null && backup) {
@@ -1297,7 +1316,7 @@ public abstract class StandardFunc extends Arr {
    */
   protected final boolean backupLock(final Expr expr, final boolean write,
       final ASTVisitor visitor) {
-    return visitor.lock(() -> {
+    return visitor.lock(mopts -> {
       final ArrayList<String> list = new ArrayList<>(1);
       final String name = dbName(expr), db = name == null ? null : Databases.name(name);
       list.add(db == null || db.isEmpty() ? null : Locking.backup(db));

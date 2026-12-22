@@ -7,7 +7,6 @@ import javax.xml.catalog.*;
 import javax.xml.transform.*;
 import javax.xml.transform.sax.*;
 
-import org.basex.core.*;
 import org.basex.core.users.*;
 import org.basex.io.*;
 import org.basex.query.func.*;
@@ -41,10 +40,6 @@ public final class StaticContext {
   public final NSContext ns = new NSContext();
   /** Full-text options of the prolog (can be {@code null}). */
   private FTOpt ftOpt;
-  /** Look up documents in databases. */
-  public final boolean withdb;
-  /** Favor the opened database when looking up documents. */
-  public final boolean defaultdb;
   /** Maximum permission of the code. */
   public final Perm maxPerm;
 
@@ -81,7 +76,7 @@ public final class StaticContext {
   public boolean decimal;
 
   /** Static type of context value. */
-  public SeqType contextType;
+  public SeqType ctxType;
   /** Custom URI resolver (can be {@code null}). */
   private UriResolver resolver;
   /** Sets an XML catalog URI resolver. */
@@ -100,13 +95,10 @@ public final class StaticContext {
    * @param qc query context
    */
   public StaticContext(final QueryContext qc) {
-    final MainOptions mopts = qc.options();
-    withdb = mopts.get(MainOptions.WITHDB);
-    defaultdb = mopts.get(MainOptions.DEFAULTDB);
     maxPerm = qc.maxPerm;
     publics = qc.modules.publicTypes();
     resolver = qc.modules.resolver;
-    uriResolver = mopts.resolver().uriResolver();
+    uriResolver = qc.options().resolver().uriResolver();
   }
 
   /**
@@ -128,6 +120,14 @@ public final class StaticContext {
     } else {
       ns.add(prefix1, u, null);
     }
+  }
+
+  /**
+   * Indicates if namespaces or decimal formats have been declared.
+   * @return result of check
+   */
+  boolean hasDecls() {
+    return ns.list.size() != 0 || elemNS != null || elemNsAny || !decFormats.isEmpty();
   }
 
   /**

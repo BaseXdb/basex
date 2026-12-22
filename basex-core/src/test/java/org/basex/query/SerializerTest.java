@@ -1,16 +1,16 @@
 package org.basex.query;
 
+import static org.basex.io.serial.SerializerOptions.*;
 import static org.basex.query.QueryError.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.*;
 
-import static org.basex.io.serial.SerializerOptions.*;
-
 import org.basex.*;
+import org.basex.core.cmd.*;
 import org.basex.io.*;
 import org.basex.io.serial.*;
-import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.Test;
 
 /**
  * This class tests the serializers.
@@ -70,6 +70,15 @@ public final class SerializerTest extends SandboxTest {
     query(ser + "'DIV'), 'method': 'xml' }) => contains('&#10;')", true);
     query(ser + "'DIV'), 'method': 'xhtml' }) => contains('&#10;')", true);
     query(ser + "'DIV'), 'method': 'html' }) => contains('&#10;')", false);
+  }
+
+  /** Test: cdata-section-elements, resolved with the prolog of cached queries. */
+  @Test public void cdataSectionElementsCached() {
+    final String query = "declare default element namespace 'u'; "
+        + "declare option output:cdata-section-elements 'a'; <a>x</a>";
+    for(int i = 0; i < 3; i++) {
+      assertEquals("<a xmlns=\"u\"><![CDATA[x]]></a>", execute(new XQuery(query)));
+    }
   }
 
   /** Test: cdata-section-elements. */

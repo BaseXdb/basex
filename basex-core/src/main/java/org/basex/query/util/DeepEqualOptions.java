@@ -78,7 +78,7 @@ public final class DeepEqualOptions extends Options {
   }
 
   /** QNames (can be {@code null}). */
-  private QNmSet unordered;
+  private volatile QNmSet unordered;
 
   @Override
   protected StringOption stringOption() {
@@ -91,10 +91,13 @@ public final class DeepEqualOptions extends Options {
    * @return result of check
    */
   public boolean unordered(final QNm qname) {
-    if(unordered == null) {
-      unordered = new QNmSet();
-      for(final Item name : get(UNORDERED_ELEMENTS)) unordered.add((QNm) name);
+    QNmSet names = unordered;
+    if(names == null) {
+      names = new QNmSet();
+      for(final Item name : get(UNORDERED_ELEMENTS)) names.add((QNm) name);
+      // options may be shared by parallel queries: only assign the complete set
+      unordered = names;
     }
-    return unordered.contains(qname);
+    return names.contains(qname);
   }
 }

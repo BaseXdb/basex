@@ -23,8 +23,8 @@ public final class FnCivilTimezone extends DateTimeFn {
     final Instant instant = value.toInstant(qc);
     final ZoneId id;
     try {
-      id = place != null ? ZoneId.of(place) : ZoneId.systemDefault();
-    } catch(final RuntimeException ex) {
+      id = place != null ? ZoneId.of(place) : qc.dateTime().place;
+    } catch(final DateTimeException ex) {
       throw PLACE_X.get(info, place).cause(ex);
     }
 

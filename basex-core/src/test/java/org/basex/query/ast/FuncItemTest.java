@@ -821,9 +821,11 @@ public final class FuncItemTest extends SandboxTest {
     for(final String query : queries) {
       String first = null;
       for(int r = 0; r < 100; r++) {
-        try(QueryProcessor qp = new QueryProcessor(query, context)) {
-          qp.optimize();
-          final String plan = qp.toXml().serialize().toString();
+        // each run compiles the query anew, without cached code
+        try(QueryContext qc = new QueryContext(context)) {
+          qc.parseMain(query, null, null);
+          qc.optimize();
+          final String plan = qc.toXml(false).serialize().toString();
           if(first == null) first = plan;
           else assertEquals(first, plan, "Run " + r + ": " + query);
         }

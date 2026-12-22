@@ -39,7 +39,7 @@ public final class WsResponse extends WebResponse {
 
   @Override
   protected Expr[] init(final WebFunction function, final Object data) throws QueryException {
-    qc = function.module.qc(ctx);
+    qc = function.module.qc(ctx, function.function);
     qc.jc().type(WEBSOCKET);
     qc.jc().listed = true;
     ctx.setExternal(ws);

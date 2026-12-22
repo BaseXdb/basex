@@ -5,7 +5,11 @@ import static org.junit.jupiter.api.Assertions.*;
 import org.basex.core.*;
 import org.basex.http.*;
 import org.basex.http.web.*;
+import org.basex.http.ws.*;
 import org.basex.io.*;
+import org.basex.query.*;
+import org.basex.query.func.*;
+import org.basex.query.util.pkg.*;
 import org.junit.jupiter.api.*;
 
 /**
@@ -44,6 +48,114 @@ public final class RestXqModuleTest extends RestXqTest {
       "declare function lib:f() { 'x' };");
     WebModules.get(context).init(true);
     assertEquals("x", get(200, "imported"));
+  }
+
+  /**
+   * Changes of imported modules take effect immediately.
+   * @throws Exception exception
+   */
+  @Test public void changedImport() throws Exception {
+    final IOFile lib = new IOFile(context.soptions.get(StaticOptions.WEBPATH), "lib.xqm");
+    register("import module namespace lib = 'lib' at 'lib.xqm';" +
+      "declare %R:path('imported') function m:f() { lib:f() };");
+    // requests that follow a change use the template again
+    for(int i = 0; i < 6; i++) {
+      final String result = "x" + i / 2;
+      if(i % 2 == 0) {
+        lib.write("module namespace lib = 'lib'; declare function lib:f() { '" + result + "' };");
+        assertTrue(lib.file().setLastModified(System.currentTimeMillis() - 60000 + i * 5000));
+      }
+      assertEquals(result, get(200, "imported"));
+    }
+  }
+
+  /**
+   * Imported modules are not checked if monitoring is disabled.
+   * @throws Exception exception
+   */
+  @Test public void unmonitoredImport() throws Exception {
+    final StaticOptions sopts = HTTPContext.get().context().soptions;
+    final int seconds = sopts.get(StaticOptions.PARSERESTXQ);
+    sopts.set(StaticOptions.PARSERESTXQ, -1);
+    try {
+      register("import module namespace lib = 'lib' at 'lib.xqm';" +
+        "declare %R:path('imported') function m:f() { lib:f() };");
+      // modules that have just been modified are not compiled
+      final IOFile path = new IOFile(context.soptions.get(StaticOptions.WEBPATH));
+      final long ts = System.currentTimeMillis() - 60000;
+      assertTrue(path.children()[0].file().setLastModified(ts));
+      final IOFile lib = new IOFile(path, "lib.xqm");
+      lib.write("module namespace lib = 'lib'; declare function lib:f() { 'x' };");
+      assertTrue(lib.file().setLastModified(ts));
+      WebModules.get(context).init(false);
+      assertEquals("x", get(200, "imported"));
+
+      assertTrue(lib.delete());
+      assertEquals("x", get(200, "imported"));
+      WebModules.get(context).init(false);
+      assertContains(get(500, "imported"), "lib.xqm");
+    } finally {
+      sopts.set(StaticOptions.PARSERESTXQ, seconds);
+    }
+  }
+
+  /**
+   * Closed modules are not compiled again by pending requests.
+   * @throws Exception exception
+   */
+  @Test public void closedModule() throws Exception {
+    register("declare %ws:connect('/discarded') function m:f() { () };" +
+      "declare function m:unused() { () };");
+    // modules that have just been modified are not compiled
+    final IOFile module = new IOFile(context.soptions.get(StaticOptions.WEBPATH)).children()[0];
+    assertTrue(module.file().setLastModified(System.currentTimeMillis() - 60000));
+    WebModules.get(context).init(false);
+
+    final WsFunction func = WebModules.get(context).websocket("/discarded", context);
+    // templates only contain reachable functions
+    assertEquals(1, functions(func));
+
+    context.queryCache.clear();
+    WebModules.get(context).init(false);
+    assertEquals(2, functions(func));
+  }
+
+  /**
+   * Returns the number of functions that are available to a request.
+   * @param func function to be called
+   * @return number of functions
+   * @throws Exception exception
+   */
+  private static int functions(final WsFunction func) throws Exception {
+    try(QueryContext qc = func.module.qc(context, func.function)) {
+      int count = 0;
+      for(final StaticFunc sf : qc.funcs) {
+        if(sf.expr != null) count++;
+      }
+      return count;
+    }
+  }
+
+  /**
+   * Parameter types are updated if an imported type has been changed.
+   * @throws Exception exception
+   */
+  @Test public void changedType() throws Exception {
+    final IOFile lib = new IOFile(context.soptions.get(StaticOptions.WEBPATH), "lib.xqm");
+    final String type = "module namespace lib = 'lib'; declare type lib:id as ";
+    register("import module namespace lib = 'lib' at 'lib.xqm';" +
+      "declare %R:path('type') %R:query-param('id', '{$id}') function m:f($id as lib:id) { $id };");
+    lib.write(type + "xs:integer;");
+    assertTrue(lib.file().setLastModified(System.currentTimeMillis() - 60000));
+    assertContains(get(400, "type?id=1.5"), "1.5");
+    assertEquals("1", get(200, "type?id=1"));
+
+    lib.write(type + "xs:decimal;");
+    assertTrue(lib.file().setLastModified(System.currentTimeMillis() - 30000));
+    // the request compiles the module again; simulate cache update after idle time
+    assertEquals("1", get(200, "type?id=1"));
+    WebModules.get(context).init(true);
+    assertEquals("1.5", get(200, "type?id=1.5"));
   }
 
   /**
@@ -157,6 +269,33 @@ public final class RestXqModuleTest extends RestXqTest {
     assertTrue(ignore.delete());
     WebModules.get(context).init(false);
     assertEquals("y", get(200, "sub"));
+  }
+
+  /**
+   * Compiled modules do not keep the jar files of the repository open.
+   * @throws Exception exception
+   */
+  @Test public void repoJar() throws Exception {
+    final Context ctx = HTTPContext.get().context();
+    final RepoManager repo = new RepoManager(ctx);
+    final String source = "../basex-core/src/test/resources/repo/hello.jar";
+    final String id = "org.basex.modules.hello";
+    final IOFile jar = new IOFile(ctx.soptions.get(StaticOptions.REPOPATH),
+        "org/basex/modules/Hello.jar");
+
+    repo.install(source);
+    register("import module namespace h = 'http://basex.org/modules/hello';"
+        + "declare %R:path('hello') function m:f() { h:hello('Universe') };");
+    assertEquals("Hello Universe", get(200, "hello"));
+    repo.delete(id);
+    assertFalse(jar.exists());
+
+    // closed modules are compiled again
+    repo.install(source);
+    assertEquals("Hello Universe", get(200, "hello"));
+    assertEquals("Hello Universe", get(200, "hello"));
+    repo.delete(id);
+    assertFalse(jar.exists());
   }
 
   /**

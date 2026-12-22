@@ -91,6 +91,8 @@ final class DialogGeneralPrefs extends BaseXBack {
     } else if(source == repoPath || source == repoButton) {
       gui.context.repo.reset();
       gui.context.soptions.set(StaticOptions.REPOPATH, repoPath.getText());
+      // cached queries may refer to modules of the previous repository
+      gui.context.queryCache.clear();
     }
     xmlSuffixes.assign();
   }

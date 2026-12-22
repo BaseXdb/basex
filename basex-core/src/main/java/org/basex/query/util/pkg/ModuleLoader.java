@@ -70,6 +70,33 @@ public final class ModuleLoader {
   }
 
   /**
+   * Adopts the Java modules and class loaders of another query.
+   * @param source module loader of the other query
+   */
+  public synchronized void adopt(final ModuleLoader source) {
+    synchronized(source) {
+      for(final Loader loader : source.loaders) {
+        if(!loaders.contains(loader)) {
+          loader.retain();
+          loaders.add(loader);
+        }
+      }
+      for(final Class<?> clz : source.javaModules.keySet()) javaModules.putIfAbsent(clz, null);
+      source.resolved.forEach(resolved::putIfAbsent);
+    }
+  }
+
+  /**
+   * Returns the jar files of the class loaders.
+   * @return files
+   */
+  public synchronized ArrayList<IOFile> jars() {
+    final ArrayList<IOFile> files = new ArrayList<>();
+    for(final Loader loader : loaders) loader.files(files);
+    return files;
+  }
+
+  /**
    * Adds a package from the repository or a Java class.
    * @param uri module URI
    * @param qp query parser

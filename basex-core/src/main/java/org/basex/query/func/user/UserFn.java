@@ -85,7 +85,7 @@ abstract class UserFn extends StandardFunc {
    */
   protected final boolean accessible(final User user, final QueryContext qc) {
     // own user: no admin permissions required, unless the permissions are reduced
-    final Perm perm = user.name().equals(qc.user.name()) ? user.permission((String) null) :
+    final Perm perm = user.name().equals(qc.user().name()) ? user.permission((String) null) :
       Perm.ADMIN;
     return qc.has(perm, null, info);
   }

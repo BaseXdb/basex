@@ -21,6 +21,8 @@ public final class QueryOptions {
   private final QueryContext qc;
   /** Options supplied by option declarations, and their input infos. */
   private final LinkedHashMap<Option<?>, InputInfo> declared = new LinkedHashMap<>();
+  /** Options that are assigned by pragmas. */
+  private final HashSet<Option<?>> pragmas = new HashSet<>();
   /** Current state. */
   private State state = new State(null, null);
 
@@ -83,11 +85,58 @@ public final class QueryOptions {
   }
 
   /**
+   * Adopts the effective options of another query, without its query-local options.
+   * @param source options of the other query
+   */
+  void inherit(final QueryOptions source) {
+    state = new State(null, source.state.effective);
+  }
+
+  /**
+   * Adopts the option declarations of another query.
+   * @param source options of the other query
+   */
+  void adopt(final QueryOptions source) {
+    pragmas.addAll(source.pragmas);
+    if(source.declared.isEmpty()) return;
+    final MainOptions qopts = queryOpts();
+    for(final Option<?> option : source.declared.keySet()) {
+      qopts.put(option, source.state.queryOpts.get(option));
+    }
+    declared.putAll(source.declared);
+    state = new State(qopts, state.effective);
+  }
+
+  /**
    * Returns the effective options.
    * @return options
    */
   MainOptions get() {
     return state.effective != null ? state.effective : qc.context.options;
+  }
+
+  /**
+   * Remembers an option that is assigned by a pragma.
+   * @param option option
+   */
+  void pragma(final Option<?> option) {
+    pragmas.add(option);
+  }
+
+  /**
+   * Returns the effective options for determining locks.
+   * @return options
+   */
+  MainOptions lockOptions() {
+    MainOptions mopts = get();
+    // database access may be enabled by a pragma
+    for(final BooleanOption option : List.of(MainOptions.WITHDB, MainOptions.DEFAULTDB)) {
+      if(pragmas.contains(option) && !mopts.get(option)) {
+        mopts = new MainOptions(mopts);
+        mopts.put(option, true);
+      }
+    }
+    return mopts;
   }
 
   /**

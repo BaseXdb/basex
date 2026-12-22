@@ -35,6 +35,13 @@ public final class ContextScope extends MainModule {
   }
 
   @Override
+  public ContextScope copy(final CompileContext cc) {
+    final ContextScope cs = new ContextScope(null, declType, new VarScope(), sc, info, null);
+    copyExpr(cs, cc);
+    return cs;
+  }
+
+  @Override
   public Value value(final QueryContext qc) throws QueryException {
     if(value == null) value = coerce(super.value(qc), qc, null);
     return value;

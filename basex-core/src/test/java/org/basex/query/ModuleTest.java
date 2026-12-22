@@ -444,7 +444,7 @@ public final class ModuleTest extends SandboxTest {
         "load-xquery-module('n', { 'trusted': true() })?variables?*", context)) {
       qp.module("n", n.path());
       qp.module("o", o.path());
-      qp.qc.user = new User(context.user(), Perm.READ);
+      qp.qc.user(new User(context.user(), Perm.READ));
       assertEquals("42", qp.value().serialize().toString());
     }
   }

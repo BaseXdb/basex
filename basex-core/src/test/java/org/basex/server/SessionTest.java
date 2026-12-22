@@ -414,6 +414,25 @@ public abstract class SessionTest extends SandboxTest {
     }
   }
 
+  /**
+   * Executes a query repeatedly, with new bindings and a changed session option.
+   * @throws IOException I/O exception
+   */
+  @Test public void queryRepeat() throws IOException {
+    try(Query query = session.query("declare option db:stripws 'true';"
+        + "declare variable $a external; declare record r(x, y := $a * 2);"
+        + "declare function f($r) { $r?y };"
+        + "f(r(1)), " + _DB_OPTION.args("stripns") + ", " + _DB_OPTION.args("stripws"))) {
+      query.bind("$a", "1", "xs:integer");
+      assertEqual("2\nfalse\ntrue", query.execute());
+      query.bind("$a", "2", "xs:integer");
+      session.execute(new Set(MainOptions.STRIPNS, true));
+      assertEqual("4\ntrue\ntrue", query.execute());
+    } finally {
+      session.execute(new Set(MainOptions.STRIPNS, false));
+    }
+  }
+
   /** Runs a query with an external variable declaration. */
   @Test public void queryBind2() {
     assertThrows(BaseXException.class,

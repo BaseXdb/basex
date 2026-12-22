@@ -128,6 +128,53 @@ public final class CommandLockingTest extends SandboxTest {
 
     ckDBs(new XQuery(DOC.args(NAME)), false, NAME_LIST);
     ckDBs(new XQuery(DOC.args("http://abc.de/")), false, NONE);
+    // default value of an inlined function call
+    ckDBs(new XQuery("declare %basex:inline function f($a := " + DOC.args(NAME) + ") { $a };"
+        + "f()"), false, NAME_LIST);
+    // the third run is based on cached code
+    for(int r = 0; r < 3; r++) {
+      // non-constant default values in functions of cached queries
+      ckDBs(new XQuery("declare variable $db external; "
+          + "declare %basex:inline(0) function h($a := " + _DB_GET.args(" $db") + ") { $a };"
+          + "declare %basex:inline(0) function f() { h() }; f()").bind("db", NAME), false,
+          NAME_LIST);
+      // closures in functions of cached queries
+      ckDBs(new XQuery("declare %basex:inline(0) function f() { let $n := fn($s) { $s || '' } "
+          + "return " + _DB_GET.args(" $n('" + NAME + "')") + " }; f()"), false, NAME_LIST);
+      // names of users in functions of cached queries
+      ckDBs(new XQuery("declare %basex:inline(0) function f() { "
+          + _DB_GET.args(_USER_CURRENT.args()) + " }; f()"), false, new LockList().add("admin"));
+      // static values in functions of cached queries
+      ckDBs(new XQuery("declare %basex:inline(0) function f() { "
+          + _DB_GET.args(DEFAULT_LANGUAGE.args()) + " }; f()"), false, new LockList().add("en"));
+      // access to databases is enabled by a pragma
+      ckDBs(new XQuery("declare option db:withdb 'false'; (# db:withdb true #) { "
+          + DOC.args(NAME) + " }"), false, NAME_LIST);
+      ckDBs(new XQuery("declare option db:withdb 'false'; " + DOC.args(NAME)), false, NONE);
+      // code that is not evaluated by cached queries
+      ckDBs(new XQuery("declare variable $x external; declare %basex:inline(0) function f() { "
+          + "if($x) then load-xquery-module('m') else 1 }; f()").bind("x", false), false, NONE);
+      // bound variables in functions of cached queries
+      for(final Function func : new Function[] { DOC, _DB_GET }) {
+        ckDBs(new XQuery("declare variable $db external; declare %basex:inline(0) function f() { "
+            + func.args(" $db") + " }; f()").bind("db", NAME), false, NAME_LIST);
+        ckDBs(new XQuery("declare variable $db external; declare variable $n := $db || '';"
+            + "declare %basex:inline(0) function f() { " + func.args(" $n") + " };"
+            + "declare %basex:inline(0) function g() { f() }; g()").bind("db", NAME), false,
+            NAME_LIST);
+        ckDBs(new XQuery("declare variable $n := . || '';"
+            + "declare %basex:inline(0) function f() { " + func.args(" $n") + " }; f()").
+            bind("", NAME), false, NAME_LIST);
+        // indirect dependencies on bound variables (the limit prevents inlining before binding)
+        final String name = "declare option db:inlinelimit '2'; declare variable $db external; "
+            + "declare function n() { translate($db, '#', '') }; ";
+        ckDBs(new XQuery(name + "declare %basex:inline(0) function f() { " + func.args(" n()")
+            + " }; f()").bind("db", NAME), false, NAME_LIST);
+        ckDBs(new XQuery(name + "declare variable $n := n(); "
+            + "declare %basex:inline(0) function f() { " + func.args(" $n") + " }; f()").
+            bind("db", NAME), false, NAME_LIST);
+      }
+    }
     ckDBs(new XQuery(DOC_AVAILABLE.args(NAME + "/foo.xml")), false, NAME_LIST, null);
 
     ckDBs(new XQuery(ID.args(NAME)), false, CTX_LIST);
@@ -233,6 +280,17 @@ public final class CommandLockingTest extends SandboxTest {
     // name of a database that is read cannot be resolved statically: global read lock
     ckDBs(new XQuery(_DB_PUT.args(NAME, " " + _DB_GET.args(
         " string(" + _RANDOM_INTEGER.args() + ")"), FILE)), null, NAME_LIST);
+  }
+
+  /** Tests that declared database options are considered for locking. */
+  @Test public void withdb() {
+    DUMMY_CONTEXT.options.set(MainOptions.WITHDB, false);
+    try {
+      ckDBs(new XQuery(DOC.args(NAME)), false, NONE);
+      ckDBs(new XQuery("declare option db:withdb 'true'; " + DOC.args(NAME)), false, NAME_LIST);
+    } finally {
+      DUMMY_CONTEXT.options.set(MainOptions.WITHDB, true);
+    }
   }
 
   /** Tests that thesaurus databases are only locked if the full-text expression is reachable. */

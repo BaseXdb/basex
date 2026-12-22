@@ -70,8 +70,13 @@ final class DefaultValue extends Simple {
   }
 
   @Override
+  public boolean accept(final ASTVisitor visitor) {
+    return visitor.defaultValue(func);
+  }
+
+  @Override
   public Expr copy(final CompileContext cc, final IntObjectMap<Var> vm) {
-    return copyType(new DefaultValue(info, func, index));
+    return copyType(new DefaultValue(info, cc.decl(func), index));
   }
 
   @Override

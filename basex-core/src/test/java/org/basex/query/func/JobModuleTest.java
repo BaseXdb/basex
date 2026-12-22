@@ -306,6 +306,39 @@ public final class JobModuleTest extends SandboxTest {
     waitUntil(unlisted(id));
   }
 
+  /** Queries of jobs that run once are cached when they are requested again. */
+  @Test public void cachedQuery() {
+    assumeUncached();
+    for(int r = 0; r < 3; r++) {
+      final String id = query(_JOB_EVAL.args("'cachedQuery'", " ()",
+          " { 'cache': true(), 'info': true() }"));
+      query(_JOB_WAIT.args(id));
+      final String result = _MAP_GET.args(' ' + _JOB_INFO.args(id), "result");
+      query(_MAP_GET.args(' ' + result, "cached"), r > 0);
+      query(_JOB_RESULT.args(id), "cachedQuery");
+    }
+  }
+
+  /** Repeated job: an edited module is parsed again. */
+  @Test public void evalIntervalModule() {
+    final IOFile lib = new IOFile(sandbox(), "lib.xqm"), out = new IOFile(sandbox(), "out.txt");
+    final String module = "module namespace lib = 'lib'; declare function lib:f() { '%' };";
+    write(lib, module.replace("%", "a"));
+    final String id = query(_JOB_EVAL.args("import module namespace lib = 'lib' at '"
+        + lib.path() + "'; " + _FILE_APPEND_TEXT.args(out.path(), " lib:f()"), " ()",
+        " { 'interval': 'PT1S' }"));
+    final String read = "(" + _FILE_EXISTS.args(out.path()) + " and contains("
+        + _FILE_READ_TEXT.args(out.path()) + ", '%'))";
+    try {
+      waitUntil(read.replace("%", "aa"));
+      write(lib, module.replace("%", "b"));
+      waitUntil(read.replace("%", "b"));
+    } finally {
+      query(_JOB_REMOVE.args(id));
+      waitUntil(unlisted(id));
+    }
+  }
+
   /** Test method. */
   @Test public void evalEnd() {
     // job is completed if it is still running when the end time is exceeded, and not repeated

@@ -25,6 +25,8 @@ public final class QueryDateTime {
   public int zone;
   /** Current nanoseconds. */
   public long nano;
+  /** Default place. */
+  public ZoneId place;
 
   /**
    * Constructor.
@@ -39,5 +41,6 @@ public final class QueryDateTime {
     datm = new Dtm(token(ymd + 'T' + hms + zon), BasicType.DATE_TIME_STAMP, null);
     zone = zdt.getOffset().getTotalSeconds() / 60;
     nano = System.nanoTime();
+    place = zdt.getZone();
   }
 }

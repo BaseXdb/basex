@@ -74,7 +74,10 @@ public final class WebModules {
    * @param update only update new modules
    */
   public synchronized void init(final boolean update) {
-    if(!update) modules = new HashMap<>();
+    if(!update) {
+      for(final WebModule module : modules.values()) module.close();
+      modules = new HashMap<>();
+    }
     parsed = false;
   }
 
@@ -464,8 +467,20 @@ public final class WebModules {
 
       cache = new HashMap<>();
       final ArrayList<IOFile> files = new ArrayList<>();
-      parse(ctx, path, cache, modules, files);
-      parseArchives(ctx, cache, modules, files);
+      try {
+        parse(ctx, path, cache, modules, files);
+        parseArchives(ctx, cache, modules, files);
+      } catch(final IOException | RuntimeException ex) {
+        // close modules that have been added to the discarded cache
+        cache.forEach((pth, module) -> {
+          if(modules.get(pth) != module) module.close();
+        });
+        throw ex;
+      }
+      // close modules that have been removed or replaced
+      modules.forEach((pth, module) -> {
+        if(cache.get(pth) != module) module.close();
+      });
       modules = cache;
       parsed = true;
     }

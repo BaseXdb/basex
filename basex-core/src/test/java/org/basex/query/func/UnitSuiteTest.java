@@ -58,6 +58,22 @@ public final class UnitSuiteTest extends SandboxTest {
     query(doc + "//testcase[@name = 'skipped']/@skipped/data()", "skip");
   }
 
+  /**
+   * Runs tests declared in a main module, which are not reachable from its main expression.
+   * @throws IOException I/O exception
+   */
+  @Test public void mainModule() throws IOException {
+    final IOFile main = new IOFile(sandbox(), "main.xq");
+    main.write("declare %unit:test function local:t() { unit:assert(true()) }; ()");
+    final ArrayOutput ao = new ArrayOutput();
+    new org.basex.core.cmd.Test(main.path()).run(context, ao);
+    final IOFile report = new IOFile(sandbox(), "main.xml");
+    report.write(ao.finish());
+    final String doc = "doc('" + report.url() + "')";
+    query(doc + "//testsuite/@tests/data()", 1);
+    query("count(" + doc + "//testcase/(failure | error))", 0);
+  }
+
   /** Lifecycle hooks fire, and in the correct order. */
   @Test public void lifecycle() {
     final String doc = run("lifecycle",

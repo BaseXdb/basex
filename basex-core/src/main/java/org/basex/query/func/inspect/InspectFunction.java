@@ -2,6 +2,7 @@ package org.basex.query.func.inspect;
 
 import org.basex.query.*;
 import org.basex.query.func.*;
+import org.basex.query.util.*;
 import org.basex.query.value.item.*;
 import org.basex.query.value.node.*;
 
@@ -23,8 +24,13 @@ public final class InspectFunction extends StandardFunc {
     StaticFunc func = null;
     if(name != null) {
       final int arity = function.arity();
-      func = qc.functions.get(sc(), name, arity, true);
+      func = qc.funcs.get(sc(), name, arity, true);
     }
     return new PlainDoc(qc, info).function(name, func, function.funcType(), function.annotations());
+  }
+
+  @Override
+  public boolean accept(final ASTVisitor visitor) {
+    return visitor.lookup() && super.accept(visitor);
   }
 }

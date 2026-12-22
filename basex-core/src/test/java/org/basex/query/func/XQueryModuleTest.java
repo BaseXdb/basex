@@ -5,6 +5,9 @@ import static org.basex.query.func.Function.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Timeout.ThreadMode.*;
 
+import java.io.*;
+import java.nio.file.*;
+
 import org.basex.*;
 import org.basex.core.*;
 import org.basex.core.cmd.CreateDB;
@@ -124,6 +127,18 @@ public final class XQueryModuleTest extends SandboxTest {
         + "return function-lookup(xs:QName($n), 1)", " ()", none) + " => empty()", true);
     query(func.args("fn($n) { function-lookup(xs:QName($n), 1) }") + "('file:list') => exists()",
         true);
+    // default values that are only reached by the lookup
+    for(final String call : new String[] { "()", " => apply([])" }) {
+      final String lookup = "declare function local:f($a := file:list('.')) { count($a) }; "
+          + "function-lookup(<_>local:f</_> ! xs:QName(string()), 0)" + call;
+      error(func.args(lookup, " ()", none), XQUERY_PERM_X);
+      query(func.args(lookup) + " > 0", true);
+      // the denied default value is not evaluated by a second attempt
+      error(func.args("declare function local:f($a := file:list('.')) { count($a) }; "
+          + "let $f := function-lookup(<_>local:f</_> ! xs:QName(string()), 0) "
+          + "return try { $f" + call + " } catch * { $f" + call + " }", " ()", none),
+          XQUERY_PERM_X);
+    }
 
     execute(new CreateDB(NAME, "<a/>"));
     try {
@@ -272,6 +287,81 @@ public final class XQueryModuleTest extends SandboxTest {
         "http://x.x/a/b.xq");
   }
 
+  /** Cached queries: an edited module is parsed again. */
+  @Test public void evalCachedModule() {
+    final IOFile lib = new IOFile(sandbox(), "lib.xqm");
+    final String module = "module namespace lib = 'lib'; declare function lib:f() { '%' };";
+    final String eval = _XQUERY_EVAL.args("import module namespace lib = 'lib' at '"
+        + lib.path() + "'; lib:f()");
+    write(lib, module.replace("%", "a"));
+    query(eval, "a");
+    query(eval, "a");
+    write(lib, module.replace("%", "b"));
+    query(eval, "b");
+  }
+
+  /** Cached queries: identical query strings with different base URIs. */
+  @Test public void evalCachedBaseUri() {
+    for(final String dir : new String[] { "a", "b" }) {
+      write(new IOFile(sandbox(), dir + "/lib.xqm"),
+          "module namespace lib = 'lib'; declare function lib:f() { '" + dir + "' };");
+    }
+    final String query = "import module namespace lib = 'lib' at 'lib.xqm'; lib:f()";
+    for(final String dir : new String[] { "a", "b", "a" }) {
+      final String uri = new IOFile(sandbox(), dir + "/x.xq").url();
+      query(_XQUERY_EVAL.args(query, " {}", " { 'base-uri': '" + uri + "' }"), dir);
+    }
+  }
+
+  /**
+   * Cached queries are parsed again if a symbolic link in a module path points to a new target.
+   * @throws IOException I/O exception
+   */
+  @Test public void evalCachedLink() throws IOException {
+    final Path link = Path.of(sandbox().path(), "current");
+    for(final String dir : new String[] { "r1", "r2" }) {
+      final IOFile file = new IOFile(sandbox(), dir + "/lib.xqm");
+      write(file, "module namespace lib = 'lib'; declare function lib:f() { '" + dir + "' };");
+      assertTrue(file.file().setLastModified(1_000_000_000_000L));
+    }
+    final String query = _XQUERY_EVAL.args("import module namespace lib = 'lib' at '" +
+        new IOFile(link + "/lib.xqm").url() + "'; lib:f()");
+    try {
+      for(final String dir : new String[] { "r1", "r1", "r2" }) {
+        Files.deleteIfExists(link);
+        try {
+          Files.createSymbolicLink(link, Path.of(sandbox().path(), dir));
+        } catch(final IOException | UnsupportedOperationException ex) {
+          Assumptions.abort("Symbolic links cannot be created: " + ex);
+        }
+        query(query, dir);
+      }
+    } finally {
+      Files.deleteIfExists(link);
+    }
+  }
+
+  /** Field initializers requested by the calling query use the bindings of the call. */
+  @Test public void evalInitializer() {
+    final String query = "\"declare variable $n external := 1;"
+        + "declare record r(a as xs:integer := $n * 10);"
+        + "let $f := fn($x as r) { $x?a } return ($f({}), $f)\"";
+    query("let $r := " + _XQUERY_EVAL.args(" " + query, " { 'n': 7 }")
+        + " return ($r[1], $r[2]({}))", "70\n70");
+  }
+
+  /** Query-local options of a calling query are not passed on by cached queries. */
+  @Test public void evalCachedOptions() {
+    final String create = _XQUERY_EVAL_UPDATE.args(
+        " \"db:create('" + NAME + "', '<a> <b/> </a>', 'a.xml')\"");
+    final String count = "count(" + _DB_GET.args(NAME) + "/a/text())";
+    query("declare option db:stripws 'true'; " + create);
+    query("declare option db:stripws 'true'; " + create);
+    query(count, 0);
+    query(create);
+    query(count, 2);
+  }
+
   /** Test method. */
   @Test public void evalPermission() {
     final Function func = _XQUERY_EVAL;
@@ -337,6 +427,10 @@ public final class XQueryModuleTest extends SandboxTest {
     query(func.args("update:output(1)"), 1);
     query(func.args("()"));
     error(func.args("1"), XQUERY_UPDATEEXPECTED);
+    // cached code: vacuity is checked before compilation
+    for(int r = 0; r < 3; r++) {
+      error(func.args("if(1 = 2) then 'x' else ()"), XQUERY_UPDATEEXPECTED);
+    }
   }
 
   /** Test method. */

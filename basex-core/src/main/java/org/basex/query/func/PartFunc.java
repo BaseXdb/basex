@@ -57,7 +57,7 @@ public final class PartFunc extends Arr {
   @Override
   public Expr optimize(final CompileContext cc) throws QueryException {
     // create function items at compile time: the resulting function calls can be inlined
-    if(values(false, cc)) return cc.replaceWith(this, value(cc.qc, cc));
+    if(!cc.qc.generic && values(false, cc)) return cc.replaceWith(this, value(cc.qc, cc));
 
     final Expr func = body();
     if(func.size() == 1) {

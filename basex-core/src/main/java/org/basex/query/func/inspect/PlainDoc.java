@@ -40,7 +40,7 @@ final class PlainDoc extends Inspect {
   FNode context() throws QueryException {
     final FBuilder root = FElem.build(InspectContext.Q_CONTEXT);
     for(final StaticVar sv : qc.vars) root.node(variable(sv));
-    for(final StaticFunc sf : qc.functions) {
+    for(final StaticFunc sf : qc.funcs) {
       if(!NSGlobal.reserved(sf.name.uri())) {
         root.node(function(sf.name, sf, sf.funcType(), sf.anns));
       }

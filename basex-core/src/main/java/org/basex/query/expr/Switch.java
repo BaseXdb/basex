@@ -278,7 +278,9 @@ public final class Switch extends ASwitch<SwitchGroup> {
 
   @Override
   public Expr copy(final CompileContext cc, final IntObjectMap<Var> vm) {
-    return copyType(new Switch(info, cond.copy(cc, vm), Arr.copyAll(cc, vm, groups)));
+    final Switch sw = new Switch(info, cond.copy(cc, vm), Arr.copyAll(cc, vm, groups));
+    sw.strings = strings;
+    return copyType(sw);
   }
 
   @Override

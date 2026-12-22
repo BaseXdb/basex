@@ -197,7 +197,8 @@ public final class NameTest extends Test {
 
   @Override
   public Test copy() {
-    return this;
+    // templates must not reference databases
+    return new NameTest(this, local, dbName);
   }
 
   @Override

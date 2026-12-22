@@ -14,7 +14,6 @@ import org.basex.query.func.fn.*;
 import org.basex.query.scope.*;
 import org.basex.query.util.*;
 import org.basex.query.util.list.*;
-import org.basex.query.util.parse.*;
 import org.basex.query.value.*;
 import org.basex.query.value.item.*;
 import org.basex.query.value.type.*;
@@ -47,48 +46,49 @@ public final class StaticFunc extends StaticDecl implements XQFunction {
   /** Indicates if the function body enforces the declared return type. */
   private boolean checked;
 
-  /** Prepared default expressions (entries can be {@code null}). */
-  private final Prepared[] dflts;
+  /** Compiled default expressions (entries can be {@code null}). */
+  private final CompiledDefault[] dflts;
   /** Cached properties of the default expressions (entries can be {@code null}). */
   private final FlagCache[] dprops;
-  /** Global variables of default expressions without focus (entries can be {@code null}). */
-  private final StaticVar[] globals;
 
   /**
    * Default expression with a variable scope of its own.
    * @param expr expression
    * @param scope variable scope
+   * @param global global variable for an expression without focus (can be {@code null})
    */
-  private record Prepared(Expr expr, VarScope scope) { }
+  private record CompiledDefault(Expr expr, VarScope scope, StaticVar global) { }
 
   /**
    * Function constructor.
    * @param name function name
+   * @param declType declared return type (can be {@code null})
    * @param params parameters
+   * @param defaults default expressions (entries can be {@code null})
    * @param expr function body (can be {@code null})
    * @param anns annotations
    * @param vs variable scope
    * @param info input info (can be {@code null})
-   * @param doc xqdoc string
+   * @param doc xqdoc string (can be {@code null})
    * @param castType target type of a constructor function for a named item type
    *   (can be {@code null})
    */
-  StaticFunc(final QNm name, final Params params, final Expr expr, final AnnList anns,
-      final VarScope vs, final InputInfo info, final String doc, final SeqType castType) {
-    super(name, params.seqType(), anns, vs, info, doc);
+  StaticFunc(final QNm name, final SeqType declType, final Var[] params,
+      final Expr[] defaults, final Expr expr, final AnnList anns, final VarScope vs,
+      final InputInfo info, final String doc, final SeqType castType) {
+    super(name, declType, anns, vs, info, doc);
     this.castType = castType;
 
-    this.params = params.vars();
-    defaults = params.defaults();
+    this.params = params;
+    this.defaults = defaults;
     this.expr = expr;
     updating = anns.contains(Annotation.UPDATING);
     memo = anns.contains(Annotation._BASEX_MEMO);
 
     final int dl = defaults.length;
     int mn = dl;
-    dflts = new Prepared[dl];
+    dflts = new CompiledDefault[dl];
     dprops = new FlagCache[dl];
-    globals = new StaticVar[dl];
     for(int d = 0; d < dl; d++) {
       if(defaults[d] != null) {
         final int i = d;
@@ -99,32 +99,66 @@ public final class StaticFunc extends StaticDecl implements XQFunction {
     min = mn;
   }
 
+  @Override
+  public StaticFunc copyDecl(final CompileContext cc) {
+    final VarScope vsc = new VarScope();
+    cc.pushScope(vsc);
+    try {
+      final int pl = params.length;
+      final Var[] prms = new Var[pl];
+      for(int p = 0; p < pl; p++) prms[p] = cc.copy(params[p], null);
+      // default expressions are replaced by copyExprs
+      final StaticFunc sf = new StaticFunc(name, declType, prms, defaults.clone(), null, anns,
+          vsc, info, null, castType);
+      sf.doc = doc;
+      return sf;
+    } finally {
+      cc.removeScope();
+    }
+  }
+
+  @Override
+  public void copyExprs(final StaticDecl copy, final CompileContext cc) {
+    final StaticFunc sf = (StaticFunc) copy;
+    final IntObjectMap<Var> vm = new IntObjectMap<>();
+    final int pl = params.length;
+    for(int p = 0; p < pl; p++) vm.put(params[p].id, sf.params[p]);
+    cc.pushScope(sf.vs);
+    try {
+      if(expr != null) {
+        sf.expr = expr.copy(cc, vm);
+        if(compiled) sf.expr.markTailCalls(null);
+      }
+      for(int d = 0; d < pl; d++) {
+        if(defaults[d] != null) sf.defaults[d] = defaults[d].copy(cc, vm);
+      }
+    } finally {
+      cc.removeScope();
+    }
+    sf.compiled = compiled;
+    sf.simple = simple;
+    sf.checked = checked;
+  }
+
   /**
-   * Returns a default expression, compiled or prepared if available.
+   * Returns a default expression, compiled if available.
    * @param index parameter index
    * @return default expression
    */
   private Expr dflt(final int index) {
-    final Prepared prepared = dflts[index];
-    return prepared != null ? prepared.expr : defaults[index];
+    final CompiledDefault cd = dflts[index];
+    return cd != null ? cd.expr : defaults[index];
   }
 
   /**
-   * Prepares a default expression for evaluation: assigns a copy with a variable scope of its own.
-   * @param index parameter index
-   * @param cc compilation context
-   * @return {@code true} if the expression was prepared by this call
+   * Resets all compiled default expressions.
    */
-  private synchronized boolean prepareDefault(final int index, final CompileContext cc) {
-    if(dflts[index] != null) return false;
-    final VarScope scope = new VarScope();
-    cc.pushScope(scope);
-    try {
-      dflts[index] = new Prepared(defaults[index].copy(cc, new IntObjectMap<>()), scope);
-    } finally {
-      cc.removeScope();
+  void resetDefaults() {
+    final int dl = dflts.length;
+    for(int d = 0; d < dl; d++) {
+      dflts[d] = null;
+      if(dprops[d] != null) dprops[d].clear();
     }
-    return true;
   }
 
   /**
@@ -135,22 +169,31 @@ public final class StaticFunc extends StaticDecl implements XQFunction {
    * @throws QueryException query exception
    */
   Expr compileDefault(final int index, final CompileContext cc) throws QueryException {
+    final Expr dflt = defaults[index];
     // recursive references: the default expression is compiled at the outermost call
-    if(prepareDefault(index, cc)) {
-      final Prepared prepared = dflts[index];
-      Expr ex = prepared.expr;
+    if(dflts[index] == null && cc.defaults.add(dflt)) {
+      final VarScope scope = new VarScope();
       cc.pushFocus(null, false);
-      cc.pushScope(prepared.scope);
+      cc.pushScope(scope);
       try {
-        ex = ex.compile(cc);
+        // only assigned if compilation succeeds: code with denied permissions must not be evaluated
+        final Expr ex = dflt.copy(cc, new IntObjectMap<>()).compile(cc);
+        // defaults without focus are evaluated once, like global variables
+        final StaticVar global = ex.has(Flag.CTX) ? null : new StaticVar(new Var(params[index].name,
+            null, cc.qc, params[index].info), ex, AnnList.EMPTY, false, scope, "", false);
+        synchronized(this) {
+          if(dflts[index] == null) {
+            dflts[index] = new CompiledDefault(ex, scope, global);
+          }
+        }
+        dprops[index].clear();
       } finally {
         cc.removeScope();
         cc.removeFocus();
+        cc.defaults.remove(dflt);
       }
-      dflts[index] = new Prepared(ex, prepared.scope);
-      dprops[index].clear();
     }
-    return dflts[index].expr;
+    return dflt(index);
   }
 
   /**
@@ -161,38 +204,17 @@ public final class StaticFunc extends StaticDecl implements XQFunction {
    * @throws QueryException query exception
    */
   Value defaultValue(final int index, final QueryContext qc) throws QueryException {
-    // defaults assigned at runtime are not compiled
-    Prepared prepared = dflts[index];
-    if(prepared == null) {
-      prepareDefault(index, new CompileContext(qc, true));
-      prepared = dflts[index];
-    }
-    // defaults without focus are evaluated once, like global variables
-    if(!defaultHas(index, Flag.CTX)) return global(index, prepared, qc).value(qc);
+    // not compiled yet if the function was looked up at runtime
+    if(dflts[index] == null) compileDefault(index, new CompileContext(qc, true));
+    final CompiledDefault cd = dflts[index];
+    if(cd.global != null) return cd.global.value(qc);
 
-    final int fp = prepared.scope.enter(qc);
+    final int fp = cd.scope.enter(qc);
     try {
-      return prepared.expr.value(qc);
+      return cd.expr.value(qc);
     } finally {
-      prepared.scope.exit(fp, qc);
+      cd.scope.exit(fp, qc);
     }
-  }
-
-  /**
-   * Returns the global variable that binds a default expression without focus.
-   * @param index parameter index
-   * @param prepared prepared default expression
-   * @param qc query context
-   * @return variable
-   */
-  private synchronized StaticVar global(final int index, final Prepared prepared,
-      final QueryContext qc) {
-    if(globals[index] == null) {
-      final Var var = new Var(params[index].name, null, qc, params[index].info);
-      globals[index] = new StaticVar(var, prepared.expr, AnnList.EMPTY, false, prepared.scope,
-          "", false);
-    }
-    return globals[index];
   }
 
   /**
@@ -212,7 +234,7 @@ public final class StaticFunc extends StaticDecl implements XQFunction {
       simple = !expr.has(Flag.CTX);
 
       // dynamic compilation: refine parameter types to argument types of function call
-      final SeqType[] callTypes = cc.dynamic ? cc.qc.functions.seqTypes(this, cc) : null;
+      final SeqType[] callTypes = cc.dynamic ? cc.qc.funcs.seqTypes(this, cc) : null;
       final int pl = params.length;
       if(callTypes != null) {
         boolean refined = false;

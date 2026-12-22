@@ -5,13 +5,13 @@ import static org.basex.query.QueryError.*;
 
 import java.io.*;
 import java.util.*;
+import java.util.List;
 import java.util.concurrent.atomic.*;
 import java.util.function.*;
 
 import org.basex.core.*;
 import org.basex.core.cmd.*;
 import org.basex.core.jobs.*;
-import org.basex.core.locks.*;
 import org.basex.core.users.*;
 import org.basex.data.*;
 import org.basex.io.parse.json.*;
@@ -31,7 +31,6 @@ import org.basex.query.value.*;
 import org.basex.query.value.item.*;
 import org.basex.query.value.node.*;
 import org.basex.query.value.seq.*;
-import org.basex.query.value.type.*;
 import org.basex.query.var.*;
 import org.basex.util.*;
 import org.basex.util.hash.*;
@@ -48,12 +47,14 @@ import org.basex.util.options.*;
 public final class QueryContext extends Job implements Closeable {
   /** The evaluation stack. */
   public final QueryStack stack = new QueryStack();
-  /** Static variables. */
-  public final Variables vars = new Variables();
+  /** Code of the query. */
+  public final QueryCode code;
+  /** Static variables (shortcut to {@link QueryCode#vars}). */
+  public final Variables vars;
   /** Values of static variables (shared with parent context). */
   public final GlobalValues globals;
-  /** Functions. */
-  public final StaticFuncs functions = new StaticFuncs();
+  /** Functions (shortcut to {@link QueryCode#funcs}). */
+  public final StaticFuncs funcs;
   /** Query resources. */
   public final QueryResources resources;
   /** Parent query context (can be {@code null}). */
@@ -72,17 +73,15 @@ public final class QueryContext extends Job implements Closeable {
   public final SharedData shared;
   /** Caches of the root query (shared with parent context). */
   public final GlobalCaches globalCaches;
-  /** User-defined locks. */
-  public final LockList locks = new LockList();
   /** Current query focus. */
   public QueryFocus focus = new QueryFocus();
   /** Date/time values (can be {@code null}). */
   private QueryDateTime dateTime;
+  /** Indicates if a template is compiled (must not depend on the evaluating query). */
+  public boolean generic;
 
   /** Update container (can be {@code null}; will be created for the first update). */
   public Updates updates;
-  /** User. */
-  public User user;
   /** Indicates if parsed code may access static resources without ADMIN permission. */
   public boolean parseResources;
   /** Maximum permission of the parsed code. */
@@ -101,29 +100,18 @@ public final class QueryContext extends Job implements Closeable {
   /** Counter for variable IDs. */
   public int varIDs;
 
-  /** Parsed and pre-declared modules. */
+  /** Parsed and pre-declared modules (shortcut to {@link QueryCode#modules}). */
   public final ModuleRegistry modules;
-
-  /** Main module (root expression, can be {@code null}). */
-  public MainModule main;
-  /** Context value type (can be {@code null}). */
-  public SeqType contextType;
-  /** Input info of the context value declaration (can be {@code null}). */
-  public InputInfo contextInfo;
-  /** Context scope (can be {@code null}). */
-  public ContextScope contextValue;
-  /** Indicates if context scope exists and is final. */
-  public boolean finalContext;
 
   /** External variables and context to be bound at compile time. */
   private final QueryBindings bindings = new QueryBindings(this);
 
-  /** Output declarations: values and input infos, indexed by parameter names. */
-  private final LinkedHashMap<String, Object[]> outputs = new LinkedHashMap<>();
   /** Serialization options (can be {@code null}). */
   private SerializerOptions sopts;
   /** Indicates if the default serialization parameters are used. */
   private boolean defaultOutput;
+  /** User. */
+  private User user;
 
   /** Error of compilation or optimization, raised again on retries (can be {@code null}). */
   private QueryException error;
@@ -168,7 +156,10 @@ public final class QueryContext extends Job implements Closeable {
     ft = new FTState(parent != null ? parent.ft : null);
     shared = parent != null ? parent.shared : new SharedData();
     globalCaches = parent != null ? parent.globalCaches : new GlobalCaches();
-    modules = new ModuleRegistry(parent != null ? parent.modules : null);
+    code = new QueryCode(parent != null ? parent.modules : null);
+    vars = code.vars;
+    funcs = code.funcs;
+    modules = code.modules;
     globals = parent != null ? parent.globals : new GlobalValues();
     user = parent != null ? parent.user : context.user();
     maxPerm = parent != null ? parent.maxPerm : Perm.ADMIN;
@@ -228,9 +219,23 @@ public final class QueryContext extends Job implements Closeable {
 
     return run(info.parsing, () -> {
       if(parent == null) info.query = query;
-      main = new QueryParser(query, uri, this, sc).parseMain();
-      return main;
+      code.main = new QueryParser(query, uri, this, sc).parseMain();
+      // assigned before compilation, which may turn the expression into a vacuous one
+      code.vacuous = code.main.expr.vacuous();
+      return code.main;
     });
+  }
+
+  /**
+   * Copies the code of a cached query, or parses the query.
+   * @param query query string
+   * @param sc static context
+   * @throws QueryException query exception
+   */
+  public void parseCached(final String query, final StaticContext sc) throws QueryException {
+    if(parent == null) info.query = query;
+    final QueryTemplate template = run(info.parsing, () -> context.queryCache.get(this, query, sc));
+    if(template == null || !template.copyTo(this)) parseMain(query, null, sc);
   }
 
   /**
@@ -250,28 +255,39 @@ public final class QueryContext extends Job implements Closeable {
   }
 
   /**
+   * Creates a root context with the parse inputs of this context.
+   * @param verbose collect verbose query information
+   * @return new context
+   */
+  QueryContext parseContext(final boolean verbose) {
+    final QueryContext qc = new QueryContext(context.parseContext(), null,
+        new QueryInfo(context, verbose));
+    qc.user = user;
+    qc.maxPerm = maxPerm;
+    qc.parseResources = parseResources;
+    // declared options must not depend on the query-local options of the caller
+    qc.options.inherit(options);
+    qc.modules.resolver = modules.resolver;
+    return qc;
+  }
+
+  /**
    * Creates a function call for the specified function and assigns it as root expression.
    * @param func user-defined function
    * @param args arguments
    * @throws QueryException query exception
    */
   public void assign(final StaticFunc func, final Expr... args) throws QueryException {
-    for(final StaticFunc sf : functions) {
-      if(func.info.equals(sf.info)) {
-        if(!sf.anns.contains(Annotation._BASEX_INLINE)) {
-          // explicit lock: disable inlining. otherwise, enforce inlining for large function bodies
-          final Value value = sf.anns.contains(Annotation._BASEX_LOCK) ? Itr.ZERO : Empty.VALUE;
-          sf.anns = sf.anns.attach(new Ann(sf.info, Annotation._BASEX_INLINE, value));
-        }
-        // create and assign function call
-        final StaticFuncCall call = new StaticFuncCall(sf.name, args, null, sf.info);
-        call.setFunc(sf);
-        main = new MainModule(call, new VarScope(), sf.sc);
-        updating = sf.updating();
-        return;
-      }
+    final StaticFunc sf = code.func(func);
+    if(sf == null) throw BASEX_WHICH_X.get(null, func);
+    // enforce inlining for large function bodies, unless other annotations have been specified
+    if(!sf.anns.contains(Annotation._BASEX_INLINE) && !sf.anns.contains(Annotation._BASEX_LOCK)) {
+      sf.anns = sf.anns.attach(new Ann(sf.info, Annotation._BASEX_INLINE, Empty.VALUE));
     }
-    throw BASEX_WHICH_X.get(null, func);
+    final StaticFuncCall call = new StaticFuncCall(sf.name, args, null, sf.info);
+    call.setFunc(sf);
+    code.main = new MainModule(call, new VarScope(), sf.sc);
+    updating = sf.updating();
   }
 
   /**
@@ -284,8 +300,9 @@ public final class QueryContext extends Job implements Closeable {
     final InputInfo ii = function instanceof final FuncItem fi ? fi.info() : null;
     final StaticContext sctx = ii != null ? ii.sc() : new StaticContext(this);
     updating = function.annotations().contains(Annotation.UPDATING);
-    main = new MainModule(new DynFuncCall(ii, updating, false, function, args), new VarScope(),
-        sctx);
+    code.main = new MainModule(new DynFuncCall(ii, updating, false, function, args),
+        new VarScope(), sctx);
+    code.vacuous = code.main.expr.vacuous();
   }
 
   /**
@@ -328,11 +345,11 @@ public final class QueryContext extends Job implements Closeable {
         if(parent == null && bindings.context() == null) {
           final DBNodes nodes = context.current();
           if(nodes != null && QueryLocking.locked(this, nodes.data())) {
-            bind(null, resources.compile(nodes), null, main.sc);
+            bind(null, resources.compile(nodes), null, code.main.sc);
             bindContext();
           }
         }
-        if(contextValue != null) finalContext = true;
+        if(code.ctxValue != null) code.finalCtx = true;
 
         compile(true);
         return null;
@@ -348,11 +365,7 @@ public final class QueryContext extends Job implements Closeable {
    */
   private void bindContext() {
     final Value value = bindings.context();
-    if(value != null) {
-      contextValue = new ContextScope(value, contextType, new VarScope(), main.sc, contextInfo,
-          null);
-      finalContext = true;
-    }
+    if(value != null) code.bindCtx(value, code.main.sc);
   }
 
   /**
@@ -365,27 +378,31 @@ public final class QueryContext extends Job implements Closeable {
 
     info.runtime = false;
     try {
+      if(dynamic && code.copied) code.specialize(new CompileContext(this, false));
+      // default expressions are compiled again, as databases can now be accessed
+      else if(dynamic && code.main != null) funcs.resetDefaults();
+
       final CompileContext cc = new CompileContext(this, dynamic);
       // bound context values are known statically, declared ones only dynamically
-      if(contextValue != null && (dynamic || bindings.context() != null &&
-          cc.evaluable(contextType))) {
+      if(code.ctxValue != null && (dynamic || bindings.context() != null &&
+          cc.evaluable(code.ctxType))) {
         try {
-          contextValue.compile(cc);
-          focus.value = contextValue.value(this);
+          code.ctxValue.compile(cc);
+          focus.value = code.ctxValue.value(this);
           for(final LibraryModule lib : modules.libraries()) {
-            if(lib.sc.contextType != null && !lib.sc.contextType.instance(focus.value)) {
-              throw VALUETYPES_X_X.get(contextValue.info, lib.sc.contextType, contextType);
+            if(lib.sc.ctxType != null && !lib.sc.ctxType.instance(focus.value)) {
+              throw VALUETYPES_X_X.get(code.ctxValue.info, lib.sc.ctxType, code.ctxType);
             }
           }
         } catch(final QueryException ex) {
           throw ex.error() == NOCTX_X ? CIRCCTX.get(ex.info()).cause(ex) : ex;
         }
       }
-      if(main != null) {
-        QueryCompiler.compile(cc);
+      if(code.main != null) {
+        QueryCompiler.compile(cc, List.of(code.main));
       } else {
         // required for XQueryParse
-        functions.compileAll(cc);
+        funcs.compileAll(cc);
         // required for fn:load-xquery-module
         vars.compileAll(cc);
       }
@@ -405,7 +422,7 @@ public final class QueryContext extends Job implements Closeable {
    */
   public Iter iter() throws QueryException {
     optimize();
-    return run(info.evaluating, () -> updating ? update().iter() : main.iter(this));
+    return run(info.evaluating, () -> updating ? update().iter() : code.main.iter(this));
   }
 
   /**
@@ -415,7 +432,7 @@ public final class QueryContext extends Job implements Closeable {
    */
   public Value value() throws QueryException {
     optimize();
-    return run(info.evaluating, () -> updating ? update() : main.value(this));
+    return run(info.evaluating, () -> updating ? update() : code.main.value(this));
   }
 
   /**
@@ -476,6 +493,23 @@ public final class QueryContext extends Job implements Closeable {
   }
 
   /**
+   * Returns the user who runs the query.
+   * @return user
+   */
+  public User user() {
+    checkGeneric();
+    return user;
+  }
+
+  /**
+   * Assigns the user who runs the query.
+   * @param usr user
+   */
+  public void user(final User usr) {
+    user = usr;
+  }
+
+  /**
    * Returns the maximum permission of the code at the specified location.
    * @param ii input info (can be {@code null})
    * @return permission
@@ -512,6 +546,8 @@ public final class QueryContext extends Job implements Closeable {
    * @return result of check
    */
   public boolean has(final Perm perm, final String db, final InputInfo ii) {
+    // templates: code that depends on permissions is evaluated by each query
+    checkGeneric();
     return perm(ii).has(perm) && user.has(perm, db);
   }
 
@@ -526,12 +562,21 @@ public final class QueryContext extends Job implements Closeable {
    */
   public void checkPerm(final Perm perm, final String db, final Object subject,
       final InputInfo ii) throws QueryException {
+    // templates: code that requires permissions is evaluated by each query
+    if(perm != Perm.NONE) checkGeneric();
     if(!user.has(perm, db)) throw BASEX_PERMISSION_X_X.get(ii, perm, subject);
     if(!perm(ii).has(perm)) {
       // untrusted code: no access to external resources
       throw perm == Perm.ADMIN ? EXTERNALRESOURCE_X.get(ii, subject) :
         BASEX_PERMISSION_X_X.get(ii, perm, subject);
     }
+  }
+
+  /**
+   * Raises an exception if a template is compiled, as the result depends on the evaluating query.
+   */
+  public void checkGeneric() {
+    if(generic) throw new CompileContext.Deferred();
   }
 
   /**
@@ -587,7 +632,7 @@ public final class QueryContext extends Job implements Closeable {
    * @param value value and input info
    */
   public void output(final String name, final Object[] value) {
-    outputs.put(name, value);
+    code.outputs.put(name, value);
   }
 
   /**
@@ -596,15 +641,17 @@ public final class QueryContext extends Job implements Closeable {
    * @throws QueryException query exception
    */
   public SerializerOptions parameters() throws QueryException {
-    synchronized(outputs) {
+    // templates: each query may have different default parameters
+    checkGeneric();
+    synchronized(code.outputs) {
       if(sopts == null) {
         final SerializerOptions so = new SerializerOptions(options().get(MainOptions.SERIALIZER));
-        for(final Map.Entry<String, Object[]> output : outputs.entrySet()) {
+        for(final Map.Entry<String, Object[]> output : code.outputs.entrySet()) {
           final Object[] value = output.getValue();
           so.parse(output.getKey(), (String) value[0], (InputInfo) value[1], this);
         }
         sopts = so;
-        defaultOutput = main != null && outputs.isEmpty();
+        defaultOutput = code.main != null && code.outputs.isEmpty();
       }
       return sopts;
     }
@@ -615,7 +662,29 @@ public final class QueryContext extends Job implements Closeable {
    * @return main options
    */
   public MainOptions options() {
+    checkGeneric();
     return options.get();
+  }
+
+  /**
+   * Returns the effective value of a main option that may be read when code is compiled.
+   * @param <O> value type
+   * @param option option
+   * @return value
+   */
+  @SuppressWarnings("unchecked")
+  public <O> O option(final Option<O> option) {
+    // templates: the values of compile-time options are part of the cache key
+    if(generic && !Arrays.asList(MainOptions.COMPILING).contains(option)) checkGeneric();
+    return (O) options.get().get(option);
+  }
+
+  /**
+   * Returns the effective main options for determining locks.
+   * @return main options
+   */
+  public MainOptions lockOptions() {
+    return options.lockOptions();
   }
 
   /**
@@ -663,11 +732,11 @@ public final class QueryContext extends Job implements Closeable {
   public FNode toXml(final boolean full) {
     // only show root node if functions or variables exist
     final QueryPlan plan = new QueryPlan(compiled, updating, full);
-    if(main != null) {
-      for(final StaticDecl ss : main.references()) ss.toXml(plan);
-      main.toXml(plan);
+    if(code.main != null) {
+      for(final StaticDecl ss : code.main.references()) ss.toXml(plan);
+      code.main.toXml(plan);
     } else {
-      functions.toXml(plan);
+      funcs.toXml(plan);
       vars.toXml(plan);
     }
     return plan.root();
@@ -677,6 +746,8 @@ public final class QueryContext extends Job implements Closeable {
    * Indicates that the query contains updating expressions.
    */
   public void updating() {
+    // templates: a function lookup at compile time must not turn all queries into updating ones
+    checkGeneric();
     updating = true;
   }
 
@@ -766,7 +837,7 @@ public final class QueryContext extends Job implements Closeable {
   public QueryFocus globalFocus(final QueryFocus global) {
     final QueryFocus qf = new QueryFocus();
     // code of a loaded module refers to the prolog of that module
-    qf.value = global != null ? global.value : finalContext ? contextValue.value : null;
+    qf.value = global != null ? global.value : code.finalCtx ? code.ctxValue.value : null;
     return qf;
   }
 
@@ -776,16 +847,17 @@ public final class QueryContext extends Job implements Closeable {
    * @throws QueryException query exception
    */
   public QueryDateTime dateTime() throws QueryException {
+    checkGeneric();
     if(dateTime == null) dateTime = new QueryDateTime();
     return dateTime;
   }
 
   @Override
   public String toString() {
-    if(main == null) return info.query;
-    final QueryString qs = main.namespaces(new QueryString());
+    if(code.main == null) return info.query;
+    final QueryString qs = code.main.namespaces(new QueryString());
     for(final TypeDecl td : modules.types()) td.declaration(qs).newline();
-    return qs.token(main).toString();
+    return qs.token(code.main).toString();
   }
 
   // CLASS METHODS ================================================================================
@@ -804,7 +876,7 @@ public final class QueryContext extends Job implements Closeable {
     try {
       run(info.evaluating, () -> {
         // evaluates the query
-        final Iter iter = updating ? update().iter() : main.iter(this);
+        final Iter iter = updating ? update().iter() : code.main.iter(this);
         Item item;
 
         // collect PRE values if a database is opened globally
@@ -844,7 +916,7 @@ public final class QueryContext extends Job implements Closeable {
    */
   private Value update() throws QueryException {
     // retrieve result
-    final Value value = main.value(this);
+    final Value value = code.main.value(this);
     // only perform updates if no parent context exists
     if(updates == null || parent != null) return value;
 
@@ -872,12 +944,13 @@ public final class QueryContext extends Job implements Closeable {
   /**
    * Runs code and measures its runtime.
    * @param runtime value storing the runtime
-   * @param code code to run
+   * @param supplier code to run
    * @param <T> type of result value
    * @return result
    * @throws QueryException query exception
    */
-  private <T> T run(final AtomicLong runtime, final QuerySupplier<T> code) throws QueryException {
+  <T> T run(final AtomicLong runtime, final QuerySupplier<T> supplier)
+      throws QueryException {
     Performance perf = jc().performance;
     if(perf == null) {
       perf = new Performance();
@@ -885,7 +958,7 @@ public final class QueryContext extends Job implements Closeable {
       perf.nanoRuntime();
     }
     try {
-      return code.get();
+      return supplier.get();
     } catch(final StackOverflowError | ArraySizeException ex) {
       throw limitError(ex, null);
     } finally {

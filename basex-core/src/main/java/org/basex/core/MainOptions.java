@@ -205,6 +205,9 @@ public class MainOptions extends Options {
   /** All parsing options. */
   public static final Option<?>[] PARSING = Stream.concat(XMLPARSINGMAP.values().stream(),
       Stream.of(EXTPARSING)).toArray(Option<?>[]::new);
+  /** Options that are read when queries are parsed and compiled. */
+  public static final Option<?>[] COMPILING = { CATALOG, INLINELIMIT, UNROLLLIMIT, WITHDB,
+      ENFORCEINDEX };
   /** All create options. */
   public static final Option<?>[] CREATING = Stream.concat(Stream.of(INDEXING),
       Stream.of(PARSING)).toArray(Option<?>[]::new);

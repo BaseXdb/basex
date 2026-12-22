@@ -9,6 +9,7 @@ import java.io.*;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.function.*;
+import java.util.stream.*;
 
 import org.basex.core.*;
 import org.basex.core.jobs.*;
@@ -42,6 +43,8 @@ final class Unit {
 
   /** Query string. */
   private String input;
+  /** Template whose code is copied for each evaluated function (can be {@code null}). */
+  private QueryTemplate template;
   /** Currently processed function (can be {@code null}). */
   private StaticFunc current;
 
@@ -87,7 +90,7 @@ final class Unit {
       qc.parse(input, file.path());
 
       // loop through all functions
-      for(final StaticFunc sf : qc.functions) {
+      for(final StaticFunc sf : qc.funcs) {
         // find Unit annotations
         final AnnList anns = sf.anns;
         boolean unit = false;
@@ -115,6 +118,10 @@ final class Unit {
         }
         if(anns.contains(_UNIT_TEST)) test.add(sf);
       }
+
+      // the code is compiled once for all unit functions
+      template = QueryTemplate.create(qc, job, Stream.of(beforeModule, afterModule, before, after,
+          test).flatMap(List::stream).toList());
 
       // call initializing functions before first test
       for(final StaticFunc sf : beforeModule) eval(sf, 0);
@@ -195,6 +202,8 @@ final class Unit {
         addError(ex, init, null);
         suite.node(init);
       }
+    } finally {
+      if(template != null) template.close();
     }
 
     if(!suite.isEmpty()) {
@@ -339,7 +348,7 @@ final class Unit {
     try(QueryContext qc = job.pushJob(new QueryContext(ctx))) {
       if(timeout > 0) timer = ctx.jobs.schedule(qc::timeout, timeout);
       try {
-        qc.parse(input, file.path());
+        if(template == null || !template.copyTo(qc, func)) qc.parse(input, file.path());
         qc.assign(func);
         // ignore results
         for(final Iter iter = qc.iter(); qc.next(iter) != null;);

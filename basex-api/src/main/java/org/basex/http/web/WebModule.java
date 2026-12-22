@@ -3,6 +3,7 @@ package org.basex.http.web;
 import java.io.*;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.stream.*;
 
 import org.basex.core.*;
 import org.basex.http.restxq.*;
@@ -30,8 +31,10 @@ public final class WebModule {
   private volatile Map<String, String> realPaths = new ConcurrentHashMap<>();
   /** Option declarations of the module. */
   private volatile QNmMap<String> options = new QNmMap<>();
-  /** Timestamps of the module file and its imports, indexed by file path. */
-  private final HashMap<String, Long> files = new HashMap<>();
+  /** Files the web functions are based on ({@code null} before parsing). */
+  private volatile ModuleFiles parsedFiles;
+  /** Files the template is based on ({@code null} if the module has not been compiled yet). */
+  private volatile ModuleFiles compiledFiles;
   /** File reference. */
   private final IO file;
   /** Web archive the module is stored in (can be {@code null}). */
@@ -41,6 +44,10 @@ public final class WebModule {
   private String content;
   /** Error that occurred while parsing the module (can be {@code null}). */
   private volatile QueryException error;
+  /** Template whose code is copied for each request (can be {@code null}). */
+  private volatile QueryTemplate template;
+  /** Indicates if the module has been closed. */
+  private boolean closed;
 
   /**
    * Constructor.
@@ -60,21 +67,18 @@ public final class WebModule {
   void parse(final Context ctx) throws IOException {
     // detect changed symbolic links and capitalizations
     realPaths = new ConcurrentHashMap<>();
-    // archived modules are parsed once (modified archives are reloaded as a whole)
-    if(content != null && Checks.all(files.entrySet(),
-        entry -> new IOFile(entry.getKey()).timeStamp() == entry.getValue())) return;
+    // modified archives are reloaded as a whole
+    if(parsedFiles != null && parsedFiles.stable() && parsedFiles.current()) return;
 
-    // files modified from now on may have been read before the modification was complete
-    final long start = System.currentTimeMillis();
+    final ModuleFiles mf = new ModuleFiles(ctx.queryCache);
+    mf.add(file);
     content = file.readString();
-    files.clear();
 
-    final QueryContext qc = new QueryContext(ctx);
-    try(qc) {
+    try(QueryContext qc = new QueryContext(ctx.parseContext())) {
       // new lists are assigned: requests may still iterate the old ones
       final ArrayList<RestXqFunction> funcs = new ArrayList<>();
       final ArrayList<WsFunction> wsFuncs = new ArrayList<>();
-      final AModule module = parse(qc);
+      final AModule module = parse(qc, mf);
       for(final StaticFunc sf : module.funcs) {
         if(sf.expr != null) {
           final RestXqFunction rxf = new RestXqFunction(sf, this, qc, 0);
@@ -103,24 +107,78 @@ public final class WebModule {
       error = ex;
       ctx.log.writeServer(LogType.ERROR, Util.message(ex));
     } finally {
-      // record module and imported modules, even if parsing failed
-      if(archive == null) {
-        record(file, start);
-        for(final byte[] path : qc.modules.paths()) {
-          if(IO.get(Token.string(path)) instanceof final IOFile io) record(io, start);
-        }
+      // the module will be compiled by the next request
+      synchronized(this) {
+        parsedFiles = mf;
+        compiledFiles = null;
+        assign(null);
       }
     }
   }
 
   /**
-   * Records the timestamp of a file, or an invalid timestamp if it was modified while parsing.
-   * @param io file
-   * @param start start time of parsing
+   * Closes the module and its template.
    */
-  private void record(final IO io, final long start) {
-    final long ts = io.timeStamp();
-    files.putIfAbsent(io.path(), ts < start ? ts : -1);
+  synchronized void close() {
+    closed = true;
+    assign(null);
+  }
+
+  /**
+   * Replaces the template and closes the old one.
+   * @param tmpl template (can be {@code null})
+   */
+  private void assign(final QueryTemplate tmpl) {
+    final QueryTemplate old = template;
+    template = tmpl;
+    if(old != null) old.close();
+  }
+
+  /**
+   * Returns the template, which is created if it does not exist or is outdated.
+   * @param ctx database context
+   * @return template, or {@code null} if the module must be parsed for each request
+   * @throws QueryException query exception
+   */
+  private QueryTemplate template(final Context ctx) throws QueryException {
+    // changes of the repository and (if monitoring is enabled) imported modules take effect at once
+    final boolean monitor = ctx.soptions.get(StaticOptions.PARSERESTXQ) >= 0;
+    if(current(monitor)) return template;
+    synchronized(this) {
+      // pending requests must not compile a closed module again
+      if(closed) return null;
+      if(current(monitor)) return template;
+
+      // detect changed symbolic links
+      realPaths = new ConcurrentHashMap<>();
+      final ModuleFiles mf = new ModuleFiles(ctx.queryCache);
+      QueryTemplate tmpl = null;
+      try(QueryContext qc = new QueryContext(ctx.parseContext())) {
+        parse(qc, mf);
+        if(mf.cacheable()) {
+          tmpl = QueryTemplate.create(qc, qc, Stream.of(functions, wsFunctions).
+              flatMap(list -> list.stream()).map(func -> func.function).toList());
+        }
+      } finally {
+        assign(tmpl);
+        compiledFiles = mf;
+      }
+      // templates are closed when the query cache is cleared
+      if(tmpl != null) ctx.queryCache.register(tmpl, mf);
+      return tmpl;
+    }
+  }
+
+  /**
+   * Indicates if the template, or the decision not to create one, is up-to-date.
+   * @param monitor check imported modules for changes
+   * @return result of check
+   */
+  private boolean current(final boolean monitor) {
+    final ModuleFiles mf = compiledFiles;
+    if(mf == null) return false;
+    // without template, files are always checked; the module file itself is not read again
+    return monitor || template == null ? mf.current(file) : mf.valid();
   }
 
   /**
@@ -156,15 +214,17 @@ public final class WebModule {
   }
 
   /**
-   * Parses the module and returns the query context.
+   * Returns a query context with a copy of the template, or with a newly parsed module.
    * @param ctx database context
+   * @param func function to be called
    * @return query context
    * @throws QueryException query exception
    */
-  public QueryContext qc(final Context ctx) throws QueryException {
+  public QueryContext qc(final Context ctx, final StaticFunc func) throws QueryException {
     final QueryContext qc = new QueryContext(ctx);
     try {
-      parse(qc);
+      final QueryTemplate tmpl = template(ctx);
+      if(tmpl == null || !tmpl.copyTo(qc, func)) parse(qc, null);
       return qc;
     } catch(final QueryException ex) {
       qc.close();
@@ -175,10 +235,12 @@ public final class WebModule {
   /**
    * Parses the module with the specified query context.
    * @param qc query context
+   * @param mf module files to which the parsed files are added (can be {@code null})
    * @return parsed module
    * @throws QueryException query exception
    */
-  private AModule parse(final QueryContext qc) throws QueryException {
+  private AModule parse(final QueryContext qc, final ModuleFiles mf) throws QueryException {
+    qc.modules.files = mf;
     qc.modules.resolver = archive;
     // modules of the web application may access external resources
     qc.parseResources = true;
@@ -187,6 +249,8 @@ public final class WebModule {
       return qc.parse(content, file.path());
     } finally {
       qc.parseResources = false;
+      // record imported modules, even if parsing failed
+      if(mf != null) mf.add(qc);
     }
   }
 }

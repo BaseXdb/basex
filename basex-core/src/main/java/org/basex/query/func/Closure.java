@@ -177,7 +177,7 @@ public final class Closure extends Single implements Scope, XQFunctionExpr {
       // inline all values in the closure
       final Iterator<Entry<Var, Expr>> iter = global.entrySet().iterator();
       Map<Var, Expr> add = null;
-      final int limit = cc.qc.options().get(MainOptions.INLINELIMIT);
+      final int limit = cc.qc.option(MainOptions.INLINELIMIT);
       while(iter.hasNext()) {
         final Entry<Var, Expr> entry = iter.next();
         final Var var = entry.getKey();
@@ -506,12 +506,16 @@ public final class Closure extends Single implements Scope, XQFunctionExpr {
 
   @Override
   public boolean accept(final ASTVisitor visitor) {
-    return !dontEnter && (boolean) enter(() -> {
+    // templates may be visited in parallel: recursive visits are detected by the visitor
+    if(!visitor.enter(this)) return false;
+    try {
       for(final Expr ex : global.values()) {
         if(!ex.accept(visitor)) return false;
       }
       return visitor.subScope(this);
-    });
+    } finally {
+      visitor.exit();
+    }
   }
 
   @Override

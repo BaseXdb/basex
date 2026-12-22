@@ -76,8 +76,7 @@ public final class RepoManager {
       throw REPO_NOTFOUND_X.get(info, source).cause(ex);
     }
 
-    // release cached class loaders, which keep the jar files of the repository open
-    ClassLoaderCache.invalidate(repo());
+    release();
     try {
       if(io.hasSuffix(IO.XQSUFFIXES)) return installXQ(content, source);
       final byte[] desc = new RepoArchive(content).entry(WEBDESCRIPTOR);
@@ -89,6 +88,9 @@ public final class RepoManager {
       return io.hasSuffix(IO.JARSUFFIX) ? installJAR(content, source) : installXAR(content);
     } catch(final IOException ex) {
       throw REPO_PARSE_X_X.get(info, io.name(), ex);
+    } finally {
+      // queries parsed while files were written may have been cached
+      context.queryCache.clear();
     }
   }
 
@@ -125,12 +127,35 @@ public final class RepoManager {
   }
 
   /**
+   * Closes the cached queries and class loaders.
+   */
+  private void release() {
+    // jar files of the repository are kept open otherwise
+    context.queryCache.clear();
+    ClassLoaderCache.invalidate(repo());
+  }
+
+  /**
    * Removes a package from the repository.
    * @param name name or ID of the package
    * @throws QueryException query exception
    */
   public void delete(final String name) throws QueryException {
-    ClassLoaderCache.invalidate(repo());
+    release();
+    try {
+      deletePkg(name);
+    } finally {
+      // queries parsed while files were deleted may have been cached
+      context.queryCache.clear();
+    }
+  }
+
+  /**
+   * Removes the files of a package from the repository.
+   * @param name name or ID of the package
+   * @throws QueryException query exception
+   */
+  private void deletePkg(final String name) throws QueryException {
     // find registered packages to be deleted
     boolean deleted = false;
     final EXPathRepo repo = context.repo;

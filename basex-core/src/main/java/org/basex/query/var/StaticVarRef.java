@@ -49,13 +49,14 @@ public final class StaticVarRef extends ParseExpr {
       cc.info(QueryText.OPTINLINE_X, this);
       return value;
     }
-    exprType.assign(var.seqType());
+    // templates: bound values of external variables may differ from the default type
+    exprType.assign(cc.qc.generic && var.external ? var.externalType() : var.seqType());
     return this;
   }
 
   @Override
   public Value value(final QueryContext qc) throws QueryException {
-    return var.value(qc);
+    return (var.field ? qc.vars.compiled(var, qc) : var).value(qc);
   }
 
   /**
@@ -68,10 +69,13 @@ public final class StaticVarRef extends ParseExpr {
 
   /**
    * Indicates if the referenced variable is bound to a value.
+   * @param qc query context
    * @return result of check
    */
-  public boolean constant() {
-    return var != null && var.expr instanceof Value;
+  public boolean constant(final QueryContext qc) {
+    if(var == null) return false;
+    final StaticVar field = Variables.findField(var, qc);
+    return (field != null ? field : var).expr instanceof Value;
   }
 
   @Override
@@ -89,7 +93,7 @@ public final class StaticVarRef extends ParseExpr {
   @Override
   public Expr copy(final CompileContext cc, final IntObjectMap<Var> vm) {
     final StaticVarRef ref = new StaticVarRef(info, name);
-    ref.var = var;
+    ref.var = cc.decl(var);
     return copyType(ref);
   }
 

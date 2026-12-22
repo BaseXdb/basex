@@ -168,6 +168,8 @@ public final class QT4TS extends Main {
   private void init() {
     sandpit.md();
     ctx.soptions.set(StaticOptions.DBPATH, new IOFile(sandpit, "data").path());
+    // stop words and thesauri are assigned before queries are parsed
+    ctx.soptions.set(StaticOptions.CACHEQUERIES, false);
     final SerializerOptions sopts = new SerializerOptions();
     sopts.set(SerializerOptions.METHOD, SerialMethod.XML);
     sopts.set(SerializerOptions.OMIT_XML_DECLARATION, YesNo.NO);

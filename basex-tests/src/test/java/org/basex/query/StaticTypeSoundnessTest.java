@@ -73,7 +73,7 @@ public final class StaticTypeSoundnessTest extends SandboxTest {
   private static SeqType staticType(final String query) {
     try(QueryProcessor qp = new QueryProcessor(query, context)) {
       qp.optimize();
-      return qp.qc.main.expr.seqType();
+      return qp.qc.code.main.expr.seqType();
     } catch(final QueryException ex) {
       Util.debug(ex);
       return null;

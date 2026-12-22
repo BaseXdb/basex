@@ -23,7 +23,7 @@ public final class CompileErrorTest extends SandboxTest {
       try(QueryContext qc = new QueryContext(context)) {
         qc.parse(query, null);
         qc.compile();
-        return FnError.compileError(qc.main.expr);
+        return FnError.compileError(qc.code.main.expr);
       }
     };
 

@@ -28,7 +28,7 @@ public final class InspectFunctions extends StandardFunc {
     // returns all functions from the query context
     if(source == null) {
       final ValueBuilder vb = new ValueBuilder(qc);
-      for(final StaticFunc sf : qc.functions) {
+      for(final StaticFunc sf : qc.funcs) {
         if(!NSGlobal.reserved(sf.name.uri())) addItems(vb, sf, qc);
       }
       return vb.value(this);
@@ -44,25 +44,26 @@ public final class InspectFunctions extends StandardFunc {
     final ArrayList<StaticFunc> list;
     if(lib != null) {
       list = lib.funcs;
+      qc.funcs.compileAll(new CompileContext(qc, true));
     } else {
       list = new ArrayList<>();
       // cache existing functions
       final HashSet<StaticFunc> old = new HashSet<>();
-      qc.functions.forEach(old::add);
+      qc.funcs.forEach(old::add);
 
       // the parsed module inherits the permission of the calling code
       final Perm perm = qc.maxPerm;
       qc.maxPerm = perm(qc);
       try {
         qc.parse(src.toString(), src.path());
-        qc.functions.compileAll(new CompileContext(qc, true));
+        qc.funcs.compileAll(new CompileContext(qc, true));
       } catch(final QueryException ex) {
         throw INSPECT_PARSE_X.get(info, ex);
       } finally {
         qc.maxPerm = perm;
       }
       // collect new functions
-      for(final StaticFunc sf : qc.functions) {
+      for(final StaticFunc sf : qc.funcs) {
         if(!old.contains(sf)) list.add(sf);
       }
     }
@@ -76,14 +77,17 @@ public final class InspectFunctions extends StandardFunc {
 
   @Override
   protected Expr opt(final CompileContext cc) {
-    if(!defined(0)) cc.qc.functions.compileAll(cc);
+    // templates: functions are compiled by each query
+    cc.qc.checkGeneric();
+    if(!defined(0)) cc.qc.funcs.compileAll(cc);
     return this;
   }
 
   @Override
   public boolean accept(final ASTVisitor visitor) {
     // locked resources of compiled sources cannot be detected statically
-    return (defined(0) ? visitor.unknownLocks() : visitor.staticFuncs()) && super.accept(visitor);
+    return (defined(0) ? visitor.unknownLocks() : visitor.staticFuncs()) && visitor.lookup() &&
+        super.accept(visitor);
   }
 
   /**

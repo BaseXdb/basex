@@ -133,8 +133,9 @@ public final class StaticFuncCall extends FuncCall {
 
   @Override
   public Expr copy(final CompileContext cc, final IntObjectMap<Var> vm) {
+    // external calls are only replaced by the compiler
     if(external != null) return external.copy(cc, vm);
-    return copyType(new StaticFuncCall(name, Arr.copyAll(cc, vm, exprs), func, info));
+    return copyType(new StaticFuncCall(name, Arr.copyAll(cc, vm, exprs), cc.decl(func), info));
   }
 
   /**
@@ -209,7 +210,8 @@ public final class StaticFuncCall extends FuncCall {
 
   @Override
   public boolean accept(final ASTVisitor visitor) {
-    return visitor.staticFuncCall(this) && super.accept(visitor);
+    return external != null ? external.accept(visitor) :
+      visitor.staticFuncCall(this) && super.accept(visitor);
   }
 
   @Override

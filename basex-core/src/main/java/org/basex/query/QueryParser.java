@@ -408,17 +408,18 @@ public class QueryParser extends InputParser {
       if(cnstrType(tc.seqType().type)) declareTypeCnstr(tc);
     }
     // resolve function calls
-    qc.functions.resolve();
+    qc.funcs.resolve();
     // resolve variable references
     qc.vars.resolve();
     // check memoized functions
-    qc.functions.checkMemo();
+    qc.funcs.checkMemo();
 
-    if(qc.contextValue != null && qc.contextValue.expr.has(Flag.UPD)) throw error(UPCTX);
+    final ContextScope cs = qc.code.ctxValue;
+    if(cs != null && cs.expr.has(Flag.UPD)) throw error(UPCTX);
 
     if(qc.updating) {
       // check updating semantics if updating expressions exist
-      qc.functions.checkUp();
+      qc.funcs.checkUp();
       qc.vars.checkUp();
       if(main != null) main.expr.checkUp();
       // check if main expression is updating
@@ -452,7 +453,7 @@ public class QueryParser extends InputParser {
     params.seqType(st).finish(qc, localVars);
     final Expr expr = new Cast(ii, new VarRef(null, params.vars()[0]), st);
     final VarScope vs = localVars.popContext();
-    final StaticFunc func = qc.functions.declare(tc.sc(), tc.name(), params, expr, tc.anns(),
+    final StaticFunc func = qc.funcs.declare(tc.sc(), tc.name(), params, expr, tc.anns(),
         tc.doc(), vs, ii, st);
     tc.funcs().add(func);
   }
@@ -753,7 +754,7 @@ public class QueryParser extends InputParser {
     } else if(eq(uri, BASEX_URI)) {
       // query-specific options
       if(!name.equals(LOCK)) throw error(BASEX_OPTIONSINV_X, name);
-      for(final String lock : Locking.queryLocks(token(value))) qc.locks.add(lock);
+      for(final String lock : Locking.queryLocks(token(value))) qc.code.locks.add(lock);
     } else if(eq(uri, XQ_URI) && name.equals(ARITHMETIC_MODE)) {
       // arithmetic mode of the current module
       sc.decimal = value.equals("decimal");
@@ -980,7 +981,7 @@ public class QueryParser extends InputParser {
    */
   public void checkExternal(final String location, final InputInfo info) throws QueryException {
     if(!sc.maxPerm.has(Perm.ADMIN)) throw error(EXTERNALRESOURCE_X, info, location);
-    if(!qc.parseResources && !qc.user.has(Perm.ADMIN)) {
+    if(!qc.parseResources && !qc.user().has(Perm.ADMIN)) {
       throw error(BASEX_PERMISSION_X_X, info, Perm.ADMIN, location);
     }
   }
@@ -1007,6 +1008,7 @@ public class QueryParser extends InputParser {
       qc.modules.uri(tPath, tUri);
 
       // read module
+      if(qc.modules.files != null) qc.modules.files.add(IO.get(string(tPath)));
       final String query;
       try {
         query = io.readString();
@@ -1030,17 +1032,17 @@ public class QueryParser extends InputParser {
    */
   private void contextValueDecl() throws QueryException {
     final InputInfo ii = info();
-    if(sc.module == null) qc.contextInfo = ii;
+    if(sc.module == null) qc.code.ctxInfo = ii;
     final boolean item = wsConsume(ITEM);
     if(!item) wsCheck(VALUEE);
     if(!decl.add(VALUEE)) throw error(DUPLVALUE);
 
-    final SeqType cst = sc.contextType;
+    final SeqType cst = sc.ctxType;
     SeqType st = cst != null ? cst : item ? Types.ITEM_O : Types.ITEM_ZM;
     if(wsConsumeWs(AS)) {
       st = item ? itemType() : sequenceType();
-      sc.contextType = st;
-      if(sc.module == null) qc.contextType = st;
+      sc.ctxType = st;
+      if(sc.module == null) qc.code.ctxType = st;
     }
 
     final boolean external = wsConsumeWs(EXTERNAL);
@@ -1048,12 +1050,12 @@ public class QueryParser extends InputParser {
       if(external) return;
       throw error(WRONGCHAR_X_X, ":=", found());
     }
-    if(!external) qc.finalContext = true;
+    if(!external) qc.code.finalCtx = true;
 
     localVars.pushContext(false);
     final Expr expr = check(single(), NOEXPR);
     final VarScope vs = localVars.popContext();
-    qc.contextValue = new ContextScope(expr, st, vs, sc, ii, docBuilder.toString());
+    qc.code.ctxValue = new ContextScope(expr, st, vs, sc, ii, docBuilder.toString());
 
     if(sc.module != null) throw error(DECITEM);
   }
@@ -1126,7 +1128,7 @@ public class QueryParser extends InputParser {
     final byte[] uri = name.uri();
     if(NSGlobal.reserved(uri) || Functions.builtIn(name) != null)
       throw FNRESERVED_X.get(ii, name.string());
-    final StaticFunc func = qc.functions.declare(sc, name, params, expr, anns, doc, vs, ii,
+    final StaticFunc func = qc.funcs.declare(sc, name, params, expr, anns, doc, vs, ii,
         null);
     funcs.add(func);
   }
@@ -1429,7 +1431,7 @@ public class QueryParser extends InputParser {
     final Expr expr = ShapeConstructor.get(ii, rt, args);
     final VarScope vs = localVars.popContext();
 
-    final StaticFunc func = qc.functions.declare(sc, rt.name(), params, expr, rt.anns(), doc, vs,
+    final StaticFunc func = qc.funcs.declare(sc, rt.name(), params, expr, rt.anns(), doc, vs,
         ii, null);
     funcs.add(func);
   }
@@ -2431,7 +2433,7 @@ public class QueryParser extends InputParser {
           expr = Functions.dynamic(ex, fb);
         } else  {
           final QNm funcName = name;
-          expr = qc.functions.newRef(() -> Functions.get(funcName, fb, qc));
+          expr = qc.funcs.newRef(() -> Functions.get(funcName, fb, qc));
         }
         if(mapping) expr = new GFLWOR(ii, fr, expr);
       }
@@ -2539,6 +2541,7 @@ public class QueryParser extends InputParser {
         final MainOptions mopts = qc.options();
         final Option<?> option = mopts.option(key);
         if(option == null) throw error(BASEX_OPTIONS_X, mopts.similar(key));
+        qc.options.pragma(option);
         el.add(new DBPragma(name, option, value));
       } else if(name.eqPrefix(BASEX_PREFIX)) {
         // project-specific declaration
@@ -3119,7 +3122,7 @@ public class QueryParser extends InputParser {
       } else if(num instanceof final Itr itr) {
         final int i = (int) itr.itr();
         final InputInfo info = info();
-        return qc.functions.newRef(() -> Functions.item(name, i, false, info, qc));
+        return qc.funcs.newRef(() -> Functions.item(name, i, false, info, qc));
       }
     }
     pos = n;
@@ -3375,7 +3378,7 @@ public class QueryParser extends InputParser {
       skipWs();
       if(current('(') && !reserved(name, p)) {
         final FuncBuilder fb = argumentList(true, null);
-        return qc.functions.newRef(() -> Functions.get(name, fb, qc));
+        return qc.funcs.newRef(() -> Functions.get(name, fb, qc));
       }
     }
     pos = p;

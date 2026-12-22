@@ -60,7 +60,7 @@ public final class XQueryParse extends StandardFunc {
     try(QueryContext qctx = optimize ? new QueryContext(qc) : new QueryContext(qc.context)) {
       // compilation may evaluate code: adopt the permissions and options of the calling code
       if(!optimize) qctx.optionsState(qc.optionsState());
-      qctx.user = qc.user;
+      qctx.user(qc.user());
       qctx.maxPerm = perm(qc);
       qctx.modules.resolver = qc.modules.resolver;
       final AModule module = qctx.parse(query.readString(), null,

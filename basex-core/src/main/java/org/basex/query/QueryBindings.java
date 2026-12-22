@@ -72,7 +72,7 @@ final class QueryBindings {
     if(qc.globalBindings) {
       final Map<String, String> map = qc.options().toMap(MainOptions.BINDINGS);
       for(final Entry<String, String> entry : map.entrySet()) {
-        bind(entry.getKey(), Atm.get(entry.getValue()), null, qc.main.sc);
+        bind(entry.getKey(), Atm.get(entry.getValue()), null, qc.code.main.sc);
       }
     }
     qc.vars.bindExternal(qc, values, true);
@@ -125,7 +125,7 @@ final class QueryBindings {
     }
 
     // parse target type
-    final StaticContext sc = qc.main != null ? qc.main.sc : new StaticContext(qc);
+    final StaticContext sc = qc.code.main != null ? qc.code.main.sc : new StaticContext(qc);
     final SeqType st = new QueryParser(type, null, qc, sc).parseSeqType();
     if(st.eq(Types.EMPTY_SEQUENCE_Z)) return Empty.VALUE;
     final Type tp = st.type;

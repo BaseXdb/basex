@@ -420,6 +420,26 @@ public final class QueryResources {
   }
 
   /**
+   * Adopts the Java modules and class loaders of another query.
+   * @param source resources of the other query
+   */
+  void adopt(final QueryResources source) {
+    final ModuleLoader ml;
+    synchronized(source) {
+      ml = source.modules;
+    }
+    if(ml != null) modules().adopt(ml);
+  }
+
+  /**
+   * Returns the jar files of the class loaders.
+   * @return files
+   */
+  synchronized ArrayList<IOFile> jars() {
+    return modules != null ? modules.jars() : new ArrayList<>(0);
+  }
+
+  /**
    * Removes and closes the specified database. Called during updates.
    * @param name name of database to be removed
    * @param qc query context

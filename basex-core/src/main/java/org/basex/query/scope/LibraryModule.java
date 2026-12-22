@@ -19,6 +19,17 @@ public final class LibraryModule extends AModule {
     super(sc);
   }
 
+  /**
+   * Creates a copy of this module.
+   * @param cc compilation context
+   * @return copy
+   */
+  public LibraryModule copy(final CompileContext cc) {
+    final LibraryModule lm = new LibraryModule(sc);
+    lm.funcs = cc.decls(funcs);
+    return lm;
+  }
+
   @Override
   public boolean visit(final ASTVisitor visitor) {
     return true;

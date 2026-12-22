@@ -3,6 +3,7 @@ package org.basex.query.util;
 import java.util.*;
 import java.util.function.*;
 
+import org.basex.core.*;
 import org.basex.data.*;
 import org.basex.query.*;
 import org.basex.query.expr.*;
@@ -13,6 +14,7 @@ import org.basex.query.value.*;
 import org.basex.query.value.item.*;
 import org.basex.query.value.type.*;
 import org.basex.query.var.*;
+import org.basex.util.*;
 
 /**
  * A visitor for all sub-expressions in an {@link Expr}. All methods return a
@@ -23,6 +25,28 @@ import org.basex.query.var.*;
  */
 @SuppressWarnings("unused")
 public abstract class ASTVisitor {
+  /** Closures that are currently visited (can be {@code null}). */
+  private ArrayList<Closure> closures;
+
+  /**
+   * Enters a closure.
+   * @param closure closure
+   * @return {@code false} if the closure is already being visited
+   */
+  public final boolean enter(final Closure closure) {
+    if(closures == null) closures = new ArrayList<>(1);
+    if(Checks.any(closures, cl -> cl == closure)) return false;
+    closures.add(closure);
+    return true;
+  }
+
+  /**
+   * Leaves the closure that was entered last.
+   */
+  public final void exit() {
+    closures.removeLast();
+  }
+
   /**
    * Notifies the visitor of a variable declaration and visits its declared type.
    * @param var declared variable
@@ -98,10 +122,28 @@ public abstract class ASTVisitor {
   /**
    * Notifies the visitor of a static function call.
    * @param call function call
-   * @return if more expressions should be visited ({@code true} by default)
+   * @return if more expressions should be visited (by default, the result of {@link #staticFunc})
    */
   public boolean staticFuncCall(final StaticFuncCall call) {
+    return staticFunc(call.func());
+  }
+
+  /**
+   * Notifies the visitor of a referenced static function.
+   * @param func function (can be {@code null})
+   * @return if more expressions should be visited ({@code true} by default)
+   */
+  public boolean staticFunc(final StaticFunc func) {
     return true;
+  }
+
+  /**
+   * Notifies the visitor of a default value that is computed when a static function is called.
+   * @param func function
+   * @return if more expressions should be visited (by default, the result of {@link #staticFunc})
+   */
+  public boolean defaultValue(final StaticFunc func) {
+    return staticFunc(func);
   }
 
   /**
@@ -109,6 +151,14 @@ public abstract class ASTVisitor {
    * @return if more expressions should be visited ({@code true} by default)
    */
   public boolean staticFuncs() {
+    return true;
+  }
+
+  /**
+   * Notifies the visitor that static functions and variables may be looked up by name.
+   * @return if more expressions should be visited ({@code true} by default)
+   */
+  public boolean lookup() {
     return true;
   }
 
@@ -203,11 +253,12 @@ public abstract class ASTVisitor {
 
   /**
    * Notifies the visitor of database locks.
-   * @param list function supplying lock strings
+   * @param list function supplying lock strings for the effective options of the query
    * @param write write access
    * @return if more expressions should be visited ({@code true} by default)
    */
-  public boolean lock(final Supplier<ArrayList<String>> list, final boolean write) {
+  public boolean lock(final java.util.function.Function<MainOptions, ArrayList<String>> list,
+      final boolean write) {
     return true;
   }
 

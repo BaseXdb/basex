@@ -43,6 +43,24 @@ public abstract class StaticDecl extends StaticScope {
     doc(doc);
   }
 
+  /**
+   * Creates a copy of this declaration without expressions.
+   * @param cc compilation context
+   * @return copy
+   * @see #copyExprs
+   */
+  public abstract StaticDecl copyDecl(CompileContext cc);
+
+  /**
+   * Assigns copies of the expressions of this declaration to its copy.
+   * @param copy copy of this declaration
+   * @param cc compilation context
+   */
+  public void copyExprs(final StaticDecl copy, final CompileContext cc) {
+    copyExpr(copy, cc);
+    copy.compiled = compiled;
+  }
+
   @Override
   public final void reset() {
     compiled = false;

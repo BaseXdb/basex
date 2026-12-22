@@ -33,6 +33,8 @@ public final class StaticOptions extends Options {
   public static final NumberOption CACHEMAX = new NumberOption("CACHEMAX", 65536);
   /** Lifetime (seconds) of cache entries. */
   public static final NumberOption CACHETTL = new NumberOption("CACHETTL", 86400);
+  /** Cache the compiled code of repeated queries. */
+  public static final BooleanOption CACHEQUERIES = new BooleanOption("CACHEQUERIES", true);
 
   /** Server: host, used for connecting new clients. */
   public static final StringOption HOST = new StringOption("HOST", Text.S_LOCALHOST);

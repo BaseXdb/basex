@@ -1,6 +1,7 @@
 package org.basex.query.expr.path;
 
 import java.util.*;
+import java.util.stream.*;
 
 import org.basex.data.*;
 import org.basex.query.value.node.*;
@@ -71,7 +72,7 @@ public final class UnionTest extends Test {
 
   @Override
   public Test copy() {
-    return this;
+    return new UnionTest(Stream.of(tests).map(Test::copy).toArray(Test[]::new));
   }
 
   @Override

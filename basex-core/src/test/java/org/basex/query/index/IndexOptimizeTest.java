@@ -287,6 +287,24 @@ public final class IndexOptimizeTest extends SandboxTest {
     }
   }
 
+  /** Function bodies and default values of parameters are rewritten for index access. */
+  @Test public void functions() {
+    createDoc();
+    final String func = "declare %basex:inline(0) function local:f", path = "//a[text() = '1']";
+    for(final String query : new String[] {
+      func + "() { count(" + _DB_GET.args(NAME) + path + ") }; local:f()",
+      func + "() { count(" + COLLECTION.args(NAME) + path + ") }; local:f()",
+      func + "($a := " + _DB_GET.args(NAME) + path + ") { count($a) }; local:f()"
+    }) {
+      // the third run is based on cached code
+      for(int r = 0; r < 3; r++) {
+        final XQuery xq = new XQuery(query);
+        Assertions.assertEquals("1", execute(xq));
+        Assertions.assertTrue(xq.info().contains("apply text index"), xq.info());
+      }
+    }
+  }
+
   /** Checks mixed downward and upward axes. */
   @Test public void upAndDown() {
     createDoc();

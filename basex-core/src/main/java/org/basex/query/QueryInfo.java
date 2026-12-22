@@ -70,12 +70,14 @@ public final class QueryInfo {
   private final Infos evaluate = new Infos();
 
   /** Verbose info. */
-  private final boolean queryinfo;
+  final boolean verbose;
   /** Number of runs. */
   private final int runs;
 
   /** Runtime flag. */
   boolean runtime;
+  /** Indicates if the code was copied from a cached template. */
+  private boolean cached;
   /** Query string (can be {@code null}). */
   String query;
   /** Serialized query plan (can be {@code null}). */
@@ -92,20 +94,32 @@ public final class QueryInfo {
   /**
    * Constructor with a custom verbosity.
    * @param context database context
-   * @param queryinfo collect verbose query information
+   * @param verbose collect verbose query information
    */
-  public QueryInfo(final Context context, final boolean queryinfo) {
-    this.queryinfo = queryinfo;
+  public QueryInfo(final Context context, final boolean verbose) {
+    this.verbose = verbose;
     runs = Math.max(1, context.options.get(MainOptions.RUNS));
   }
 
   /**
-   * Resets info strings.
+   * Resets the info of a previous execution.
    */
   public void reset() {
+    cached = false;
     compile.reset();
     optimize.reset();
     evaluate.reset();
+  }
+
+  /**
+   * Adopts the compilation info of another query.
+   * @param source query info of the other query
+   */
+  void adopt(final QueryInfo source) {
+    cached = true;
+    if(verbose) {
+      for(final byte[] info : source.compile.list) compile.add(info);
+    }
   }
 
   /**
@@ -116,7 +130,7 @@ public final class QueryInfo {
    */
   void compInfo(final boolean dynamic, final String string, final Object... ext) {
     final Infos infos = dynamic ? optimize : compile;
-    if(queryinfo && !infos.full()) {
+    if(verbose && !infos.full()) {
       final TokenList list = new TokenList(ext.length);
       for(final Object e : ext) list.add(QueryError.normalize(e, null));
       String info = Util.info(string, (Object[]) list.finish());
@@ -135,7 +149,7 @@ public final class QueryInfo {
    * @param string evaluation info
    */
   void evalInfo(final String string) {
-    if(queryinfo && !evaluate.full()) {
+    if(verbose && !evaluate.full()) {
       evaluate.add(chop(token(string), MAX_LINE));
     }
   }
@@ -153,7 +167,7 @@ public final class QueryInfo {
       final Locks locks, final boolean success) {
 
     final TokenBuilder tb = new TokenBuilder();
-    if(queryinfo) {
+    if(verbose) {
       // the command line has an order of its own: it follows the phases of a query
       final Map<String, Section> sections = toSections(qp, printed, hits, locks).sections();
       for(final String key : new String[] { QUERY, COMPILATION, OPTIMIZATION,
@@ -167,8 +181,9 @@ public final class QueryInfo {
     }
     if(success) {
       // name query files, but not directories (the default for query strings)
-      final IO baseIO = qp.sc.baseIO();
-      final String name = baseIO == null || endsWith(qp.sc.baseURI().string(), '/') ? "" :
+      final StaticContext sc = qp.mainSc();
+      final IO baseIO = sc.baseIO();
+      final String name = baseIO == null || endsWith(sc.baseURI().string(), '/') ? "" :
         " \"" + baseIO.name() + '"';
       tb.add(NL).addExt(QUERY_EXECUTED_X_X, name, Performance.formatNano(total(), runs));
     }
@@ -241,10 +256,11 @@ public final class QueryInfo {
 
     if(!evaluate.isEmpty()) map.put(EVALUATION, new Section(false, evaluate.entries()));
 
-    final List<Entry> result = new ArrayList<>(5);
+    final List<Entry> result = new ArrayList<>(6);
     result.add(new Entry("items", String.valueOf(hits)));
     result.add(new Entry("updates", String.valueOf(qp.updates())));
     if(printed >= 0) result.add(new Entry("bytes", Performance.formatHuman(printed)));
+    result.add(new Entry("cached", String.valueOf(cached)));
     if(locks != null) {
       result.add(new Entry("reads", locks.reads.toString()));
       result.add(new Entry("writes", locks.writes.toString()));
@@ -252,8 +268,8 @@ public final class QueryInfo {
     map.put(RESULT, new Section(false, result));
 
     // without main module (e.g. if parsing failed), type declarations may be unresolved
-    map.put(OPTIMIZED_QUERY, text(qp.qc.main != null ? qp.qc.toString() :
-      qp.qc.functions.toString()));
+    map.put(OPTIMIZED_QUERY, text(qp.qc.code.main != null ? qp.qc.toString() :
+      qp.qc.funcs.toString()));
     if(!optimize.isEmpty()) map.put(OPTIMIZATION, new Section(false, optimize.entries()));
     if(!compile.isEmpty()) map.put(COMPILATION, new Section(false, compile.entries()));
     if(query != null) {

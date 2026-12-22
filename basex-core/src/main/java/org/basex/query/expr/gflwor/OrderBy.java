@@ -293,6 +293,9 @@ public final class OrderBy extends Clause {
     final Var[] vrs = expr.freeVars();
     if(vrs == null || vrs.length != 1 || vrs[0] != fr.var) return false;
 
+    // templates: function items are created by each query
+    if(cc.qc.generic && !(expr instanceof VarRef)) return false;
+
     // for $i in E order by K descending → for $i in sort-by(E, { 'key': fn($i) { K }, ... })
     final Value func = expr instanceof VarRef ? Empty.VALUE : func(expr, fr.var, cc);
     final Value order = key.desc ? Str.get("descending") : Empty.VALUE;

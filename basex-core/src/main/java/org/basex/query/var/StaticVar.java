@@ -50,10 +50,29 @@ public final class StaticVar extends StaticDecl {
     lazy = anns.contains(Annotation._BASEX_LAZY);
   }
 
+  /**
+   * Copy constructor without expression (see {@link #copyExprs}).
+   * @param sv static variable
+   */
+  private StaticVar(final StaticVar sv) {
+    super(sv.name, sv.declType, sv.anns, new VarScope(), sv.info, null);
+    doc = sv.doc;
+    external = sv.external;
+    field = sv.field;
+    lazy = sv.lazy;
+    // the value may have been pre-evaluated in the template
+    value = sv.value;
+  }
+
+  @Override
+  public StaticVar copyDecl(final CompileContext cc) {
+    return new StaticVar(this);
+  }
+
   @Override
   public Expr compile(final CompileContext cc) throws QueryException {
     // external variables without value: raise error at evaluation time
-    if(expr != null && !compiled) {
+    if(expr != null && !compiled && !(external && cc.qc.generic)) {
       compiled = true;
 
       final QueryFocus focus = cc.qc.focus;
@@ -87,6 +106,14 @@ public final class StaticVar extends StaticDecl {
    */
   void declType(final SeqType st) {
     declType = st;
+  }
+
+  /**
+   * Returns the type of the values that may be bound to this external variable.
+   * @return type
+   */
+  SeqType externalType() {
+    return declType != null ? declType : Types.ITEM_ZM;
   }
 
   /**

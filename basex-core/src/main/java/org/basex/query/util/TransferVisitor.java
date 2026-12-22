@@ -137,8 +137,7 @@ public final class TransferVisitor extends ASTVisitor {
   }
 
   @Override
-  public boolean staticFuncCall(final StaticFuncCall call) {
-    final StaticFunc func = call.func();
+  public boolean staticFunc(final StaticFunc func) {
     return func == null ? reject("unresolved function call") : cached(func) || func.visit(this);
   }
 
