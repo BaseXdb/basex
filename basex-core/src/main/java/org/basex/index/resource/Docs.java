@@ -33,6 +33,8 @@ final class Docs {
   /** Document paths (can be {@code null}).
    * This variable should always be requested via {@link #paths()}. */
   private TokenList pathList;
+  /** Comparison keys of the document paths (can be {@code null}). */
+  private TokenList pathKeys;
   /** Mapping for path order (can be {@code null}).
    * This variable should always be requested via {@link #order()}. */
   private int[] pathOrder;
@@ -68,11 +70,10 @@ final class Docs {
     out.writeDiffs(docs());
     if(dirty && pathIndex) {
       // retrieve paths (must be called before file is opened for writing!)
-      final TokenList paths = paths();
+      final byte[][] paths = paths().toArray();
       // write paths
       try(DataOutput doc = new DataOutput(data.meta.dbFile(DATAPTH))) {
-        doc.writeNum(paths.size());
-        for(final byte[] path : paths) doc.writeToken(path);
+        doc.writeTokens(paths);
       }
       dirty = false;
     }
@@ -102,7 +103,11 @@ final class Docs {
    * @return document paths
    */
   private synchronized TokenList paths() {
-    if(pathList == null && pathIndex) {
+    if(pathList != null) return pathList;
+
+    final IntList docs = docs();
+    final int ds = docs.size();
+    if(pathIndex) {
       // try to read paths from disk
       try(DataInput in = new DataInput(data.meta.dbFile(DATAPTH))) {
         pathList = new TokenList(in.readTokens());
@@ -110,19 +115,13 @@ final class Docs {
         Util.debug(ex);
       }
       // discard paths of databases that were created with an older version (case-folded paths)
-      if(pathList != null) {
-        final IntList docs = docs();
-        final int ds = docs.size();
-        if(pathList.size() != ds || ds > 0 &&
-            !eq(pathList.get(0), normalize(data.text(docs.get(0), true)))) pathList = null;
-      }
+      if(pathList != null && (pathList.size() != ds || ds > 0 &&
+          !eq(pathList.get(0), normalize(data.text(docs.get(0), true))))) pathList = null;
     }
 
     // generate paths
     if(pathList == null) {
       // paths have not been stored to disk yet; scan table
-      final IntList docs = docs();
-      final int ds = docs.size();
       final TokenList paths = new TokenList(ds);
       for(int d = 0; d < ds; d++) {
         paths.add(normalize(data.text(docs.get(d), true)));
@@ -135,15 +134,30 @@ final class Docs {
   }
 
   /**
+   * Returns a list with the comparison keys of the document paths.
+   * @return comparison keys (can be internal representation!)
+   */
+  private synchronized TokenList keys() {
+    final TokenList paths = paths();
+    if(Prop.CASE) return paths;
+    if(pathKeys == null) {
+      final TokenList keys = new TokenList(paths.size());
+      for(final byte[] path : paths) {
+        final byte[] key = key(path);
+        keys.add(eq(key, path) ? path : key);
+      }
+      pathKeys = keys;
+    }
+    return pathKeys;
+  }
+
+  /**
    * Returns an array with offsets to the sorted document paths.
    * @return path order
    */
   private synchronized int[] order() {
     if(pathOrder == null) {
-      final byte[][] keys = paths().toArray();
-      final int ks = keys.length;
-      for(int k = 0; k < ks; k++) keys[k] = key(keys[k]);
-      pathOrder = Array.createOrder(keys, false, true);
+      pathOrder = Array.createOrder(keys().toArray(), false, true);
     }
     return pathOrder;
   }
@@ -222,6 +236,7 @@ final class Docs {
    */
   private synchronized void update() {
     pathOrder = null;
+    pathKeys = null;
     data.meta.dirty = true;
     dirty = true;
   }
@@ -251,10 +266,10 @@ final class Docs {
     // relevant paths: exact hits and prefixes
     final TokenSet set = scope == DocScope.DIRECTORY ? new TokenSet() : null;
     final IntList il = new IntList();
-    final TokenList paths = paths();
-    final int ps = paths.size();
-    for(int p = 0; p < ps; p++) {
-      final byte[] pt = key(paths.get(p));
+    final TokenList keys = keys();
+    final int ks = keys.size();
+    for(int k = 0; k < ks; k++) {
+      final byte[] pt = keys.get(k);
       boolean add = eq(pt, exact);
       if(!add) {
         add = startsWith(pt, prefix);
@@ -263,9 +278,9 @@ final class Docs {
           if(i != -1) add = scope == DocScope.DIRECTORY && set.add(substring(pt, prefix.length, i));
         }
       }
-      if(add) il.add(docs.get(p));
+      if(add) il.add(docs.get(k));
     }
-    return il.sort();
+    return il;
   }
 
   /**
@@ -287,11 +302,11 @@ final class Docs {
     final IntList il = new IntList();
     final int f = first(path);
     if(f != -1) {
-      final TokenList paths = paths();
+      final TokenList keys = keys();
       final IntList docs = docs();
       final int[] order = order();
-      final byte[] key = key(paths.get(order[f]));
-      for(int o = f; o < order.length && eq(key(paths.get(order[o])), key); o++) {
+      final byte[] key = keys.get(order[f]);
+      for(int o = f; o < order.length && eq(keys.get(order[o]), key); o++) {
         il.add(docs.get(order[o]));
       }
     }
@@ -307,16 +322,16 @@ final class Docs {
     final String pth = MetaData.normPath(path);
     if(pth == null || pth.isEmpty()) return -1;
     final byte[] npth = key(normalize(token(pth)));
-    final TokenList paths = paths();
+    final TokenList keys = keys();
     final int[] order = order();
     final int ol = order.length;
     int l = 0, h = ol;
     while(l < h) {
       final int m = l + h >>> 1;
-      if(compare(key(paths.get(order[m])), npth) < 0) l = m + 1;
+      if(compare(keys.get(order[m]), npth) < 0) l = m + 1;
       else h = m;
     }
-    return l < ol && eq(key(paths.get(order[l])), npth) ? l : -1;
+    return l < ol && eq(keys.get(order[l]), npth) ? l : -1;
   }
 
   /**
@@ -326,8 +341,8 @@ final class Docs {
    */
   synchronized boolean isDir(final String path) {
     final byte[] prefix = key(concat(path, cpToken('/')));
-    for(final byte[] pth : paths()) {
-      if(startsWith(key(pth), prefix)) return true;
+    for(final byte[] key : keys()) {
+      if(startsWith(key, prefix)) return true;
     }
     return false;
   }
@@ -388,12 +403,11 @@ final class Docs {
     table.header.add(TABLEPRE);
     table.header.add(TABLECON);
 
-    final TokenList tl = new TokenList();
-    final int ds = paths().size();
+    final TokenList paths = paths();
+    final IntList docs = docs();
+    final int ds = docs.size();
     for(int d = 0; d < ds; d++) {
-      final int doc = docList != null ? docList.get(d) : 0;
-      final byte[] path = pathList != null ? pathList.get(d) : EMPTY;
-      table.contents.add(tl.add(doc).add(path));
+      table.contents.add(new TokenList().add(docs.get(d)).add(paths.get(d)));
     }
     return table.toString();
   }

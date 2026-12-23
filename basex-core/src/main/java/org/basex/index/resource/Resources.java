@@ -37,7 +37,7 @@ public final class Resources {
    * @param in input stream
    * @throws IOException I/O exception
    */
-  public synchronized void read(final DataInput in) throws IOException {
+  public void read(final DataInput in) throws IOException {
     docs.read(in);
   }
 
@@ -54,7 +54,7 @@ public final class Resources {
    * Returns the {@code pre} values of all document nodes.
    * @return document nodes (internal representation!)
    */
-  public synchronized IntList docs() {
+  public IntList docs() {
     return docs.docs();
   }
 
@@ -90,7 +90,7 @@ public final class Resources {
    * @param path input path
    * @return PRE values (internal representation!)
    */
-  public synchronized IntList docs(final String path) {
+  public IntList docs(final String path) {
     return docs(path, DocScope.ALL);
   }
 
@@ -100,7 +100,7 @@ public final class Resources {
    * @param scope scope of the returned documents
    * @return PRE values (internal representation!)
    */
-  public synchronized IntList docs(final String path, final DocScope scope) {
+  public IntList docs(final String path, final DocScope scope) {
     return docs.docs(path, scope);
   }
 
@@ -109,7 +109,7 @@ public final class Resources {
    * @param path input path
    * @return PRE values
    */
-  public synchronized IntList docsAt(final String path) {
+  public IntList docsAt(final String path) {
     return docs.docsAt(path);
   }
 
@@ -128,7 +128,7 @@ public final class Resources {
    * @param type resource type
    * @return paths
    */
-  public synchronized StringList paths(final String path, final ResourceType type) {
+  public StringList paths(final String path, final ResourceType type) {
     return Binaries.paths(data, path, type);
   }
 
@@ -174,7 +174,7 @@ public final class Resources {
    * @param path given path
    * @return result of check
    */
-  public synchronized boolean isDir(final String path) {
+  public boolean isDir(final String path) {
     return docs.isDir(path) || Binaries.isDir(data, path, ResourceType.BINARY) ||
         Binaries.isDir(data, path, ResourceType.VALUE);
   }
@@ -195,7 +195,7 @@ public final class Resources {
    * @param dir returns directories
    * @return paths with resource types
    */
-  public synchronized TokenObjectMap<ResourceType> children(final String path, final boolean dir) {
+  public TokenObjectMap<ResourceType> children(final String path, final boolean dir) {
     final TokenObjectMap<ResourceType> map = new TokenObjectMap<>();
     docs.children(path, dir, map);
     Binaries.children(data, path, dir, map);
