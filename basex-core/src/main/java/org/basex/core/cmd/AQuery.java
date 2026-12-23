@@ -61,6 +61,8 @@ public abstract class AQuery extends Command {
   protected boolean run() {
     final boolean queryinfo = options.get(MainOptions.QUERYINFO);
     String error = null;
+    // the output stream may be shared by several commands
+    final long start = out.size();
     long hits = 0;
     if(exception != null) {
       error = Util.message(exception);
@@ -116,9 +118,10 @@ public abstract class AQuery extends Command {
     }
     // add query plan, if not done yet, and info string
     queryPlan(planStage);
-    info(info.toString(qp, out.size(), hits, jc().locks, error == null));
+    final long printed = out.size() - start;
+    info(info.toString(qp, printed, hits, jc().locks, error == null));
     // the info view is given the same information as data
-    sections = info.toSections(qp, out.size(), hits, jc().locks);
+    sections = info.toSections(qp, printed, hits, jc().locks);
     message = error != null ? error : exception != null ? Util.message(exception) : null;
 
     // release the processor: the commands of a script stay referenced until the script has finished

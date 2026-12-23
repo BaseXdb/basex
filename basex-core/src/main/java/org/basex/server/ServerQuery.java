@@ -135,6 +135,7 @@ public final class ServerQuery extends Job {
       // iterate through results
       int hits = 0;
       final PrintOutput po = PrintOutput.get(encode ? new ServerOutput(out) : out);
+      final long start = po.size();
       final SerializerOptions sopts = full ? SerializerMode.API.get() : qc.parameters();
       try(Serializer ser = Serializer.get(po, sopts)) {
         for(Item item; (item = qc.next(iter)) != null;) {
@@ -153,7 +154,7 @@ public final class ServerQuery extends Job {
       }
 
       // generate query info
-      info.append(qi.toString(qp, po.size(), hits, jc().locks, true));
+      info.append(qi.toString(qp, po.size() - start, hits, jc().locks, true));
     } catch(final QueryException | JobException ex) {
       throw new BaseXException(ex);
     } catch(final StackOverflowError ex) {

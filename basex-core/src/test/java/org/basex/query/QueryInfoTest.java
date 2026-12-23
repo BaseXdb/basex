@@ -6,9 +6,11 @@ import static org.junit.jupiter.api.Assertions.*;
 import java.util.*;
 
 import org.basex.*;
+import org.basex.api.client.*;
 import org.basex.core.*;
 import org.basex.core.cmd.*;
 import org.basex.core.cmd.Set;
+import org.basex.io.out.*;
 import org.basex.query.QueryInfo.*;
 import org.basex.util.*;
 import org.junit.jupiter.api.*;
@@ -55,6 +57,30 @@ public final class QueryInfoTest extends SandboxTest {
     assertEquals("total", map.get("timing").entries().getLast().key());
     assertEquals("parsing", map.firstEntry().getValue().entries().getFirst().key());
     assertNull(query.message());
+  }
+
+  /**
+   * Printed bytes of queries that share an output stream.
+   * @throws Exception exception
+   */
+  @Test public void bytes() throws Exception {
+    final ArrayOutput out = new ArrayOutput();
+    for(int r = 0; r < 3; r++) {
+      final XQuery query = new XQuery("1");
+      query.execute(context, out);
+      assertTrue(query.sections().sections().get("result").entries().contains(
+          new Entry("bytes", "1 B")));
+      assertTrue(query.info().contains("Bytes: 1 B"), query.info());
+    }
+    try(LocalSession session = new LocalSession(context, out)) {
+      for(int r = 0; r < 3; r++) {
+        try(LocalQuery query = session.query("1")) {
+          query.execute();
+          assertTrue(query.info().contains("Bytes: 1 B"), query.info());
+        }
+      }
+    }
+    assertEquals("111111", out.toString());
   }
 
   /** Sections and message of a failing query. */
