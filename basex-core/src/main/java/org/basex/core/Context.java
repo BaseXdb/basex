@@ -198,6 +198,7 @@ public final class Context {
     stores.close();
     jobs.close();
     queryCache.clear();
+    repo.close();
     sessions.close();
     datas.close();
     log.close();

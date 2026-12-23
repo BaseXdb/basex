@@ -12,7 +12,8 @@ import org.basex.io.*;
 import org.basex.util.*;
 
 /**
- * Class loader cache.
+ * Class loader cache. The class loaders work on private copies of the jar files: classes are
+ * loaded lazily, and the original files may be replaced or deleted while they are in use.
  *
  * @author BaseX Team, BSD License
  * @author Gunther Rademacher
@@ -21,7 +22,7 @@ final class ClassLoaderCache {
   /** Default class loader. */
   private static final ClassLoader LOADER = ClassLoaderCache.class.getClassLoader();
   /** Class loaders by key. */
-  private static final ConcurrentHashMap<List<String>, Loader> CACHE = new ConcurrentHashMap<>();
+  private static final HashMap<List<String>, Loader> CACHE = new HashMap<>();
 
   /** Private constructor. */
   private ClassLoaderCache() {
@@ -34,49 +35,41 @@ final class ClassLoaderCache {
    * @return cache entry
    * @throws IOException I/O exception
    */
-  static Loader acquire(final List<String> fileUrls, final List<Loader> deps) throws IOException {
+  static synchronized Loader acquire(final List<String> fileUrls, final List<Loader> deps)
+      throws IOException {
     final List<String> keys = new ArrayList<>(fileUrls);
     keys.sort(null);
     final int n = keys.size();
-    final URL[] urls = new URL[n];
+    final IOFile[] files = new IOFile[n];
     final long[] stamps = new long[n * 2];
-
-    try {
-      int i = 0, s = 0;
-      for(final String key : keys) {
-        final URI uri = new URI(key);
-        final BasicFileAttributes attrs = Files.readAttributes(new File(uri).toPath(),
-            BasicFileAttributes.class);
-        stamps[s++] = attrs.lastModifiedTime().toMillis();
-        stamps[s++] = attrs.size();
-        urls[i++] = uri.toURL();
-      }
-    } catch(final URISyntaxException | MalformedURLException ex) {
-      throw Util.notExpected(ex);
+    for(int i = 0; i < n; i++) {
+      files[i] = (IOFile) IO.get(keys.get(i));
+      final BasicFileAttributes attrs = Files.readAttributes(files[i].file().toPath(),
+          BasicFileAttributes.class);
+      stamps[i * 2] = attrs.lastModifiedTime().toMillis();
+      stamps[i * 2 + 1] = attrs.size();
     }
-    return CACHE.compute(keys, (k, v) -> {
-      if(v != null) {
-        if(Arrays.equals(v.stamps, stamps) && v.loader.deps.equals(deps)) {
-          v.retain();
-          return v;
-        }
-        v.invalidate();
-      }
-      return new Loader(new PkgClassLoader(urls, deps), stamps);
-    });
+    final Loader cached = CACHE.get(keys);
+    if(cached != null && Arrays.equals(cached.stamps, stamps) && cached.loader.deps.equals(deps)) {
+      cached.retain();
+      return cached;
+    }
+    final Loader loader = new Loader(files, stamps, deps);
+    CACHE.put(keys, loader);
+    if(cached != null) cached.invalidate();
+    return loader;
   }
 
   /**
    * Invalidates all cache entries with files in the specified directory.
    * @param dir directory
    */
-  static void invalidate(final IOFile dir) {
-    for(final List<String> key : CACHE.keySet()) {
-      if(Checks.any(key, url -> dir.contains((IOFile) IO.get(url)))) {
-        final Loader loader = CACHE.remove(key);
-        if(loader != null) loader.invalidate();
-      }
-    }
+  static synchronized void invalidate(final IOFile dir) {
+    CACHE.values().removeIf(loader -> {
+      if(!Checks.any(loader.files, dir::contains)) return false;
+      loader.invalidate();
+      return true;
+    });
   }
 
   /** Class loader that falls back to the loaders of package dependencies. */
@@ -96,6 +89,8 @@ final class ClassLoaderCache {
     private PkgClassLoader(final URL[] urls, final List<Loader> deps) {
       super(urls, LOADER);
       this.deps = deps;
+      // open all files: temporary files may be deleted by the operating system
+      super.findResource(Prop.NAME);
     }
 
     @Override
@@ -137,6 +132,10 @@ final class ClassLoaderCache {
   static final class Loader {
     /** The class loader. */
     private final PkgClassLoader loader;
+    /** Original files. */
+    private final IOFile[] files;
+    /** Directory with the copies of the files. */
+    private final IOFile dir;
     /** Modification times and sizes of the files, collected at loader creation time. */
     private final long[] stamps;
     /** Number of references to this instance. */
@@ -148,12 +147,32 @@ final class ClassLoaderCache {
 
     /**
      * Constructor.
-     * @param loader class loader
+     * @param files original files
      * @param stamps modification times and sizes of the files
+     * @param deps loaders of the packages the module depends on
+     * @throws IOException I/O exception
      */
-    private Loader(final PkgClassLoader loader, final long[] stamps) {
-      this.loader = loader;
+    private Loader(final IOFile[] files, final long[] stamps, final List<Loader> deps)
+        throws IOException {
+      this.files = files;
       this.stamps = stamps;
+      dir = new IOFile(Files.createTempDirectory(Prop.NAME + "-jars-"));
+      try {
+        final int fl = files.length;
+        final URL[] urls = new URL[fl];
+        for(int f = 0; f < fl; f++) {
+          IOFile file = files[f];
+          if(!file.isDir()) {
+            file = new IOFile(dir, f + IO.JARSUFFIX);
+            files[f].copyTo(file);
+          }
+          urls[f] = file.file().toURI().toURL();
+        }
+        loader = new PkgClassLoader(urls, deps);
+      } catch(final IOException ex) {
+        dir.delete();
+        throw ex;
+      }
     }
 
     /**
@@ -198,12 +217,12 @@ final class ClassLoaderCache {
     }
 
     /**
-     * Adds the files of this loader and its dependencies to the specified list.
-     * @param files list of files
+     * Adds the original files of this loader and its dependencies to the specified list.
+     * @param list list of files
      */
-    void files(final List<IOFile> files) {
-      for(final URL url : loader.getURLs()) files.add((IOFile) IO.get(url.toString()));
-      for(final Loader dep : loader.deps) dep.files(files);
+    void files(final List<IOFile> list) {
+      Collections.addAll(list, files);
+      for(final Loader dep : loader.deps) dep.files(list);
     }
 
     /**
@@ -215,7 +234,7 @@ final class ClassLoaderCache {
     }
 
     /**
-     * Closes the class loader, ignoring any exceptions.
+     * Closes the class loader and deletes the copied files, ignoring any exceptions.
      */
     private void close() {
       try {
@@ -223,6 +242,7 @@ final class ClassLoaderCache {
       } catch(final IOException ex) {
         Util.stack(ex);
       }
+      dir.delete();
       classes.clear();
     }
   }

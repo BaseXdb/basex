@@ -76,7 +76,6 @@ public final class RepoManager {
       throw REPO_NOTFOUND_X.get(info, source).cause(ex);
     }
 
-    release();
     try {
       if(io.hasSuffix(IO.XQSUFFIXES)) return installXQ(content, source);
       final byte[] desc = new RepoArchive(content).entry(WEBDESCRIPTOR);
@@ -89,8 +88,7 @@ public final class RepoManager {
     } catch(final IOException ex) {
       throw REPO_PARSE_X_X.get(info, io.name(), ex);
     } finally {
-      // queries parsed while files were written may have been cached
-      context.queryCache.clear();
+      release();
     }
   }
 
@@ -130,9 +128,9 @@ public final class RepoManager {
    * Closes the cached queries and class loaders.
    */
   private void release() {
-    // jar files of the repository are kept open otherwise
+    // queries parsed while files were changed may have been cached
     context.queryCache.clear();
-    ClassLoaderCache.invalidate(repo());
+    context.repo.close();
   }
 
   /**
@@ -141,12 +139,10 @@ public final class RepoManager {
    * @throws QueryException query exception
    */
   public void delete(final String name) throws QueryException {
-    release();
     try {
       deletePkg(name);
     } finally {
-      // queries parsed while files were deleted may have been cached
-      context.queryCache.clear();
+      release();
     }
   }
 
@@ -481,7 +477,7 @@ public final class RepoManager {
    */
   private static boolean write(final IOFile target, final byte[] content) throws IOException {
     final boolean exists = target.exists();
-    target.write(content);
+    target.writeAtomic(content);
     return exists;
   }
 
@@ -504,7 +500,7 @@ public final class RepoManager {
           // extract XQM file
           trg = new IOFile(repo, name);
         }
-        if(trg != null) trg.write(jarFile.getInputStream(entry));
+        if(trg != null) trg.writeAtomic(jarFile.getInputStream(entry).readAllBytes());
       }
     }
   }

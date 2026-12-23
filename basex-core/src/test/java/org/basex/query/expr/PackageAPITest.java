@@ -436,6 +436,19 @@ public final class PackageAPITest extends SandboxTest {
   }
 
   /**
+   * Tests queries that replace or delete a JAR package before all of its classes are loaded.
+   */
+  @Test public void replaceUsedJar() {
+    final String jar = REPO + "testJarInJar.jar";
+    final String query = "import module namespace j='test.GreeterCaller'; ";
+    final String call = ", j:call('Unit Test')";
+    execute(new RepoInstall(jar, null));
+    query(query + "repo:install('" + jar + "')" + call, "Hello Unit Test");
+    query(query + "repo:delete('test.GreeterCaller')" + call, "Hello Unit Test");
+    assertFalse(isFile("test/GreeterCaller.jar"), "Package could not be deleted.");
+  }
+
+  /**
    * Tests a package whose jar uses classes from the jar of a package it depends on.
    */
   @Test public void jarDependency() {

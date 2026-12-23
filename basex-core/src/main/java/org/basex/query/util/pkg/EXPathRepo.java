@@ -39,6 +39,13 @@ public final class EXPathRepo {
   }
 
   /**
+   * Closes the cached class loaders of the repository.
+   */
+  public void close() {
+    ClassLoaderCache.invalidate(sopts.repoPath());
+  }
+
+  /**
    * Returns the path to the repository.
    * @return path
    */

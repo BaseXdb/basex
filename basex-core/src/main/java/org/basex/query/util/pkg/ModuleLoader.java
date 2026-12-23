@@ -464,10 +464,9 @@ public final class ModuleLoader {
    */
   private static void addURL(final List<String> urls, final IOFile jar) {
     urls.add(jar.url());
-    // parse files of extracted subdirectory
-    final IOFile extDir = extDir(jar);
-    if(extDir.exists()) {
-      for(final IOFile file : extDir.children()) urls.add(file.url());
+    // parse files of extracted subdirectory, ignore files that are currently being installed
+    for(final IOFile file : extDir(jar).children(f -> !f.getName().endsWith(IO.TMPSUFFIX))) {
+      urls.add(file.url());
     }
   }
 }
