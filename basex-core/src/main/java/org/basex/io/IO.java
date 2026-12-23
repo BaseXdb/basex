@@ -74,8 +74,10 @@ public abstract class IO {
   public static final String LOGSUFFIX = ".log";
   /** Ignore suffix. */
   public static final String IGNORESUFFIX = ".ignore";
+  /** File scheme. */
+  public static final String FILESCHEME = "file";
   /** File prefix. */
-  public static final String FILEPREF = "file:/";
+  public static final String FILEPREF = FILESCHEME + ":/";
   /** JAR prefix. */
   public static final String JARPREF = "jar:";
 

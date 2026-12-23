@@ -448,6 +448,12 @@ public final class FileModuleTest extends SandboxTest {
     query(func.args(""), "");
     // check using a suffix
     query(func.args(PATH1 + "/test.xml"), "test.xml");
+    // file URIs with server names
+    if(Prop.WIN) {
+      query(func.args("file://server/share/x%20y.txt"), "x y.txt");
+      query(func.args("file:////server/share/x%20y.txt"), "x y.txt");
+      query(_FILE_IS_ABSOLUTE.args("file://server/share/x.txt"), true);
+    }
   }
 
   /** Test method. */
@@ -490,6 +496,20 @@ public final class FileModuleTest extends SandboxTest {
     final String path = query(func.args(PATH1));
     final String uri = Paths.get(PATH1).toUri().toString();
     assertEquals(uri, path);
+
+    // special characters: identical URIs, accepted by all functions
+    for(final String name : new String[] { "a b", "a%b", "a%20b", "a#b", "a[b]", "a\u00a0b",
+        "\u00fc", "u\u0308", "\ud83d\udc3e" }) {
+      final String file = PATH + name + ".xml";
+      query(_FILE_WRITE.args(file, " <x>" + name + "</x>"));
+      final String url = query(func.args(file));
+      assertEquals(new IOFile(file).url(), url);
+      query(func.args(PATH + "x/../" + name + ".xml"), url);
+      query("base-uri(doc('" + url + "'))", url);
+      query("string(doc('" + url + "'))", name);
+      query(_FILE_EXISTS.args(url), true);
+      query(_FILE_DELETE.args(url));
+    }
   }
 
   /** Test method. */

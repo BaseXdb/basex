@@ -100,14 +100,19 @@ public final class IOFile extends IO {
    */
   static String toPath(final String uri) {
     // fast path: file:/path or file:///path without characters that need to be decoded
-    final int ul = uri.length(), p = uri.regionMatches(true, 0, "file:///", 0, 8) ? 7 : 5;
+    final int ul = uri.length(), fl = FILEPREF.length();
+    final int p = uri.startsWith("//", fl) ? fl + 1 : fl - 1;
     if(!uri.startsWith("//", p)) {
       int u = p;
       while(u < ul && plain(uri.charAt(u))) u++;
       if(u == ul) return uri.substring(p);
     }
     try {
-      return new URI(uri).getPath();
+      final URI u = new URI(uri);
+      final String path = u.getPath(), server = u.getRawAuthority();
+      // Windows: preserve server name (UNC path)
+      return Prop.WIN && server != null && !server.equalsIgnoreCase("localhost") ?
+        "//" + server + path : path;
     } catch(final Exception ex) {
       Util.debug(ex);
       // workaround for URIs with invalid characters
@@ -849,8 +854,12 @@ public final class IOFile extends IO {
 
   @Override
   public String url() {
-    final String path = Strings.startsWith(pth, '/') ? pth.substring(1) : pth;
-    return FILEPREF + "//" + path.replace(" ", "%20");
+    try {
+      final String path = Strings.startsWith(pth, '/') ? pth : '/' + pth;
+      return new URI(FILESCHEME, "", path, null).toString();
+    } catch(final URISyntaxException ex) {
+      throw Util.notExpected(ex);
+    }
   }
 
   /**

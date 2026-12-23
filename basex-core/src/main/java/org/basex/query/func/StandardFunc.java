@@ -685,7 +685,10 @@ public abstract class StandardFunc extends Arr {
    */
   protected final Path toRawPath(final String path) throws QueryException {
     try {
-      return IOUrl.isFileURL(path) ? Paths.get(new URI(path)) : Paths.get(path);
+      if(!IOUrl.isFileURL(path)) return Paths.get(path);
+      // Paths.get(URI) rejects non-ASCII characters on Unix, File(URI) rejects server names
+      final URI uri = new URI(path);
+      return uri.getRawAuthority() != null ? Paths.get(uri) : new File(uri).toPath();
     } catch(final IllegalArgumentException | URISyntaxException ex) {
       throw FILE_INVALID_PATH_X.get(info, path).cause(ex);
     }

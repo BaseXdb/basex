@@ -147,7 +147,7 @@ public final class Prop {
    */
   private static String applicationDir(final URL location) {
     try {
-      if(location != null && "file".equals(location.getProtocol())) {
+      if(location != null && IO.FILESCHEME.equals(location.getProtocol())) {
         return new IOFile(Paths.get(location.toURI()).toString()).dir();
       }
     } catch(final Exception ex) {

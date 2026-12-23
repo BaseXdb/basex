@@ -45,8 +45,7 @@ final class ClassLoaderCache {
       int i = 0, s = 0;
       for(final String key : keys) {
         final URI uri = new URI(key);
-        if(!"file".equals(uri.getScheme())) throw Util.notExpected();
-        final BasicFileAttributes attrs = Files.readAttributes(Paths.get(uri),
+        final BasicFileAttributes attrs = Files.readAttributes(new File(uri).toPath(),
             BasicFileAttributes.class);
         stamps[s++] = attrs.lastModifiedTime().toMillis();
         stamps[s++] = attrs.size();

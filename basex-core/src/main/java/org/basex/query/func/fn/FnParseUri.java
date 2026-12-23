@@ -5,6 +5,7 @@ import static org.basex.query.QueryError.*;
 import java.util.*;
 import java.util.regex.*;
 
+import org.basex.io.*;
 import org.basex.query.*;
 import org.basex.query.func.*;
 import org.basex.query.value.*;
@@ -44,8 +45,6 @@ public class FnParseUri extends StandardFunc {
   /** URI part. */
   static final String QUERY_PARAMETERS = "query-parameters";
 
-  /** File scheme. */
-  static final String FILE = "file";
   /** Non-hierarchical schemes. */
   static final Set<String> NON_HIERARCHICAL = Set.of("jar", "mailto", "news", "tag", "tel", "urn");
   /** Scheme/port mappings. */
@@ -79,12 +78,12 @@ public class FnParseUri extends StandardFunc {
     }
     boolean absolute = !scheme.isEmpty() && fragment.isEmpty();
 
-    if(scheme.isEmpty() || scheme.equalsIgnoreCase(FILE)) {
+    if(scheme.isEmpty() || scheme.equalsIgnoreCase(IO.FILESCHEME)) {
       if(r.has(string, "^/*([a-zA-Z][:|].*)$")) {
-        scheme = FILE;
+        scheme = IO.FILESCHEME;
         string = '/' + r.group(1).replaceAll("^(.)\\|", "$1:");
       } else if(options.get(UriOptions.UNC_PATH)) {
-        scheme = FILE;
+        scheme = IO.FILESCHEME;
       }
     }
 
@@ -94,7 +93,7 @@ public class FnParseUri extends StandardFunc {
     if(hierarchical == Bln.FALSE) absolute = false;
 
     // identify the remaining components
-    if(scheme.equalsIgnoreCase(FILE)) {
+    if(scheme.equalsIgnoreCase(IO.FILESCHEME)) {
       if(options.get(UriOptions.UNC_PATH) && r.has(string, "^/*(//[^/].*)$")) {
         string = r.group(1);
         filepath = string;
@@ -140,7 +139,7 @@ public class FnParseUri extends StandardFunc {
     }
 
     path = string;
-    if(filepath.isEmpty() && (scheme.isEmpty() || scheme.equalsIgnoreCase(FILE))) {
+    if(filepath.isEmpty() && (scheme.isEmpty() || scheme.equalsIgnoreCase(IO.FILESCHEME))) {
       filepath = string;
     }
 

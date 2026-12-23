@@ -25,6 +25,10 @@ public final class IOTest {
       assertEquals("D:/x+y", IO.get("file:///D:/x%2By").path());
       assertEquals("G:/X", IO.get("file:///G:/X").path());
       assertEquals("G:/X/", IO.get("file:///G:/X/").path());
+      // server names
+      assertEquals("//server/share/x y", IO.get("file://server/share/x%20y").path());
+      assertEquals("//server/share/x y", IO.get("file:////server/share/x%20y").path());
+      assertEquals("C:/x", IO.get("file://localhost/C:/x").path());
     } else {
       assertEquals("/x y", IO.get("file:///x%20y").path());
       assertEquals("/x y/", IO.get("file:///x%20y/").path());
