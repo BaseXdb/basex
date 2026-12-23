@@ -48,6 +48,16 @@ let _opening;
 /** Document whose file was last scrolled into view in the file panel. */
 let _revealed;
 
+/** State of the listed files when the imported modules were last read. */
+let _stamp;
+
+/** Requests for imported modules that are not answered yet, by their parameters. */
+const _modules = new Map();
+/** Modules that were answered, by request: their content is not sent again while they stay the same. */
+const _contents = new Map();
+/** Number of modules that are kept; the one that was not asked for the longest is dropped first. */
+const CONTENTS = 100;
+
 /**
  * Returns the active document.
  * @returns {object} tab
@@ -221,6 +231,8 @@ function applyTab() {
   });
   if(draft) t.edited = true;
   showTab();
+  // the imports of this document may read like those of the last one, but lead elsewhere
+  _editor.refreshModules?.();
 }
 
 /**
@@ -243,8 +255,10 @@ function refreshTab() {
 /**
  * Shows another document, reading its content if this is the first time it is shown.
  * @param {number} index tab index
+ * @param {string} [content] content of the file, if it has just been read
+ * @returns {Promise|undefined} promise if the content is being read
  */
-function selectTab(index) {
+function selectTab(index, content) {
   if(index === _tab || !_tabs[index]) return;
   captureTab();
   _tab = index;
@@ -252,8 +266,9 @@ function selectTab(index) {
   // show the document before its content arrives: while the editor still held the previous one,
   // an edit would be saved as a draft of this one
   applyTab();
-  if(t.state === undefined && t.name) loadTab(t);
+  const loading = t.state === undefined && t.name ? loadTab(t, content) : undefined;
   storeTabs();
+  return loading;
 }
 
 /**
@@ -418,6 +433,7 @@ function renamed(name, to) {
   }
   storeTabs();
   refreshTab();
+  modulesChanged();
 }
 
 /**
@@ -621,14 +637,12 @@ function contentLanguage(text, fallback) {
  * Opens a file in a tab of its own; a file that is already open is shown again.
  * @param {string} file file name
  * @param {string} dir directory of the file; if omitted, the one the file panel shows
+ * @returns {Promise|undefined} promise if the content is being read
  */
-function openFile(file, dir) {
+function openFile(file, dir, content) {
   const from = dir ?? filesDir();
   const open = _tabs.findIndex(t => t.name === file && t.dir === from);
-  if(open > -1) {
-    selectTab(open);
-    return;
-  }
+  if(open > -1) return selectTab(open, content);
   captureTab();
   const opened = newTab(from, file);
   // an unnamed document that was never used is replaced, rather than left behind
@@ -640,18 +654,19 @@ function openFile(file, dir) {
   }
   // as in selectTab: the editor must not hold another document while this one is read
   applyTab();
-  loadTab(tab());
+  return loadTab(tab(), content);
 }
 
 /**
  * Reads the content of a document and shows it.
  * @param {object} t tab
+ * @param {string} [content] content of the file, if it has just been read
  * @returns {Promise} promise
  */
-async function loadTab(t) {
+async function loadTab(t, content) {
   const key = _opening = t.dir + t.name;
   try {
-    const disk = await request(`editor-open?${new URLSearchParams({ name: t.name, dir: t.dir })}`);
+    const disk = content ?? await request(`editor-open?${new URLSearchParams({ name: t.name, dir: t.dir })}`);
     // drop the answer of a request that was superseded by a newer one
     if(_opening !== key || t !== tab()) return;
     // set the baseline before setValue, whose synchronous change event runs saveDraft
@@ -662,6 +677,7 @@ async function loadTab(t) {
     // is stored with CRLF would count as modified the moment it is opened
     t.saved = editorValue();
     t.edited = false;
+    t.loaded = true;
     showTab();
     // apply a newer unsaved draft on top of the saved file (undo reverts to disk)
     applyDraft(t);
@@ -744,7 +760,9 @@ async function saveFile(saveAs) {
     Object.assign(t, { dir, name, saved: text, edited: false });
     store(key, null);
     store(draftKey(t), null);
+    t.loaded = true;
     showTab();
+    modulesChanged();
     setText("File was saved.", "info");
     storeTabs();
     refreshFiles();
@@ -762,6 +780,84 @@ async function saveFile(saveAs) {
  */
 function tabDir() {
   return tab()?.dir || filesDir();
+}
+
+/**
+ * Returns the modules of an import of the active document, for the editor: one for each location
+ * hint, or the one in the repository. The relative hints refer to the location of the document.
+ * @param {object} request namespace, hints, declared base URI, and path in the repository
+ * @returns {Promise} promise, resolved with the modules; null where there is none
+ */
+function loadModules({ hints, baseUri, repositoryPath }) {
+  // the editor shows the active document at the time of the call, not necessarily later on
+  const location = { dir: tabDir(), base: baseUri ?? "" };
+  const sites = hints.length ? hints.map(hint => ({ hint })) : [ { path: repositoryPath } ];
+  return Promise.all(sites.map(site => loadModule(new URLSearchParams({ ...location, ...site }))));
+}
+
+/**
+ * Returns a module. If it is open in a tab with unsaved changes, or has a draft, that is its
+ * text, as unsaved changes count; otherwise it is the content of the file.
+ * @param {URLSearchParams} params location of the importing document, and the import
+ * @returns {Promise} promise, resolved with the module, or null
+ */
+async function loadModule(params) {
+  const key = String(params);
+  let answer = _modules.get(key);
+  if(!answer) {
+    const known = _contents.get(key);
+    const query = known ? `${key}&${new URLSearchParams({ stamp: known.stamp })}` : key;
+    answer = request(`editor-module?${query}`).then(JSON.parse).then(module => {
+      // removed first: a map lists its keys in the order in which they were added
+      _contents.delete(key);
+      if(module.name !== undefined) {
+        // the content is missing if the file is still the one that is known
+        module.content ??= known.content;
+        _contents.set(key, module);
+        if(_contents.size > CONTENTS) _contents.delete(_contents.keys().next().value);
+      }
+      return module;
+    });
+    _modules.set(key, answer);
+    // an answer is not kept: the file may be changed at any time
+    // the map may have been cleared, and hold a newer request by now
+    answer.finally(() => {
+      if(_modules.get(key) === answer) _modules.delete(key);
+    }).catch(() => {});
+  }
+  const { dir, name, content } = await answer;
+  if(name === undefined) return null;
+  const open = _tabs.find(t => t.dir === dir && t.name === name);
+  // a tab that was restored, but never shown, has no text yet: it may have a draft
+  const text = open?.loaded ? tabModified(open) ? tabText(open) : content
+    : stored(draftKey({ dir, name })) ?? content;
+  return { id: dir + name, dir, name, text, content };
+}
+
+/**
+ * Opens an imported module in a tab of its own, and selects what was asked for.
+ * @param {object} module module, as returned by loadModule
+ * @param {number} begin start of the selection
+ * @param {number} end end of the selection; 0 to show the module as it is
+ * @returns {Promise} promise
+ */
+async function openModule({ dir, name, content }, begin, end) {
+  // the offsets refer to the content that was read, which therefore is not read again
+  await openFile(name, dir, content);
+  // a tab without unsaved work that shows an older state of the file is brought up to date
+  const t = tab();
+  if(t?.dir === dir && t.name === name && t.loaded && !tabModified(t) &&
+      t.saved !== content.replace(/\r\n?/g, "\n")) await loadTab(t, content);
+  // another document may have been chosen while this one was read
+  if(end && tab()?.dir === dir && tab().name === name) _editor.select(begin, end);
+}
+
+/**
+ * Has the imported modules read again.
+ */
+function modulesChanged() {
+  _modules.clear();
+  _editor?.refreshModules?.();
 }
 
 /**
@@ -841,6 +937,7 @@ _query_stopped = () => {
 
 /** The editor of the Workspace view runs queries, tracks edits and keeps drafts. */
 _editor_run = runQuery;
+_editor_modules = { load: loadModules, open: openModule };
 _editor_changed = () => {
   // content the code wrote is not an edit, and must not be saved as a draft
   if(_writing) return;
@@ -859,6 +956,13 @@ followPanelLinks({ "files-panel": sort => refreshFiles(sort) });
 _panel_filled["files-panel"] = () => {
   store(DIR_KEY, document.getElementById("dir").value);
   markOpenFiles();
+  // files may have been added, replaced or deleted. The panel is also filled again while a job
+  // runs: the modules are only read again if a file has changed
+  const { stamp } = document.querySelector("#files-panel form").dataset;
+  if(stamp !== _stamp) {
+    _stamp = stamp;
+    modulesChanged();
+  }
   scheduleLive(() => refreshFiles(),
     document.querySelector("#files-panel button.stop") !== null);
 };
@@ -932,6 +1036,8 @@ function initWorkspace() {
   initJobDetails();
   watchJob();
   document.addEventListener("keydown", workspaceKeys);
+  // files may have been changed elsewhere in the meantime
+  window.addEventListener("focus", modulesChanged);
 
   // opened before the resizers are set up: they measure the rows of the grid
   document.getElementById("query-info").checked = queryInfoOn();

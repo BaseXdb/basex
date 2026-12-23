@@ -28,8 +28,21 @@ declare function panel:files(
   let $dir := try { config:files-dir($dir) } catch file:* { config:files-dir(()) }
   (: the parent directory is reached via a button, not via a table row :)
   let $parent := file:parent($dir)
+  (: read once, so that the list and its stamp describe the same state :)
+  let $files :=
+    for $file in file:children($dir)
+    (: skip files without access permissions :)
+    for $modified in try { file:last-modified($file) } catch * { }
+    return { 'path': $file, 'size': file:size($file), 'modified': $modified }
+  (: changes with the directory and with any path, size or time of modification, in full (the list
+     shows them rounded). The directory counts, as the imports of a query without a file lead
+     elsewhere in another one, even if both are empty :)
+  let $stamp := string(hash(string-join((
+    $dir,
+    sort($files ! string-join((?path, ?size, ?modified) ! string(), '|'))
+  ), char('\n')), 'md5'))
   return (
-    <form method='post' autocomplete='off' data-sort='{ $sort }'>{
+    <form method='post' autocomplete='off' data-sort='{ $sort }' data-stamp='{ $stamp }'>{
     <input type='hidden' name='dir' value='{ $dir }'/>,
     (: a job that is stopped returns to the workspace :)
     <input type='hidden' name='page' value='{ $panel:CAT }'/>,
@@ -47,14 +60,14 @@ declare function panel:files(
       let $limit := config:get($config:MAXCHARS)
       (: the jobs that have not ended yet; the job of a file is named by its path :)
       let $running := job:list()[not(job:finished(.))]
-      for $file in file:children($dir)
+      for $entry in $files
+      let $file := $entry?path
       let $is-dir := file:is-dir($file)
       let $name := file:name($file)
       order by $is-dir descending, $name collation '?lang=en'
 
-      (: skip files without access permissions :)
-      for $modified in try { file:last-modified($file) } catch * { }
-      let $size := file:size($file)
+      let $modified := $entry?modified
+      let $size := $entry?size
       return {
         (: directories are entered and files are opened in place; both references stay
            deep links, which name the directory in full :)
