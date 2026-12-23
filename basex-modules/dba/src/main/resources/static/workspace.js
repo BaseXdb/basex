@@ -25,9 +25,10 @@ const TAB_KEY = "dba-tab";
 const QUERY_INFO_KEY = "dba-query-info";
 
 /** Documents that are open in the editor, in tab order. A tab is { dir, name, id, saved,
-    edited, state }: its identity, the number that tells unnamed documents apart, its on-disk
-    content, whether the user typed in it, and the editor state that restores it (undefined
-    until the file has been read; a plain string if CodeMirror is unavailable). */
+    edited, state, scroll }: its identity, the number that tells unnamed documents apart, its
+    on-disk content, whether the user typed in it, the editor state that restores it (undefined
+    until the file has been read; a plain string if CodeMirror is unavailable), and the scroll
+    position, which is not part of that state. */
 let _tabs = [];
 
 /** Number of the next document. */
@@ -196,11 +197,13 @@ function markOpenFiles() {
 
 /**
  * Keeps what the editor shows in the active document, so that switching back restores it,
- * with its undo history.
+ * with its undo history and scroll position.
  */
 function captureTab() {
   const t = tab();
-  if(t) t.state = _editor.view?.state ?? editorValue();
+  if(!t) return;
+  t.state = _editor.view?.state ?? editorValue();
+  t.scroll = _editor.view?.scrollSnapshot();
 }
 
 /**
@@ -214,6 +217,7 @@ function applyTab() {
   writing(() => {
     if(_editor.view && t.state && typeof t.state !== "string") {
       _editor.view.setState(t.state);
+      _editor.view.dispatch({ effects: t.scroll });
     } else {
       _editor.setValue(typeof t.state === "string" ? t.state : draft ?? "");
       _editor.clearHistory();
