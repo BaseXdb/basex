@@ -784,6 +784,17 @@ public final class FuncItemTest extends SandboxTest {
     error(prolog + "f(" + param + " := { 'a': 'x' }) { map:size($x) }; f(), f({})", INVTYPE_X);
   }
 
+  /** Values that match a choice item type do not widen the type of a map or an array. */
+  @Test public void choiceItemTypes() {
+    final String type = "(xs:integer | xs:string)";
+    check(recursive("array(" + type + ")", "array:append($x, $n)")
+        + "array:size(f([ 'a', 1 ], <_>2</_>))", 4, empty(TypeCheck.class));
+    check(recursive("map(xs:string, " + type + ")", "map:put($x, string($n), $n)")
+        + "map:size(f({ 'a': 'a', 'b': 1 }, <_>2</_>))", 4, empty(TypeCheck.class));
+    check("declare %basex:inline(0) function f($a as xs:integer, $b as " + type + ") as " + type
+        + "* { $a, $b }; f(<_>1</_>, 'a')", "1\na", empty(TypeCheck.class));
+  }
+
   /**
    * Returns the declaration of a function that recursively updates its first argument.
    * @param type type of the first parameter

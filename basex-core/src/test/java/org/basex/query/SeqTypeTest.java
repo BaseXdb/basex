@@ -650,24 +650,31 @@ public final class SeqTypeTest {
       c6 = ChoiceItemType.get(FUNCTION, STRING).seqType();
 
     combine(c1, op);
-    combine(c1, DATE_O, ANY_ATOMIC_TYPE_O, op);
-    combine(c1, STRING_O, ANY_ATOMIC_TYPE_O, op);
+    combine(c1, DATE_O, c1, op);
+    combine(c1, STRING_O, c1, op);
     combine(c1, ERROR_O, c1, op);
     combine(c2, op);
-    combine(c2, ELEMENT_O, ITEM_O, op);
-    combine(c2, STRING_O, ITEM_O, op);
+    combine(c2, ELEMENT_O, c2, op);
+    combine(c2, STRING_O, c2, op);
     combine(c3, op);
-    combine(c3, NMTOKENS_O, ITEM_O, op);
-    combine(c3, STRING_O, ITEM_O, op);
+    combine(c3, NMTOKENS_O, c3, op);
+    combine(c3, STRING_O, c3, op);
     combine(c4, op);
-    combine(c4, ARRAY_O, ITEM_O, op);
-    combine(c4, STRING_O, ITEM_O, op);
+    combine(c4, ARRAY_O, c4, op);
+    combine(c4, STRING_O, c4, op);
     combine(c5, op);
-    combine(c5, MAP_O, ITEM_O, op);
-    combine(c5, STRING_O, ITEM_O, op);
+    combine(c5, MAP_O, c5, op);
+    combine(c5, STRING_O, c5, op);
     combine(c6, op);
-    combine(c6, FUNCTION_O, ITEM_O, op);
-    combine(c6, STRING_O, ITEM_O, op);
+    combine(c6, FUNCTION_O, c6, op);
+    combine(c6, STRING_O, c6, op);
+
+    // equal, nested and overlapping choices
+    combine(c1, ChoiceItemType.get(DATE, STRING).seqType(), c1, op);
+    final SeqType c7 = ChoiceItemType.get(DATE, STRING, INTEGER).seqType();
+    combine(c1, c7, c7, op);
+    combine(c1, INTEGER_O, ANY_ATOMIC_TYPE_O, op);
+    combine(c1, ANY_ATOMIC_TYPE_O, ANY_ATOMIC_TYPE_O, op);
 
     final TokenObjectMap<ShapeField> fld1 = new TokenObjectMap<>(),
         fld2 = new TokenObjectMap<>(),

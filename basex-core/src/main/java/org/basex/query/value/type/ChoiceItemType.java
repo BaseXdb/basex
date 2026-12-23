@@ -55,6 +55,12 @@ public final class ChoiceItemType implements Type {
   }
 
   @Override
+  public Type toAttachable() {
+    // (xs:int | xs:string) → xs:anyAtomicType
+    return union.toAttachable();
+  }
+
+  @Override
   public Value cast(final Item item, final QueryContext qc, final InputInfo info)
       throws QueryException {
     for(final Type tp : types) {
@@ -141,7 +147,8 @@ public final class ChoiceItemType implements Type {
 
   @Override
   public Type union(final Type type) {
-    return type == BasicType.ERROR ? this : union.union(type.deref());
+    final Type tp = type.deref();
+    return tp.instanceOf(this) ? this : instanceOf(tp) ? tp : union.union(tp);
   }
 
   @Override
