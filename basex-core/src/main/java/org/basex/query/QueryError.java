@@ -1896,14 +1896,14 @@ public enum QueryError {
 
   /**
    * Returns an exception for a function item that cannot be atomized.
-   * @param item function item
+   * @param expr function item or closure
    * @param name name (can be {@code null})
    * @param info input info (can be {@code null})
    * @return query exception
    */
-  public static QueryException atomizeError(final FItem item, final QNm name,
+  public static QueryException atomizeError(final Expr expr, final QNm name,
       final InputInfo info) {
-    final String msg = "atomic item required, function item found: " + item.toErrorString();
+    final String msg = "atomic item required, function item found: " + expr.toErrorString();
     return FIATOMIZE_X.get(info, name != null ? Token.string(name.varString()) + ": " + msg :
       Strings.capitalize(msg));
   }

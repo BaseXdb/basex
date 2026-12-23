@@ -125,6 +125,10 @@ public final class TypeCheck extends Single {
       return expr;
     }
 
+    // raise static error if a closure can never be coerced:
+    //   fn() { 1 } coerce as xs:integer
+    if(expr instanceof final Closure cl) checkClosure(cl);
+
     // pre-evaluate; embedded function items are coerced with the compilation context
     if(cc.values(true, expr) && cc.evaluable(st)) {
       return cc.replaceWith(this, st.coerce((Value) expr, cc.qc, info, name, cc));
@@ -138,6 +142,25 @@ public final class TypeCheck extends Single {
     }
 
     return this;
+  }
+
+  /**
+   * Raises an error if the specified closure can never be coerced to the target type.
+   * @param cl closure
+   * @throws QueryException query exception
+   */
+  private void checkClosure(final Closure cl) throws QueryException {
+    final SeqType st = seqType();
+    final Type type = st.type.deref();
+    if(type.instanceOf(BasicType.ANY_ATOMIC_TYPE)) throw atomizeError(cl, name, info);
+    if(type instanceof final FuncType ft) {
+      final int arity = cl.arity();
+      if(ft.argTypes != null && ft.argTypes.length < arity) {
+        throw arityError(cl, arity, ft.argTypes.length, true, cl.info());
+      }
+    } else if(!(type instanceof ChoiceItemType)) {
+      throw typeError(cl, st, name, info);
+    }
   }
 
   @Override

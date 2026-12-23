@@ -436,6 +436,20 @@ public final class GFLWORTest extends SandboxTest {
     error("let $x := <x>42</x> let $b as xs:boolean := $x/text() return $b", FUNCCAST_X_X_X);
   }
 
+  /** Type errors of function items in let clauses. */
+  @Test public void letFunctionItem() {
+    error("let $x as xs:integer := abs#1 return 5", FIATOMIZE_X);
+    error("let $x as xs:string? := abs#1 return try { $x } catch * { 'inner' }", FIATOMIZE_X);
+    error("for $i in 1 to 2 let $x as xs:integer := fn() { $i } return 5", FIATOMIZE_X);
+    error("let $x as map(*) := fn($a) { $a } return 5", INVTYPE_X);
+    error("let $x as element() := abs#1 return 5", INVTYPE_X);
+    error("let $x as fn() as item() := abs#1 return 5", INVARITY_X_X);
+
+    query("let $x as fn(item(), item()) as item()* := abs#1 return $x(-1, 2)", 1);
+    query("let $x as (xs:string | fn(*)) := abs#1 return $x(-1)", 1);
+    query("if(<a/> = 'x') { let $x as xs:integer := abs#1 return 5 }", "");
+  }
+
   /** Tests flattening. */
   @Test public void gh1684() {
     query(
