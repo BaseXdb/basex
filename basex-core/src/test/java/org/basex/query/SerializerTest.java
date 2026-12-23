@@ -7,10 +7,9 @@ import static org.junit.jupiter.api.Assertions.*;
 import java.util.*;
 
 import org.basex.*;
-import org.basex.core.cmd.*;
 import org.basex.io.*;
 import org.basex.io.serial.*;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.*;
 
 /**
  * This class tests the serializers.
@@ -76,9 +75,7 @@ public final class SerializerTest extends SandboxTest {
   @Test public void cdataSectionElementsCached() {
     final String query = "declare default element namespace 'u'; "
         + "declare option output:cdata-section-elements 'a'; <a>x</a>";
-    for(int i = 0; i < 3; i++) {
-      assertEquals("<a xmlns=\"u\"><![CDATA[x]]></a>", execute(new XQuery(query)));
-    }
+    for(int i = 0; i < 3; i++) query(query, "<a xmlns=\"u\"><![CDATA[x]]></a>");
   }
 
   /** Test: cdata-section-elements. */

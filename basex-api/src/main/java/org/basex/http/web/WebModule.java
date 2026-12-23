@@ -81,17 +81,19 @@ public final class WebModule {
       final AModule module = parse(qc, mf);
       for(final StaticFunc sf : module.funcs) {
         if(sf.expr != null) {
-          final RestXqFunction rxf = new RestXqFunction(sf, this, qc, 0);
+          // do not keep the function body
+          final StaticFunc decl = sf.copyDecl(new CompileContext(qc, false));
+          final RestXqFunction rxf = new RestXqFunction(decl, this, qc, 0);
           if(rxf.parseAnnotations(null)) {
             funcs.add(rxf);
             // register an additional instance for each further path annotation
             for(int p = 1; p < rxf.paths(); p++) {
-              final RestXqFunction func = new RestXqFunction(sf, this, qc, p);
+              final RestXqFunction func = new RestXqFunction(decl, this, qc, p);
               func.parseAnnotations(null);
               funcs.add(func);
             }
           }
-          final WsFunction wxq = new WsFunction(sf, this, qc);
+          final WsFunction wxq = new WsFunction(decl, this, qc);
           if(wxq.parseAnnotations(null)) wsFuncs.add(wxq);
         }
       }
@@ -141,6 +143,7 @@ public final class WebModule {
    * @throws QueryException query exception
    */
   private QueryTemplate template(final Context ctx) throws QueryException {
+    if(!ctx.queryCache.enabled()) return null;
     // changes of the repository and (if monitoring is enabled) imported modules take effect at once
     final boolean monitor = ctx.soptions.get(StaticOptions.PARSERESTXQ) >= 0;
     if(current(monitor)) return template;
@@ -156,8 +159,8 @@ public final class WebModule {
       try(QueryContext qc = new QueryContext(ctx.parseContext())) {
         parse(qc, mf);
         if(mf.cacheable()) {
-          tmpl = QueryTemplate.create(qc, qc, Stream.of(functions, wsFunctions).
-              flatMap(list -> list.stream()).map(func -> func.function).toList());
+          tmpl = QueryTemplate.create(qc, qc, Stream.concat(functions.stream(),
+              wsFunctions.stream()).map(func -> func.function).toList());
         }
       } finally {
         assign(tmpl);

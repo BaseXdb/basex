@@ -95,7 +95,7 @@ public final class QueryCache {
    * Indicates if templates are created.
    * @return result of check
    */
-  boolean enabled() {
+  public boolean enabled() {
     return soptions.get(StaticOptions.CACHEQUERIES);
   }
 

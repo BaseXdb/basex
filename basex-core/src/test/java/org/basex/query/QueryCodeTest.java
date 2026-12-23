@@ -157,11 +157,11 @@ public final class QueryCodeTest extends SandboxTest {
     try {
       for(int r = 0; r < 2; r++) {
         TimeZone.setDefault(TimeZone.getTimeZone("GMT"));
-        assertEquals("true", execute(new XQuery(query)));
-        assertEquals("1", execute(new XQuery(distinct)));
+        query(query, true);
+        query(distinct, 1);
         TimeZone.setDefault(TimeZone.getTimeZone("GMT+05:00"));
-        assertEquals("false", execute(new XQuery(query)));
-        assertEquals("2", execute(new XQuery(distinct)));
+        query(query, false);
+        query(distinct, 2);
       }
     } finally {
       TimeZone.setDefault(tz);
@@ -642,8 +642,7 @@ public final class QueryCodeTest extends SandboxTest {
           try(QueryTemplate template = template(test.getKey(), ctx);
               QueryContext qc = new QueryContext(reader)) {
             assertTrue(template.copyTo(qc));
-            final QueryException ex = assertThrows(QueryException.class, qc::value);
-            assertSame(test.getValue(), ex.error(), test.getKey());
+            error(test.getKey(), assertThrows(QueryException.class, qc::value), test.getValue());
           }
         }
         try(QueryTemplate template = template(sessions, ctx);
@@ -785,8 +784,7 @@ public final class QueryCodeTest extends SandboxTest {
         final DecFormatOptions options = new DecFormatOptions();
         options.set(DecFormatOptions.DECIMAL_SEPARATOR, "!");
         qp.sc.decFormats.put(QNm.EMPTY.unique(), new DecFormatter(options, null));
-        final QueryException ex = assertThrows(QueryException.class, qp::value);
-        assertSame(QueryError.PICNUM_X, ex.error());
+        error(query, assertThrows(QueryException.class, qp::value), PICNUM_X);
       }
       try(QueryProcessor qp = new QueryProcessor(query, context)) {
         qp.namespace("p", "v").parse();

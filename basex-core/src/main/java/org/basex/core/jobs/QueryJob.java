@@ -105,13 +105,13 @@ public final class QueryJob extends Job implements Runnable {
       if(cache) throw JOBS_OPTIONS_X_X.get(info, in, JobOptions.CACHE.name());
       interval = new DTDur(token(inter), info).ms(info);
       if(interval < 1000) throw JOBS_RANGE_X.get(info, inter);
-      final long days = interval / 86400000;
       if(interval % 86400000 == 0) {
         // whole days: keep the time of day across daylight saving changes
         final ZoneId zone = ZoneId.systemDefault();
         final Instant now = Instant.now();
         first = LocalDateTime.ofInstant(now.plusMillis(delay), zone);
         if(delay < 0) {
+          final long days = interval / 86400000;
           final LocalDateTime current = LocalDateTime.ofInstant(now, zone);
           first = first.plusDays(ChronoUnit.DAYS.between(first, current) / days * days);
           while(first.atZone(zone).toInstant().isBefore(now)) first = first.plusDays(days);
