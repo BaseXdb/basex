@@ -306,7 +306,7 @@ public final class StaticFuncs extends ExprInfo implements Iterable<StaticFunc> 
     final SeqType[] seqTypes = new SeqType[sl];
     for(final StaticFuncCall call : calls) {
       for(int s = 0; s < sl; s++) {
-        final SeqType st = call.arg(s).seqType(), stOld = seqTypes[s];
+        final SeqType st = call.argType(s), stOld = seqTypes[s];
         seqTypes[s] = stOld == null ? st : stOld.union(st);
       }
     }

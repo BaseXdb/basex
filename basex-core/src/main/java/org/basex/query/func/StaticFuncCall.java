@@ -15,6 +15,7 @@ import org.basex.query.util.parse.*;
 import org.basex.query.value.*;
 import org.basex.query.value.item.*;
 import org.basex.query.value.seq.*;
+import org.basex.query.value.type.*;
 import org.basex.query.var.*;
 import org.basex.util.*;
 import org.basex.util.hash.*;
@@ -35,6 +36,8 @@ public final class StaticFuncCall extends FuncCall {
   QNmMap<Expr> keywords;
   /** Placeholder for an external call (if not {@code null}, will be returned by the compiler). */
   ParseExpr external;
+  /** Indicates if the arguments were coerced to the parameter types. */
+  private boolean coerced;
 
   /**
    * Function call constructor.
@@ -79,6 +82,7 @@ public final class StaticFuncCall extends FuncCall {
 
     // compile arguments and function
     super.compile(cc);
+    coerced = true;
     func.compile(cc);
 
     // try to inline the function
@@ -135,7 +139,10 @@ public final class StaticFuncCall extends FuncCall {
   public Expr copy(final CompileContext cc, final IntObjectMap<Var> vm) {
     // external calls are only replaced by the compiler
     if(external != null) return external.copy(cc, vm);
-    return copyType(new StaticFuncCall(name, Arr.copyAll(cc, vm, exprs), cc.decl(func), info));
+    final StaticFuncCall call = new StaticFuncCall(name, Arr.copyAll(cc, vm, exprs), cc.decl(func),
+        info);
+    call.coerced = coerced;
+    return copyType(call);
   }
 
   /**
@@ -172,6 +179,21 @@ public final class StaticFuncCall extends FuncCall {
     for(int a = 0; a < arity; a++) {
       if(exprs[a] == Empty.UNDEFINED) exprs[a] = new DefaultValue(info, func, a);
     }
+  }
+
+  /**
+   * Returns the type of an argument, or the declared parameter type if the argument matches it.
+   * @param index argument index
+   * @return sequence type
+   */
+  SeqType argType(final int index) {
+    final Expr arg = exprs[index];
+    final SeqType st = arg.seqType(), dt = func.params[index].declType;
+    if(dt == null || st.instanceOf(dt)) return st;
+    // {}, if(C) then {} else M: the argument may match even if its static type does not
+    final boolean matches = arg instanceof final Value value ? dt.instance(value) :
+      coerced && !(arg instanceof DefaultValue);
+    return matches ? dt : st;
   }
 
   /**
