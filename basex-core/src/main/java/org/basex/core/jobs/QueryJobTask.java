@@ -23,12 +23,12 @@ public final class QueryJobTask implements Runnable {
 
   /** Job pool (for rescheduling). */
   private final JobPool jobs;
-  /** Time zone for wall-clock cron arithmetic. */
+  /** Time zone for wall-clock arithmetic. */
   private final ZoneId zone = ZoneId.systemDefault();
 
   /** Next start time (ms). */
   public long start;
-  /** Next cron occurrence as local wall-clock time ({@code null} if no cron expression exists). */
+  /** Next occurrence as local wall-clock time ({@code null} if starts are exact instants). */
   private LocalDateTime next;
   /** Handle for canceling the scheduled task (can be {@code null}). */
   private ScheduledFuture<?> future;
@@ -42,7 +42,7 @@ public final class QueryJobTask implements Runnable {
    * @param delay delay (ms)
    * @param interval interval (ms; no repetition: {@code 0})
    * @param cron cron expression (can be {@code null})
-   * @param first first cron occurrence ({@code null} if no cron expression was supplied)
+   * @param first first wall-clock occurrence ({@code null} if starts are exact instants)
    * @param duration total duration (ms; no limit: {@link Long#MAX_VALUE})
    */
   public QueryJobTask(final QueryJob job, final JobPool jobs, final long delay, final long interval,
@@ -53,16 +53,16 @@ public final class QueryJobTask implements Runnable {
     this.cron = cron;
     final long time = System.currentTimeMillis();
     end = duration == Long.MAX_VALUE ? duration : time + duration;
-    // cron occurrences are wall-clock times, interval starts are exact instants
+    // cron occurrences are wall-clock times, the first start of an interval is an exact instant
     next = first;
-    start = first != null ? millis(first) : time + delay;
+    start = cron != null ? millis(first) : time + delay;
   }
 
   @Override
   public synchronized void run() {
     final boolean repeat;
-    if(cron != null) {
-      next = cron.next(next);
+    if(next != null) {
+      next = cron != null ? cron.next(next) : next.plus(Duration.ofMillis(interval));
       repeat = next != null;
       if(repeat) start = millis(next);
     } else {

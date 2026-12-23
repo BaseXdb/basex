@@ -5,6 +5,7 @@ import static org.basex.util.Token.*;
 
 import java.math.*;
 import java.time.*;
+import java.time.temporal.*;
 import java.util.*;
 import java.util.Map.*;
 import java.util.concurrent.atomic.*;
@@ -104,8 +105,22 @@ public final class QueryJob extends Job implements Runnable {
       if(cache) throw JOBS_OPTIONS_X_X.get(info, in, JobOptions.CACHE.name());
       interval = new DTDur(token(inter), info).ms(info);
       if(interval < 1000) throw JOBS_RANGE_X.get(info, inter);
-      // shift a start time in the past forward to the first future repetition
-      if(delay < 0) delay = Math.floorMod(delay, interval);
+      final long days = interval / 86400000;
+      if(interval % 86400000 == 0) {
+        // whole days: keep the time of day across daylight saving changes
+        final ZoneId zone = ZoneId.systemDefault();
+        final Instant now = Instant.now();
+        first = LocalDateTime.ofInstant(now.plusMillis(delay), zone);
+        if(delay < 0) {
+          final LocalDateTime current = LocalDateTime.ofInstant(now, zone);
+          first = first.plusDays(ChronoUnit.DAYS.between(first, current) / days * days);
+          while(first.atZone(zone).toInstant().isBefore(now)) first = first.plusDays(days);
+          delay = Duration.between(now, first.atZone(zone).toInstant()).toMillis();
+        }
+      } else if(delay < 0) {
+        // shift a start time in the past forward to the first future repetition
+        delay = Math.floorMod(delay, interval);
+      }
     }
     if(delay < 0) throw JOBS_RANGE_X.get(info, start);
 
@@ -340,6 +355,8 @@ public final class QueryJob extends Job implements Runnable {
         pushJob(qp);
         registered = true;
         register(ctx);
+        // reset timer
+        perf.nanoRuntime();
         // limit memory consumption
         final long mb = opts.get(JobOptions.MEMORY);
         if(mb != 0) ctx.jobs.watchMemory(this, mb);
@@ -347,8 +364,6 @@ public final class QueryJob extends Job implements Runnable {
         final long ms = ((ANum) opts.get(JobOptions.TIMEOUT)).dec(info).
             multiply(BigDecimal.valueOf(1000)).longValue();
         if(ms > 0) startTimeout(ctx, ms);
-        // reset timer
-        perf.nanoRuntime();
         if(remove) ctx.jobs.tasks.remove(id);
 
         // retrieve result; if it is passed on, serialize it or copy nodes of updatable databases

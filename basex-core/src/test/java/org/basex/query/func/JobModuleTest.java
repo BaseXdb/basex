@@ -241,6 +241,30 @@ public final class JobModuleTest extends SandboxTest {
     assertEquals("30", seconds);
   }
 
+  /** Daily jobs keep their time of day across daylight saving changes. */
+  @Test public void evalAnchorDst() {
+    final TimeZone zone = TimeZone.getDefault();
+    TimeZone.setDefault(TimeZone.getTimeZone("Europe/Berlin"));
+    try {
+      for(final String start : new String[] { "2020-01-01T12:00:00", "2020-07-01T12:00:00" }) {
+        final String id = query(_JOB_EVAL.args("1", " ()",
+            " { 'start': '" + start + "', 'interval': 'P1D' }"));
+        final QueryJobTask task = context.jobs.tasks.get(id);
+        query(_JOB_REMOVE.args(id));
+        // the removed job is not executed anymore, but its start times are still computed
+        for(int d = 0; d < 366; d++) {
+          // the scheduled start may drift by some milliseconds
+          final LocalDateTime time = LocalDateTime.ofInstant(Instant.ofEpochMilli(task.start + 500),
+              ZoneId.systemDefault());
+          assertEquals(LocalTime.NOON, time.toLocalTime().withNano(0), time.toString());
+          task.run();
+        }
+      }
+    } finally {
+      TimeZone.setDefault(zone);
+    }
+  }
+
   /** Test method. */
   @Test public void evalCron() {
     // run every second, and check that the job is registered and repeated
