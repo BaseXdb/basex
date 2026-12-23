@@ -268,11 +268,11 @@ public final class QueryInfo {
     map.put(RESULT, new Section(false, result));
 
     // without main module (e.g. if parsing failed), type declarations may be unresolved
-    map.put(OPTIMIZED_QUERY, text(qp.qc.code.main != null ? qp.qc.toString() :
+    if(verbose) map.put(OPTIMIZED_QUERY, text(qp.qc.code.main != null ? qp.qc.toString() :
       qp.qc.funcs.toString()));
     if(!optimize.isEmpty()) map.put(OPTIMIZATION, new Section(false, optimize.entries()));
     if(!compile.isEmpty()) map.put(COMPILATION, new Section(false, compile.entries()));
-    if(query != null) {
+    if(verbose && query != null) {
       map.put(QUERY, text(QueryParser.removeComments(query, Integer.MAX_VALUE)));
     }
     // the plan is included if it was serialized while the query was compiled

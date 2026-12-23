@@ -180,7 +180,9 @@ public final class QueryInfoTest extends SandboxTest {
         for(int r = 0; r < 3; r++) {
           xq = new XQuery("1 + 2");
           execute(xq);
-          assertEquals(info, xq.sections().sections().containsKey("compilation"));
+          for(final String key : new String[] { "compilation", "optimized-query", "query" }) {
+            assertEquals(info, xq.sections().sections().containsKey(key), key);
+          }
         }
         checkCached(xq, true);
       }
