@@ -227,6 +227,21 @@ public final class DBATest extends WebappTest {
     }
 
     /**
+     * Rejects anonymous requests of scripts, without a redirect or an HTTP challenge.
+     * @throws IOException I/O exception
+     */
+    @Test public void anonymousScript() throws IOException {
+      post("logout", Map.of());
+      try {
+        final HttpResponse<String> response = send(403, "POST", "session", null, null,
+            Map.of("X-Requested-With", "fetch"));
+        assertTrue(response.headers().firstValue("WWW-Authenticate").isEmpty());
+      } finally {
+        post("login", Map.of("_name", "admin", "_pass", NAME));
+      }
+    }
+
+    /**
      * Closes the session of a dropped user.
      * @throws Exception exception
      */

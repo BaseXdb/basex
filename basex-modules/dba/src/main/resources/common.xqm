@@ -20,6 +20,13 @@ function dba:redirect(
   web:redirect('/dba/' || head($config:VIEWS))
 };
 
+(:~ Lets a client find out if it is still logged in; see the permission check. :)
+declare
+  %rest:path('/dba/session')
+function dba:session(
+) as empty-sequence() {
+};
+
 (:~
  : Returns a static file of the application.
  : @param  $file  file or unknown path
