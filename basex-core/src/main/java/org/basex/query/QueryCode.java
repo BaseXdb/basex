@@ -108,7 +108,7 @@ public final class QueryCode {
    */
   private static void copy(final Collection<StaticDecl> originals, final Variables vars,
       final CompileContext cc) {
-    final IdentityHashMap<StaticDecl, StaticDecl> decls = new IdentityHashMap<>();
+    final IdentityHashMap<StaticDecl, StaticDecl> decls = new IdentityHashMap<>(originals.size());
     cc.decls = decls;
     // create declarations first, as expressions may reference any of them
     for(final StaticDecl decl : originals) decls.put(decl, decl.copyDecl(cc));

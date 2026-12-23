@@ -327,8 +327,10 @@ public final class Inspection {
     final int ds = docs.size();
     for(int d = 0; d < ds; d++) {
       final int pre = docs.get(d);
+      final String path = string(data.text(pre, true));
+      // empty paths cannot be looked up
       if(d >= list.size() || list.get(d) != pre ||
-          !resources.docs(string(data.text(pre, true))).contains(pre)) {
+          !path.isEmpty() && !resources.docsAt(path).contains(pre)) {
         add(Check.DOCUMENT_INDEX, pre);
       }
     }

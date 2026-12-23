@@ -269,9 +269,9 @@ public final class CompileContext {
       final TokenObjectMap<QNmMap<ArrayList<T>>> target) {
     for(final byte[] uri : source) {
       final QNmMap<ArrayList<T>> byName = source.get(uri), copies = new QNmMap<>();
-      for(final QNm name : byName) {
-        final ArrayList<T> list = decls(byName.get(name));
-        if(!list.isEmpty()) copies.put(name, list);
+      for(final ArrayList<T> originals : byName.values()) {
+        final ArrayList<T> list = decls(originals);
+        if(!list.isEmpty()) copies.put(list.getFirst().name, list);
       }
       target.put(uri, copies);
     }
