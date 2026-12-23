@@ -63,8 +63,9 @@ function tab() {
  * @returns {object} tab
  */
 function newTab(dir, name) {
+  // unread: the content of the file has not arrived yet
   return { dir: name ? dir : "", name, id: _nextId++, saved: "", edited: false,
-    state: undefined };
+    state: undefined, unread: Boolean(name) };
 }
 
 /**
@@ -204,7 +205,7 @@ function captureTab() {
 }
 
 /**
- * Shows the state of the active document in the editor.
+ * Shows the state of the active document in the editor, and reads its file if required.
  */
 function applyTab() {
   const t = tab();
@@ -221,6 +222,7 @@ function applyTab() {
   });
   if(draft) t.edited = true;
   showTab();
+  if(t.unread) loadTab(t);
 }
 
 /**
@@ -241,18 +243,17 @@ function refreshTab() {
 }
 
 /**
- * Shows another document, reading its content if this is the first time it is shown.
+ * Shows another document; choosing the active one again retries to read a file that is unread.
  * @param {number} index tab index
  */
 function selectTab(index) {
-  if(index === _tab || !_tabs[index]) return;
+  const t = _tabs[index];
+  if(!t || index === _tab && !t.unread) return;
   captureTab();
   _tab = index;
-  const t = tab();
   // show the document before its content arrives: while the editor still held the previous one,
   // an edit would be saved as a draft of this one
   applyTab();
-  if(t.state === undefined && t.name) loadTab(t);
   storeTabs();
 }
 
@@ -640,7 +641,6 @@ function openFile(file, dir) {
   }
   // as in selectTab: the editor must not hold another document while this one is read
   applyTab();
-  loadTab(tab());
 }
 
 /**
@@ -662,6 +662,7 @@ async function loadTab(t) {
     // is stored with CRLF would count as modified the moment it is opened
     t.saved = editorValue();
     t.edited = false;
+    t.unread = false;
     showTab();
     // apply a newer unsaved draft on top of the saved file (undo reverts to disk)
     applyDraft(t);
@@ -671,8 +672,14 @@ async function loadTab(t) {
     // a tab without one is dropped, so it is not requested again. The tab is unedited, so
     // closing it asks nothing; its message is awaited, then replaced by the error
     t.saved = "";
-    if(t === tab() && applyDraft(t)) storeTabs();
-    else await closeTab(_tabs.indexOf(t));
+    // no connection or an expired session says nothing about the file: it stays unread
+    const lost = response.status !== 0 && response.status !== 403;
+    if(t === tab() && applyDraft(t)) {
+      if(lost) t.unread = false;
+      storeTabs();
+    } else if(lost) {
+      await closeTab(_tabs.indexOf(t));
+    }
     // an image is previewed instead
     if(response.status === 415) showPreview(t);
     else showError(response, t.name);
@@ -730,7 +737,7 @@ async function saveFile(saveAs) {
   // the document is renamed below: its draft is dropped under both keys
   const key = draftKey(t);
   // the file of the document is replaced; any other one only if the user agrees
-  let replace = dir === t.dir && name === t.name;
+  let replace = dir === t.dir && name === t.name && !t.unread;
   try {
     const save = () => request(`editor-save?${new URLSearchParams({ name, dir, replace })}`, text);
     try {
@@ -741,7 +748,7 @@ async function saveFile(saveAs) {
       replace = true;
       await save();
     }
-    Object.assign(t, { dir, name, saved: text, edited: false });
+    Object.assign(t, { dir, name, saved: text, edited: false, unread: false });
     store(key, null);
     store(draftKey(t), null);
     showTab();
@@ -957,7 +964,7 @@ function initWorkspace() {
   _tab = Math.min(Math.max(0, Number(stored(TAB_KEY)) || 0), _tabs.length - 1);
   renderTabs();
 
+  // an unnamed document gets its draft back first: an empty one would be replaced by the file
+  if(!name || !tab().name) applyTab();
   if(name) openFile(name, dir);
-  else if(tab().name) loadTab(tab());
-  else applyTab();
 }

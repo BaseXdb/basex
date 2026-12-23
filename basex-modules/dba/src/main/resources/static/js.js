@@ -520,7 +520,7 @@ async function askLogin() {
   const answer = await askQuestion("Your session expired.",
     [ [ "ok", "Log in (new tab)" ], [ "", "Stay here" ] ],
     "Your unsaved edits are still on this page. " +
-    "Log in in a new tab, then return and retry your action.");
+    "Use a new tab to log in, then return and retry your action.");
   _asking = false;
   if(answer) window.open("login");
 }
