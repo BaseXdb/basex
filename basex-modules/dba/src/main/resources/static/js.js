@@ -38,6 +38,8 @@ const CONTEXT_PATH = document.documentElement.dataset.context ?? "";
 
 /** Connections to the WebSocket endpoints, by path (promises, resolved with open WebSockets). */
 const _sockets = {};
+/** Whether the question to log in is asked, or waiting to be asked. */
+let _asking = false;
 /** Handlers for the messages of a WebSocket endpoint, by path; a page registers its own. */
 const _handlers = {};
 /** Actions that a 'Live' checkbox starts, by the name in its 'data-live'; a page registers its own. */
@@ -488,16 +490,39 @@ async function request(url, data) {
   try {
     response = await fetch(url, {
       method: "post",
-      headers: { "Content-Type": "text/plain" },
+      // the second header: reject an expired session, do not redirect to the login page
+      headers: { "Content-Type": "text/plain", "X-Requested-With": "fetch" },
       body: data
     });
   } catch {
     // network failure: mirror the XHR shape that consumers (showError) read
-    throw { status: 0, statusText: "", responseText: "" };
+    throw { status: 0, statusText: "", responseText: "No connection to the server." };
   }
   const text = await response.text();
+  if(response.status === 403) askLogin();
   if(response.status >= 200 && response.status < 400) return text;
   throw { status: response.status, statusText: response.statusText, responseText: text };
+}
+
+/** Offers to log in again without leaving the page, which may hold unsaved edits. */
+async function askLogin() {
+  // a live refresh would ask again and again
+  const live = document.getElementById("live");
+  if(live) live.checked = false;
+  clearTimeout(_live);
+  if(_asking) return;
+  _asking = true;
+  // the dialog can only ask one question: an open one is answered first
+  const dialog = document.getElementById("confirm-dialog");
+  while(dialog.open) {
+    await new Promise(resolve => dialog.addEventListener("close", resolve, { once: true }));
+  }
+  const answer = await askQuestion("Your session expired.",
+    [ [ "ok", "Log in (new tab)" ], [ "", "Stay here" ] ],
+    "Your unsaved edits are still on this page. " +
+    "Log in in a new tab, then return and retry your action.");
+  _asking = false;
+  if(answer) window.open("login");
 }
 
 /**
@@ -515,9 +540,11 @@ function socket(path) {
       ws.onmessage = event => showMessage(path, event.data);
       // a refused handshake and a lost connection both invalidate the cached promise,
       // so that the next message opens a new one
-      ws.onerror = () => {
+      ws.onerror = async () => {
         delete _sockets[path];
-        reject(new Error("No connection to the server. " +
+        // the browser does not tell why a handshake was refused, but a request does
+        const expired = await request("session").then(() => false, ex => ex.status === 403);
+        reject(new Error(expired ? "" : "No connection to the server. " +
           "If you use a proxy server, check if WebSockets are enabled."));
       };
       ws.onclose = () => {
@@ -559,6 +586,8 @@ async function sendMessage(path, message) {
     (await socket(path)).send(string);
     return true;
   } catch(ex) {
+    // explaining a failure takes a while: a request that was sent since must not be ended
+    if(message.run === undefined ? _pending : message.run !== _run) return false;
     endRequest();
     showError(ex.message);
     return false;
@@ -982,6 +1011,8 @@ function showError(response, info, position) {
   // a panel that was asked for will not arrive
   for(const pane of document.querySelectorAll(".loading")) pane.classList.remove("loading");
   if(response.status === 460) return;
+  // an expired session is reported by the dialog of request
+  if(response === "" || response.status === 403) return setText("", "");
 
   // normalize error message
   let msg = typeof response === "string" ? response :
