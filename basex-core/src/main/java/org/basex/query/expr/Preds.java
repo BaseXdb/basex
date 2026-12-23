@@ -371,13 +371,7 @@ public abstract class Preds extends Arr {
 
   @Override
   public boolean inlineable(final InlineContext ic) {
-    // do not replace $v with .: E[. = $v]
-    if(ic.var != null && ic.expr.has(Flag.CTX)) {
-      for(final Expr expr : exprs) {
-        if(expr.uses(ic.var)) return false;
-      }
-    }
-    return true;
+    return Checks.all(exprs, ic::focusInlineable);
   }
 
   /**

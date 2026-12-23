@@ -43,6 +43,14 @@ public abstract class Clause extends ParseExpr {
   }
 
   /**
+   * Checks if the clause can be discarded if its variables are not used.
+   * @return result of check
+   */
+  boolean discardable() {
+    return !has(Flag.NDT);
+  }
+
+  /**
    * Evaluates the clause.
    * @param sub wrapped evaluator
    * @return evaluator

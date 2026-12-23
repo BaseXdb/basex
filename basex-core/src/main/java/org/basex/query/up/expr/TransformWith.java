@@ -104,8 +104,7 @@ public final class TransformWith extends Copy {
 
   @Override
   public boolean inlineable(final InlineContext ic) {
-    // do not replace $v with .: E update { rename node . as $v }
-    return arg(target()).inlineable(ic) && !(ic.expr.has(Flag.CTX) && arg(update()).uses(ic.var));
+    return arg(target()).inlineable(ic) && ic.focusInlineable(arg(update()));
   }
 
   @Override

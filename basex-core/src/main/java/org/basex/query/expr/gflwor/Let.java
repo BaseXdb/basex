@@ -149,6 +149,14 @@ public final class Let extends ForLet {
   }
 
   @Override
+  boolean discardable() {
+    // preserve required cardinality checks
+    final SeqType dt = var.declType, st = expr.seqType();
+    return (scoring || dt == null || st.occ.multiply(st.coercedOcc(dt.type)).instanceOf(dt.occ)) &&
+        super.discardable();
+  }
+
+  @Override
   public boolean has(final Flag... flags) {
     // report preserved clauses as nondeterministic to prevent them from being discarded or moved
     return deferred && Flag.NDT.oneOf(flags) || super.has(flags);

@@ -138,12 +138,9 @@ public abstract class Mapping extends Arr {
 
   @Override
   public final boolean inlineable(final InlineContext ic) {
-    // do not replace $v with .: E ! $v
-    if(ic.var != null && ic.expr.has(Flag.CTX)) {
-      final int el = exprs.length;
-      for(int e = 1; e < el; e++) {
-        if(exprs[e].uses(ic.var)) return false;
-      }
+    final int el = exprs.length;
+    for(int e = 1; e < el; e++) {
+      if(!ic.focusInlineable(exprs[e])) return false;
     }
     return exprs[0].inlineable(ic);
   }

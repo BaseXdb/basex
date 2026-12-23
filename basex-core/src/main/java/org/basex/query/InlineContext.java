@@ -110,6 +110,16 @@ public final class InlineContext {
   }
 
   /**
+   * Checks if inlining is possible into an expression that is evaluated with its own focus.
+   * @param target expression to be modified
+   * @return result of check
+   */
+  public boolean focusInlineable(final Expr target) {
+    // do not replace $v with .: E ! $v, E[. = $v], E update { rename node . as $v }
+    return var == null || !expr.has(Flag.CTX) && target.inlineable(this) || !target.uses(var);
+  }
+
+  /**
    * Inlines an expression into the specified target expression.
    * See {@link Expr#inline} for further details.
    * @param target expression in which the expression will be inlined

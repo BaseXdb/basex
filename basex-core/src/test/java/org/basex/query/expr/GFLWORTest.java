@@ -450,6 +450,59 @@ public final class GFLWORTest extends SandboxTest {
     query("if(<a/> = 'x') { let $x as xs:integer := abs#1 return 5 }", "");
   }
 
+  /** Errors of let clauses must not be caught by try expressions in the return clause. */
+  @Test public void letTry() {
+    final String ctch = " return try { $x } catch * { 'inner' }";
+    error("declare variable $v := abs#1; let $x as xs:string? := $v" + ctch, FIATOMIZE_X);
+    error("declare variable $v := <a>x</a>; let $x := xs:integer($v)" + ctch, FUNCCAST_X_X);
+    error("declare function local:f($x) { try { $x } catch * { 'inner' } }; "
+        + "declare variable $v := <a>x</a>; local:f(xs:integer($v))", FUNCCAST_X_X);
+    error("declare variable $v := <a>x</a>; xs:integer($v) ! (try { . } catch * { 'inner' })",
+        FUNCCAST_X_X);
+
+    // nested try expressions
+    final String let = "declare variable $v := <a>x</a>; let $x := xs:integer($v) return ";
+    error(let + "<b/>[try { $x } catch * { true() }]", FUNCCAST_X_X);
+    error(let + "<b/> ! (try { ($x, .) } catch * { 'inner' })", FUNCCAST_X_X);
+    error(let + "(<b/>, <c/>) -> (try { ($x, .) } catch * { 'inner' })", FUNCCAST_X_X);
+    error(let + "<b/> update { insert node (try { $x } catch * { 'inner' }) into . }",
+        FUNCCAST_X_X);
+
+    // absent context
+    error("let $x := . return try { $x } catch * { 'inner' }", NOCTX_X);
+    error("let $x := . return <a/> ! (try { $x } catch * { 'inner' })", NOCTX_X);
+    error(". ! (try { . } catch * { 'inner' })", NOCTX_X);
+    error(". -> (try { . } catch * { 'inner' })", NOCTX_X);
+    error("declare function local:f($x) { try { $x } catch * { 'inner' } }; local:f(.)", NOCTX_X);
+    // known context
+    query("<a>x</a> ! (let $x := . return try { xs:integer($x) } catch * { 'inner' })", "inner");
+    query("for $x in (<a>x</a>, <a>1</a>) where try { xs:integer($x) } catch * { false() } "
+        + "return string($x)", 1);
+
+    // values and expressions of the try clause
+    query("let $x := 'x' return try { xs:integer($x) } catch * { 'inner' }", "inner");
+    query("let $x := <a>x</a> return try { xs:integer($x) } catch * { 'inner' }", "inner");
+  }
+
+  /** Cardinality checks of unused let clauses. */
+  @Test public void letCardinality() {
+    final String decl = "declare variable $v := <a><b/><b/></a>; ";
+    final String let = "let $x as element(b) := $v/b ";
+    error(decl + let + "return 5", INVTYPE_X);
+    error(decl + let + "return ()", INVTYPE_X);
+    error(decl + let + "for $i in 1 to 2 return $i", INVTYPE_X);
+    error(decl + "for $i in (1 to 6)[. = 1] " + let + "return $i", INVTYPE_X);
+    error(decl + "let $x as element(b)+ := $v/c return 5", INVTYPE_X);
+    error(decl + "declare function local:f($x as element(b)) { 5 }; local:f($v/b)", INVTYPE_X);
+
+    // clause is not evaluated
+    query(decl + "for $i in (1 to 6)[. = 7] " + let + "return $i", "");
+    // cardinality is known to be correct, or irrelevant
+    check(decl + "let $x as element(b)* := $v/b return 5", 5, root(Itr.class));
+    check(decl + "let $x as element(b)? := $v/b[1] return 5", 5, root(Itr.class));
+    check(decl + "let $x := $v/b return 5", 5, root(Itr.class));
+  }
+
   /** Tests flattening. */
   @Test public void gh1684() {
     query(

@@ -262,6 +262,10 @@ public final class Try extends Single {
 
   @Override
   public boolean inlineable(final InlineContext ic) {
+    // errors of the inlined expression must not be caught (including those for an absent context)
+    if(catches.length > 0 && !(ic.expr instanceof Value || ic.expr instanceof VarRef ||
+        ic.expr instanceof ContextValue && ic.cc.qc.focus.value != null ||
+        ic.expr instanceof Closure) && expr.count(ic.var) != VarUsage.NEVER) return false;
     for(final Catch ctch : catches) {
       if(!ctch.inlineable(ic)) return false;
     }
