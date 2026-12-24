@@ -57,7 +57,7 @@ public class FnCollection extends Docs {
   final Value collection(final boolean uris, final QueryContext qc) throws QueryException {
     final CollectionOptions options = toOptions(qc);
     final DocOptions docOpts = options.xmlOptions();
-    check(docOpts, false);
+    check(docOpts, false, info);
 
     // return default collection or parse specified collection
     QueryInput qi = queryInput;

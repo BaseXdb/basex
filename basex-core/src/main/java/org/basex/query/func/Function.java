@@ -151,7 +151,7 @@ public enum Function implements AFunction {
       params(STRING_O, STRING_ZO), BASE64_BINARY_O),
   /** XQuery function. */
   COLLECTION(FnCollection::new, "collection(source?, options?)",
-      params(ANY_URI_ZO, options(CollectionOptions::new)), ITEM_ZM, flag(NDT)),
+      params(ANY_URI_ZO, options(CollectionOptions::new)), ITEM_ZM, flag(DYN)),
   /** XQuery function. */
   COMPARE(FnCompare::new, "compare(value1, value2, collation?)",
       params(ANY_ATOMIC_TYPE_ZO, ANY_ATOMIC_TYPE_ZO, STRING_ZO), INTEGER_ZO),
@@ -182,13 +182,13 @@ public enum Function implements AFunction {
       flag(CNS)),
   /** XQuery function. */
   CURRENT_DATE(FnCurrentDate::new, "current-date()",
-      params(), DATE_O, flag(NDT)),
+      params(), DATE_O, flag(DYN)),
   /** XQuery function. */
   CURRENT_DATETIME(FnCurrentDateTime::new, "current-dateTime()",
-      params(), DATE_TIME_STAMP_O, flag(NDT)),
+      params(), DATE_TIME_STAMP_O, flag(DYN)),
   /** XQuery function. */
   CURRENT_TIME(FnCurrentTime::new, "current-time()",
-      params(), TIME_O, flag(NDT)),
+      params(), TIME_O, flag(DYN)),
   /** XQuery function. */
   DATA(FnData::new, "data(input?)",
       params(ITEM_ZM), ANY_ATOMIC_TYPE_ZM),
@@ -230,10 +230,10 @@ public enum Function implements AFunction {
       params(DECIMAL_O, DECIMAL_O, INTEGER_ZO), Records.DIVISION.get().seqType()),
   /** XQuery function. */
   DOC(FnDoc::new, "doc(source, options?)",
-      params(STRING_ZO, options(DocOptions::new)), DOCUMENT_ZO, flag(NDT)),
+      params(STRING_ZO, options(DocOptions::new)), DOCUMENT_ZO, flag(DYN)),
   /** XQuery function. */
   DOC_AVAILABLE(FnDocAvailable::new, "doc-available(source, options?)",
-      params(STRING_ZO, options(DocOptions::new)), BOOLEAN_O, flag(NDT)),
+      params(STRING_ZO, options(DocOptions::new)), BOOLEAN_O, flag(DYN)),
   /** XQuery function. */
   DOCUMENT_URI(FnDocumentUri::new, "document-uri(node?)",
       params(XNODE_ZO), ANY_URI_ZO),
@@ -392,7 +392,7 @@ public enum Function implements AFunction {
       params(STRING_ZM, XNODE_O), XNODE_ZM),
   /** XQuery function. */
   IMPLICIT_TIMEZONE(FnImplicitTimezone::new, "implicit-timezone()",
-      params(), DAY_TIME_DURATION_O, flag(NDT)),
+      params(), DAY_TIME_DURATION_O, flag(DYN)),
   /** XQuery function. */
   INDEX_OF(FnIndexOf::new, "index-of(input, target, collation?)",
       params(ANY_ATOMIC_TYPE_ZM, ANY_ATOMIC_TYPE_O, STRING_ZO), INTEGER_ZM),
@@ -613,7 +613,7 @@ public enum Function implements AFunction {
       params(STRING_ZO, STRING_O), QNAME_O),
   /** XQuery function. */
   RANDOM_NUMBER_GENERATOR(FnRandomNumberGenerator::new, "random-number-generator(seed?)",
-      params(ANY_ATOMIC_TYPE_ZO), Records.RANDOM_NUMBER_GENERATOR.get().seqType(), flag(HOF, NDT)),
+      params(ANY_ATOMIC_TYPE_ZO), Records.RANDOM_NUMBER_GENERATOR.get().seqType(), flag(DYN)),
   /** XQuery function. */
   REGEX(FnRegex::new, "regex(pattern, flags?)",
       params(STRING_O, STRING_ZO), Records.COMPILED_REGEX.get().seqType()),
@@ -804,7 +804,7 @@ public enum Function implements AFunction {
       params(STRING_ZO), STRING_O),
   /** XQuery function. */
   URI_COLLECTION(FnUriCollection::new, "uri-collection(source?, options?)",
-      params(ANY_URI_ZO, options(CollectionOptions::new)), ANY_URI_ZM, flag(NDT)),
+      params(ANY_URI_ZO, options(CollectionOptions::new)), ANY_URI_ZM, flag(DYN)),
   /** XQuery function. */
   VOID(FnVoid::new, "void(input?, ~skip?)",
       params(ITEM_ZM, BOOLEAN_ZO), EMPTY_SEQUENCE_Z, flag(NDT)),
@@ -1414,17 +1414,17 @@ public enum Function implements AFunction {
       params(STRING_O, STRING_O), EMPTY_SEQUENCE_Z, flag(UPD), DB_URI),
   /** XQuery function. */
   _DB_ATTRIBUTE(DbAttribute::new, "attribute(database, values, name?)",
-      params(STRING_O, ITEM_ZM, STRING_ZO), ATTRIBUTE_ZM, flag(NDT), DB_URI),
+      params(STRING_O, ITEM_ZM, STRING_ZO), ATTRIBUTE_ZM, flag(DYN), DB_URI),
   /** XQuery function. */
   _DB_ATTRIBUTE_RANGE(DbAttributeRange::new, "attribute-range(database, min, max, name?)",
-      params(STRING_O, ITEM_O, ITEM_O, STRING_ZO), ATTRIBUTE_ZM, flag(NDT), DB_URI),
+      params(STRING_O, ITEM_O, ITEM_O, STRING_ZO), ATTRIBUTE_ZM, flag(DYN), DB_URI),
   /** XQuery function. */
   _DB_BACKUPS(DbBackups::new, "backups(database?)",
-      params(STRING_ZO), NodeType.get(DbAccessFn.Q_BACKUP).seqType(Occ.ZERO_OR_MORE), flag(NDT),
-      DB_URI, Perm.ADMIN),
+      params(STRING_ZO), NodeType.get(DbAccessFn.Q_BACKUP).seqType(Occ.ZERO_OR_MORE),
+      flag(DYN, CNS), DB_URI, Perm.ADMIN),
   /** XQuery function. */
   _DB_CONTENT_TYPE(DbContentType::new, "content-type(database, path)",
-      params(STRING_O, STRING_O), STRING_O, flag(NDT), DB_URI),
+      params(STRING_O, STRING_O), STRING_O, flag(DYN), DB_URI),
   /** XQuery function. */
   _DB_COPY(DbCopy::new, "copy(database, newname)",
       params(STRING_O, STRING_O), EMPTY_SEQUENCE_Z, flag(UPD), DB_URI),
@@ -1446,8 +1446,8 @@ public enum Function implements AFunction {
   /** XQuery function. */
   _DB_DIR(DbDir::new, "dir(database, path)",
       params(STRING_O, STRING_O),
-      NodeType.get(DbAccessFn.Q_RESOURCE, DbAccessFn.Q_DIR).seqType(Occ.ZERO_OR_MORE), flag(NDT),
-      DB_URI),
+      NodeType.get(DbAccessFn.Q_RESOURCE, DbAccessFn.Q_DIR).seqType(Occ.ZERO_OR_MORE),
+      flag(DYN, CNS), DB_URI),
   /** XQuery function. */
   _DB_DROP(DbDrop::new, "drop(database)",
       params(ITEM_O), EMPTY_SEQUENCE_Z, flag(UPD), DB_URI),
@@ -1456,7 +1456,7 @@ public enum Function implements AFunction {
       params(STRING_ZO), EMPTY_SEQUENCE_Z, flag(UPD), DB_URI),
   /** XQuery function. */
   _DB_EXISTS(DbExists::new, "exists(database, path?)",
-      params(STRING_O, STRING_ZO), BOOLEAN_O, flag(NDT), DB_URI),
+      params(STRING_O, STRING_ZO), BOOLEAN_O, flag(DYN), DB_URI),
   /** XQuery function. */
   _DB_EXPORT(DbExport::new, "export(database, path, options?)",
       params(STRING_O, STRING_O, options(SerializerOptions::xml)), EMPTY_SEQUENCE_Z, flag(NDT),
@@ -1466,33 +1466,33 @@ public enum Function implements AFunction {
       params(ITEM_O), EMPTY_SEQUENCE_Z, flag(UPD), DB_URI),
   /** XQuery function. */
   _DB_GET(DbGet::new, "get(database, path?)",
-      params(STRING_O, STRING_ZO), DOCUMENT_ZM, flag(NDT), DB_URI),
+      params(STRING_O, STRING_ZO), DOCUMENT_ZM, flag(DYN), DB_URI),
   /** XQuery function. */
   _DB_GET_BINARY(DbGetBinary::new, "get-binary(database, path?)",
-      params(STRING_O, STRING_ZO), ITEM_O, flag(NDT), DB_URI),
+      params(STRING_O, STRING_ZO), ITEM_O, flag(DYN), DB_URI),
   /** XQuery function. */
   _DB_GET_ID(DbGetId::new, "get-id(database, values)",
-      params(STRING_O, INTEGER_ZM), XNODE_ZM, flag(NDT), DB_URI),
+      params(STRING_O, INTEGER_ZM), XNODE_ZM, flag(DYN), DB_URI),
   /** XQuery function. */
   _DB_GET_PRE(DbGetPre::new, "get-pre(database, values)",
-      params(STRING_O, INTEGER_ZM), XNODE_ZM, flag(NDT), DB_URI),
+      params(STRING_O, INTEGER_ZM), XNODE_ZM, flag(DYN), DB_URI),
   /** XQuery function. */
   _DB_GET_VALUE(DbGetValue::new, "get-value(database, path?)",
-      params(STRING_O, STRING_ZO), ITEM_ZM, flag(NDT), DB_URI),
+      params(STRING_O, STRING_ZO), ITEM_ZM, flag(DYN, CNS), DB_URI),
   /** XQuery function. */
   _DB_INFO(DbInfo::new, "info(database)",
-      params(STRING_O), NodeType.get(DbAccessFn.Q_DATABASE).seqType(), flag(NDT, CNS), DB_URI),
+      params(STRING_O), NodeType.get(DbAccessFn.Q_DATABASE).seqType(), flag(DYN, CNS), DB_URI),
   /** XQuery function. */
   _DB_INSPECT(DbInspect::new, "inspect(database)",
       params(STRING_O), Records.INSPECTION_RESULT.get().seqType(), flag(NDT), DB_URI),
   /** XQuery function. */
   _DB_LIST(DbList::new, "list(database?, path?)",
-      params(STRING_ZO, STRING_ZO), STRING_ZM, flag(NDT), DB_URI),
+      params(STRING_ZO, STRING_ZO), STRING_ZM, flag(DYN), DB_URI),
   /** XQuery function. */
   _DB_LIST_DETAILS(DbListDetails::new, "list-details(database?, path?)",
       params(STRING_ZO, STRING_ZO),
       NodeType.get(DbAccessFn.Q_DATABASE, DbAccessFn.Q_RESOURCE).seqType(Occ.ZERO_OR_MORE),
-      flag(NDT), DB_URI),
+      flag(DYN, CNS), DB_URI),
   /** XQuery function. */
   _DB_NAME(DbName::new, "name(node)",
       params(XNODE_O), STRING_O, DB_URI),
@@ -1517,10 +1517,10 @@ public enum Function implements AFunction {
       params(XNODE_O), STRING_O, DB_URI),
   /** XQuery function. */
   _DB_PROPERTY(DbProperty::new, "property(database, key)",
-      params(STRING_O, STRING_O), ANY_ATOMIC_TYPE_O, flag(NDT), DB_URI),
+      params(STRING_O, STRING_O), ANY_ATOMIC_TYPE_O, flag(DYN), DB_URI),
   /** XQuery function. */
   _DB_PROPERTY_MAP(DbPropertyMap::new, "property-map(database)",
-      params(STRING_O), STRING_ITEM_SEQ_MAP.seqType(), flag(NDT), DB_URI),
+      params(STRING_O), STRING_ITEM_SEQ_MAP.seqType(), flag(DYN), DB_URI),
   /** XQuery function. */
   _DB_PUT(DbPut::new, "put(database, input, path, options?)",
       params(STRING_O, ChoiceItemType.get(NodeType.XNODE, STRING_OR_BINARY).seqType(), STRING_O,
@@ -1544,16 +1544,16 @@ public enum Function implements AFunction {
       params(), NodeType.get(DbAccessFn.Q_SYSTEM).seqType(), flag(CNS), DB_URI),
   /** XQuery function. */
   _DB_TEXT(DbText::new, "text(database, values)",
-      params(STRING_O, ITEM_ZM), TEXT_ZM, flag(NDT), DB_URI),
+      params(STRING_O, ITEM_ZM), TEXT_ZM, flag(DYN), DB_URI),
   /** XQuery function. */
   _DB_TEXT_RANGE(DbTextRange::new, "text-range(database, min, max)",
-      params(STRING_O, ITEM_O, ITEM_O), TEXT_ZM, flag(NDT), DB_URI),
+      params(STRING_O, ITEM_O, ITEM_O), TEXT_ZM, flag(DYN), DB_URI),
   /** XQuery function. */
   _DB_TOKEN(DbToken::new, "token(database, tokens, name?)",
-      params(STRING_O, ITEM_ZM, STRING_ZO), ATTRIBUTE_ZM, flag(NDT), DB_URI),
+      params(STRING_O, ITEM_ZM, STRING_ZO), ATTRIBUTE_ZM, flag(DYN), DB_URI),
   /** XQuery function. */
   _DB_TYPE(DbType::new, "type(database, path)",
-      params(STRING_O, STRING_O), DB_RESOURCE_TYPE.seqType(), flag(NDT), DB_URI),
+      params(STRING_O, STRING_O), DB_RESOURCE_TYPE.seqType(), flag(DYN), DB_URI),
 
   // Fetch Module
 
@@ -1701,7 +1701,7 @@ public enum Function implements AFunction {
 
   /** XQuery function. */
   _FT_CONTAINS(FtContains::new, "contains(input, terms, options?)",
-      params(ITEM_ZM, ITEM_ZM, options(FtContainsOptions::new)), BOOLEAN_O, flag(NDT), FT_URI),
+      params(ITEM_ZM, ITEM_ZM, options(FtContainsOptions::new)), BOOLEAN_O, flag(DYN), FT_URI),
   /** XQuery function. */
   _FT_COUNT(FtCount::new, "count(nodes)",
       params(XNODE_ZM), INTEGER_O, FT_URI),
@@ -1722,7 +1722,7 @@ public enum Function implements AFunction {
       params(ITEM_ZM), DOUBLE_ZM, FT_URI),
   /** XQuery function. */
   _FT_SEARCH(FtSearch::new, "search(database, terms, options?)",
-      params(STRING_O, ITEM_ZM, options(FtIndexOptions::new)), XNODE_ZM, flag(NDT), FT_URI),
+      params(STRING_O, ITEM_ZM, options(FtIndexOptions::new)), XNODE_ZM, flag(DYN), FT_URI),
   /** XQuery function. */
   _FT_THESAURUS(FtThesaurus::new, "thesaurus(node, term, options?)",
       params(XNODE_O, STRING_O, options(FtThesaurusOptions::new)), STRING_ZM, flag(NDT), FT_URI),
@@ -1732,7 +1732,7 @@ public enum Function implements AFunction {
   /** XQuery function. */
   _FT_TOKENS(FtTokens::new, "tokens(database, prefix?, options?)",
       params(STRING_O, STRING_ZO, options(FtFuzzyOptions::new)),
-      NodeType.get(IndexFn.Q_ENTRY).seqType(Occ.ZERO_OR_MORE), flag(NDT), FT_URI),
+      NodeType.get(IndexFn.Q_ENTRY).seqType(Occ.ZERO_OR_MORE), flag(DYN, CNS), FT_URI),
 
   // HTML Module
 
@@ -1794,26 +1794,26 @@ public enum Function implements AFunction {
 
   /** XQuery function. */
   _INDEX_ATTRIBUTE_NAMES(IndexAttributeNames::new, "attribute-names(database)",
-      params(STRING_O), NodeType.get(IndexFn.Q_ENTRY).seqType(Occ.ZERO_OR_MORE), flag(NDT),
+      params(STRING_O), NodeType.get(IndexFn.Q_ENTRY).seqType(Occ.ZERO_OR_MORE), flag(DYN, CNS),
       INDEX_URI),
   /** XQuery function. */
   _INDEX_ATTRIBUTES(IndexAttributes::new, "attributes(database, prefix?, ascending?)",
       params(STRING_O, STRING_ZO, BOOLEAN_ZO),
-      NodeType.get(IndexFn.Q_ENTRY).seqType(Occ.ZERO_OR_MORE), flag(NDT), INDEX_URI),
+      NodeType.get(IndexFn.Q_ENTRY).seqType(Occ.ZERO_OR_MORE), flag(DYN, CNS), INDEX_URI),
   /** XQuery function. */
   _INDEX_ELEMENT_NAMES(IndexElementNames::new, "element-names(database)",
-      params(STRING_O), NodeType.get(IndexFn.Q_ENTRY).seqType(Occ.ZERO_OR_MORE), flag(NDT),
+      params(STRING_O), NodeType.get(IndexFn.Q_ENTRY).seqType(Occ.ZERO_OR_MORE), flag(DYN, CNS),
       INDEX_URI),
   /** XQuery function. */
   _INDEX_FACETS(IndexFacets::new, "facets(database, type?)",
-      params(STRING_O, STRING_ZO), DOCUMENT_O, flag(NDT), INDEX_URI),
+      params(STRING_O, STRING_ZO), DOCUMENT_O, flag(DYN, CNS), INDEX_URI),
   /** XQuery function. */
   _INDEX_TEXTS(IndexTexts::new, "texts(database, prefix?, ascending?)",
       params(STRING_O, STRING_ZO, BOOLEAN_ZO),
-      NodeType.get(IndexFn.Q_ENTRY).seqType(Occ.ZERO_OR_MORE), flag(NDT), INDEX_URI),
+      NodeType.get(IndexFn.Q_ENTRY).seqType(Occ.ZERO_OR_MORE), flag(DYN, CNS), INDEX_URI),
   /** XQuery function. */
   _INDEX_TOKENS(IndexTokens::new, "tokens(database)",
-      params(STRING_O), NodeType.get(IndexFn.Q_ENTRY).seqType(Occ.ZERO_OR_MORE), flag(NDT),
+      params(STRING_O), NodeType.get(IndexFn.Q_ENTRY).seqType(Occ.ZERO_OR_MORE), flag(DYN, CNS),
       INDEX_URI),
 
   // Inspection Module
@@ -2187,7 +2187,7 @@ public enum Function implements AFunction {
       params(STRING_O, STRING_ZM), EMPTY_SEQUENCE_Z, flag(UPD), USER_URI, Perm.ADMIN),
   /** XQuery function. */
   _USER_EXISTS(UserExists::new, "exists(name)",
-      params(STRING_O), BOOLEAN_O, flag(NDT), USER_URI, Perm.ADMIN),
+      params(STRING_O), BOOLEAN_O, flag(DYN), USER_URI, Perm.ADMIN),
   /** XQuery function. */
   _USER_GRANT(UserGrant::new, "grant(name, permissions, patterns?)",
       params(STRING_O, STRING_ZM, STRING_ZM), EMPTY_SEQUENCE_Z, flag(UPD), USER_URI, Perm.ADMIN),
@@ -2196,10 +2196,10 @@ public enum Function implements AFunction {
       params(STRING_ZO), NodeType.get(UserText.Q_INFO).seqType(), flag(CNS), USER_URI),
   /** XQuery function. */
   _USER_LIST(UserList::new, "list()",
-      params(), STRING_ZM, flag(NDT), USER_URI),
+      params(), STRING_ZM, flag(DYN), USER_URI),
   /** XQuery function. */
   _USER_LIST_DETAILS(UserListDetails::new, "list-details(name?)",
-      params(STRING_ZO), NodeType.get(UserText.Q_USER).seqType(Occ.ZERO_OR_MORE), flag(NDT),
+      params(STRING_ZO), NodeType.get(UserText.Q_USER).seqType(Occ.ZERO_OR_MORE), flag(DYN, CNS),
       USER_URI),
   /** XQuery function. */
   _USER_PASSWORD(UserPassword::new, "password(name, password)",

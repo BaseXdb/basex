@@ -13,7 +13,7 @@ import org.basex.core.CommonOptions.*;
 import org.basex.io.*;
 import org.basex.query.*;
 import org.basex.query.expr.*;
-import org.basex.query.util.*;
+import org.basex.query.func.*;
 import org.basex.query.value.*;
 import org.basex.query.value.item.*;
 import org.basex.query.value.type.*;
@@ -29,7 +29,7 @@ import org.xml.sax.*;
  * @author BaseX Team, BSD License
  * @author Christian Gruen
  */
-public class FnParseXmlFragment extends Docs {
+public class FnParseXmlFragment extends StandardFunc {
   /** Function options. */
   public static class ParseXmlFragmentOptions extends Options {
     /** Document node's base URI. */
@@ -55,11 +55,6 @@ public class FnParseXmlFragment extends Docs {
     return optFirst();
   }
 
-  @Override
-  public boolean accept(final ASTVisitor visitor) {
-    return visitAll(visitor, exprs);
-  }
-
   /**
    * Returns a document node for the parsed XML input.
    * @param qc query context
@@ -73,7 +68,7 @@ public class FnParseXmlFragment extends Docs {
     final Item value = atomItem(arg(0), qc);
     if(value.isEmpty()) return Empty.VALUE;
 
-    check(options, fragment);
+    Docs.check(options, fragment, info);
 
     final String baseURI = options.get(CommonOptions.BASE_URI) instanceof final String uri ?
       resolveUri(uri) : string(sc().baseURI().string());

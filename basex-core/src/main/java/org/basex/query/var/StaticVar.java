@@ -85,10 +85,10 @@ public final class StaticVar extends StaticDecl {
         cc.qc.focus = focus;
       }
 
-      // dynamic compilation, eager evaluation: pre-evaluate deterministic expressions
-      // (record fields: only if used)
-      if(!field && (expr instanceof Value || cc.dynamic && !lazy && !expr.has(Flag.NDT)) &&
-          cc.evaluable(declType)) {
+      // dynamic compilation, eager evaluation: pre-evaluate deterministic expressions that do not
+      // depend on the dynamic context (record fields: only if used)
+      if(!field && (expr instanceof Value || cc.dynamic && !lazy &&
+          !expr.has(Flag.NDT, Flag.DYN)) && cc.evaluable(declType)) {
         try {
           if(value == null) value = compute(cc.qc, cc);
           cc.replaceWith(expr, value);

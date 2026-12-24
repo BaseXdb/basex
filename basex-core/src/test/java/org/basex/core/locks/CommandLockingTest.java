@@ -251,7 +251,7 @@ public final class CommandLockingTest extends SandboxTest {
     ckDBs(new XQuery(record + "let $r := {} return fn() as local:r { $r }()"), false,
         NAME_LIST);
     // integrity constraints
-    final String constr = "declare record local:c(a) where exists(" + DOC.args(NAME) + "); ";
+    final String constr = "declare record local:c(a) where exists(" + DOC.args(NAME) + "/*); ";
     ckDBs(new XQuery(constr + "{ 'a': 1 } cast as local:c"), false, NAME_LIST);
     ckDBs(new XQuery(constr + "local:c(1)"), false, NAME_LIST);
     ckDBs(new XQuery(constr + "local:c(1) but with { 'a': 2 }"), false, NAME_LIST);

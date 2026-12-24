@@ -183,7 +183,7 @@ public final class DynFuncCall extends FuncCall {
     return !expr.accept(new ASTVisitor() {
       @Override
       public boolean funcItem(final FuncItem func) {
-        return !func.ndt();
+        return !func.expr.has(Flag.NDT);
       }
       @Override
       public boolean subScope(final Scope scope) {
@@ -318,8 +318,12 @@ public final class DynFuncCall extends FuncCall {
 
   @Override
   public boolean has(final Flag... flags) {
+    final Expr func = body();
     return Flag.UPD.oneOf(flags) && updating ||
-        Flag.NDT.oneOf(flags) && (ndt || updating || unknown(body())) ||
+        Flag.NDT.oneOf(flags) && (ndt || updating || unknown(func)) ||
+        // values report no flags, and sequences of function items are not traversed
+        Flag.DYN.oneOf(flags) && (func instanceof final FuncItem fi ? fi.expr.has(Flag.DYN) :
+          func instanceof Value && !lookup(func.seqType().type)) ||
         super.has(Flag.remove(flags, Flag.UPD));
   }
 

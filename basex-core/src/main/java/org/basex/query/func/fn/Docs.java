@@ -14,6 +14,7 @@ import org.basex.query.expr.*;
 import org.basex.query.util.*;
 import org.basex.query.value.*;
 import org.basex.query.value.item.*;
+import org.basex.util.*;
 import org.basex.util.options.*;
 
 /**
@@ -53,11 +54,17 @@ public abstract class Docs extends DynamicFn {
   }
 
   @Override
+  public final boolean hasNDT() {
+    // unstable resources are opened anew by each call; dynamic options may request them
+    if(!defined(1)) return false;
+    final Options options = staticOptions();
+    return options == null || options.get(DocOptions.STABLE.name()) != Boolean.TRUE;
+  }
+
+  @Override
   protected Expr opt(final CompileContext cc) throws QueryException {
     // pre-evaluate during dynamic compilation if repeated calls will return the same nodes
-    final Options options = staticOptions();
-    if(cc.dynamicContext() && arg(0) instanceof final Value value && options != null &&
-        options.get(DocOptions.STABLE.name()) == Boolean.TRUE) {
+    if(cc.dynamicContext() && arg(0) instanceof final Value value && !hasNDT()) {
       // target is empty
       final Item item = value.atomItem(cc.qc, info);
       if(item.isEmpty()) return value(cc.qc);
@@ -108,9 +115,11 @@ public abstract class Docs extends DynamicFn {
    * Handles both common and main options.
    * @param options options
    * @param fragment parse fragment
+   * @param info input info (can be {@code null})
    * @throws QueryException query exception
    */
-  void check(final Options options, final boolean fragment) throws QueryException {
+  static void check(final Options options, final boolean fragment, final InputInfo info)
+      throws QueryException {
     final Predicate<String> bool = name -> options.get(name) == Boolean.TRUE;
     final boolean intparse = fragment || bool.test(CommonOptions.INTPARSE) ||
         bool.test(MainOptions.INTPARSE.name());

@@ -689,9 +689,8 @@ public final class CompileContext {
    */
   public Expr voidAndReturn(final Expr expr, final Expr result, final InputInfo info)
       throws QueryException {
-    // an expression (for example, fn:doc) may be nondeterministic during compilation and
-    // deterministic during optimization:
-    // let $db := db:get('db') return 1 → void(db:get('db'), true()), 1 → 1
+    // an expression may be nondeterministic during compilation, deterministic during optimization:
+    // let $x := E return 1 → void(E, true()), 1 → 1
     return List.get(this, info, function(Function.VOID, info, expr, Bln.TRUE), result);
   }
 

@@ -41,6 +41,8 @@ public final class MapEntry extends MapFn {
 
   @Override
   public long structSize() {
-    return 1;
+    // unknown if an error may be raised for the key
+    final SeqType st = arg(0).seqType();
+    return st.one() && !st.mayBeWrapped() ? 1 : -1;
   }
 }

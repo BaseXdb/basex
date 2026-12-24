@@ -21,6 +21,12 @@ public enum Flag {
    */
   CTX,
   /**
+   * Dynamic context dependency. Stable within a query, but excluded from generic pre-evaluation:
+   * functions decide on their own (see {@code CompileContext#dynamicContext}).
+   * Examples: fn:current-dateTime(), fn:doc(), db:get()
+   */
+  DYN,
+  /**
    * Nondeterministic code. Cannot be relocated, pre-evaluated or optimized away.
    * Implied by {@link #UPD}: see the constructor of {@link FuncDefinition} and
    * {@code org.basex.query.up.expr.Update#has(Flag...)}.

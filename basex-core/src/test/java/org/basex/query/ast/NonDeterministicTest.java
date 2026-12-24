@@ -224,7 +224,7 @@ public final class NonDeterministicTest extends SandboxTest {
    * Checks that nondeterministic bodies of invoked function items are visible to optimizations.
    * <p>
    * Requires the {@link Flag#NDT} check in {@link StandardFunc#embed} (which consults
-   * {@link FuncItem#ndt}, as the pre-evaluated function item is a value and reports no flags) and
+   * {@link FuncItem#expr}, as the pre-evaluated function item is a value and reports no flags) and
    * {@link FnCount}.
    */
   @Test public void functionItem() {

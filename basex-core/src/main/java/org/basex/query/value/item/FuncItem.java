@@ -230,14 +230,6 @@ public final class FuncItem extends FItem implements Scope {
   }
 
   /**
-   * Checks if the function body is non-deterministic.
-   * @return result of check
-   */
-  public boolean ndt() {
-    return expr.has(Flag.NDT);
-  }
-
-  /**
    * Indicates if the query focus is left untouched by the function body.
    * @return result of check
    */

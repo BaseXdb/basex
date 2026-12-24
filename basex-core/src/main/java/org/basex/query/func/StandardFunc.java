@@ -122,7 +122,7 @@ public abstract class StandardFunc extends Arr {
     // pre-evaluate if arguments are values and not too large
     final SeqType st = definition.seqType;
     return values(st.occ.max > 1 || st.type instanceof FType, cc) && isSimple() &&
-      !has(Flag.CNS) ? cc.preEval(this) : this;
+      !has(Flag.CNS, Flag.DYN) ? cc.preEval(this) : this;
   }
 
   /**
@@ -261,7 +261,8 @@ public abstract class StandardFunc extends Arr {
         case UPD -> hasUPD();
         case CTX -> hasCTX();
         case CNS -> hasCNS();
-        case NDT -> hasNDT() || ndtArgs();
+        case NDT -> hasNDT() || funcArgs(flag);
+        case DYN -> definition.has(flag) || funcArgs(flag);
         default -> definition.has(flag);
       }) return true;
     }
@@ -270,15 +271,16 @@ public abstract class StandardFunc extends Arr {
   }
 
   /**
-   * Checks whether function arguments may contain non-deterministic code.
+   * Checks whether the bodies of function arguments may have the specified property.
+   * @param flag flag
    * @return result of check
    */
-  private boolean ndtArgs() {
+  private boolean funcArgs(final Flag flag) {
     final int hof = hofOffsets(), al = args().length;
     for(int a = 0; a < al; a++) {
       if((hof & 1 << a) != 0 && switch(arg(a)) {
-        case final FuncItem fi -> fi.ndt();
-        case final Closure closure -> closure.has(Flag.NDT);
+        case final FuncItem fi -> fi.expr.has(flag);
+        case final Closure closure -> closure.has(flag);
         default -> true;
       }) return true;
     }

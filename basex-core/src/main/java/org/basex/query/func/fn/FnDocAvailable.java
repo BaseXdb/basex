@@ -40,7 +40,7 @@ public class FnDocAvailable extends Docs {
    */
   final Item doc(final QueryContext qc) throws QueryException {
     final DocOptions options = toOptions(qc);
-    check(options, false);
+    check(options, false, info);
 
     QueryInput qi = queryInput;
     if(qi == null) {
