@@ -106,12 +106,11 @@ public final class ThesAccessor {
     final FTOpt norm = new FTOpt();
     norm.cs = opt.cs;
     norm.ln = opt.ln;
-    norm.sd = opt.sd;
     for(final FTFlag flag : new FTFlag[] { DC, ST }) {
       if(opt.isSet(flag)) norm.set(flag, opt.is(flag));
     }
     // sources are shared by all accessors of a thesaurus, regardless of relation and levels
-    final List<Object> key = Arrays.asList(node, location, file, norm.cs, norm.ln, norm.sd,
+    final List<Object> key = Arrays.asList(node, location, file, norm.cs, norm.ln,
         norm.isSet(DC) ? norm.is(DC) : null, norm.isSet(ST) ? norm.is(ST) : null);
     return qc.resources.resolve(key, () -> create(norm, qc));
   }

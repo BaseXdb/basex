@@ -156,8 +156,7 @@ public final class ThesIndex implements ThesSource, Closeable {
    */
   public boolean compatible(final FTOpt opt) {
     return current && opt.cs == (casesens ? FTCase.SENSITIVE : FTCase.INSENSITIVE) &&
-        opt.is(DC) == diacritics && opt.is(ST) == stemming && opt.sd == null &&
-        Objects.equals(opt.ln, language);
+        opt.is(DC) == diacritics && opt.is(ST) == stemming && Objects.equals(opt.ln, language);
   }
 
   @Override

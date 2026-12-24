@@ -59,13 +59,9 @@ public final class FTLexer extends FTIterator implements IndexSearch {
 
     // wrap original iterator
     if(ftOpt != null && ftOpt.is(ST)) {
-      if(ftOpt.sd == null) {
-        // use default stemmer if specific stemmer is not available.
-        final Stemmer st = LanguageImpl.find(Stemmer.IMPL, lang);
-        iter = (st != null ? st : Stemmer.IMPL.getFirst()).get(lang, iter);
-      } else {
-        iter = new DictionaryStemmer(ftOpt.sd, iter);
-      }
+      // use default stemmer if specific stemmer is not available.
+      final Stemmer st = LanguageImpl.find(Stemmer.IMPL, lang);
+      iter = (st != null ? st : Stemmer.IMPL.getFirst()).get(lang, iter);
     }
   }
 
@@ -199,7 +195,6 @@ public final class FTLexer extends FTIterator implements IndexSearch {
     to.set(DC, opt.is(DC));
     to.ln = opt.ln;
     to.th = opt.th;
-    to.sd = opt.sd;
     // only change case in insensitive mode
     to.cs = opt.cs != null && opt.cs != FTCase.INSENSITIVE ? FTCase.SENSITIVE :
       FTCase.INSENSITIVE;

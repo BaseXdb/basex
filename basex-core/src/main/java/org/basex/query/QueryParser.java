@@ -4748,8 +4748,7 @@ public class QueryParser extends InputParser {
     if(found) {
       if(fto.ln == null) fto.ln = Language.def();
       if(!Tokenizer.supportFor(fto.ln)) throw error(FTNOTOK_X, fto.ln);
-      if(fto.is(ST) && fto.sd == null && !Stemmer.supportFor(fto.ln))
-        throw error(FTNOSTEM_X, fto.ln);
+      if(fto.is(ST) && !Stemmer.supportFor(fto.ln)) throw error(FTNOSTEM_X, fto.ln);
     }
 
     // consume weight option

@@ -24,8 +24,6 @@ public final class FTOpt extends ExprInfo {
   private final EnumMap<FTFlag, Boolean> map = new EnumMap<>(FTFlag.class);
   /** Case (can be {@code null}). */
   public FTCase cs;
-  /** Stemming dictionary (can be {@code null}). */
-  public StemDir sd;
   /** Stop words (can be {@code null}). */
   public StopWords sw;
   /** List of thesaurus accessors (can be {@code null}). */
@@ -44,7 +42,6 @@ public final class FTOpt extends ExprInfo {
     opt.map.forEach((key, value) -> map.computeIfAbsent(key, k -> value));
     if(cs == null) cs = opt.cs;
     if(sw == null) sw = opt.sw;
-    if(sd == null) sd = opt.sd;
     if(ln == null) ln = opt.ln;
     if(th == null) th = opt.th;
     else if(opt.th != null) th = th.merge(opt.th);
@@ -127,8 +124,8 @@ public final class FTOpt extends ExprInfo {
   @Override
   public boolean equals(final Object obj) {
     return this == obj || obj instanceof final FTOpt f && map.equals(f.map) && cs == f.cs &&
-        Objects.equals(sd, f.sd) && errors == f.errors && Objects.equals(sw, f.sw) &&
-        Objects.equals(th, f.th) && Objects.equals(ln, f.ln);
+        errors == f.errors && Objects.equals(sw, f.sw) && Objects.equals(th, f.th) &&
+        Objects.equals(ln, f.ln);
   }
 
   @Override
@@ -136,7 +133,7 @@ public final class FTOpt extends ExprInfo {
     final FBuilder elem = plan.create(this,
       WILDCARDS, is(WC) ? TRUE : null, FUZZY, is(FZ) ? TRUE : null,
       ERRORS, errors != -1 ? errors : null, CASE, cs,
-      STEMMING, is(ST) || sd != null ? TRUE : null, LANGUAGE, ln,
+      STEMMING, is(ST) ? TRUE : null, LANGUAGE, ln,
       THESAURUS, th != null ? TRUE : null);
     if(!elem.isEmpty()) plan.add(elem);
   }
@@ -150,7 +147,7 @@ public final class FTOpt extends ExprInfo {
     else if(cs == FTCase.UPPER) list.add(UPPERCASE);
     else if(cs == FTCase.SENSITIVE) list.add(CASE + ' ' + SENSITIVE);
     if(is(DC)) list.add(DIACRITICS + ' ' + SENSITIVE);
-    if(is(ST) || sd != null) list.add(STEMMING);
+    if(is(ST)) list.add(STEMMING);
     if(ln != null) list.add(LANGUAGE + " \"" + ln + '"');
     if(th != null) list.add(th.toString());
 
