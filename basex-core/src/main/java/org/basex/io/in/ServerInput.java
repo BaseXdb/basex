@@ -16,7 +16,7 @@ import java.io.*;
 public final class ServerInput extends InputStream {
   /** Input stream. */
   private final InputStream input;
-  /** All bytes have been read. */
+  /** Indicates if more bytes can be read. */
   private boolean more = true;
 
   /**

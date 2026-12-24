@@ -45,7 +45,9 @@ final class TableContent extends BaseXBack {
     super.paintComponent(g);
 
     // skip if view is unavailable
-    if(tdata.rows == null) return;
+    final Context context = tdata.ctx;
+    final DBNodes marked = context.marked;
+    if(tdata.rows == null || marked == null) return;
 
     gui.painting = true;
     g.setFont(GUIConstants.font);
@@ -54,7 +56,6 @@ final class TableContent extends BaseXBack {
     final int h = getHeight();
     final int fsz = GUIConstants.fontSize;
 
-    final Context context = tdata.ctx;
     final Data data = context.data();
     final int focus = gui.context.focused;
     final int rfocus = tdata.getRoot(data, focus);
@@ -67,18 +68,17 @@ final class TableContent extends BaseXBack {
     final TokenBuilder[] tb = new TokenBuilder[nCols];
     for(int i = 0; i < nCols; i++) tb[i] = new TokenBuilder();
 
-    final DBNodes marked = context.marked;
+    final int[] mpres = marked.sorted();
     int l = scroll.pos() / rowH - 1;
     int posY = -scroll.pos() + l * rowH;
 
-    while(++l < nRows && marked != null) {
+    while(++l < nRows) {
       // skip when all visible rows have been painted or if data has changed
       if(posY > h || l >= tdata.rows.size()) break;
       posY += rowH;
 
       // rows may be sorted by column: find first marked node at or after the row
       final int pre = tdata.rows.get(l);
-      final int[] mpres = marked.sorted();
       final int f = marked.find(pre), mpos = f < 0 ? -f - 1 : f;
 
       // draw line
@@ -111,8 +111,7 @@ final class TableContent extends BaseXBack {
       int fcol = -1;
       while(ti.more()) {
         final int c = ti.col;
-        if(ti.pre == focus || data.parent(ti.pre, data.kind(ti.pre)) == focus)
-            fcol = c;
+        if(ti.pre == focus || data.parent(ti.pre, data.kind(ti.pre)) == focus) fcol = c;
 
         // add content to column (skip too long contents)...
         if(tb[c].size() < 100) {
@@ -135,22 +134,19 @@ final class TableContent extends BaseXBack {
         final double cw = w * tdata.cols[c].width;
         final double ce = x + cw;
 
-        if(ce != 0) {
-          final byte[] str = tb[c].isEmpty() ? null : tb[c].toArray();
-          if(str != null) {
-            if(tdata.mouseX > x && tdata.mouseX < ce || fcol == c) {
-              fx = (int) x;
-              focusStr = str;
-            }
-            BaseXLayout.chopString(g, str, (int) x + 1, posY + 2, (int) cw - 4, fsz);
-            tb[c].reset();
+        if(!tb[c].isEmpty()) {
+          final byte[] str = tb[c].next();
+          if(tdata.mouseX > x && tdata.mouseX < ce || fcol == c) {
+            fx = (int) x;
+            focusStr = str;
           }
+          BaseXLayout.chopString(g, str, (int) x + 1, posY + 2, (int) cw - 4, fsz);
         }
         x = ce;
       }
 
       // highlight focused entry
-      if((rf || fcol != -1)  && focusStr != null) {
+      if((rf || fcol != -1) && focusStr != null) {
         final int sw = BaseXLayout.width(g, focusStr) + 8;
         if(fx > w - sw - 2) fx = w - sw - 2;
         g.setColor(GUIConstants.color(5));
