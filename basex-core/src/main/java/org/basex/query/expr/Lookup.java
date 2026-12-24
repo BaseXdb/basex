@@ -85,9 +85,9 @@ public final class Lookup extends Arr {
     final Type tp = inputs.seqType().type;
     final boolean map = tp instanceof MapType;
     if(map || tp instanceof ArrayType) {
-      // pre-evaluate a lookup with a single input and a single key, or with a map and static keys
+      // pre-evaluate a lookup with a single input and a single key, or with a map and few keys
       if(is == 1 && inputs instanceof Value &&
-          (keys instanceof Item || map && keys instanceof Value)) return cc.preEval(this);
+          (keys instanceof Item || map && cc.values(true, keys))) return cc.preEval(this);
 
       final Expr expr = opt(tp, cc);
       if(expr != this) return cc.replaceWith(this, expr);

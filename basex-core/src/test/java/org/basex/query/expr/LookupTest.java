@@ -5,6 +5,7 @@ import static org.basex.query.func.Function.*;
 
 import org.basex.*;
 import org.basex.query.expr.constr.*;
+import org.basex.query.value.item.*;
 import org.junit.jupiter.api.*;
 
 /**
@@ -151,6 +152,12 @@ public final class LookupTest extends SandboxTest {
 
     error(decl + "$r as (local:a|local:b)) { $r?z }; local:f(local:a(1, 's'))",
         RECORDFIELD_X);
+  }
+
+  /** Large number of static keys: no pre-evaluation. */
+  @Test public void largeKeys() {
+    check("{ 1: 2 }?(1 to 300000)", 2, exists(_MAP_GET));
+    check("{ 1: 2 }?(1 to 3)", 2, root(Itr.class));
   }
 
   /** JNodes: lookup is applied to each item of the value. */

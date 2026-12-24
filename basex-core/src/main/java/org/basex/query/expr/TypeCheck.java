@@ -56,7 +56,7 @@ public final class TypeCheck extends Single {
     final Type type = st.type;
     final boolean atomic = type.instanceOf(BasicType.ANY_ATOMIC_TYPE);
 
-    if(atomic) {
+    if(atomic && !(expr instanceof Value && cc.largeResult(expr))) {
       // data(E) coerce as xs:int → E coerce as xs:int
       expr = expr.simplifyFor(Simplify.DATA, cc);
     }
@@ -130,8 +130,8 @@ public final class TypeCheck extends Single {
     if(expr instanceof final Closure cl) checkClosure(cl);
 
     // pre-evaluate; embedded function items are coerced with the compilation context
-    if(cc.values(true, expr) && cc.evaluable(st)) {
-      return cc.replaceWith(this, st.coerce((Value) expr, cc.qc, info, name, cc));
+    if(expr instanceof final Value value && cc.evaluable(value, st)) {
+      return cc.replaceWith(this, st.coerce(value, cc.qc, info, name, cc));
     }
 
     // push type check inside expression

@@ -394,6 +394,16 @@ public final class CompileContext {
   }
 
   /**
+   * Indicates if a value can be coerced to the specified type at compile time.
+   * @param value value
+   * @param st type (can be {@code null})
+   * @return result of check
+   */
+  public boolean evaluable(final Value value, final SeqType st) {
+    return st == null || (!largeResult(value) || value.seqType().instanceOf(st)) && evaluable(st);
+  }
+
+  /**
    * Indicates if values of the specified type can be built at compile time.
    * @param st type (can be {@code null})
    * @return result of check

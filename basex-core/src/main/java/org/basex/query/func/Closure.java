@@ -185,8 +185,7 @@ public final class Closure extends Single implements Scope, XQFunctionExpr {
 
         Expr inline = null;
         // let $a := 1 return fn() { $a } → fn() { 1 }
-        if(ex instanceof final Value value && cc.evaluable(var.declType)) {
-          // values are always inlined into the closure
+        if(ex instanceof final Value value && cc.evaluable(value, var.declType)) {
           inline = var.checkType(value, cc.qc, cc);
         } else if(ex instanceof final Closure cl) {
           // nested closures are inlined if their size and number of closed-over variables is small,

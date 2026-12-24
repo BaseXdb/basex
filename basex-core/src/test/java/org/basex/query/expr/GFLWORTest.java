@@ -955,6 +955,17 @@ public final class GFLWORTest extends SandboxTest {
         + "where xs:integer($a) > 1 return $a }; h('x')", "");
   }
 
+  /** Coercion of large values: no pre-evaluation. */
+  @Test public void largeCoercion() {
+    check("let $x as xs:double* := 1 to 300000 return $x[. = 7]", 7, exists(TypeCheck.class));
+    check("let $x as xs:double* := 1 to 300000 return fn() { $x[. = 7] }()", 7,
+        exists(TypeCheck.class));
+    check("let $x as xs:double* := 1 to 3 return $x[. = 7]", "", empty(TypeCheck.class));
+    // no coercion required
+    check("let $x as xs:integer* := 1 to 300000 return count($x)", 300000, root(Itr.class));
+    error("let $x as xs:string* := 1 to 300000 return $x[. = '7']", INVTYPE_X);
+  }
+
   /** Inlining a value into a non-grouping variable. */
   @Test public void groupByInlineValue() {
     query("for $i in 1 to 2 let $d := xs:dayTimeDuration('PT1S') group by $g := $i return $d",

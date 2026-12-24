@@ -108,7 +108,7 @@ public final class Let extends ForLet {
       expr = tc.expr;
     }
     // coerce at compile time
-    if(expr instanceof final Value value && cc.evaluable(var.declType)) {
+    if(expr instanceof final Value value && cc.evaluable(value, var.declType)) {
       expr = var.checkType(value, cc.qc, cc);
     } else if(!scoring && var.declType != null &&
         !expr.seqType().instanceOf(var.declType)) {

@@ -5543,6 +5543,10 @@ return
     query(func.args(" (1 to 6) ! (. * " + _RANDOM_INTEGER.args(1) + " + .)",
         " (" + first + " + 1, 4, 4, -1, 9)"), "1\n3\n5\n6");
 
+    // large input: no pre-evaluation
+    check(func.args(" 1 to 300000", 5) + "[. = 6]", 6, exists(func));
+    check(COUNT.args(func.args(" 1 to 300000", 5)), 299999, root(Itr.class));
+
     // duplicate positions: remove((1, 2, 3), replicate(1, 3)) → remove((1, 2, 3), 1)
     check(func.args(" (1, 2, 3)", REPLICATE.args(" random:integer(1) + 1", 3)), "2\n3",
         empty(REPLICATE));

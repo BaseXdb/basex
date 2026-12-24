@@ -3467,4 +3467,13 @@ public final class RewritingsTest extends SandboxTest {
     query("declare %basex:inline(0) function f($x as xs:integer?) { if(exists($x)) then $x "
         + "else (let $y as xs:integer := $x return $y + 1) }; f(1)", 1);
   }
+
+  /** Large node sequences: no coercion at compile time. */
+  @Test public void largeNodeCoercion() {
+    check("declare variable $n := (1 to 300000) ! <a>1</a>; "
+        + "let $x as xs:string* := $n return count($x[. = '1'])", 300000,
+        type(TypeCheck.class, "xs:string+"), exists(FElem.class));
+    check("declare variable $n := (1 to 3) ! <a>1</a>; "
+        + "let $x as xs:string* := $n return count($x[. = '1'])", 3, empty(TypeCheck.class));
+  }
 }
