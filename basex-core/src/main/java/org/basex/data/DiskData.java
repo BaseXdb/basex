@@ -70,33 +70,38 @@ public final class DiskData extends Data {
   public DiskData(final MetaData meta) throws IOException {
     super(meta);
 
-    try(DataInput in = new DataInput(meta.dbFile(DATAINF))) {
-      meta.read(in);
-      while(true) {
-        final String k = string(in.readToken());
-        if(k.isEmpty()) break;
-        switch(k) {
-          case DBTAGS -> elemNames = new Names(in, meta);
-          case DBATTS -> attrNames = new Names(in, meta);
-          case DBPATH -> paths = new PathIndex(this, in);
-          case DBNS   -> nspaces = new Namespaces(in);
-          case DBNSC  -> nspaces = new Namespaces(in, meta.dbFile(DATANSP));
-          case DBDOCS -> resources.read(in);
+    try {
+      try(DataInput in = new DataInput(meta.dbFile(DATAINF))) {
+        meta.read(in);
+        while(true) {
+          final String k = string(in.readToken());
+          if(k.isEmpty()) break;
+          switch(k) {
+            case DBTAGS -> elemNames = new Names(in, meta);
+            case DBATTS -> attrNames = new Names(in, meta);
+            case DBPATH -> paths = new PathIndex(this, in);
+            case DBNS   -> nspaces = new Namespaces(in);
+            case DBNSC  -> nspaces = new Namespaces(in, meta.dbFile(DATANSP));
+            case DBDOCS -> resources.read(in);
+          }
         }
       }
-    }
-    lastid = meta.lastid;
+      lastid = meta.lastid;
 
-    // open data and indexes
-    init();
-    if(meta.updindex) {
-      idmap = new IdPreMap(meta.dbFile(DATAIDP));
-      if(meta.idplog != 0) idmap.replay(meta.dbFile(DATAIDPLOG), meta.idplog);
+      // open data and indexes
+      init();
+      if(meta.updindex) {
+        idmap = new IdPreMap(meta.dbFile(DATAIDP));
+        if(meta.idplog != 0) idmap.replay(meta.dbFile(DATAIDPLOG), meta.idplog);
+      }
+      if(meta.textindex) textIndex = new SegmentedValues(this, IndexType.TEXT);
+      if(meta.attrindex) attrIndex = new SegmentedValues(this, IndexType.ATTRIBUTE);
+      if(meta.tokenindex) tokenIndex = new SegmentedValues(this, IndexType.TOKEN);
+      if(meta.ftindex) ftIndex = new FTIndex(this);
+    } catch(final IOException | RuntimeException ex) {
+      closeFiles();
+      throw ex;
     }
-    if(meta.textindex) textIndex = new SegmentedValues(this, IndexType.TEXT);
-    if(meta.attrindex) attrIndex = new SegmentedValues(this, IndexType.ATTRIBUTE);
-    if(meta.tokenindex) tokenIndex = new SegmentedValues(this, IndexType.TOKEN);
-    if(meta.ftindex) ftIndex = new FTIndex(this);
   }
 
   /**
@@ -118,7 +123,12 @@ public final class DiskData extends Data {
     this.nspaces = nspaces;
     paths.data(this);
     if(meta.updindex) idmap = new IdPreMap(lastid);
-    init();
+    try {
+      init();
+    } catch(final IOException | RuntimeException ex) {
+      closeFiles();
+      throw ex;
+    }
   }
 
   /**
@@ -201,18 +211,26 @@ public final class DiskData extends Data {
         for(final ValueIndex index : valueIndexes()) index.flush(true);
         write(true);
       }
-      table.close();
-      texts.close();
-      values.close();
-      nspaces.close();
-      close(IndexType.TEXT);
-      close(IndexType.ATTRIBUTE);
-      close(IndexType.TOKEN);
-      close(IndexType.FULLTEXT);
-      if(thesIndex != null) thesIndex.close();
+      closeFiles();
     } catch(final IOException ex) {
       Util.stack(ex);
     }
+  }
+
+  /**
+   * Closes all files that have been opened.
+   * @throws IOException I/O exception
+   */
+  private void closeFiles() throws IOException {
+    if(table != null) table.close();
+    if(texts != null) texts.close();
+    if(values != null) values.close();
+    if(nspaces != null) nspaces.close();
+    close(IndexType.TEXT);
+    close(IndexType.ATTRIBUTE);
+    close(IndexType.TOKEN);
+    close(IndexType.FULLTEXT);
+    if(thesIndex != null) thesIndex.close();
   }
 
   /**

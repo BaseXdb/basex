@@ -35,8 +35,10 @@ abstract class ValueStore extends IndexSegment implements ValueSource {
       throws IOException {
     super(data, number, prefix);
     this.type = type;
-    idxl = new DataAccess(data.meta.dbFile(prefix + 'l'));
-    idxr = new DataAccess(data.meta.dbFile(prefix + 'r'));
+    final DataAccess[] files = DataAccess.open(data.meta.dbFile(prefix + 'l'),
+        data.meta.dbFile(prefix + 'r'));
+    idxl = files[0];
+    idxr = files[1];
     size = idxl.read4(0);
   }
 

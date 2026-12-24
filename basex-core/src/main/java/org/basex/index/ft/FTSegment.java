@@ -49,9 +49,12 @@ final class FTSegment extends IndexSegment implements FTSource {
   FTSegment(final Data data, final int number, final IndexBuffer buffer) throws IOException {
     super(data, number, FTIndex.segment(number));
     this.buffer = buffer;
-    dataY = new DataAccess(data.meta.dbFile(prefix + 'y'));
-    dataZ = new DataAccess(data.meta.dbFile(prefix + 'z'));
-    positions = positions(data, prefix, dataY.length());
+    // may fail: read before the other files are opened
+    positions = positions(data, prefix);
+    final DataAccess[] files = DataAccess.open(data.meta.dbFile(prefix + 'y'),
+        data.meta.dbFile(prefix + 'z'));
+    dataY = files[0];
+    dataZ = files[1];
   }
 
   /**
@@ -59,12 +62,10 @@ final class FTSegment extends IndexSegment implements FTSource {
    * and the length of file y as last entry.
    * @param data data reference
    * @param prefix file prefix
-   * @param length length of file y
    * @return offsets ({@code -1} for lengths without tokens)
    * @throws IOException I/O exception
    */
-  static int[] positions(final Data data, final String prefix, final long length)
-      throws IOException {
+  static int[] positions(final Data data, final String prefix) throws IOException {
     final int[] positions = new int[data.meta.maxlen + 3];
     Arrays.fill(positions, -1);
     try(DataAccess dataX = new DataAccess(data.meta.dbFile(prefix + 'x'))) {
@@ -73,7 +74,7 @@ final class FTSegment extends IndexSegment implements FTSource {
         positions[p] = dataX.read4();
       }
     }
-    positions[positions.length - 1] = (int) length;
+    positions[positions.length - 1] = (int) data.meta.dbFile(prefix + 'y').length();
     return positions;
   }
 

@@ -171,9 +171,16 @@ public abstract class SegmentedIndex extends ValueIndex {
   protected final void load(final int[] numbers) throws IOException {
     final int ns = numbers.length;
     segments = new IndexSegment[ns];
-    for(int n = 0; n < ns; n++) {
-      segments[n] = open(numbers[n]);
-      next = Math.max(next, numbers[n] + 1);
+    try {
+      for(int n = 0; n < ns; n++) {
+        segments[n] = open(numbers[n]);
+        next = Math.max(next, numbers[n] + 1);
+      }
+    } catch(final IOException | RuntimeException ex) {
+      for(final IndexSegment segment : segments) {
+        if(segment != null) segment.close();
+      }
+      throw ex;
     }
     unions();
   }

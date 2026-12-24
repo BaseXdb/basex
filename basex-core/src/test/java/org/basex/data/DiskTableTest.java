@@ -77,6 +77,38 @@ public final class DiskTableTest extends SandboxTest {
   }
 
   /**
+   * Opens a table that is locked by another instance of the same process.
+   * @throws IOException I/O exception
+   */
+  @Test public void locked() throws IOException {
+    assertTrue(TableDiskAccess.locked(NAME, context));
+    assertThrows(BaseXException.class, () -> new TableDiskAccess(data.meta, size, false));
+    // the file of the rejected instance must have been closed
+    tda.close();
+    tda = null;
+    assertTrue(data.meta.dbFile(DataText.DATATBL).delete());
+  }
+
+  /**
+   * Checks that all files are closed if a database cannot be opened.
+   * @throws IOException I/O exception
+   */
+  @Test public void openIncomplete() throws IOException {
+    tda.close();
+    tda = null;
+    set(MainOptions.UPDINDEX, true);
+    try {
+      execute(new CreateDB(NAME, "<a/>"));
+      execute(new Close());
+    } finally {
+      set(MainOptions.UPDINDEX, false);
+    }
+    assertTrue(data.meta.dbFile(DataText.DATAIDP).delete());
+    assertThrows(IOException.class, () -> Open.open(NAME, context, context.options, true, true));
+    assertFalse(TableDiskAccess.locked(NAME, context));
+  }
+
+  /**
    * Closes and reloads storage.
    */
   private void closeAndReload() {

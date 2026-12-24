@@ -42,6 +42,9 @@ final class ValueBase extends ValueStore {
     if(file.exists()) {
       try(DataInput in = new DataInput(file)) {
         for(int p = in.readNum(); p > 0; p--) pins.put(in.readNum(), in.readToken());
+      } catch(final IOException | RuntimeException ex) {
+        close();
+        throw ex;
       }
     }
   }

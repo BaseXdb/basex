@@ -66,6 +66,26 @@ public final class DataAccess implements Closeable {
   }
 
   /**
+   * Opens files, or closes the files that have already been opened if this fails.
+   * @param files files to be read
+   * @return file accessors
+   * @throws IOException I/O exception
+   */
+  public static DataAccess[] open(final IOFile... files) throws IOException {
+    final int fl = files.length;
+    final DataAccess[] access = new DataAccess[fl];
+    try {
+      for(int f = 0; f < fl; f++) access[f] = new DataAccess(files[f]);
+    } catch(final IOException ex) {
+      for(final DataAccess da : access) {
+        if(da != null) da.close();
+      }
+      throw ex;
+    }
+    return access;
+  }
+
+  /**
    * Flushes the buffered data.
    */
   public void flush() {

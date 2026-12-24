@@ -78,7 +78,10 @@ public final class TableDiskAccess extends TableAccess {
 
     // initialize data file
     master = new TableReader(true, null);
-    if(!lock(write)) throw new BaseXException(Text.DB_PINNED_X, meta.name);
+    if(!lock(write)) {
+      master.close();
+      throw new BaseXException(Text.DB_PINNED_X, meta.name);
+    }
   }
 
   /**
@@ -92,7 +95,7 @@ public final class TableDiskAccess extends TableAccess {
     if(!table.exists()) return false;
 
     try(FileChannel fc = new RandomAccessFile(table.file(), "rw").getChannel()) {
-      return fc.tryLock() == null;
+      return tryLock(fc, false) == null;
     } catch(final IOException ex) {
       Util.debug(ex);
       return true;
@@ -155,7 +158,7 @@ public final class TableDiskAccess extends TableAccess {
       }
       // readers must be closed before the file is locked exclusively
       if(write) drain();
-      lock = master.file.getChannel().tryLock(0, Long.MAX_VALUE, !write);
+      lock = tryLock(master.file.getChannel(), !write);
       pooled = lock != null && !write;
       return lock != null;
     } catch(final IOException ex) {
@@ -463,6 +466,23 @@ public final class TableDiskAccess extends TableAccess {
   }
 
   // PRIVATE METHODS ==============================================================================
+
+  /**
+   * Tries to lock a file.
+   * @param channel file channel
+   * @param shared shared lock
+   * @return lock, or {@code null} if the file is locked by this or another process
+   * @throws IOException I/O exception
+   */
+  private static FileLock tryLock(final FileChannel channel, final boolean shared)
+      throws IOException {
+    try {
+      return channel.tryLock(0, Long.MAX_VALUE, shared);
+    } catch(final OverlappingFileLockException ex) {
+      Util.debug(ex);
+      return null;
+    }
+  }
 
   /**
    * Returns a table reader for the current thread.

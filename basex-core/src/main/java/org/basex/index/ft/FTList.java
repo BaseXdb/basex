@@ -51,9 +51,11 @@ final class FTList implements SegmentReader {
    * @throws IOException I/O exception
    */
   FTList(final Data data, final String prefix) throws IOException {
-    str = new DataAccess(data.meta.dbFile(prefix + 'y'));
-    dat = new DataAccess(data.meta.dbFile(prefix + 'z'));
-    tp = FTSegment.positions(data, prefix, str.length());
+    tp = FTSegment.positions(data, prefix);
+    final DataAccess[] files = DataAccess.open(data.meta.dbFile(prefix + 'y'),
+        data.meta.dbFile(prefix + 'z'));
+    str = files[0];
+    dat = files[1];
     next();
   }
 

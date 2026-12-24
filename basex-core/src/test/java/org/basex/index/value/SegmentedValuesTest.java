@@ -186,6 +186,29 @@ public final class SegmentedValuesTest extends SandboxTest {
   }
 
   /**
+   * All segments are closed if one of them cannot be opened.
+   */
+  @Test public void openIncomplete() {
+    execute(new CreateDB(NAME, "<x>" + "<b/>".repeat(THRESHOLD) + "</x>"));
+    for(int i = 0; i < 5; i++) {
+      query("insert node (1 to 10) ! <a>{ . }</a> into " + _DB_GET.args(NAME) + "/x");
+    }
+    execute(new Open(NAME));
+    final MetaData meta = context.data().meta;
+    final int[] numbers = SegmentedIndex.numbers(meta.segments.get(IndexType.TEXT));
+    execute(new Close());
+    assertTrue(numbers.length > 1, Arrays.toString(numbers));
+
+    final IOFile file = meta.dbFile(DataText.DATATXT + numbers[numbers.length - 1] + 'l');
+    assertTrue(file.delete());
+    assertTrue(file.md());
+    assertThrows(BaseXException.class, () -> new Open(NAME).execute(context));
+    final String first = numbers[0] < 0 ? "" : Integer.toString(numbers[0]);
+    assertTrue(meta.dbFile(DataText.DATATXT + first + 'l').delete());
+    assertTrue(meta.dbFile(DataText.DATATXT + first + 'r').delete());
+  }
+
+  /**
    * Keys of the base structure are pinned if their anchors are deleted or changed.
    */
   @Test public void pins() {
