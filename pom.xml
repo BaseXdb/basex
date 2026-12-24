@@ -24,6 +24,9 @@
     <jetty.version>12.1.16</jetty.version>
     <websocket.version>2.2.0</websocket.version>
     <junit.version>6.1.3</junit.version>
+    <basex-lsp.repository>BaseXdb/basex-lsp</basex-lsp.repository>
+    <basex-lsp.version>2.0.0</basex-lsp.version>
+    <basex-lsp.sha256>578f18163de959333a2d9a1554aba033ebecd1c5473d84cfc50b22a4f19ed4da</basex-lsp.sha256>
   </properties>
 
   <dependencyManagement>

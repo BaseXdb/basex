@@ -1,0 +1,56 @@
+name: Update DBA editor
+
+on:
+  schedule:
+    - cron: '0 17 * * 3'
+      timezone: Europe/Berlin
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: update-basex-lsp
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - uses: actions/setup-java@v6
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+          cache: maven
+      - name: Build BaseX Core
+        run: mvn -B -pl basex-core -am compile
+      - name: Pin the latest basex-lsp release
+        id: update
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: java -cp basex-core/target/classes org.basex.BaseX .github/scripts/basex-lsp-update.xq
+      - name: Propose the update
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: update-basex-lsp
+          TITLE: '[UPD] DBA: basex-lsp ${{ steps.update.outputs.version }}'
+        run: |
+          git diff --quiet pom.xml && exit
+          # push, unless the update branch already has this POM
+          if ! { git fetch origin "$BRANCH" && git diff --quiet FETCH_HEAD -- pom.xml; }; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git switch -c "$BRANCH"
+            git commit -m "$TITLE" pom.xml
+            git push --force origin "$BRANCH"
+          fi
+          if [ -n "$(gh pr list --head "$BRANCH" --json number --jq '.[]')" ]; then
+            gh pr edit "$BRANCH" --title "$TITLE"
+          else
+            gh pr create --draft --head "$BRANCH" --title "$TITLE" \
+              --body 'Review and test before merging. Maven verifies the checksum of the downloaded script.'
+          fi

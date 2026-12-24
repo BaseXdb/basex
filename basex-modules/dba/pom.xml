@@ -10,4 +10,31 @@
     <artifactId>basex-modules</artifactId>
     <version>${revision}</version>
   </parent>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>io.github.download-maven-plugin</groupId>
+        <artifactId>download-maven-plugin</artifactId>
+        <version>2.2.0</version>
+        <executions>
+          <!-- stored in the sources (ignored by Git), as the DBA can also be run from there -->
+          <execution>
+            <id>basex-cm6</id>
+            <phase>generate-resources</phase>
+            <goals>
+              <goal>wget</goal>
+            </goals>
+            <configuration>
+              <url>https://github.com/${basex-lsp.repository}/releases/download/${basex-lsp.version}/basex-cm6-${basex-lsp.version}.js</url>
+              <outputDirectory>${project.basedir}/src/main/resources/static</outputDirectory>
+              <outputFileName>cm6.js</outputFileName>
+              <sha256>${basex-lsp.sha256}</sha256>
+              <alwaysVerifyChecksum>true</alwaysVerifyChecksum>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
 </project>

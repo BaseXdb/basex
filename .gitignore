@@ -9,3 +9,6 @@
 AGENTS.md
 .idea/
 target/
+
+## downloaded by Maven
+/basex-modules/dba/src/main/resources/static/cm6.js
