@@ -161,6 +161,14 @@ public final class FTIndexUpdateTest extends SandboxTest {
     query("insert node 'nine' into " + _DB_GET.args(NAME) + "//p");
     search("nine");
     search("sevennine", " sevennine");
+    // text is added to an empty element that was inserted before
+    query("insert node <p/> into " + _DB_GET.args(NAME) + "/x");
+    execute(new Close());
+    query("insert node 'ten' into " + _DB_GET.args(NAME) + "//p[empty(node())]");
+    search("ten", "ten");
+    query("replace value of node " + _DB_GET.args(NAME) + "//p[. = 'ten'] with 'eleven'");
+    search("ten");
+    search("eleven", "eleven");
   }
 
   /**
@@ -341,6 +349,48 @@ public final class FTIndexUpdateTest extends SandboxTest {
   }
 
   /**
+   * PRE values are shifted by nodes that are not indexed.
+   * @param large exceed the segment threshold
+   */
+  @ParameterizedTest
+  @ValueSource(booleans = { false, true })
+  public void shift(final boolean large) {
+    final String db = _DB_GET.args(NAME);
+    for(final String update : new String[] { "delete node " + db + "//comment()",
+        "delete node " + db + "//@b", "insert node <!--e--> before " + db + "//a[1]",
+        "insert node attribute e { } into " + db + "/x", "delete node " + db + "//d" }) {
+      execute(new CreateDB(NAME, "<x b='c'><!--one--><d/><a>one</a><a>two</a>" +
+          (large ? FILL : "") + "</x>"));
+      execute(new Close());
+      query(update);
+      search("one", "one");
+      search("two", "two");
+      check("two");
+      query("replace value of node " + db + "//a[. = 'one'] with 'three'");
+      search("one");
+      search("three", "three");
+      check("three");
+    }
+  }
+
+  /**
+   * Discards uncommitted log records of a segmented index that has not been accessed yet.
+   * @throws IOException I/O exception
+   */
+  @Test public void createUncommitted() throws IOException {
+    set(MainOptions.FTMIXED, true);
+    set(MainOptions.FTINCLUDE, "a");
+    execute(new CreateDB(NAME, "<x><a>one</a></x>"));
+    execute(new Close());
+    // complete record without commit: node 2, token 'bad' at position 0
+    final IOFile log = file(FTIndex.LOG);
+    log.write(new byte[] { 2, 1, 3, 'b', 'a', 'd', 0 });
+    search("bad");
+    search("one", "one");
+    assertEquals(0, log.length());
+  }
+
+  /**
    * Discards an incomplete last record if the log is shorter than its committed length.
    * @param cut number of bytes cut off the log
    * @throws IOException I/O exception
@@ -407,10 +457,9 @@ public final class FTIndexUpdateTest extends SandboxTest {
     orphan.write(new byte[] { 0 });
     final IOFile tmp = file("ftxtmp0y");
     tmp.write(new byte[] { 0 });
-    execute(new Open(NAME));
+    search("one", "one");
     assertFalse(orphan.exists());
     assertFalse(tmp.exists());
-    search("one", "one");
   }
 
   /**
@@ -453,8 +502,9 @@ public final class FTIndexUpdateTest extends SandboxTest {
    * Optimizes an index without segments.
    */
   @Test public void optimizeEmpty() {
+    set(MainOptions.FTINCLUDE, "a");
     execute(new CreateDB(NAME, "<x>" + FILL + "</x>"));
-    query("insert node <a/> into " + _DB_GET.args(NAME) + "/x");
+    query("insert node <b>two</b> into " + _DB_GET.args(NAME) + "/x");
     assertEquals(0, segments());
     execute(new Optimize());
     assertTrue(file("ftxx").exists());

@@ -173,6 +173,8 @@ public final class Optimize extends ACreate {
       } else if(create && !meta.optimized.contains(type) &&
           data.index(type) instanceof final ValueIndex index) {
         index.optimize();
+        // recreate index if it was dropped after an error
+        if(!meta.index(type)) CreateIndex.create(type, data, cmd);
         meta.optimized.add(type);
         meta.dirty = true;
       }

@@ -30,32 +30,27 @@ public final class CreateIndex extends ACreate {
   @Override
   protected boolean run() {
     final Data data = context.data();
-
     final CmdIndex ci = getOption(CmdIndex.class);
-    final IndexType type;
-    switch(ci) {
-      case TEXT -> type = IndexType.TEXT;
-      case ATTRIBUTE -> type = IndexType.ATTRIBUTE;
-      case TOKEN -> type = IndexType.TOKEN;
-      case FULLTEXT -> {
-        type = IndexType.FULLTEXT;
-        data.meta.ftmixed = options.get(MainOptions.FTMIXED);
-        data.meta.stemming = options.get(MainOptions.STEMMING);
-        data.meta.casesens = options.get(MainOptions.CASESENS);
-        data.meta.diacritics = options.get(MainOptions.DIACRITICS);
-        data.meta.language(Language.get(options));
-        data.meta.stopwords = options.get(MainOptions.STOPWORDS);
-        // explicit creation: read stopword file again
-        StopWords.reset(data);
-      }
-      default -> {
-        return error(UNKNOWN_CMD_X, this);
-      }
-    }
-    data.meta.create(type, true);
-    data.meta.names(type, options);
+    if(ci == null) return error(UNKNOWN_CMD_X, this);
+    final IndexType type = IndexType.valueOf(ci.name());
+    if(type == IndexType.FULLTEXT && data.inMemory()) return error(NO_MAINMEM);
 
     return update(data, () -> {
+      // explicit creation: stopword file will be read again
+      IndexBuilder.check(type, options, null);
+
+      final MetaData meta = data.meta;
+      if(type == IndexType.FULLTEXT) {
+        meta.ftmixed = options.get(MainOptions.FTMIXED);
+        meta.stemming = options.get(MainOptions.STEMMING);
+        meta.casesens = options.get(MainOptions.CASESENS);
+        meta.diacritics = options.get(MainOptions.DIACRITICS);
+        meta.language(Language.get(options));
+        meta.stopwords = options.get(MainOptions.STOPWORDS);
+        StopWords.reset(data);
+      }
+      meta.create(type, true);
+      meta.names(type, options);
       create(type, data, this);
       return info(INDEX_CREATED_X_X, type, jc().performance);
     });

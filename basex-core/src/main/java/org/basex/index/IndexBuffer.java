@@ -136,9 +136,9 @@ public class IndexBuffer {
    */
   private void replay() throws IOException {
     if(log != null) log.flush();
-    appended = 0;
-    length = 0;
+    // may fail: read before the state is reset
     final byte[] bytes = file.exists() ? file.read() : EMPTY;
+    appended = 0;
     final int bl = bytes.length;
     final TokenList toks = new TokenList();
     final IntList poss = new IntList();

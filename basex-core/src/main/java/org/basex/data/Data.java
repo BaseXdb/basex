@@ -90,7 +90,7 @@ public abstract class Data {
   /** Static node counter. */
   private static final AtomicInteger ID = new AtomicInteger();
   /** Unique ID. Negative ID values are ok (IDs are subtracted when being compared). */
-  public final int dbid = ID.incrementAndGet();
+  public int dbid = ID.incrementAndGet();
 
   /** Resource index. */
   public final Resources resources = new Resources(this);
@@ -154,6 +154,13 @@ public abstract class Data {
    */
   public final boolean closed() {
     return closed;
+  }
+
+  /**
+   * Assigns a new ID, such that reused databases are ordered like newly opened ones.
+   */
+  public final void renewId() {
+    dbid = ID.incrementAndGet();
   }
 
   /**

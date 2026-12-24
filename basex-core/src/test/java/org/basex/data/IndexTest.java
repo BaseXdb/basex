@@ -1,13 +1,19 @@
 package org.basex.data;
 
+import static org.basex.query.QueryError.*;
 import static org.basex.query.func.Function.*;
 import static org.junit.jupiter.api.Assertions.*;
+
+import java.io.*;
 
 import org.basex.*;
 import org.basex.core.*;
 import org.basex.core.cmd.*;
+import org.basex.index.*;
 import org.basex.io.*;
+import org.basex.util.*;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.*;
 import org.junit.jupiter.params.provider.*;
 
@@ -29,6 +35,7 @@ public final class IndexTest extends SandboxTest {
     set(MainOptions.MAINMEM, false);
     set(MainOptions.AUTOFLUSH, true);
     set(MainOptions.FTINDEX, false);
+    set(MainOptions.STOPWORDS, "");
     set(MainOptions.TEXTINCLUDE, "");
     set(MainOptions.ATTRINCLUDE, "");
     set(MainOptions.TOKENINCLUDE, "");
@@ -294,5 +301,122 @@ public final class IndexTest extends SandboxTest {
     query(_DB_INFO.args(NAME) + "//textindex/text()", true);
     query(_DB_PUT.args(NAME, " <a>D</a>", "x.xml"));
     query(_DB_INFO.args(NAME) + "//textindex/text()", false);
+  }
+
+  /** Finishes an update if the automatic optimization fails. */
+  @Test public void autooptimizeError() {
+    set(MainOptions.AUTOOPTIMIZE, true);
+    execute(new CreateDB(NAME, "<a>A</a>"));
+
+    invalidate();
+
+    // the document is added, but the error is reported
+    final String error = Util.info(Text.RES_NOT_FOUND_X, "unknown");
+    assertEquals(error, assertThrows(BaseXException.class,
+        () -> new Add("b.xml", "<b>B</b>").execute(context)).getMessage());
+    query("count(" + _DB_GET.args(NAME) + ')', 2);
+    // the error of a failed update is preserved
+    assertNotEquals(error, assertThrows(BaseXException.class,
+        () -> new Put("b.xml", "<b>").execute(context)).getMessage());
+
+    execute(new CreateIndex(IndexType.FULLTEXT));
+    execute(new Add("c.xml", "<c>C</c>"));
+    query(_FT_SEARCH.args(NAME, "C"), "C");
+  }
+
+  /** Optimizes a database if an update fails after some changes. */
+  @Test public void autooptimizePartial() {
+    set(MainOptions.UPDINDEX, false);
+    set(MainOptions.AUTOOPTIMIZE, true);
+    execute(new CreateDB(NAME, "<a>A</a>"));
+    execute(new Add("b.xml", "<b>B</b>"));
+
+    // the document is deleted before the input is read
+    final BinaryPut put = new BinaryPut("b.xml");
+    put.setInput(new InputStream() {
+      @Override
+      public int read() throws IOException {
+        throw new IOException("unreadable");
+      }
+    });
+    final Exception ex = assertThrows(BaseXException.class, () -> put.execute(context));
+    assertEquals("unreadable", ex.getMessage());
+    query("count(" + _DB_GET.args(NAME) + ')', 1);
+    query(_DB_INFO.args(NAME) + "//textindex/text()", true);
+  }
+
+  /** Applies the updates of all databases if automatic optimizations fail. */
+  @Test public void autooptimizeErrors() {
+    set(MainOptions.AUTOOPTIMIZE, true);
+    final String name2 = NAME + 2, name3 = NAME + 3;
+    for(final String name : new String[] { NAME, name2 }) {
+      execute(new CreateDB(name, "<a>A</a>"));
+      invalidate();
+    }
+    execute(new Close());
+
+    error(_DB_ADD.args(NAME, " <b/>", "b.xml") + ", " + _DB_ADD.args(name2, " <b/>", "b.xml") +
+        ", " + _DB_CREATE.args(name3), UPDBERROR_X);
+    query("count(" + _DB_GET.args(NAME) + ')', 2);
+    query("count(" + _DB_GET.args(name2) + ')', 2);
+    query(_DB_EXISTS.args(name3), true);
+    execute(new DropDB(name2));
+    execute(new DropDB(name3));
+  }
+
+  /** Preserves indexes and their options if new options are invalid. */
+  @Test public void createIndexError() {
+    set(MainOptions.FTINDEX, true);
+    set(MainOptions.AUTOOPTIMIZE, true);
+    execute(new CreateDB(NAME, "<a>A</a>"));
+
+    set(MainOptions.STOPWORDS, "unknown");
+    set(MainOptions.TEXTINCLUDE, "?");
+    for(final IndexType type : new IndexType[] { IndexType.FULLTEXT, IndexType.TEXT }) {
+      assertThrows(BaseXException.class, () -> new CreateIndex(type).execute(context));
+    }
+    execute(new Add("b.xml", "<b>B</b>"));
+    query(_FT_SEARCH.args(NAME, "B"), "B");
+    query(_DB_TEXT.args(NAME, "B"), "B");
+  }
+
+  /** Rejects full-text indexes in main memory. */
+  @Test public void createIndexMainmem() {
+    set(MainOptions.MAINMEM, true);
+    execute(new CreateDB(NAME, "<a>A</a>"));
+    assertThrows(BaseXException.class,
+        () -> new CreateIndex(IndexType.FULLTEXT).execute(context));
+    error(_DB_OPTIMIZE.args(NAME, false, " { 'ftindex': true() }"), UPDBERROR_X);
+    execute(new Optimize());
+  }
+
+  /** Preserves an existing database if the options for a new one are invalid. */
+  @Test public void createDbError() {
+    execute(new CreateDB(NAME, "<a>A</a>"));
+    set(MainOptions.TEXTINCLUDE, "?");
+    assertThrows(BaseXException.class, () -> new CreateDB(NAME, "<b/>").execute(context));
+    query(_DB_GET.args(NAME), "<a>A</a>");
+  }
+
+  /** Preserves an index if it cannot be dropped. */
+  @Test public void dropIndexError() {
+    execute(new CreateDB(NAME, "<a>A</a>"));
+    final IOFile file = context.data().meta.updateFile();
+    assertTrue(file.touch());
+    assertThrows(BaseXException.class,
+        () -> new DropIndex(IndexType.TEXT).execute(context));
+    assertTrue(file.delete());
+    execute(new Optimize());
+    query(_DB_INFO.args(NAME) + "//textindex/text()", true);
+  }
+
+  /**
+   * Assigns invalid full-text options to the opened database.
+   */
+  private static void invalidate() {
+    final MetaData meta = context.data().meta;
+    meta.createft = true;
+    meta.stopwords = "unknown";
+    meta.dirty = true;
   }
 }

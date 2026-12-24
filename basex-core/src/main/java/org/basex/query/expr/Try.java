@@ -3,6 +3,7 @@ package org.basex.query.expr;
 import static org.basex.query.QueryError.*;
 import static org.basex.query.QueryText.*;
 
+import java.io.*;
 import java.util.*;
 
 import org.basex.query.*;
@@ -149,7 +150,7 @@ public final class Try extends Single {
         value = val;
       } catch(final QueryException ex) {
         error = ex;
-      } catch(final StackOverflowError | ArraySizeException ex) {
+      } catch(final StackOverflowError | ArraySizeException | UncheckedIOException ex) {
         qc.checkGeneric();
         // the stack has been unwound to this expression, so the catch clause has room to run
         error = limitError(ex, info);
@@ -226,7 +227,7 @@ public final class Try extends Single {
       inlined = expr.inline(ic);
     } catch(final QueryException ex) {
       inlined = FnError.get(ex);
-    } catch(final StackOverflowError | ArraySizeException ex) {
+    } catch(final StackOverflowError | ArraySizeException | UncheckedIOException ex) {
       ic.cc.qc.checkGeneric();
       inlined = FnError.get(limitError(ex, info));
     }

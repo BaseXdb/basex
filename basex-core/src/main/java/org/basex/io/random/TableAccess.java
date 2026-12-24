@@ -52,6 +52,11 @@ public abstract class TableAccess {
   public abstract boolean lock(boolean write);
 
   /**
+   * Releases all readers from their threads.
+   */
+  public abstract void release();
+
+  /**
    * Reads a byte value and returns it as an integer value.
    * @param pre PRE value
    * @param offset offset

@@ -209,6 +209,7 @@ public final class Context {
    * Initializes a server instance.
    */
   public void initServer() {
+    datas.init(this);
     services.init(this);
     users.init(this);
   }
@@ -285,7 +286,7 @@ public final class Context {
   }
 
   /**
-   * Checks if the specified database is pinned.
+   * Checks if the specified database is pinned, and closes it if it is unused.
    * @param db name of database
    * @return result of check
    */

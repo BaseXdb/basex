@@ -43,7 +43,8 @@ public final class OptimizeAll extends ACreate {
         optimizeAll(data, context, options, this);
         return true;
       } finally {
-        context.closeDB();
+        // keep database opened if an error occurred before it was released
+        if(!context.datas.pinned(data)) context.closeDB();
       }
     })) return false;
 

@@ -7,7 +7,6 @@ import java.math.*;
 import java.nio.file.*;
 
 import org.basex.io.*;
-import org.basex.io.random.*;
 import org.basex.query.*;
 import org.basex.query.value.*;
 import org.basex.query.value.item.*;
@@ -34,14 +33,16 @@ public final class FileReadBinary extends FileFn {
     }
 
     // read chunk
-    try(DataAccess da = new DataAccess(new IOFile(path))) {
-      final long dlen = da.length(), len = length != null ? length : dlen - off;
+    try(RandomAccessFile raf = new IOFile(path).randomAccess(false)) {
+      final long dlen = raf.length(), len = length != null ? length : dlen - off;
       if(off < 0 || off > dlen || len < 0 || len > dlen - off) {
         throw FILE_OUT_OF_RANGE_X_X.get(info, off,
             BigInteger.valueOf(off).add(BigInteger.valueOf(len)));
       }
-      da.cursor(off);
-      return B64.get(da.readBytes(Array.checkCapacity(len)));
+      final byte[] bytes = new byte[Array.checkCapacity(len)];
+      raf.seek(off);
+      raf.readFully(bytes);
+      return B64.get(bytes);
     }
   }
 }

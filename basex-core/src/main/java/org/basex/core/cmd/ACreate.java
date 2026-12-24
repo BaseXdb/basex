@@ -100,24 +100,26 @@ public abstract class ACreate extends Command {
       return error(ex);
     }
 
-    IOException exc = null;
     try {
       // perform update, return success flag
-      return update.run();
-    } catch(final IOException ex) {
-      exc = ex;
-    } finally {
+      boolean ok;
       try {
-        // finish update, remove locks
-        Optimize.finish(data);
-        data.finishUpdate(options);
+        ok = update.run();
       } catch(final IOException ex) {
-        // do not overwrite existing error if something goes wrong
-        if(exc == null) exc = ex;
+        ok = error(ex);
+      }
+      // optimize database, preserve the error of a failed update
+      try {
+        Optimize.finish(data);
+      } catch(final IOException ex) {
+        if(ok) ok = error(ex);
         else Util.debug(ex);
       }
+      return ok;
+    } finally {
+      // finish update, remove locks
+      data.finishUpdate(options);
     }
-    return error(exc);
   }
 
   @Override

@@ -2,6 +2,7 @@ package org.basex.query.scope;
 
 import static org.basex.query.QueryText.*;
 
+import java.io.*;
 import java.util.*;
 import java.util.List;
 
@@ -94,7 +95,7 @@ public class MainModule extends AModule {
           final Item item;
           try {
             item = iter.next();
-          } catch(final StackOverflowError | ArraySizeException ex) {
+          } catch(final StackOverflowError | ArraySizeException | UncheckedIOException ex) {
             throw QueryError.limitError(ex, null);
           }
           if(item != null) return item;
@@ -115,7 +116,7 @@ public class MainModule extends AModule {
       public Value value(final QueryContext q, final Expr ex) throws QueryException {
         try {
           return iter.value(qc, ex);
-        } catch(final StackOverflowError | ArraySizeException th) {
+        } catch(final StackOverflowError | ArraySizeException | UncheckedIOException th) {
           throw QueryError.limitError(th, null);
         }
       }

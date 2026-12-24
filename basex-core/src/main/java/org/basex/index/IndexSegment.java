@@ -1,6 +1,7 @@
 package org.basex.index;
 
 import java.io.*;
+import java.lang.ref.*;
 import java.util.*;
 
 import org.basex.data.*;
@@ -26,6 +27,8 @@ public abstract class IndexSegment {
   public final IntSet superseded;
   /** IDs superseded by newer segments. */
   protected IntSet newer = new IntSet();
+  /** Cached texts of keys, which are discarded if memory gets low. */
+  private SoftReference<IntObjectMap<byte[]>> texts = new SoftReference<>(null);
 
   /**
    * Constructor.
@@ -64,6 +67,19 @@ public abstract class IndexSegment {
     try(DataOutput out = new DataOutput(data.meta.dbFile(prefix + 's'))) {
       out.writeNums(ids);
     }
+  }
+
+  /**
+   * Returns the cached texts of keys, which speed up repeated searches.
+   * @return cached texts
+   */
+  protected final IntObjectMap<byte[]> texts() {
+    IntObjectMap<byte[]> map = texts.get();
+    if(map == null) {
+      map = new IntObjectMap<>();
+      texts = new SoftReference<>(map);
+    }
+    return map;
   }
 
   /**

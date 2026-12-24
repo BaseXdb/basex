@@ -213,6 +213,18 @@ public final class IOFile extends IO {
   }
 
   /**
+   * Opens an existing file for random access.
+   * @param write open file for reading and writing
+   * @return random access file
+   * @throws IOException I/O exception
+   */
+  public RandomAccessFile randomAccess(final boolean write) throws IOException {
+    // the write mode would create a missing file
+    if(write && !file.exists()) throw new FileNotFoundException(path());
+    return new RandomAccessFile(file, write ? "rw" : "r");
+  }
+
+  /**
    * Creates missing parent directories.
    * @return path to this file
    * @throws IOException I/O exception

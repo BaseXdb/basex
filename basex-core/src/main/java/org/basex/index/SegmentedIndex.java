@@ -37,8 +37,8 @@ public abstract class SegmentedIndex extends ValueIndex {
   private final TokenList unitKeys = new TokenList();
   /** Positions of the unit that is put into the buffer. */
   private final IntList unitPoss = new IntList();
-  /** Segments, oldest first. */
-  protected IndexSegment[] segments = {};
+  /** Segments, oldest first (can be {@code null}). */
+  protected IndexSegment[] segments;
   /** Buffer ({@code null} if the index is not updatable). */
   protected IndexBuffer buffer;
   /** IDs of the nodes touched by the current transaction. */
@@ -60,7 +60,14 @@ public abstract class SegmentedIndex extends ValueIndex {
   protected SegmentedIndex(final Data data, final IndexType type) {
     super(data, type);
     names = new IndexNames(type, data);
+    lastid = data.lastid;
   }
+
+  /**
+   * Opens the segments and the buffer.
+   * @throws IOException I/O exception
+   */
+  protected abstract void load() throws IOException;
 
   /**
    * Opens a segment.
@@ -164,24 +171,69 @@ public abstract class SegmentedIndex extends ValueIndex {
   }
 
   /**
+   * Opens the segments and the buffer if this has not been done yet.
+   */
+  protected final synchronized void init() {
+    if(segments != null) return;
+    try {
+      load();
+    } catch(final IOException ex) {
+      throw new UncheckedIOException(ex);
+    } finally {
+      // if opening fails, the buffer must not be flushed: the list of segments would get lost
+      if(segments == null) buffer = null;
+    }
+  }
+
+  /**
+   * Indicates if the index can be updated, and drops it if it cannot be opened.
+   * @return result of check
+   */
+  protected final boolean updatable() {
+    try {
+      init();
+    } catch(final RuntimeException ex) {
+      invalidate(ex);
+    }
+    return buffer != null;
+  }
+
+  /**
+   * Indicates if the index is affected by changes of the given nodes, and if it can be updated.
+   * @param pre PRE value of the first node
+   * @param size number of nodes
+   * @return result of check
+   */
+  protected final boolean updatable(final int pre, final int size) {
+    // full-text index for mixed content: elements without text nodes have no references
+    final int kind = type == IndexType.TEXT || type == IndexType.FULLTEXT ? Data.TEXT : Data.ATTR;
+    final int last = pre + size;
+    for(int p = pre; p < last; p++) {
+      if(data.kind(p) == kind) return updatable();
+    }
+    return false;
+  }
+
+  /**
    * Opens the listed segments.
    * @param numbers segment numbers
    * @throws IOException I/O exception
    */
   protected final void load(final int[] numbers) throws IOException {
     final int ns = numbers.length;
-    segments = new IndexSegment[ns];
+    final IndexSegment[] list = new IndexSegment[ns];
     try {
       for(int n = 0; n < ns; n++) {
-        segments[n] = open(numbers[n]);
+        list[n] = open(numbers[n]);
         next = Math.max(next, numbers[n] + 1);
       }
     } catch(final IOException | RuntimeException ex) {
-      for(final IndexSegment segment : segments) {
+      for(final IndexSegment segment : list) {
         if(segment != null) segment.close();
       }
       throw ex;
     }
+    segments = list;
     unions();
   }
 
@@ -243,7 +295,7 @@ public abstract class SegmentedIndex extends ValueIndex {
    * Drops the index after an error: an update never fails because of an index.
    * @param ex exception
    */
-  protected final void invalidate(final IOException ex) {
+  protected final void invalidate(final Exception ex) {
     Util.debug(ex);
     close();
     drop();
@@ -300,7 +352,7 @@ public abstract class SegmentedIndex extends ValueIndex {
    * @return values (the last node ID is the default of all further values)
    */
   protected final long[] state(final String state) {
-    final long[] values = { -1, 0, data.lastid, data.lastid };
+    final long[] values = { -1, 0, lastid, lastid };
     if(state != null) {
       final String[] strings = Strings.split(state, ',');
       for(int v = 0; v < Math.min(strings.length, values.length); v++) {
@@ -353,7 +405,9 @@ public abstract class SegmentedIndex extends ValueIndex {
   public synchronized void close() {
     if(closed) return;
     closed = true;
-    for(final IndexSegment segment : segments) segment.close();
+    if(segments != null) {
+      for(final IndexSegment segment : segments) segment.close();
+    }
     if(buffer != null) buffer.close();
   }
 

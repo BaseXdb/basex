@@ -13,6 +13,7 @@ import org.basex.core.parse.Commands.Cmd;
 import org.basex.core.parse.Commands.CmdCreate;
 import org.basex.core.users.*;
 import org.basex.data.*;
+import org.basex.index.*;
 import org.basex.io.*;
 import org.basex.util.*;
 
@@ -87,6 +88,8 @@ public final class CreateDB extends ACreate {
         context.datas.pin(data);
       } else {
         if(context.pinned(name)) return error(DB_PINNED_X, name);
+        // check options before an existing database is dropped
+        IndexBuilder.check(options, null);
         if(!DropDB.drop(name, soptions)) return error(DB_NOT_DROPPED_X, name);
 
         // create disk-based instance

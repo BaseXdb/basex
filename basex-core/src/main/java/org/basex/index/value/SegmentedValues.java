@@ -42,12 +42,14 @@ public final class SegmentedValues extends SegmentedIndex {
    * Constructor, initializing the index structure.
    * @param data data reference
    * @param type index type
-   * @throws IOException I/O exception
    */
-  public SegmentedValues(final Data data, final IndexType type) throws IOException {
+  public SegmentedValues(final Data data, final IndexType type) {
     super(data, type);
     name = fileSuffix(type);
+  }
 
+  @Override
+  protected void load() throws IOException {
     final MetaData meta = data.meta;
     final int[] numbers = numbers(meta.segments.get(type));
     final long[] state = state(meta.buffers.get(type));
@@ -61,7 +63,6 @@ public final class SegmentedValues extends SegmentedIndex {
     }
     if(pristine) segments = new IndexSegment[] { new ValueBase(data, type, name) };
     else load(numbers);
-    lastid = data.lastid;
   }
 
   /**
@@ -150,6 +151,7 @@ public final class SegmentedValues extends SegmentedIndex {
     if(search instanceof StringRange) return IndexCosts.get(Math.max(1, data.nodes() / 10));
     if(search instanceof NumericRange) return IndexCosts.get(Math.max(1, data.nodes() / 3));
 
+    init();
     // upper bound: superseded and deleted references are counted
     // exact lookups: the buffer is accessed without sorting its keys
     final byte[] key = search.token();
@@ -174,6 +176,7 @@ public final class SegmentedValues extends SegmentedIndex {
 
   @Override
   public synchronized IndexIterator iter(final IndexSearch search) {
+    init();
     final IntList pres = new IntList();
     if(search instanceof final StringRange range) {
       final byte[] min = range.min(), max = range.max();
@@ -240,6 +243,7 @@ public final class SegmentedValues extends SegmentedIndex {
 
   @Override
   public synchronized EntryIterator entries(final IndexEntries entries) {
+    init();
     final byte[] token = entries.token();
     final boolean prefix = entries.prefix, desc = entries.descending && !prefix;
     final ValueSource[] sources = sources();
@@ -298,6 +302,7 @@ public final class SegmentedValues extends SegmentedIndex {
 
   @Override
   public synchronized byte[] info(final MainOptions options) {
+    init();
     final TokenBuilder tb = new TokenBuilder();
     tb.add(LI_STRUCTURE).add(SORTED_LIST).add(NL);
     tb.add(LI_NAMES).add(data.meta.names(type)).add(NL);
@@ -324,6 +329,7 @@ public final class SegmentedValues extends SegmentedIndex {
 
   @Override
   public synchronized int size() {
+    init();
     int size = buffer != null ? buffer.size() : 0;
     for(final IndexSegment segment : segments) size += segment.size();
     return size;
@@ -338,7 +344,7 @@ public final class SegmentedValues extends SegmentedIndex {
 
   @Override
   public synchronized void delete(final int pre, final int size) {
-    if(buffer == null) return;
+    if(!updatable(pre, size)) return;
     changed();
     // pin the keys of base entries whose anchors are deleted or changed; inserted nodes have no
     // descendants that are referenced by the base structure
@@ -358,7 +364,7 @@ public final class SegmentedValues extends SegmentedIndex {
 
   @Override
   public synchronized void insert(final int pre, final int size) {
-    if(buffer == null) return;
+    if(!updatable(pre, size)) return;
     changed();
     // top-level nodes: roots of inserted subtrees, or an existing node with a new value
     final int last = pre + size;
@@ -371,16 +377,15 @@ public final class SegmentedValues extends SegmentedIndex {
 
   @Override
   public synchronized void rename(final int pre, final int kind) {
-    if(buffer == null) return;
     final IntList units = renamedUnits(pre, kind);
-    if(units.isEmpty()) return;
+    if(units.isEmpty() || !updatable()) return;
     for(final int p : units.finish()) touched.add(data.id(p));
     changed();
   }
 
   @Override
   public synchronized void optimize() {
-    if(buffer == null) return;
+    if(!updatable()) return;
     try {
       finish();
       if(!pristine) rewrite();

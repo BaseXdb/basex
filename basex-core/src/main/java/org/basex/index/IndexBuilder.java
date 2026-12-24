@@ -59,19 +59,31 @@ public abstract class IndexBuilder extends Job {
    * @throws IOException I/O exception
    */
   public static void check(final MainOptions options, final Data data) throws IOException {
-    if(options.get(MainOptions.TEXTINDEX)) {
-      IndexNames.check(IndexType.TEXT, options.get(MainOptions.TEXTINCLUDE));
-    }
-    if(options.get(MainOptions.ATTRINDEX)) {
-      IndexNames.check(IndexType.ATTRIBUTE, options.get(MainOptions.ATTRINCLUDE));
-    }
-    if(options.get(MainOptions.TOKENINDEX)) {
-      IndexNames.check(IndexType.TOKEN, options.get(MainOptions.TOKENINCLUDE));
-    }
-    if(options.get(MainOptions.FTINDEX)) {
-      final String ftinclude = options.get(MainOptions.FTINCLUDE);
-      IndexNames.check(IndexType.FULLTEXT, ftinclude);
-      FTBuilder.check(options.get(MainOptions.FTMIXED), ftinclude, Language.get(options),
+    if(options.get(MainOptions.TEXTINDEX)) check(IndexType.TEXT, options, data);
+    if(options.get(MainOptions.ATTRINDEX)) check(IndexType.ATTRIBUTE, options, data);
+    if(options.get(MainOptions.TOKENINDEX)) check(IndexType.TOKEN, options, data);
+    if(options.get(MainOptions.FTINDEX)) check(IndexType.FULLTEXT, options, data);
+  }
+
+  /**
+   * Checks if an index structure can be built with the specified options.
+   * @param type index type
+   * @param options main options
+   * @param data existing database (can be {@code null})
+   * @throws IOException I/O exception
+   */
+  public static void check(final IndexType type, final MainOptions options, final Data data)
+      throws IOException {
+    final String names = options.get(switch(type) {
+      case TEXT      -> MainOptions.TEXTINCLUDE;
+      case ATTRIBUTE -> MainOptions.ATTRINCLUDE;
+      case TOKEN     -> MainOptions.TOKENINCLUDE;
+      case FULLTEXT  -> MainOptions.FTINCLUDE;
+      default        -> throw Util.notExpected();
+    });
+    IndexNames.check(type, names);
+    if(type == IndexType.FULLTEXT) {
+      FTBuilder.check(options.get(MainOptions.FTMIXED), names, Language.get(options),
           options.get(MainOptions.STEMMING));
       StopWords.check(data, options.get(MainOptions.STOPWORDS));
     }

@@ -408,7 +408,7 @@ public final class QueryContext extends Job implements Closeable {
       }
       // initializing expressions of record fields may be evaluated by coercions
       vars.compileFields(cc);
-    } catch(final StackOverflowError | ArraySizeException ex) {
+    } catch(final StackOverflowError | ArraySizeException | UncheckedIOException ex) {
       throw limitError(ex, null);
     } finally {
       info.runtime = true;
@@ -959,7 +959,7 @@ public final class QueryContext extends Job implements Closeable {
     }
     try {
       return supplier.get();
-    } catch(final StackOverflowError | ArraySizeException ex) {
+    } catch(final StackOverflowError | ArraySizeException | UncheckedIOException ex) {
       throw limitError(ex, null);
     } finally {
       runtime.addAndGet(perf.nanoRuntime());

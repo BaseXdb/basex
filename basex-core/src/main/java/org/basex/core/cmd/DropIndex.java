@@ -30,18 +30,12 @@ public final class DropIndex extends ACreate {
   protected boolean run() {
     final Data data = context.data();
     final CmdIndex ci = getOption(CmdIndex.class);
-    final IndexType type = switch(ci) {
-      case TEXT      -> IndexType.TEXT;
-      case ATTRIBUTE -> IndexType.ATTRIBUTE;
-      case TOKEN     -> IndexType.TOKEN;
-      case FULLTEXT  -> IndexType.FULLTEXT;
-      default        -> null;
-    };
-    if(type == null) return error(UNKNOWN_CMD_X, this);
-    data.meta.create(type, false);
-    data.meta.names(type, options);
+    if(ci == null) return error(UNKNOWN_CMD_X, this);
+    final IndexType type = IndexType.valueOf(ci.name());
 
     return update(data, () -> {
+      data.meta.create(type, false);
+      data.meta.names(type, options);
       drop(type, data);
       return info(INDEX_DROPPED_X_X, type, jc().performance);
     });

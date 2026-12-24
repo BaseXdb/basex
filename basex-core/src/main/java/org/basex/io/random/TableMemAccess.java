@@ -44,6 +44,10 @@ public final class TableMemAccess extends TableAccess {
   }
 
   @Override
+  public void release() {
+  }
+
+  @Override
   public int read1(final int pre, final int offset) {
     return (int) (block(pre).value(pre, offset) >> ((offset < 8 ? 7 : 15) - offset << 3) & 0xFF);
   }

@@ -71,6 +71,16 @@ public final class DBOptimize extends DBUpdate {
   }
 
   @Override
+  public void prepare() throws QueryException {
+    // check if database can be optimized before options are assigned
+    if(data.inMemory() && (all || options.get(MainOptions.FTINDEX)))
+      throw UPDBERROR_X.get(info, Text.NO_MAINMEM);
+    final String name = data.meta.name;
+    if(all && qc.context.datas.pins(name) > 1)
+      throw UPDBERROR_X.get(info, Util.info(Text.DB_PINNED_X, name));
+  }
+
+  @Override
   public void apply() throws QueryException {
     // check which options have changed
     final int maxlen = options.get(MainOptions.MAXLEN);

@@ -6,6 +6,7 @@ import java.io.*;
 import java.util.*;
 
 import org.basex.core.*;
+import org.basex.core.cmd.Optimize;
 import org.basex.data.*;
 import org.basex.query.*;
 import org.basex.query.up.primitives.*;
@@ -236,14 +237,21 @@ abstract class ContextModifier {
     // release them in case of error. write locks prevent other JVMs from accessing currently
     // updated databases, but they cannot provide perfect safety.
     final Set<Data> datas = new HashSet<>();
+    IOException exc = null;
     try {
       for(final Data data : dbUpdates.keySet()) {
         data.startUpdate(qc.options());
         datas.add(data);
       }
-      // apply node and database update
+      // apply node and database updates; the first optimization error is raised at the end
       for(final DataUpdates up : dbUpdates.values()) {
         up.apply(qc);
+        try {
+          Optimize.finish(up.data());
+        } catch(final IOException ex) {
+          if(exc == null) exc = ex;
+          else Util.debug(ex);
+        }
       }
     } catch(final IOException ex) {
       throw DB_LOCK2_X.get(null, ex);
@@ -256,6 +264,7 @@ abstract class ContextModifier {
 
     // apply remaining updates based on database names
     for(final NameUpdates up : nameUpdates.values()) up.apply(false);
+    if(exc != null) throw UPDBERROR_X.get(null, exc);
   }
 
   /**

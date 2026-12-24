@@ -245,6 +245,21 @@ public final class MetaUpdateTest extends SandboxTest {
     assertArrayEquals(indexes, indexes());
   }
 
+  /**
+   * A database remains opened if it cannot be rebuilt.
+   * @throws BaseXException database exception
+   */
+  @Test public void rebuildError() throws BaseXException {
+    final Context ctx = new Context(context);
+    new Open(NAME).execute(ctx);
+    assertThrows(BaseXException.class, () -> new OptimizeAll().execute(context));
+    new Close().execute(ctx);
+
+    execute(new OptimizeAll());
+    execute(new Close());
+    assertEquals(0, context.datas.pins(NAME));
+  }
+
   /** Deletions keep the path and name indexes complete. */
   @Test public void delete() {
     query("delete node " + DOC + "/x/a[1]");

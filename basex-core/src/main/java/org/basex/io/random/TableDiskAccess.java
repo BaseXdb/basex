@@ -167,6 +167,15 @@ public final class TableDiskAccess extends TableAccess {
   }
 
   @Override
+  public void release() {
+    synchronized(readers) {
+      for(final TableReader reader : readers) {
+        if(reader != null) reader.owner = null;
+      }
+    }
+  }
+
+  @Override
   public int read1(final int pre, final int offset) {
     final TableReader reader = reader();
     if(reader != master) return reader.read1(pre, offset);
@@ -519,8 +528,9 @@ public final class TableDiskAccess extends TableAccess {
             return master;
           }
         }
-        // adopt the reader of a thread that has terminated
-        if(reader.owner == thread || !reader.owner.isAlive()) {
+        // adopt a reader that was released, or whose thread has terminated
+        final Thread owner = reader.owner;
+        if(owner == null || owner == thread || !owner.isAlive()) {
           reader.owner = thread;
           return reader;
         }
@@ -634,7 +644,7 @@ public final class TableDiskAccess extends TableAccess {
     private final Buffers buffers = new Buffers();
     /** File storing all pages. */
     private final RandomAccessFile file;
-    /** Thread this reader is confined to; only assigned while its previous owner is gone. */
+    /** Thread this reader is confined to (can be {@code null}). */
     private Thread owner;
     /** Indicates that the reader was closed by a concurrent update. */
     private volatile boolean closed;
@@ -660,7 +670,7 @@ public final class TableDiskAccess extends TableAccess {
      * @throws IOException I/O exception
      */
     private TableReader(final boolean write, final Thread owner) throws IOException {
-      file = new RandomAccessFile(meta.dbFile(DATATBL).file(), write ? "rw" : "r");
+      file = meta.dbFile(DATATBL).randomAccess(write);
       this.owner = owner;
     }
 

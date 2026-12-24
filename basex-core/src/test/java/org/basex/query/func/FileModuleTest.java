@@ -544,6 +544,10 @@ public final class FileModuleTest extends SandboxTest {
     query(_FILE_WRITE.args(PATH2, "b"));
     query("(" + func.args(PATH1) + ", " + func.args(PATH2) + ") -> (. ! string())",
         "YQ==\nYg==");
+
+    // write-protected file
+    assertTrue(new File(PATH1).setReadOnly());
+    query(func.args(PATH1, 0, 1), "a");
   }
 
   /** Test method. */

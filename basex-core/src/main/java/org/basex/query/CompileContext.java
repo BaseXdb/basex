@@ -1,5 +1,6 @@
 package org.basex.query;
 
+import java.io.*;
 import java.util.*;
 import java.util.function.*;
 
@@ -568,7 +569,7 @@ public final class CompileContext {
       if(qc.generic && !result.accept(NO_FUNCITEMS)) result = expr;
     } catch(final QueryException ex) {
       result = FnError.get(ex);
-    } catch(final StackOverflowError | ArraySizeException ex) {
+    } catch(final StackOverflowError | ArraySizeException | UncheckedIOException ex) {
       // templates: the available stack size depends on the query
       result = qc.generic ? expr : FnError.get(QueryError.limitError(ex, expr.info()));
     } catch(final Deferred ignore) {
@@ -663,7 +664,7 @@ public final class CompileContext {
       return expr.compile(this);
     } catch(final QueryException ex) {
       qe = ex;
-    } catch(final StackOverflowError | ArraySizeException ex) {
+    } catch(final StackOverflowError | ArraySizeException | UncheckedIOException ex) {
       qc.checkGeneric();
       qe = QueryError.limitError(ex, expr.info());
     }

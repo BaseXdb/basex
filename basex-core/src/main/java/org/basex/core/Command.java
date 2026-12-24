@@ -220,6 +220,9 @@ public abstract class Command extends Job {
       Performance.gc(2);
       Util.debug(ex);
       return error(OUT_OF_MEM + H_OUT_OF_MEM);
+    } catch(final UncheckedIOException ex) {
+      // index could not be opened
+      return error(ex.getCause());
     } catch(final Throwable ex) {
       // any other unexpected error
       return error(Util.bug(ex) + Prop.NL + info);

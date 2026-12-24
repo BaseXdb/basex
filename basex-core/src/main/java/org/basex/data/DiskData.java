@@ -59,8 +59,10 @@ public final class DiskData extends Data {
   private DataAccess values;
   /** Thesaurus index (can be {@code null}). */
   private ThesIndex thesIndex;
-  /** Indicates if this instance has been updated. */
+  /** Indicates if this instance has been updated since it was last compacted. */
   private boolean updated;
+  /** Indicates if an update has been started, but not finished. */
+  private boolean updating;
 
   /**
    * Default constructor, called from {@link Open#open}.
@@ -205,16 +207,25 @@ public final class DiskData extends Data {
     try {
       // write pending data while the shared lock is held
       flush(true);
-      // compact only after own updates, and only if no other process has opened the database
-      if(updated && table.lock(true)) {
-        // flush the indexes first, as they may update the meta data
-        for(final ValueIndex index : valueIndexes()) index.flush(true);
-        write(true);
-      }
+      compact();
       closeFiles();
     } catch(final IOException ex) {
       Util.stack(ex);
     }
+  }
+
+  /**
+   * Compacts logs and segments after own updates.
+   * @throws IOException I/O exception
+   */
+  private void compact() throws IOException {
+    if(!updated) return;
+    updated = false;
+    // skip compaction if another process has opened the database
+    if(!table.lock(true)) return;
+    // flush the indexes first, as they may update the meta data
+    for(final ValueIndex index : valueIndexes()) index.flush(true);
+    write(true);
   }
 
   /**
@@ -332,6 +343,7 @@ public final class DiskData extends Data {
       if(!upd.touch()) throw Util.notExpected("%: could not create lock file.", meta.name);
     }
     updated = true;
+    updating = true;
   }
 
   @Override
@@ -350,6 +362,7 @@ public final class DiskData extends Data {
       if(!upd.delete()) throw Util.notExpected("%: could not delete lock file.", meta.name);
     }
     if(!table.lock(false)) throw Util.notExpected("Database '%': could not unlock.", meta.name);
+    updating = false;
   }
 
   @Override
@@ -418,6 +431,28 @@ public final class DiskData extends Data {
   @Override
   public boolean inMemory() {
     return false;
+  }
+
+  /**
+   * Writes and compacts data and releases the file readers, such that the instance can be reused.
+   * @return {@code false} if the instance must be closed instead
+   */
+  public synchronized boolean release() {
+    // OPTIMIZE ALL replaces the database while it is being updated
+    if(closed || updating) return false;
+    try {
+      if(meta.dirty) flush(true);
+      compact();
+      // restore the shared lock
+      if(meta.dirty || !table.lock(false)) return false;
+    } catch(final IOException ex) {
+      Util.stack(ex);
+      return false;
+    }
+    table.release();
+    texts.release();
+    values.release();
+    return true;
   }
 
   @Override

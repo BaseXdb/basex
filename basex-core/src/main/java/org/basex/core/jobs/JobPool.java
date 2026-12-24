@@ -71,11 +71,11 @@ public final class JobPool {
   }
 
   /**
-   * Runs a job in a separate thread.
-   * @param job job to run
+   * Runs a task in a separate thread.
+   * @param task task to run
    */
-  void execute(final QueryJob job) {
-    pool.execute(job);
+  public void execute(final Runnable task) {
+    pool.execute(task);
   }
 
   /**

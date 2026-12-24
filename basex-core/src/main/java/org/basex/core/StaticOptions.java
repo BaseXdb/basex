@@ -61,6 +61,8 @@ public final class StaticOptions extends Options {
   public static final NumberOption TIMEOUT = new NumberOption("TIMEOUT", 30);
   /** Keep alive time (seconds) for clients; deactivated if set to 0. */
   public static final NumberOption KEEPALIVE = new NumberOption("KEEPALIVE", 600);
+  /** Server: time (seconds) for keeping repeatedly used databases open; deactivated if set to 0. */
+  public static final NumberOption KEEPOPEN = new NumberOption("KEEPOPEN", 5);
   /** Defines the number of parallel readers. */
   public static final NumberOption PARALLEL = new NumberOption("PARALLEL", 32);
   /** Logging flag. */

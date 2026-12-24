@@ -110,6 +110,8 @@ public final class FTBuilder extends IndexBuilder {
         if(segmented) meta.segments.put(IndexType.FULLTEXT, "0");
         else meta.segments.remove(IndexType.FULLTEXT);
       }
+      // empty buffer: uncommitted log records will be discarded
+      if(segmented) meta.buffers.put(IndexType.FULLTEXT, "0,0," + data.lastid);
       finishIndex();
       return new FTIndex(data);
     } catch(final Throwable th) {

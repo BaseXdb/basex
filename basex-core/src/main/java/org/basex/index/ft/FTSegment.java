@@ -10,7 +10,6 @@ import org.basex.index.*;
 import org.basex.index.query.*;
 import org.basex.io.random.*;
 import org.basex.query.expr.ft.*;
-import org.basex.util.hash.*;
 import org.basex.util.list.*;
 
 /**
@@ -28,8 +27,6 @@ final class FTSegment extends IndexSegment implements FTSource {
   /** Buffer of the updatable index ({@code null} if the references are PRE values). */
   private final IndexBuffer buffer;
 
-  /** Cached texts. Increases used memory, but speeds up repeated queries. */
-  private final IntObjectMap<byte[]> ctext = new IntObjectMap<>();
   /** Index storing each token, its data size and pointer on the data. */
   private final DataAccess dataY;
   /** Storing ID and POS values for each token. */
@@ -288,7 +285,7 @@ final class FTSegment extends IndexSegment implements FTSource {
     if(ti >= 128) return dataY.readBytes(pos, ti);
 
     // try to find cached text (requested length may vary in full-text requests)
-    return ctext.computeIfAbsent((ti << 24) + pos, () -> dataY.readBytes(pos, ti));
+    return texts().computeIfAbsent((ti << 24) + pos, () -> dataY.readBytes(pos, ti));
   }
 
   @Override

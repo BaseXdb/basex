@@ -235,12 +235,6 @@ final class DataUpdates {
     // execute fn:put operations
     for(final Put put : puts.values()) put.apply();
 
-    try {
-      Optimize.finish(data);
-    } catch(final IOException ex) {
-      throw UPDBERROR_X.get(null, ex);
-    }
-
     /* optional: export file if...
      * - WRITEBACK option is turned on
      * - an original file path exists (and does not start with a tilde)

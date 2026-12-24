@@ -79,26 +79,28 @@ public final class FTIndex extends SegmentedIndex {
   /**
    * Constructor, initializing the index structure.
    * @param data data reference
-   * @throws IOException I/O exception
    */
-  public FTIndex(final Data data) throws IOException {
+  public FTIndex(final Data data) {
     super(data, IndexType.FULLTEXT);
+    // the unnumbered structure is updatable if its PRE values equal the node IDs
+    final MetaData meta = data.meta;
+    meta.ftadopt = meta.updindex && !meta.segments.containsKey(type) && unnumbered(data);
+  }
 
+  @Override
+  protected void load() throws IOException {
     final MetaData meta = data.meta;
     final int[] numbers = numbers(meta.segments.get(type));
     final long[] state = state(meta.buffers.get(type));
     covered = (int) state[2];
     if(meta.updindex) orphans(DATAFTX, FTSegment.SUFFIXES, FILES, numbers);
     if(numbers == null) {
-      // the unnumbered structure is updatable if its PRE values equal the node IDs
-      if(meta.updindex && unnumbered(data)) buffer = new FTBuffer(data, -1, 0);
+      if(meta.ftadopt) buffer = new FTBuffer(data, -1, 0);
       segments = new IndexSegment[] { new FTSegment(data, -1, buffer) };
     } else {
       buffer = new FTBuffer(data, state[0], (int) state[1]);
       load(numbers);
     }
-    meta.ftadopt = adoptable();
-    lastid = data.lastid;
   }
 
   /**
@@ -165,6 +167,7 @@ public final class FTIndex extends SegmentedIndex {
    * @return sources
    */
   private FTSource[] sources() {
+    init();
     final int sl = segments.length;
     final FTSource[] sources = Arrays.copyOf(segments, sl + (buffer != null ? 1 : 0),
       FTSource[].class);
@@ -363,16 +366,16 @@ public final class FTIndex extends SegmentedIndex {
 
   @Override
   public synchronized void delete(final int pre, final int size) {
-    if(buffer == null) return;
+    if(!updatable(pre, size)) return;
     // references of deleted units remain in the segments until they are merged
-    if(size > 1 || data.kind(pre) != Data.ATTR) data.meta.optimized.remove(type);
-    // the string values of the included ancestors change if text nodes are deleted
-    if(data.meta.ftmixed && (size > 1 || data.kind(pre) == Data.TEXT)) touchAncestors(pre);
+    data.meta.optimized.remove(type);
+    // the string values of the included ancestors change
+    if(data.meta.ftmixed) touchAncestors(pre);
   }
 
   @Override
   public synchronized void insert(final int pre, final int size) {
-    if(buffer == null) return;
+    if(!updatable(pre, size)) return;
     // top-level nodes: roots of inserted subtrees, or an existing node with a new value
     final int last = pre + size;
     for(int p = pre; p < last;) {
@@ -380,20 +383,21 @@ public final class FTIndex extends SegmentedIndex {
       if(kind == Data.ELEM || kind == Data.TEXT || kind == Data.DOC) touched.add(data.id(p));
       p += data.size(p, kind);
     }
-    if(data.meta.ftmixed && (size > 1 || data.kind(pre) == Data.TEXT)) touchAncestors(pre);
-    if(!touched.isEmpty()) data.meta.optimized.remove(type);
+    if(data.meta.ftmixed) touchAncestors(pre);
+    data.meta.optimized.remove(type);
   }
 
   @Override
   public synchronized void rename(final int pre, final int kind) {
-    if(buffer == null) return;
-    for(final int p : renamedUnits(pre, kind).finish()) touched.add(data.id(p));
-    if(!touched.isEmpty()) data.meta.optimized.remove(type);
+    final IntList units = renamedUnits(pre, kind);
+    if(units.isEmpty() || !updatable()) return;
+    for(final int p : units.finish()) touched.add(data.id(p));
+    data.meta.optimized.remove(type);
   }
 
   @Override
   public synchronized void optimize() {
-    if(buffer == null) return;
+    if(!updatable()) return;
     try {
       finish();
       writeBuffer();
@@ -427,6 +431,9 @@ public final class FTIndex extends SegmentedIndex {
 
   @Override
   public synchronized void flush(final boolean compact) {
+    // PRE values shifted: adopt the unnumbered structure before the ID/PRE map is written
+    if(data.meta.ftadopt && !data.idmap.isIdentity()) updatable();
+    finishUpdate();
     if(buffer != null) {
       buffer.flush();
       updateMeta();

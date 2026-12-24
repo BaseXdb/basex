@@ -1091,7 +1091,8 @@ public final class DbModuleTest extends SandboxTest {
     query(func.args(NAME));
     query(func.args(NAME));
     // opened database cannot be fully optimized
-    error(func.args(NAME, true), UPDBERROR_X);
+    error(func.args(NAME, true, " { 'maxlen': 1 }"), UPDBERROR_X);
+    query(_DB_PROPERTY.args(NAME, "maxlen"), 96);
     execute(new Close());
     query(func.args(NAME, true));
 

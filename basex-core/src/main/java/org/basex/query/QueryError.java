@@ -3,6 +3,7 @@ package org.basex.query;
 import static org.basex.query.QueryError.ErrType.*;
 import static org.basex.query.QueryText.*;
 
+import java.io.*;
 import java.math.*;
 
 import org.basex.query.expr.*;
@@ -1757,13 +1758,14 @@ public enum QueryError {
   }
 
   /**
-   * Returns an exception for a stack overflow or an exceeded maximum array size.
-   * @param ex stack overflow error or array size exception
+   * Returns an exception for a stack overflow, an exceeded maximum array size or an I/O error.
+   * @param ex stack overflow error, array size exception or unchecked I/O exception
    * @param info input info (can be {@code null})
    * @return query exception
    */
   public static QueryException limitError(final Throwable ex, final InputInfo info) {
     return ex instanceof final ArraySizeException ase ? sizeError(ase, info) :
+      ex instanceof final UncheckedIOException uio ? BASEX_ERROR_X.get(info, uio.getCause()) :
       BASEX_OVERFLOW.get(info).cause(ex);
   }
 

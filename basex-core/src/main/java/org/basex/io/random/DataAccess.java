@@ -106,6 +106,17 @@ public final class DataAccess implements Closeable {
     }
   }
 
+  /**
+   * Releases all readers from their threads.
+   */
+  public void release() {
+    synchronized(readers) {
+      for(final Reader reader : readers) {
+        if(reader != null) reader.owner = null;
+      }
+    }
+  }
+
   @Override
   public void close() {
     flush();
@@ -444,8 +455,9 @@ public final class DataAccess implements Closeable {
             return master;
           }
         }
-        // adopt the reader of a thread that has terminated
-        if(reader.owner == thread || !reader.owner.isAlive()) {
+        // adopt a reader that was released, or whose thread has terminated
+        final Thread owner = reader.owner;
+        if(owner == null || owner == thread || !owner.isAlive()) {
           reader.owner = thread;
           return reader;
         }
@@ -497,7 +509,7 @@ public final class DataAccess implements Closeable {
     private final Buffers buffers = new Buffers();
     /** Reference to the data input stream. */
     private final RandomAccessFile raf;
-    /** Thread this reader is confined to; only assigned while its previous owner is gone. */
+    /** Thread this reader is confined to (can be {@code null}). */
     private Thread owner;
     /** Indicates that the reader was closed by a concurrent update. */
     private volatile boolean closed;
@@ -517,7 +529,7 @@ public final class DataAccess implements Closeable {
      * @throws IOException I/O exception
      */
     private Reader(final boolean write, final Thread owner) throws IOException {
-      raf = new RandomAccessFile(file.file(), write ? "rw" : "r");
+      raf = file.randomAccess(write);
       this.owner = owner;
     }
 

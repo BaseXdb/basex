@@ -22,8 +22,6 @@ import org.basex.util.hash.*;
 final class ValueBase extends ValueStore {
   /** Cached positions of keys. */
   private final IndexCache cache = new IndexCache();
-  /** Cached keys, derived from the anchors. */
-  private final IntObjectMap<byte[]> ctext = new IntObjectMap<>();
   /** Pinned keys of entries whose anchors were deleted or changed. */
   private final IntObjectMap<byte[]> pins = new IntObjectMap<>();
   /** Indicates if pins were added since they were written. */
@@ -74,7 +72,7 @@ final class ValueBase extends ValueStore {
    */
   private byte[] stored(final int i) {
     final byte[] key = pins.get(i);
-    return key != null ? key : ctext.get(i);
+    return key != null ? key : texts().get(i);
   }
 
   /**
@@ -91,7 +89,7 @@ final class ValueBase extends ValueStore {
     final int id = idxl.readNum(), pos = type == IndexType.TOKEN ? idxl.readNum() : 0;
     final byte[] text = data.text(pre(id, i), type == IndexType.TEXT);
     key = type == IndexType.TOKEN ? distinctTokens(text)[pos] : text;
-    if(store) ctext.put(i, key);
+    if(store) texts().put(i, key);
     return key;
   }
 

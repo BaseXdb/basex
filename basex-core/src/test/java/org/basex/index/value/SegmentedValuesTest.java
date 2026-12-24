@@ -202,7 +202,14 @@ public final class SegmentedValuesTest extends SandboxTest {
     final IOFile file = meta.dbFile(DataText.DATATXT + numbers[numbers.length - 1] + 'l');
     assertTrue(file.delete());
     assertTrue(file.md());
-    assertThrows(BaseXException.class, () -> new Open(NAME).execute(context));
+    execute(new Open(NAME));
+    assertThrows(UncheckedIOException.class, () -> context.data().textIndex.size());
+    execute(new Close());
+    // the list of segments is preserved
+    execute(new Open(NAME));
+    assertArrayEquals(numbers,
+        SegmentedIndex.numbers(context.data().meta.segments.get(IndexType.TEXT)));
+    execute(new Close());
     final String first = numbers[0] < 0 ? "" : Integer.toString(numbers[0]);
     assertTrue(meta.dbFile(DataText.DATATXT + first + 'l').delete());
     assertTrue(meta.dbFile(DataText.DATATXT + first + 'r').delete());
@@ -402,6 +409,32 @@ public final class SegmentedValuesTest extends SandboxTest {
   }
 
   /**
+   * Updates leave the indexes of other node kinds unchanged.
+   */
+  @Test public void unaffected() {
+    execute(new CreateDB(NAME, "<x><a b='c'>one</a><a>two</a>" + "<b/>".repeat(THRESHOLD) +
+        "</x>"));
+    execute(new Close());
+    final String db = _DB_GET.args(NAME);
+    query("replace value of node " + db + "//@b with 'd'");
+    query("insert node <!--e--> before " + db + "//a[1]");
+    query("insert node <e><e f='g'/></e> before " + db + "//a[1]");
+    execute(new Open(NAME));
+    assertNull(context.data().meta.segments.get(IndexType.TEXT));
+    execute(new Close());
+    text("one", "one");
+    query("replace value of node " + db + "//a[. = 'one'] with 'three'");
+    query("delete node " + db + "//comment()");
+    query("delete node " + db + "//b[1]");
+    text("one");
+    text("two", "two");
+    text("three", "three");
+    check("//a[@b = 'd']");
+    checkAll();
+    inspect();
+  }
+
+  /**
    * Discards log records that were written after the last commit.
    * @throws IOException I/O exception
    */
@@ -453,6 +486,7 @@ public final class SegmentedValuesTest extends SandboxTest {
     final IOFile[] orphans = { file(NAME, "txt99l"), file(NAME, "atv7s"), file(NAME, "toktmp0t") };
     for(final IOFile orphan : orphans) orphan.write(new byte[] { 0 });
     execute(new Open(NAME));
+    for(final ValueIndex index : context.data().valueIndexes()) index.size();
     for(final IOFile orphan : orphans) assertFalse(orphan.exists(), orphan.name());
     text("one", "one");
     text("two", "two");
