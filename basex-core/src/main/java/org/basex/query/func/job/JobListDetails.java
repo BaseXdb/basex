@@ -35,16 +35,13 @@ public final class JobListDetails extends StandardFunc {
       final QueryJobTask jt = jobs.tasks.get(key);
       if(job == null && jt != null) job = jt.job;
 
-      final JobSnapshot js;
-      if(job != null) {
-        final JobContext jc = job.jc();
-        final long ms = jc.performance != null
-            ? jc.performance.nanoRuntime(false) / 1000000 : jr != null
-            ? jr.time / 1000000 : -1;
-        js = JobSnapshot.get(jc, job.state, ms);
-      } else {
-        js = jobs.finished(key);
-        if(js == null) continue;
+      long ms = job != null ? job.duration() : -1;
+      if(ms == -1 && jr != null) ms = jr.time / 1000000;
+      // a finished job may still be registered: look it up last
+      JobSnapshot js = jobs.finished(key);
+      if(js == null) {
+        if(job == null) continue;
+        js = JobSnapshot.get(job.jc(), job.state, ms);
       }
 
       final FBuilder elem = FElem.build(Q_JOB);

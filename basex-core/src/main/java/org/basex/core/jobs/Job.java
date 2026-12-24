@@ -40,8 +40,8 @@ public abstract class Job {
   private Job previous;
   /** Indicates that the job holds a run slot and must give it up again. */
   private boolean registered;
-  /** Time when the job was started (ns; not started: {@code 0}). */
-  private long started;
+  /** Time when the job was started (ns; not running: {@code 0}). */
+  private volatile long started;
 
   /**
    * Returns the job context.
@@ -97,13 +97,21 @@ public abstract class Job {
       // listed before the slot is freed, so that no removal is undone
       final JobState outcome = outcome();
       if(previous == null && jc.listed && outcome != JobState.STOPPED) {
-        final long ms = started != 0 ? (System.nanoTime() - started) / 1000000 : -1;
-        ctx.jobs.finish(JobSnapshot.get(jc, outcome, ms));
+        ctx.jobs.finish(JobSnapshot.get(jc, outcome, duration()));
       }
     } finally {
       // the job must free its run slot, even if it failed to give up its locks
       freeSlot(ctx);
     }
+  }
+
+  /**
+   * Returns the time that has passed since the job was started.
+   * @return time (ms; not running: {@code -1})
+   */
+  public final long duration() {
+    final long time = started;
+    return time != 0 ? (System.nanoTime() - time) / 1000000 : -1;
   }
 
   /**
@@ -123,6 +131,7 @@ public abstract class Job {
    */
   private void freeSlot(final Context ctx) {
     registered = false;
+    started = 0;
     ctx.jobs.unregister(this);
     CURRENT.set(previous);
     previous = null;

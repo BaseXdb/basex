@@ -1057,6 +1057,15 @@ public final class JobModuleTest extends SandboxTest {
     }
   }
 
+  /** The duration of a running job is not reset by nested queries. */
+  @Test public void listDetailsDuration() {
+    final String id = query(_JOB_EVAL.args("prof:sleep(200), xquery:eval('1'), " +
+        "xs:dayTimeDuration(job:list-details(job:current())/@duration) >= " +
+        "xs:dayTimeDuration('PT0.2S')", " ()", " { 'cache': true() }"));
+    query(_JOB_WAIT.args(id));
+    query(_JOB_RESULT.args(id), "1\ntrue");
+  }
+
   /** Test method. */
   @Test public void listDetailsCommands() {
     execute(new org.basex.core.cmd.XQuery("'listed-command'"));
