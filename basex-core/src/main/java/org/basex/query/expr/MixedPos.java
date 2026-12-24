@@ -31,6 +31,9 @@ final class MixedPos extends Single implements CmpPos {
   public Expr optimize(final CompileContext cc) throws QueryException {
     expr = expr.simplifyFor(Simplify.DATA, cc).simplifyFor(Simplify.SET, cc);
 
+    // inlined operand depends on context: pos: (., 9) → position() = (., 9)
+    if(!expr.isSimple()) return cc.replaceWith(this, Pos.compare(expr, CmpOp.EQ, info, cc));
+
     final Expr ex = Pos.get(expr, CmpOp.EQ, info, cc, this);
     return ex != null ? cc.replaceWith(this, ex) : this;
   }

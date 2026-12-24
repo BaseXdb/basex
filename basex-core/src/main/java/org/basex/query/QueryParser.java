@@ -177,7 +177,7 @@ public class QueryParser extends InputParser {
     qc = qctx;
     sc = sctx != null ? sctx : new StaticContext(qctx);
     nsScope = new NSScope(sc);
-    if(uri != null) sc.baseURI(uri);
+    if(uri != null) sc.baseURI(uri, true);
     this.state = state;
   }
 

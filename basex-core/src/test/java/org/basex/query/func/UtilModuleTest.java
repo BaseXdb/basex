@@ -43,6 +43,7 @@ public final class UtilModuleTest extends SandboxTest {
     final String one = " head(tokenize(" + wrap("a b") + "))";
     check(func.args(one, 0, 1), true, root(Bln.class));
     check(func.args(one, 2), false, root(Bln.class));
+    check(func.args(one, -2, -1), false, root(Bln.class));
 
     // merge with subsequence functions
     final String toks = " tokenize(" + wrap("a b c d e") + ")";

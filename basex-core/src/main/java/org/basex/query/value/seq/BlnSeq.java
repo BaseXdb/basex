@@ -83,7 +83,7 @@ public final class BlnSeq extends NativeSeq {
   @Override
   public Expr simplifyFor(final Simplify mode, final CompileContext cc) throws QueryException {
     // (true(), true()) → true(), (false(), true(), false()) → (false(), true())
-    if(mode.oneOf(Simplify.DISTINCT, Simplify.SET, Simplify.PREDICATE) &&
+    if((mode.deduplicating() || mode == Simplify.PREDICATE) &&
         this != FT && this != TF) {
       // replace with new sequence
       boolean f = false, t = false;

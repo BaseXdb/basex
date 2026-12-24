@@ -45,6 +45,8 @@ final class Unit {
   private String input;
   /** Template whose code is copied for each evaluated function (can be {@code null}). */
   private QueryTemplate template;
+  /** Files the template is based on. */
+  private ModuleFiles files;
   /** Currently processed function (can be {@code null}). */
   private StaticFunc current;
 
@@ -86,8 +88,11 @@ final class Unit {
     final Performance perf = new Performance();
 
     try(QueryContext qc = new QueryContext(ctx)) {
+      files = new ModuleFiles(ctx.queryCache);
       input = file.readString();
+      qc.modules.files = files;
       qc.parse(input, file.path());
+      files.add(qc);
 
       // loop through all functions
       for(final StaticFunc sf : qc.funcs) {
@@ -120,8 +125,8 @@ final class Unit {
       }
 
       // the code is compiled once for all unit functions
-      template = QueryTemplate.create(qc, job, Stream.of(beforeModule, afterModule, before, after,
-          test).flatMap(List::stream).toList());
+      if(files.cacheable()) template = QueryTemplate.create(qc, job, Stream.of(beforeModule,
+          afterModule, before, after, test).flatMap(List::stream).toList());
 
       // call initializing functions before first test
       for(final StaticFunc sf : beforeModule) eval(sf, 0);
@@ -348,7 +353,9 @@ final class Unit {
     try(QueryContext qc = job.pushJob(new QueryContext(ctx))) {
       if(timeout > 0) timer = ctx.jobs.schedule(qc::timeout, timeout);
       try {
-        if(template == null || !template.copyTo(qc, func)) qc.parse(input, file.path());
+        // imported modules may have been changed by a unit function
+        if(template == null || !files.current(file) || !template.copyTo(qc, func))
+          qc.parse(input, file.path());
         qc.assign(func);
         // ignore results
         for(final Iter iter = qc.iter(); qc.next(iter) != null;);

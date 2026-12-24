@@ -143,6 +143,10 @@ public final class ArrayModuleTest extends SandboxTest {
         "x", " (fn($a, $b) { abs($b) }, fn($a, $b) { abs($b) })[$i]") +
         " instance of xs:numeric", false);
 
+    // unknown array type: members may be sequences
+    query("declare %basex:inline(0) function local:f($i as item()*) as item()* { $i }; " +
+        func.args(" local:f([ (1, 2), () ])", " ()", " fn($r, $m) { $r, count($m) }"), "2\n0");
+
     // early exits: recognized patterns
     query(func.args(" array { 1 to 100 }", 0,
         " fn($r, $v) { if($r >= 10) then $r else $r + $v }"), 10);

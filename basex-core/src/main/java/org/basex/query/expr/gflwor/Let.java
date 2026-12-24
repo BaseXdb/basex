@@ -26,7 +26,7 @@ import org.basex.util.hash.*;
  */
 public final class Let extends ForLet {
   /** Indicates if the clause must be preserved in a template and optimized by each query. */
-  private boolean deferred;
+  boolean deferred;
 
   /**
    * Constructor.
@@ -100,7 +100,9 @@ public final class Let extends ForLet {
     // skip redundant type check: let $x as xs:int := (E coerce as xs:int) → let $x as xs:int := E
     // coercion depends on the arithmetic mode of the static context
     // templates: the check is preserved, as its position is reported by errors
+    // empty-sequence(): the check is preserved, as the declared type does not atomize the value
     if(!scoring && !cc.qc.generic && expr instanceof final TypeCheck tc &&
+        (var.declType == null || !var.declType.zero()) &&
         tc.sc().numericType() == sc().numericType() &&
         (var.declType != null && var.declType.instanceOf(expr.seqType()) ||
         var.adoptCheck(expr.seqType()))) {

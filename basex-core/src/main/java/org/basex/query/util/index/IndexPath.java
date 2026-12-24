@@ -7,6 +7,7 @@ import org.basex.query.*;
 import org.basex.query.expr.*;
 import org.basex.query.expr.path.*;
 import org.basex.query.util.list.*;
+import org.basex.query.value.type.*;
 
 /**
  * Index predicate: path expression.
@@ -43,11 +44,12 @@ class IndexPath extends IndexPred {
   @Override
   Step step() {
     if(path.root != null) return null;
-    // give up if one of the steps contains positional predicates or a selector
+    // give up if one of the steps contains positional predicates or a selector,
+    // or if it cannot be inverted
     final int sl = path.steps.length;
     for(int s = 0; s < sl; s++) {
       final Step st = path.step(s);
-      if(st.selector != null || st.mayBePositional()) return null;
+      if(st.selector != null || st.mayBePositional() || !invertible(st, step(s - 1))) return null;
     }
     // return last step
     return path.step(last);
@@ -97,11 +99,11 @@ class IndexPath extends IndexPred {
     // add inverted steps in reverse order
     while(--s >= 0) {
       final Step st = step(s);
-      steps.add(Step.get(cc, rt, st.info(), step(s + 1).axis.invert(), st.test, st.exprs));
+      steps.add(Step.get(cc, rt, st.info(), invert(step(s + 1), st), st.test, st.exprs));
     }
     // add root step without predicates
     final Step st = step(s);
-    steps.add(Step.get(cc, rt, st.info(), step(s + 1).axis.invert(), st.test));
+    steps.add(Step.get(cc, rt, st.info(), invert(step(s + 1), st), st.test));
 
     return Path.get(cc, path.info(), rt, steps.finish());
   }
@@ -111,6 +113,42 @@ class IndexPath extends IndexPred {
     ArrayList<PathNode> pn = nodes;
     for(int s = 0; s <= last && pn != null; s++) pn = path.step(s).nodes(pn, false);
     return pn;
+  }
+
+  /**
+   * Checks if a step can be inverted.
+   * @param step step
+   * @param previous previous step
+   * @return result of check
+   */
+  private static boolean invertible(final Step step, final Step previous) {
+    // downward axes: attributes have no results, or yield themselves
+    if(step.axis.down) return true;
+    // other axes: only parent steps can be inverted for attributes
+    if(attributes(previous)) return step.axis == Axis.PARENT;
+    // reject tests that may yield both attributes and other nodes
+    return !previous.test.kind.oneOf(Kind.NODE, Kind.XNODE) || previous.axis.oneOf(Axis.CHILD,
+      Axis.DESCENDANT, Axis.PARENT, Axis.ANCESTOR);
+  }
+
+  /**
+   * Returns the inverted axis of a step.
+   * @param step step
+   * @param previous previous step
+   * @return axis
+   */
+  private static Axis invert(final Step step, final Step previous) {
+    // @b/parent::x → x/attribute::b
+    return step.axis == Axis.PARENT && attributes(previous) ? Axis.ATTRIBUTE : step.axis.invert();
+  }
+
+  /**
+   * Checks if a step yields attributes.
+   * @param step step
+   * @return result of check
+   */
+  private static boolean attributes(final Step step) {
+    return step.axis == Axis.ATTRIBUTE || step.test.kind == Kind.ATTRIBUTE;
   }
 
   /**

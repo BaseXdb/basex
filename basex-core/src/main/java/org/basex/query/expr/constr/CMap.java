@@ -175,9 +175,10 @@ public final class CMap extends Arr {
 
   @Override
   public long structSize() {
+    // unknown if a key may be invalid (duplicate keys are not considered)
     final int el = exprs.length;
     for(int e = 0; e < el; e += 2) {
-      if(nested(e)) return -1;
+      if(nested(e) || exprs[e].atomSize() != 1) return -1;
     }
     return el / 2;
   }

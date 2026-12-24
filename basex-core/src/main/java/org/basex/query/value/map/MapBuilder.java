@@ -221,6 +221,6 @@ public final class MapBuilder {
 
   @Override
   public String toString() {
-    return Util.className(this) + '[' + map + ']';
+    return Util.className(this) + '[' + (map != null ? map : Arrays.toString(entries)) + ']';
   }
 }

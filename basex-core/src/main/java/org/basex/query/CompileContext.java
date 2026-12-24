@@ -100,6 +100,12 @@ public final class CompileContext {
      */
     SET,
     /**
+     * Identical items: only duplicates of the same item are irrelevant.
+     * Requested by {@link Filter}.
+     * Evaluated by {@link List}, {@link FnReplicate}, {@link Seq} and others.
+     */
+    IDENTICAL,
+    /**
      * Counts: only the number of results is relevant.
      * Requested by {@link FnCount} and others.
      * Evaluated by {@link Filter}, {@link GFLWOR}, {@link FnReverse} and others.
@@ -167,7 +173,7 @@ public final class CompileContext {
      * @return result of check
      */
     public boolean deduplicating() {
-      return oneOf(DISTINCT, SET);
+      return oneOf(DISTINCT, SET, IDENTICAL);
     }
 
     /**

@@ -142,7 +142,7 @@ public final class QueryCache {
     final ModuleFiles files = new ModuleFiles(this);
     try(QueryContext parsed = qc.parseContext(verbose)) {
       final StaticContext sc = new StaticContext(parsed);
-      sc.baseURI(uri);
+      sc.baseURI(uri, true);
       sc.modulePath = path;
       parsed.modules.files = files;
       parsed.parseMain(query, null, sc);

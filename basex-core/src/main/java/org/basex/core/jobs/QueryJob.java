@@ -311,8 +311,10 @@ public final class QueryJob extends Job implements Runnable {
 
       final Performance perf = new Performance();
       final QueryInfo qi = opts.get(JobOptions.INFO) ? new QueryInfo(ctx, true) : null;
-      qp = new QueryProcessor(job.query, opts.get(JobOptions.BASE_URI), ctx, qi, perm,
-          job.queryOptions);
+      qp = new QueryProcessor(job.query, null, ctx, qi, perm, job.queryOptions);
+      // the base URI was resolved when the job was created
+      final String uri = opts.get(JobOptions.BASE_URI);
+      qp.sc.baseURI(uri != null && uri.isEmpty() ? "./" : uri, true);
       qp.sc.modulePath = job.path;
       // modules of the calling application are resolved as they were for the caller.
       // only unscheduled jobs have a resolver; they run once, so it can be released

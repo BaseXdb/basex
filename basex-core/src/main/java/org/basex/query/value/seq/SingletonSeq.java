@@ -66,12 +66,12 @@ public final class SingletonSeq extends Seq {
 
   @Override
   public Value atomValue(final QueryContext qc, final InputInfo ii) throws QueryException {
-    return get(value.atomValue(qc, ii), size);
+    return get(value.atomValue(qc, ii), count());
   }
 
   @Override
   public Value unwrappedValue(final QueryContext qc) {
-    return get(value.unwrappedValue(qc), size);
+    return get(value.unwrappedValue(qc), count());
   }
 
   @Override
@@ -132,7 +132,8 @@ public final class SingletonSeq extends Seq {
   @Override
   public Value materialize(final Predicate<Data> test, final boolean funcs, final InputInfo ii,
       final QueryContext qc) throws QueryException {
-    return materialized(test, funcs, ii) ? this : get(value.materialize(test, funcs, ii, qc), size);
+    return materialized(test, funcs, ii) ? this :
+      get(value.materialize(test, funcs, ii, qc), count());
   }
 
   @Override

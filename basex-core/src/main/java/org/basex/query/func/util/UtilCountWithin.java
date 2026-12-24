@@ -75,8 +75,8 @@ public final class UtilCountWithin extends StandardFunc {
     final long[] minMax = minMaxValues(cc.qc);
     if(minMax != null && !ndt) {
       final long min = minMax[0], max = minMax[1];
-      // util:count-within($seq, 3, 2) → false()
-      if(min > max) return Bln.FALSE;
+      // util:count-within($seq, 3, 2) → false(), util:count-within($seq, -2, -1) → false()
+      if(min > max || max < 0) return Bln.FALSE;
       // util:count-within($seq, 0) → true()
       if(min <= 0 && max == Long.MAX_VALUE) return Bln.TRUE;
 

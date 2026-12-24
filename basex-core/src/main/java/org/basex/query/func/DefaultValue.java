@@ -2,6 +2,7 @@ package org.basex.query.func;
 
 import static org.basex.query.QueryText.*;
 
+import org.basex.core.locks.*;
 import org.basex.query.*;
 import org.basex.query.expr.*;
 import org.basex.query.util.*;
@@ -71,7 +72,8 @@ final class DefaultValue extends Simple {
 
   @Override
   public boolean accept(final ASTVisitor visitor) {
-    return visitor.defaultValue(func);
+    // the default value is evaluated with the focus of the caller
+    return (!has(Flag.CTX) || visitor.lock(Locking.CONTEXT, false)) && visitor.defaultValue(func);
   }
 
   @Override

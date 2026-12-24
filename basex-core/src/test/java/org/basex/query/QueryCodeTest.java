@@ -490,6 +490,16 @@ public final class QueryCodeTest extends SandboxTest {
     }
   }
 
+  /** Filtered variables in templates may be empty. */
+  @Test public void filteredVariable() {
+    for(int r = 0; r < 3; r++) {
+      query("declare variable $g external := 3; "
+          + "declare function local:f() { array:fold-left([ 1, 1 ], 1, fn($a, $b) { 1 }) }; "
+          + "fold-right(filter(local:f(), fn($a) { $a = $g })[position() < 4], 1, "
+          + "fn($c, $y) { 5 })", 1);
+    }
+  }
+
   /** Type errors of bindings and arguments are not discarded or moved in templates. */
   @Test public void bindingErrors() {
     final String e = "declare variable $e external := 'a'; ", catches = " catch * { 'inner' }";

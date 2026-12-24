@@ -625,6 +625,10 @@ public final class MapModuleTest extends SandboxTest {
     query(func.args(" { (1 to 2)[. > " + wrap(1) + "]: <a/> }"), 1);
     error(func.args(" { (1 to 2)[. > " + wrap(0) + "]: <a/> }"), INVTYPE_X);
     error(func.args(" { (1 to 2)[. > " + wrap(2) + "]: <a/> }"), INVTYPE_X);
+    check(func.args(" { " + wrap("a") + ": <a/>, 1: 2 }"), 2, root(Itr.class));
+    query(func.args(" { (1 to 2)[. > " + wrap(1) + "]: <a/>, 'a': 2 }"), 2);
+    error(func.args(" { (1 to 2)[. > " + wrap(0) + "]: <a/>, 'a': 2 }"), INVTYPE_X);
+    error(func.args(" { (1 to 2)[. > " + wrap(2) + "]: <a/>, 'a': 2 }"), INVTYPE_X);
     check("{} => map:put('a', <a/>) => map:put('b', <b/>) =>" + func.args(), 2, root(Itr.class));
     check("{ 'a': 1, 'b': <b/> } => map:put('a', <a/>) =>" + func.args(), 2, root(Itr.class));
 

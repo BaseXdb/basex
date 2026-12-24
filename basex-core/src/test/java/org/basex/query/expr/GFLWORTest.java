@@ -656,6 +656,12 @@ public final class GFLWORTest extends SandboxTest {
         + "only end when $p = 2 return <w>{ $w }</w>", "<w>2</w>");
   }
 
+  /** Sliding windows: previous item after a rejected window. */
+  @Test public void slidingPrevious() {
+    query("for sliding window $w in (1, 2, 12) start $s previous $p when true() "
+        + "only end $e when $e = $s + 10 return $p", 1);
+  }
+
   /** Java call in copy/modify/return. */
   @Test public void gh2455() {
     query("declare namespace ll = \"java:java.util.LinkedList\";\n"

@@ -28,6 +28,8 @@ public final class LockVisitor extends ASTVisitor {
   private final QueryContext qc;
   /** Effective options of the query. */
   private final MainOptions options;
+  /** Focus level of global variables. */
+  private int global;
   /** Focus level. */
   private int level;
   /** Nesting level of modify clauses. */
@@ -44,7 +46,8 @@ public final class LockVisitor extends ASTVisitor {
     this.locks = locks;
     this.qc = qc;
     options = qc.lockOptions();
-    level = qc.code.ctxValue == null ? 0 : 1;
+    global = qc.code.ctxValue == null ? 0 : 1;
+    level = global;
   }
 
   @Override
@@ -107,7 +110,13 @@ public final class LockVisitor extends ASTVisitor {
   @Override
   public boolean staticVar(final StaticVar var) {
     final StaticVar sv = qc.vars.mapped(var);
-    return cached(sv) || visit(sv, false);
+    if(cached(sv)) return true;
+    // the initializer is evaluated with the global focus
+    final int tmp = level;
+    level = global;
+    final boolean more = visit(sv, false);
+    level = tmp;
+    return more;
   }
 
   @Override
@@ -125,7 +134,8 @@ public final class LockVisitor extends ASTVisitor {
 
   @Override
   public boolean subScope(final Scope scope) {
-    return visit(scope, true);
+    // function references may capture the current focus
+    return visit(scope, !(scope instanceof final Closure closure && closure.focus()));
   }
 
   @Override
@@ -143,8 +153,9 @@ public final class LockVisitor extends ASTVisitor {
   public boolean transferred(final Expr expr) {
     // a function item is invoked by another query, which registers its own locks
     if(expr instanceof FuncItem) return true;
-    // only the non-local bindings of an inline function are evaluated by the calling query
+    // only the non-local bindings and the captured focus are evaluated by the calling query
     if(expr instanceof final Closure closure) {
+      if(closure.focus() && closure.has(Flag.CTX)) lock(Locking.CONTEXT, false);
       for(final Iterator<Map.Entry<Var, Expr>> iter = closure.globalBindings(); iter.hasNext();) {
         if(!iter.next().getValue().accept(this)) return false;
       }
@@ -157,7 +168,8 @@ public final class LockVisitor extends ASTVisitor {
    * Resets the focus level before the context expression is visited.
    */
   public void resetFocus() {
-    level = 0;
+    global = 0;
+    level = global;
   }
 
   /**

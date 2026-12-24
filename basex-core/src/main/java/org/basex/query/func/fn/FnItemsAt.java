@@ -25,17 +25,25 @@ import org.basex.util.*;
 public final class FnItemsAt extends StandardFunc {
   @Override
   public Iter iter(final QueryContext qc) throws QueryException {
-    return seqType().zeroOrOne() ? evalItem(qc).iter() : evalIter(qc);
+    return single() ? evalItem(qc).iter() : evalIter(qc);
   }
 
   @Override
   public Value value(final QueryContext qc) throws QueryException {
-    return seqType().zeroOrOne() ? evalItem(qc) : evalIter(qc).value(qc, this);
+    return single() ? evalItem(qc) : evalIter(qc).value(qc, this);
   }
 
   @Override
   public boolean eager() {
-    return seqType().zeroOrOne();
+    return single();
+  }
+
+  /**
+   * Checks if at most one position is supplied.
+   * @return result of check
+   */
+  private boolean single() {
+    return arg(1).seqType().atomOcc().max <= 1;
   }
 
   /**
@@ -140,7 +148,7 @@ public final class FnItemsAt extends StandardFunc {
     if(ist.zero()) return input;
     if(ast.zero()) return cc.voidAndReturn(input, Empty.VALUE, info);
 
-    Occ occ = ast.atomOcc().max <= 1 ? Occ.ZERO_OR_ONE : Occ.ZERO_OR_MORE;
+    Occ occ = single() ? Occ.ZERO_OR_ONE : Occ.ZERO_OR_MORE;
     if(!ast.mayBeWrapped()) {
       if(at instanceof final Item item) {
         // check for fractional or negative number

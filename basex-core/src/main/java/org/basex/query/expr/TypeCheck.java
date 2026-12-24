@@ -113,8 +113,9 @@ public final class TypeCheck extends Single {
     exprType.assign(st, nocc == Occ.ZERO && !et.zero() ? st.occ : nocc, size).data(dataExpr);
 
     // remove redundant type check
-    if(expr instanceof final TypeCheck tc && st.instanceOf(et)) {
+    if(expr instanceof final TypeCheck tc && st.instanceOf(et) && !st.zero()) {
       // (E coerce as xs:integer) coerce as xs:int → E coerce as xs:int
+      // empty-sequence() must be preserved, as it does not atomize its input
       return cc.replaceWith(this, new TypeCheck(info, tc.expr, st, name).optimize(cc));
     }
 

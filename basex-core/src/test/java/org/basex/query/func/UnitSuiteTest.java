@@ -1,5 +1,7 @@
 package org.basex.query.func;
 
+import static org.junit.jupiter.api.Assertions.*;
+
 import java.io.*;
 
 import org.basex.*;
@@ -136,6 +138,24 @@ public final class UnitSuiteTest extends SandboxTest {
   }
 
   /**
+   * Imported modules that are changed by a function are parsed again.
+   * @throws IOException I/O exception
+   */
+  @Test public void changedModule() throws IOException {
+    final IOFile lib = new IOFile(sandbox(), "changed-lib.xqm");
+    final String code = "module namespace lib = 'lib'; declare function lib:f() { 1 };";
+    lib.write(code);
+    assertTrue(lib.file().setLastModified(1000000));
+    final String doc = run("changed", "import module namespace lib = 'lib' at '" + lib.name() + "';"
+      + "declare %unit:before-module function _:init() { "
+      + Function._FILE_WRITE_TEXT.args(lib.path(), code.replace("1", "2")) + " };"
+      + "declare %unit:test function _:t() { unit:assert-equals(lib:f(), 2) };");
+
+    query("count(" + doc + "//testcase)", 1);
+    query("count(" + doc + "//testcase/(failure | error))", 0);
+  }
+
+  /**
    * Runs a unit test module and returns a {@code doc(...)} accessor for its serialized report.
    * @param name base file name
    * @param module module body (without namespace declaration)
@@ -145,6 +165,8 @@ public final class UnitSuiteTest extends SandboxTest {
     try {
       final IOFile mod = new IOFile(sandbox(), name + ".xqm");
       mod.write("module namespace _ = '_'; " + module);
+      // templates are not created for files that may still be modified
+      assertTrue(mod.file().setLastModified(1000000));
       final ArrayOutput ao = new ArrayOutput();
       new org.basex.core.cmd.Test(mod.path()).run(context, ao);
       final IOFile report = new IOFile(sandbox(), name + ".xml");

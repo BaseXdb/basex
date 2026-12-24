@@ -87,10 +87,7 @@ public final class IntPos extends Simple implements CmpPos {
   @Override
   public Expr invert(final CompileContext cc) throws QueryException {
     // not(pos: 3) → position() != 3, not(pos: 1, 3) → pos: 4, MAX
-    if(exact()) {
-      final Expr pos = cc.function(Function.POSITION, info);
-      return new CmpG(info, pos, Itr.get(min), CmpOp.NE).optimize(cc);
-    }
+    if(exact()) return Pos.compare(Itr.get(min), CmpOp.NE, info, cc);
     return min == 1 ? get(max + 1, MAX_VALUE, info) :
       max == MAX_VALUE ? get(1, min - 1, info) : null;
   }

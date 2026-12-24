@@ -62,6 +62,8 @@ abstract sealed class ForLet extends SingleClause permits For, Let {
     //   for $a allowing empty in 0 where $a return count($a)
     if(vars.length != 1 || scoring || var.declType != null || size() != 1 || !ex.uses(var))
       return false;
+    // templates: preserved variables would retain the type of the unfiltered value
+    if(this instanceof final Let let && let.deferred) return false;
 
     final InlineContext ic = new InlineContext(var, new ContextValue(info), cc);
     // reset context value (will not be accessible in predicate)

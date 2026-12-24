@@ -417,7 +417,9 @@ public abstract class Filter extends Preds {
       // E[a[. = 'x']] → E[a = 'x']
       expr = flattenEbv(root, true, cc);
     } else if(mode.deduplicating() && !mayBePositional()) {
-      final Expr ex = root.simplifyFor(mode, cc);
+      // max(distinct-values(E)[P]): atomic values must be preserved, as they are observed by P
+      final Expr ex = root.simplifyFor(root.seqType().type instanceof NodeType ? mode :
+        Simplify.IDENTICAL, cc);
       if(ex != root) expr = get(cc, info, ex, exprs);
     } else if(mode.oneOf(Simplify.COUNT, Simplify.EXISTENCE) && exprs.length == 1 &&
         exprs[0].seqType().instanceOf(Types.XNODE_ZO)) {

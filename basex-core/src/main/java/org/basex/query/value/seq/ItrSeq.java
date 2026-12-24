@@ -125,7 +125,7 @@ public abstract class ItrSeq extends NativeSeq {
         final IntList list = new IntList(sz);
         for(int i = 0; i < sz; i++) list.add((int) itrAt(i));
         tmp = list.ddo().finish();
-      } else if(mode == Simplify.DISTINCT) {
+      } else if(mode.deduplicating()) {
         // remove duplicates, but preserve order: (2, 1, 2) → (2, 1)
         final IntSet set = new IntSet(sz);
         for(int i = 0; i < sz; i++) set.add((int) itrAt(i));

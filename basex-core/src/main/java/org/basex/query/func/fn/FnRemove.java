@@ -139,7 +139,7 @@ public final class FnRemove extends StandardFunc {
     if(diff > 0) return input;
 
     long sz = -1;
-    if(pos instanceof Item) {
+    if(pos instanceof Item && !pos.seqType().mayBeWrapped()) {
       // position is static...
       final long p = toLong(pos, cc.qc);
       // remove($seq, 0) → $seq

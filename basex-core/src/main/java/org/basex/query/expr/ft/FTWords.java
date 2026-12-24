@@ -1,5 +1,6 @@
 package org.basex.query.expr.ft;
 
+import static org.basex.query.QueryError.*;
 import static org.basex.query.QueryText.*;
 import static org.basex.util.ft.FTFlag.*;
 
@@ -159,6 +160,8 @@ public final class FTWords extends FTExpr {
   @Override
   public FTIter iter(final QueryContext qc) throws QueryException {
     final Data data = db.data(qc, IndexType.FULLTEXT);
+    // index access was enforced: match options could not be checked at compile time
+    if(conflict(data.meta)) throw FT_INDEX_X.get(info, data.meta.name);
     return new FTIter() {
       FTIndexIterator ftiter;
       int length;
@@ -439,10 +442,7 @@ public final class FTWords extends FTExpr {
        * conflict with the index options. As a consequence, though, index-based
        * querying might yield other results than sequential scanning. */
       final MetaData md = data.meta;
-      if(ftOpt.cs != null && ftOpt.cs != (md.casesens ? FTCase.SENSITIVE : FTCase.INSENSITIVE) ||
-          ftOpt.isSet(DC) && md.diacritics != ftOpt.is(DC) ||
-          ftOpt.isSet(ST) && md.stemming != ftOpt.is(ST) ||
-          ftOpt.ln != null && !ftOpt.ln.equals(md.language()) ||
+      if(conflict(md) ||
           // too long tokens and stop words are not indexed, but may match
           (ftOpt.is(WC) || ftOpt.is(FZ)) && (md.skipped.contains(IndexType.FULLTEXT) ||
           stopwords)) return false;
@@ -496,6 +496,18 @@ public final class FTWords extends FTExpr {
     }
     db = ii.db;
     return true;
+  }
+
+  /**
+   * Checks if explicitly set match options conflict with the options of the full-text index.
+   * @param md metadata
+   * @return result of check
+   */
+  private boolean conflict(final MetaData md) {
+    return ftOpt.cs != null && ftOpt.cs != (md.casesens ? FTCase.SENSITIVE : FTCase.INSENSITIVE) ||
+      ftOpt.isSet(DC) && md.diacritics != ftOpt.is(DC) ||
+      ftOpt.isSet(ST) && md.stemming != ftOpt.is(ST) ||
+      ftOpt.ln != null && !ftOpt.ln.equals(md.language());
   }
 
   @Override

@@ -129,6 +129,15 @@ public final class SimpleMapTest extends SandboxTest {
     check("(1 to 2) ! ('a', 'a')", "a\na\na\na", exists(SingletonSeq.class) + " and .//@size = 4");
     check("(1 to 2) !" + REPLICATE.args("a", 2) + " !" + REPLICATE.args("a", 2),
         "a\na\na\na\na\na\na\na", exists(SingletonSeq.class) + " and .//@size = 8");
+
+    // singleton sequences with multiple items: retain number of replications
+    query("'' || " + REPLICATE.args(" (1, 2)", 2), 1212);
+    // replicated sequences: retain order
+    query("let $x := (1, 2)[random:double() < 2] return ($x, $x) ! (., .)",
+        "1\n1\n2\n2\n1\n1\n2\n2");
+    // unknown number of replications
+    query("let $n := 3[random:double() < 2] return " + REPLICATE.args("a", " $n") +
+        " ! upper-case(.)", "A\nA\nA");
   }
 
   /** Positional access. */

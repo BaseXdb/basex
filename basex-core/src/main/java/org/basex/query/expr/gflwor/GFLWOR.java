@@ -546,12 +546,14 @@ public final class GFLWOR extends ParseExpr {
           // rewrite for/let combinations to a single for clause
           //   for $a in $seq for $b in $a → for $b in $seq
           //   for $a in $seq for $b in 1 to $a → for $b in $seq ! (1 to .)
-          // check next clause: skip let clause with sequences or positional for clause
+          // check next clause: skip let clause with sequences, positional or empty for clause
           //   for $a in (1, 2) let $i := (3, $a)
           //   for $a in $seq for $b at $pos in $a
+          //   for $a in $seq for $b allowing empty in $a
           ForLet next = (ForLet) clauses.get(c + 1);
           final boolean let = fl instanceof Let, nextLet = next instanceof Let;
-          if(let || (nextLet ? next.size() == 1 : ((For) next).pos == null)) {
+          if(let || (next instanceof final For fr ? fr.pos == null && !fr.empty :
+            next.size() == 1)) {
             final Expr expr = inline(inline, next.expr, fl, cc);
             if(expr != null) {
               next.expr = expr;

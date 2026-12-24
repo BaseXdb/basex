@@ -339,6 +339,35 @@ public final class CommandLockingTest extends SandboxTest {
     ckDBs(new XQuery(_INSPECT_FUNCTIONS.args(FILE)), false, null);
   }
 
+  /** Tests that the focus of global variables and default values is considered. */
+  @Test public void globalFocus() {
+    execute(new CreateDB(NAME));
+    try {
+      final String var = "declare variable $c := count(//b); ";
+      final String func = "declare %basex:inline(0) function local:f";
+      // global variables are evaluated with the global focus
+      ckDBs(new XQuery(var + func + "() { $c }; local:f()"), false, NAME_LIST);
+      ckDBs(new XQuery(var + func + "($n := $c) { $n }; local:f(), $c"), false, NAME_LIST);
+      ckDBs(new XQuery(var + "<a/> ! $c"), false, NAME_LIST);
+      ckDBs(new XQuery(var + "declare context item := <a/>; " + func + "() { $c }; local:f()"),
+          false, NONE);
+      // default values are evaluated with the focus of the caller
+      ckDBs(new XQuery(func + "($n := count(//b)) { $n }; local:f()"), false, NAME_LIST);
+      ckDBs(new XQuery(func + "($n := count(//b)) { $n }; <a/> ! local:f()"), false, NONE);
+      ckDBs(new XQuery(func + "($n := count(//b)) { $n }; local:f(1)"), false, NONE);
+      // function references capture the focus
+      ckDBs(new XQuery("let $f := root#0 return $f()"), false, NAME_LIST);
+      ckDBs(new XQuery(func + "($n := count(//b)) { $n }; local:f#0()"), false, NAME_LIST);
+      ckDBs(new XQuery(_JOB_EVAL.args(" root#0")), false, NAME_LIST);
+      ckDBs(new XQuery("<a/> ! root#0()"), false, NONE);
+      ckDBs(new XQuery("fn() { root#0 }"), false, NONE);
+      ckDBs(new XQuery("root#1(<a/>)"), false, NONE);
+      ckDBs(new XQuery("fn() { . }"), false, NONE);
+    } finally {
+      execute(new DropDB(NAME));
+    }
+  }
+
   /** Tests locked databases in XQuery java function calls. */
   @Test public void javaRead() {
     final String prolog = "import module namespace qm='java:org.basex.query.func.QueryModuleTest';";

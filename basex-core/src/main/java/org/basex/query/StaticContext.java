@@ -151,6 +151,15 @@ public final class StaticContext {
    * @param uri URI to be set: an empty URI will be ignored, {@code null} invalidates the URI
    */
   public void baseURI(final String uri) {
+    baseURI(uri, false);
+  }
+
+  /**
+   * Sets the static base URI.
+   * @param uri URI to be set: an empty URI will be ignored, {@code null} invalidates the URI
+   * @param resolved URI has already been resolved, and must not be passed on to the XML catalog
+   */
+  public void baseURI(final String uri, final boolean resolved) {
     String string = "";
     if(uri != null) {
       // ignore empty URIs
@@ -163,7 +172,7 @@ public final class StaticContext {
       }
       // adopt original URIs that do not adhere to a known IO schema
       final IO io = IO.get(uri);
-      string = io instanceof IOContent ? uri : resolveDefault(uri).url();
+      string = io instanceof IOContent ? uri : (resolved ? io : resolveDefault(uri)).url();
       // #1062: check if specified URI points to a directory. if yes, add trailing slash
       if(!Strings.endsWith(string, '/') &&
         (Strings.endsWith(uri, '.') || Strings.endsWith(uri, '/'))) string += '/';

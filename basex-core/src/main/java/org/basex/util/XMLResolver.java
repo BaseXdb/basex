@@ -1,5 +1,6 @@
 package org.basex.util;
 
+import java.io.*;
 import java.net.*;
 import java.util.*;
 
@@ -102,7 +103,7 @@ public final class XMLResolver {
    * Returns a resolver.
    * @return catalog resolver (can be {@code null})
    */
-  private Object resolver() {
+  private synchronized Object resolver() {
     if(resolver == null) {
       if(!catalog.isEmpty()) {
         if(ExternalLib.XML_RESOLVER.available()) {
@@ -117,17 +118,53 @@ public final class XMLResolver {
             Util.debug(th);
           }
         } else {
-          // JDK 11 resolver
-          final ArrayList<URI> uris = new ArrayList<>();
-          for(final String cat : Strings.split(catalog, ';')) {
-            uris.add(URI.create(IO.get(cat).url()));
-          }
-          final CatalogFeatures cf = CatalogFeatures.defaults();
-          final Catalog cat = CatalogManager.catalog(cf, uris.toArray(URI[]::new));
-          resolver = CatalogManager.catalogResolver(cat);
+          resolver = jdkResolver(catalog);
         }
       }
     }
     return resolver;
+  }
+
+  /**
+   * Returns a thread-safe instance of the JDK 11 resolver.
+   * @param catalog catalog string
+   * @return catalog resolver
+   */
+  static CatalogResolver jdkResolver(final String catalog) {
+    final ArrayList<URI> uris = new ArrayList<>();
+    for(final String cat : Strings.split(catalog, ';')) {
+      uris.add(URI.create(IO.get(cat).url()));
+    }
+    final CatalogFeatures cf = CatalogFeatures.defaults();
+    final Catalog cat = CatalogManager.catalog(cf, uris.toArray(URI[]::new));
+    return new JdkResolver(CatalogManager.catalogResolver(cat));
+  }
+
+  /**
+   * Synchronized JDK resolver, whose lookups store their state in the catalog.
+   * @param resolver catalog resolver
+   */
+  private record JdkResolver(CatalogResolver resolver) implements CatalogResolver {
+    @Override
+    public synchronized InputSource resolveEntity(final String publicId, final String systemId) {
+      return resolver.resolveEntity(publicId, systemId);
+    }
+
+    @Override
+    public synchronized Source resolve(final String href, final String base) {
+      return resolver.resolve(href, base);
+    }
+
+    @Override
+    public synchronized InputStream resolveEntity(final String publicId, final String systemId,
+        final String baseUri, final String namespace) {
+      return resolver.resolveEntity(publicId, systemId, baseUri, namespace);
+    }
+
+    @Override
+    public synchronized LSInput resolveResource(final String type, final String namespaceUri,
+        final String publicId, final String systemId, final String baseUri) {
+      return resolver.resolveResource(type, namespaceUri, publicId, systemId, baseUri);
+    }
   }
 }

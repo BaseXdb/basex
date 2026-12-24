@@ -191,7 +191,7 @@ public final class FnReplicate extends StandardFunc {
       // distinct-values(replicate(NODES, 2)) → distinct-values(NODES)
       // exists(replicate(E, 2)) → exists(E)
       // VALUE[replicate(NODES, 2)] → VALUE[NODES]
-      if(mode.oneOf(Simplify.DISTINCT, Simplify.SET, Simplify.EXISTENCE) ||
+      if(mode.deduplicating() || mode == Simplify.EXISTENCE ||
           mode == Simplify.PREDICATE && input.seqType().instanceOf(Types.XNODE_ZM)) {
         return cc.simplify(this, input, mode);
       }

@@ -6,6 +6,7 @@ import static org.basex.util.Token.*;
 import org.basex.core.*;
 import org.basex.core.users.*;
 import org.basex.data.*;
+import org.basex.index.resource.*;
 import org.basex.query.*;
 import org.basex.query.expr.*;
 import org.basex.query.expr.index.*;
@@ -17,6 +18,7 @@ import org.basex.query.value.item.*;
 import org.basex.query.value.node.*;
 import org.basex.query.value.seq.*;
 import org.basex.query.value.type.*;
+import org.basex.util.*;
 
 /**
  * Function implementation.
@@ -129,6 +131,25 @@ public abstract class DbAccessFn extends StandardFunc {
    */
   protected boolean writeLock() {
     return hasUPD();
+  }
+
+  /**
+   * Creates a resource element.
+   * @param path path to resource
+   * @param mdate modified date
+   * @param size size
+   * @param type resource type
+   * @return resource node
+   */
+  static FNode resource(final String path, final long mdate, final long size,
+      final ResourceType type) {
+
+    final FBuilder elem = FElem.build(Q_RESOURCE).text(path);
+    elem.attr(Q_TYPE, type);
+    elem.attr(Q_CONTENT_TYPE, type.contentType(path));
+    elem.attr(Q_MODIFIED_DATE, DateTime.format(mdate));
+    elem.attr(Q_SIZE, size);
+    return elem.finish();
   }
 
   /**

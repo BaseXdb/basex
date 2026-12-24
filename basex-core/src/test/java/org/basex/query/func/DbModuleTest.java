@@ -769,6 +769,8 @@ public final class DbModuleTest extends SandboxTest {
 
     query(func.args(NAME, "test"), "");
     error(func.args("notAvailable", ""), DB_GET2_X);
+    // databases are not listed if no name is given
+    error(func.args(wrap(""), ""), DB_NAME_X);
 
     // non-ASCII directory names
     query(_DB_ADD.args(NAME, " <a/>", "pathö/a§.xml"));

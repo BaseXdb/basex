@@ -727,7 +727,9 @@ public final class Escape extends RegExp {
       case '\n' -> new char[] { '\\', 'n' };
       case '\r' -> new char[] { '\\', 'r' };
       case '\t' -> new char[] { '\\', 't' };
-      default -> Character.toChars(cp);
+      // adjacent surrogates would be parsed as a single code point
+      default -> Character.getType(cp) == Character.SURROGATE ?
+        ("\\x{" + Integer.toHexString(cp) + '}').toCharArray() : Character.toChars(cp);
     };
   }
 

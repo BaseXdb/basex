@@ -2,9 +2,12 @@ package org.basex.core;
 
 import static org.basex.query.QueryError.*;
 import static org.basex.query.func.Function.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 import org.basex.*;
 import org.basex.core.cmd.*;
+import org.basex.io.*;
+import org.basex.query.*;
 import org.basex.query.func.*;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.Test;
@@ -133,6 +136,50 @@ public final class CatalogTest extends SandboxTest {
         WHICHMODFILE_X);
     error(_XQUERY_EVAL.args(" \"" + imprt + "'urn:x:unknown'; m:f()\"",
         " {}", " { 'base-uri': '' }"), WHICHMODFILE_X);
+  }
+
+  /**
+   * Base URIs are resolved only once.
+   * @throws Exception exception
+   */
+  @Test public void baseUri() throws Exception {
+    final String query = "static-base-uri()", uri = "http://base.xq";
+    final IOFile file1 = new IOFile(sandbox(), "base1.xq");
+    final IOFile file2 = new IOFile(sandbox(), "base2.xq");
+    final IOFile catalog = new IOFile(sandbox(), "base.xml");
+    file1.write(query);
+    file2.write(query);
+    // the URI of the first file is resolved to the second one
+    catalog.write("<catalog xmlns='urn:oasis:names:tc:entity:xmlns:xml:catalog'>"
+        + "<uri name='" + uri + "' uri='" + file1.url() + "'/>"
+        + "<uri name='" + file1.url() + "' uri='" + file2.url() + "'/></catalog>");
+    set(MainOptions.CATALOG, catalog.path());
+
+    // cached queries
+    final String url = file1.url();
+    for(int r = 0; r < 3; r++) {
+      query(_XQUERY_EVAL.args(query, " {}", " { 'base-uri': '" + uri + "' }"), url);
+    }
+    // inherited base URIs, resolved resources
+    final String decl = "declare base-uri '" + uri + "'; ", input = " xs:anyURI('" + uri + "')";
+    query(decl + _XQUERY_EVAL.args(query), url);
+    query(_XQUERY_EVAL.args(input), url);
+    for(final String job : new String[] {
+      _JOB_EVAL.args(query, " ()", " { 'cache': true(), 'base-uri': '" + uri + "' }"),
+      decl + _JOB_EVAL.args(query, " ()", " { 'cache': true() }"),
+      _JOB_EVAL.args(input, " ()", " { 'cache': true() }")
+    }) {
+      final String id = query(job);
+      query(_JOB_WAIT.args(id));
+      query(_JOB_RESULT.args(id), url);
+    }
+    // imported modules
+    try(QueryProcessor qp = new QueryProcessor("import module namespace m = 'm' at 'm.xqm'; m:f()",
+        context)) {
+      qp.uriResolver((path, ns, ctx) -> new IOContent(
+          "module namespace m = 'm'; declare function m:f() { " + query + " };", url));
+      assertEquals(url, qp.value().serialize().toString());
+    }
   }
 
   /** Test method.*/

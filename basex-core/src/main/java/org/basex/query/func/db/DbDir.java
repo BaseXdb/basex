@@ -1,6 +1,5 @@
 package org.basex.query.func.db;
 
-import static org.basex.query.QueryError.*;
 import static org.basex.util.Token.*;
 
 import java.util.*;
@@ -21,14 +20,11 @@ import org.basex.util.list.*;
  * @author BaseX Team, BSD License
  * @author Christian Gruen
  */
-public final class DbDir extends DbList {
+public final class DbDir extends DbAccessFn {
   @Override
-  Iter resources(final String name, final QueryContext qc) throws QueryException {
-    final Data data = toData(name, qc);
-    final String string = toString(arg(1), qc);
-
-    String path = MetaData.normPath(string);
-    if(path == null) throw DB_PATH_X.get(info, string);
+  public Iter iter(final QueryContext qc) throws QueryException {
+    final Data data = toData(qc);
+    String path = toDbPath(arg(1), qc);
     if(!path.isEmpty() && !Strings.endsWith(path, '/')) path += '/';
 
     final ValueBuilder vb = new ValueBuilder(qc);
@@ -72,6 +68,7 @@ public final class DbDir extends DbList {
    */
   private static FNode elem(final boolean dir, final String path, final long date, final long size,
       final ResourceType type) {
-    return dir ? dir(path, date) : resource(path, date, size, type);
+    if(!dir) return resource(path, date, size, type);
+    return FElem.build(Q_DIR).text(path).attr(Q_MODIFIED_DATE, DateTime.format(date)).finish();
   }
 }

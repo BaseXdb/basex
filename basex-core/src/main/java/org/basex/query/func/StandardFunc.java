@@ -815,8 +815,8 @@ public abstract class StandardFunc extends Arr {
     }
 
     final IOContent content = toContent(item, query, qc);
-    final String uri = toBaseUri(content.url(), options, JobOptions.BASE_URI);
-    options.set(JobOptions.BASE_URI, uri != null ? uri : string(sc().baseURI().string()));
+    final StaticContext sctx = toStaticContext(qc, content.url(), options, JobOptions.BASE_URI);
+    options.set(JobOptions.BASE_URI, string(sctx.baseURI().string()));
     final HashMap<String, Value> bindings = toBindings(args, qc);
     if(service) {
       if(!bindings.isEmpty()) throw JOBS_SERVICE.get(info);
@@ -837,8 +837,8 @@ public abstract class StandardFunc extends Arr {
       binding.setValue(binding.getValue().materialize(TransferVisitor.SHAREABLE, true, info, qc));
     }
     // services are restarted from disk: they must not depend on the options of the caller
-    return new QueryJobSpec(options, bindings, content, qc.modules.resolver,
-        uri != null ? null : "").queryOptions(service ? null : qc.optionsState());
+    return new QueryJobSpec(options, bindings, content, qc.modules.resolver, sctx.modulePath).
+        queryOptions(service ? null : qc.optionsState());
   }
 
   /**
@@ -926,23 +926,9 @@ public abstract class StandardFunc extends Arr {
   }
 
   /**
-   * Returns the base URI for the given path and the associated option.
-   * @param path custom path (can be {@code null})
-   * @param options options
-   * @param option base-uri option
-   * @return base URI, or {@code null} if it is inherited (can be {@code null})
-   */
-  private String toBaseUri(final String path, final Options options,
-      final StringOption option) {
-    final String base = options.get(option);
-    return base != null && !base.isEmpty() ? resolveUri(base) :
-      path != null && !path.isEmpty() ? path : null;
-  }
-
-  /**
    * Creates the static context of a query with its base URI and module path.
    * @param qctx query context
-   * @param path custom path (can be {@code null})
+   * @param path resolved path (can be {@code null})
    * @param options options
    * @param option base-uri option
    * @return static context
@@ -950,10 +936,16 @@ public abstract class StandardFunc extends Arr {
   protected final StaticContext toStaticContext(final QueryContext qctx, final String path,
       final Options options, final StringOption option) {
     final StaticContext sctx = new StaticContext(qctx);
-    final String uri = toBaseUri(path, options, option);
-    sctx.baseURI(uri != null ? uri : string(sc().baseURI().string()));
-    // an inherited base URI is not reported as module path
-    if(uri == null) sctx.modulePath = "";
+    final String uri = options.get(option);
+    if(uri != null && !uri.isEmpty()) {
+      sctx.baseURI(resolveUri(uri));
+    } else if(path != null && !path.isEmpty()) {
+      sctx.baseURI(path, true);
+    } else {
+      // an inherited base URI is not reported as module path
+      sctx.baseURI(string(sc().baseURI().string()), true);
+      sctx.modulePath = "";
+    }
     return sctx;
   }
 

@@ -706,6 +706,10 @@ public final class XQuery4Test extends SandboxTest {
     // finally block must still run even for non-catchable errors
     error("declare %basex:lazy variable $x := error(); try { $x } finally { 1 }", FINALLY_X);
 
+    // errors of nested queries are catchable
+    query("try { xquery:eval('declare %basex:lazy variable $x := error(); $x') } "
+        + "catch * { 1 }", 1);
+
     // errors of eager variables are catchable
     query("declare variable $x := error(); try { $x } catch * { 1 }", 1);
     query("declare variable $x := error(); try { $x } catch err:FOER0000 { 1 }", 1);

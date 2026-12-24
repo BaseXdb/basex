@@ -3064,6 +3064,69 @@ public final class RewritingsTest extends SandboxTest {
         true, root(CmpG.class), exists(SimpleMap.class));
   }
 
+  /** Flattened predicates: predicates of filters must not be removed from the root path. */
+  @Test public void flattenEbvPathRoot() {
+    query("let $x := <a><b/></a> return empty(($x/b/(* except c))[c])", true);
+    query("let $x := document { <a><b/></a> } return exists(($x//b/root())[a])", true);
+  }
+
+  /** Positional predicates: inlined variables may depend on the context. */
+  @Test public void positionInlinedVariable() {
+    final String s = "let $s := (5, 6, 7)[random:double() < 2] return $s";
+    query(s + "[let $l := last() - 1 return position() = $l]", 6);
+    query(s + "[let $l := last() - 1 return position() >= $l]", "6\n7");
+    query(s + "[let $l := . - 4 return position() = $l]", "5\n6\n7");
+    query(s + "[let $l := . - 4 return position() >= $l]", "5\n6\n7");
+    query(s + "[let $l := . - 4 return position() < $l]", "");
+    query(s + "[some $l in . - 4 satisfies position() = $l]", "5\n6\n7");
+    query(s + "[let $l := (. - 4, 9) return position() = $l]", "5\n6\n7");
+    query(s + "[let $l := . - 4, $m := last() return position() = $l to $m]", "5\n6\n7");
+    query("<x><a n='1'/><a n='2'/><a n='2'/></x>/a[let $l := xs:integer(@n) "
+        + "return position() = $l]/@n/data()", "1\n2");
+  }
+
+  /** Items at several positions of a single item. */
+  @Test public void itemsAtSingleInput() {
+    final String w = "declare %basex:inline(0) function local:w($x) { $x }; "
+        + "let $a := local:w((1, 2)), $b := local:w(2) return ";
+    query(w + "$b = sum(2[position() = $a])", true);
+    query(w + "switch($b) case sum(2[position() = $a]) return 5 default return $b", 5);
+    query("let $a := (1, 2)[random:double() < 2] return 2[position() = $a]", 2);
+    query("let $a := (1, 1, 2)[random:double() < 2] return " + ITEMS_AT.args(2, " $a"), "2\n2");
+  }
+
+  /** Filters: predicates must be applied to the distinct values. */
+  @Test public void filterDistinctValues() {
+    final String w = "declare %basex:inline(0) function local:w($x as item()*) as item()* "
+        + "{ $x[random:double() < 2] }; ";
+    query(w + "max(distinct-values(local:w([ 1, 3 ]))[. = 1])", 1);
+    query(w + "distinct-values(local:w((<x>1</x>, <x>2</x>)))"
+        + "[. instance of xs:untypedAtomic] = '1'", true);
+    query(w + "sort(distinct-values(local:w([ 1, 3 ])))[. = 1] = 3", false);
+    query(w + "distinct-values(local:w((1e0, 1)))[. instance of xs:integer] = 1", false);
+  }
+
+  /** Nested coercions: values must be atomized before their number is checked. */
+  @Test public void nestedCoercionEmpty() {
+    query("let $x as xs:anyAtomicType* := [][random:double() < 2] "
+        + "let $y as empty-sequence() := $x return count($y)", 0);
+    error("let $x as xs:anyAtomicType* := [ 1 ][random:double() < 2] "
+        + "let $y as empty-sequence() := $x return count($y)", INVTYPE_X);
+  }
+
+  /** Merged clauses: no rewriting if the second for clause allows empty sequences. */
+  @Test public void mergeForAllowingEmpty() {
+    query("for $a in <r><a><b>1</b></a><a/><a/></r>/a for $b allowing empty in $a/b "
+        + "return count($b)", "1\n0\n0");
+  }
+
+  /** Distinct values: sort keys may assign different positions to equal values. */
+  @Test public void distinctValuesSortKey() {
+    query(DISTINCT_VALUES.args(SORT.args(" (2, 1, 1e0)", " ()",
+        " fn($k) { if($k instance of xs:double) then 0 else 3 - $k }")), "1\n2");
+    check(DISTINCT_VALUES.args(SORT.args(" (1 to 6) ! (. mod 3)")), "0\n1\n2", root(SORT));
+  }
+
   /** Guarded predicates: the EBV of a variable must not be computed for an empty root. */
   @Test public void guardedFilterEbv() {
     final String f = "declare %basex:inline(0) function local:f($e as item()*, $v as ";

@@ -209,6 +209,15 @@ public final class FtModuleTest extends SandboxTest {
     query("count(distinct-values(for $i in 1 to 2 return " +
         GENERATE_ID.args(" " + func.args(" //*[text() contains text '1']")) + "))", 2);
 
+    // positions are not lost if path results are cached
+    for(final String path : new String[] { "$n//b[text() contains text 'x']",
+        "$n//b[" + _FT_CONTAINS.args(" text()", "x") + "]" }) {
+      query("let $n := document { <a><b>x</b></a> } return count((for $i in 1 to 5 return " +
+          func.args(" " + path) + ")/mark)", 5);
+    }
+    query("let $n := " + wrap(NAME) + " return count((for $i in 1 to 5 return " +
+        func.args(_FT_SEARCH.args(" $n", "1") + "/..") + ")/mark)", 5);
+
     // positions assigned to an ancestor with an identical string value
     query(func.args(" //li[. contains text '1']", "b"), "<li>Exercise <b>1</b></li>");
 

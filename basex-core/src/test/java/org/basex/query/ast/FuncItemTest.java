@@ -930,6 +930,22 @@ public final class FuncItemTest extends SandboxTest {
         exists(TypeCheck.class));
   }
 
+  /** Coerced functions: errors are raised when the function is called. */
+  @Test public void coercedLazyError() {
+    for(final String query : new String[] {
+      "let $f as fn(xs:integer) as xs:string := count#1",
+      "let $f as fn(xs:integer) as item()* := fn($i) as empty-sequence() { $i }",
+      "let $f as fn(empty-sequence()) as item()* := fn($i as xs:integer) { $i }",
+      "let $f as fn(empty-sequence()) as item()* := exactly-one#1"
+    }) {
+      final String arg = query.contains("$f as fn(xs:integer)") ? "1" : "()";
+      query(query + " return function-arity($f)", 1);
+      query(query + " return try { $f(" + arg + ") } catch * { 'error' }", "error");
+    }
+    error("let $f as fn(xs:integer) as xs:string := count#1 return $f(1)", INVTYPE_X);
+    query("let $f as array(fn(xs:integer) as xs:string) := [ count#1 ] return array:size($f)", 1);
+  }
+
   /** Function references with captured focus: inlined context expressions. */
   @Test public void capturedFocusInline() {
     final String loop = "for $i in (1, 2)[random:double() < 2] return ";

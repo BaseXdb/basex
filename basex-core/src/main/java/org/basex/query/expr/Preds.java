@@ -285,7 +285,7 @@ public abstract class Preds extends Arr {
 
     final Expr last = exprs[el - 1];
     final QuerySupplier<Expr> createRoot = () ->
-      root instanceof final Path path ? path.removePredicate(cc) :
+      this instanceof Step ? ((Path) root).removePredicate(cc) :
       el > 1 ? Filter.get(cc, info, root, Arrays.copyOfRange(exprs, 0, el - 1)) : root;
     final QueryFunction<Expr, Expr> createSimpleMap = rhs ->
       SimpleMap.get(cc, info, createRoot.get(), rhs);

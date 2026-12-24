@@ -140,8 +140,9 @@ public abstract sealed class SimpleMap extends Mapping
         final Expr[] args = next.args();
         if(REPLICATE.is(next) && ((FnReplicate) next).singleEval(true) &&
             args[0] instanceof ContextValue && !args[1].has(Flag.CTX)) {
-          if(REPLICATE.is(expr) && ((FnReplicate) expr).singleEval(true)) {
-            // replicate(E, C) ! replicate(., D) → replicate(E, C * D)
+          if(REPLICATE.is(expr) && ((FnReplicate) expr).singleEval(true) &&
+              expr.arg(0).seqType().zeroOrOne()) {
+            // replicate(ITEM, C) ! replicate(., D) → replicate(ITEM, C * D)
             final Expr cnt = new Arith(info, expr.arg(1), args[1], Calc.MULTIPLY).optimize(cc);
             return cc.function(REPLICATE, info, expr.arg(0), cnt);
           }
@@ -205,17 +206,19 @@ public abstract sealed class SimpleMap extends Mapping
       }
 
       // try to merge deterministic expressions
-      Expr input = expr;
+      Expr input = expr, count = null;
       if(REPLICATE.is(expr) && ((FnReplicate) expr).singleEval(true)) {
         input = expr.arg(0);
+        count = expr.arg(1);
       } else if(expr instanceof final SingletonSeq ss && ss.singleItem()) {
         input = ss.itemAt(0);
+        count = Itr.get(size);
       }
       if(input.size() == 1) {
         final Expr inlined = inline(input, next, cc);
         if(inlined != null) {
           // replicate(1, 2) ! (. = 1) → replicate(1 = 1, 2)
-          return expr == input ? inlined : cc.replicate(inlined, Itr.get(size), info);
+          return count == null ? inlined : cc.replicate(inlined, count, info);
         }
       }
 

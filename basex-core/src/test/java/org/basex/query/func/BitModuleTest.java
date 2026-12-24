@@ -25,6 +25,8 @@ public final class BitModuleTest extends SandboxTest {
     query(func.args(" <_>6</_>", 7), 6);
     error(func.args(1.5, 1), INVTYPE_X);
     error(func.args(" (1, 2)", 1), INVTYPE_X);
+    error(func.args(" (1, 2)", -1), INVTYPE_X);
+    error(func.args(-1, " [ 1, 2 ]"), INVTYPE_X);
 
     check(func.args(INTEGER, -1), 5, root(Cast.class));
     check(func.args(-1, INTEGER), 5, root(Cast.class));
@@ -113,6 +115,7 @@ public final class BitModuleTest extends SandboxTest {
     query(func.args(-1, -64), -1);
     query(func.args(Long.MAX_VALUE, -1000), 0);
     query(func.args(1, " -9223372036854775807 - 1"), 0);
+    error(func.args(" (1, 2)", 0), INVTYPE_X);
 
     check(func.args(INTEGER, 0), 5, root(Cast.class));
     check(func.args(wrap(5), 0), 5, root(func));

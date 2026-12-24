@@ -6,7 +6,6 @@ import org.basex.index.resource.*;
 import org.basex.query.*;
 import org.basex.query.iter.*;
 import org.basex.query.value.item.*;
-import org.basex.query.value.node.*;
 import org.basex.query.value.seq.*;
 import org.basex.util.*;
 import org.basex.util.list.*;
@@ -67,35 +66,5 @@ public class DbList extends DbAccessFn {
           Token.token(i < bs ? binaries.get((int) i - ds) : values.get((int) i - bs)));
       }
     };
-  }
-
-  /**
-   * Creates a directory element.
-   * @param path path
-   * @param mdate modified date
-   * @return resource node
-   */
-  static FNode dir(final String path, final long mdate) {
-    final String date = DateTime.format(mdate);
-    return FElem.build(Q_DIR).text(path).attr(Q_MODIFIED_DATE, date).finish();
-  }
-
-  /**
-   * Creates a resource element.
-   * @param path path to resource
-   * @param mdate modified date
-   * @param size size
-   * @param type resource type
-   * @return resource node
-   */
-  static FNode resource(final String path, final long mdate, final long size,
-      final ResourceType type) {
-
-    final FBuilder elem = FElem.build(Q_RESOURCE).text(path);
-    elem.attr(Q_TYPE, type);
-    elem.attr(Q_CONTENT_TYPE, type.contentType(path));
-    elem.attr(Q_MODIFIED_DATE, DateTime.format(mdate));
-    elem.attr(Q_SIZE, size);
-    return elem.finish();
   }
 }

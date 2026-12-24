@@ -227,6 +227,7 @@ public final class Window extends Clause {
               qc.set(var, vb.value(Window.this));
               return true;
             }
+            prev = curr;
           }
         } while(!queue.isEmpty() || prepareNext(qc, sub));
 

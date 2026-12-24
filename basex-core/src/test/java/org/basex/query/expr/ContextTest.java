@@ -40,5 +40,24 @@ public final class ContextTest extends SandboxTest {
   /** Checks that function bodies have no context value. */
   @Test public void functionContext() {
     error("declare function local:x() { /x }; local:x()", NOCTX_X);
+
+    // inline functions: context value is only known at runtime, or at compile time
+    for(final String prolog : new String[] { "", "declare context item := <x>X</x>; " }) {
+      error(prolog + "fn() { . }()", NOCTX_X);
+      error(prolog + "fn() { /x }()", NOCTX_X);
+      error(prolog + "fn() { x }()", NOCTX_X);
+      error(prolog + "fn() { fn() { . } }()()", NOCTX_X);
+      // body is optimized after inlining a variable, refining the parameter, adding a type check
+      error(prolog + "let $a := 1 return fn() { $a, . }()", NOCTX_X);
+      error(prolog + "for-each(1 to 2, fn($a) { $a, . })", NOCTX_X);
+      error(prolog + "let $f as fn(xs:integer) as item()* := fn($a) { $a, . } return $f(1)",
+          NOCTX_X);
+
+      // captured or assigned focus
+      query(prolog + "let $f := string#0 return $f()", "X");
+      query(prolog + "fn { . }(1)", 1);
+      query(prolog + "fn() { 1 ! . }()", 1);
+      query(prolog + "let $c := . return fn() { $c }()", "<x>X</x>");
+    }
   }
 }

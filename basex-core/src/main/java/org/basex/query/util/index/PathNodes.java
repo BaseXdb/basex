@@ -86,13 +86,17 @@ public final class PathNodes {
   }
 
   /**
-   * Returns database statistics for the path nodes that will result from a path.
+   * Returns exact database statistics for the path nodes that will result from a path.
    * @param path path expression
    * @return statistics, or {@code null} if they are not available
    * @throws QueryException query exception
    */
   public static ArrayList<Stats> stats(final Path path) throws QueryException {
-    return stats(path, null);
+    // the root must reference all documents of the database
+    final Expr root = path.root;
+    final Data data = path.data();
+    return root != null && data != null && root.ddo() && root.size() == data.meta.ndocs ?
+      stats(path, null) : null;
   }
 
   /**
@@ -106,7 +110,6 @@ public final class PathNodes {
       throws QueryException {
 
     final Data data = path.data();
-    if(data == null) return null;
     final ArrayList<PathNode> start = nodes != null ? nodes : root(path.root, data, true);
     final ArrayList<PathNode> pn = start != null ? get(path, start, true) : null;
     return pn != null ? data.paths().stats(pn) : null;

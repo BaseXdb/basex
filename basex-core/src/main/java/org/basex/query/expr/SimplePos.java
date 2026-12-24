@@ -6,6 +6,7 @@ import org.basex.query.*;
 import org.basex.query.CompileContext.*;
 import org.basex.query.func.*;
 import org.basex.query.util.*;
+import org.basex.query.util.list.*;
 import org.basex.query.value.*;
 import org.basex.query.value.item.*;
 import org.basex.query.value.seq.*;
@@ -45,6 +46,19 @@ final class SimplePos extends Arr implements CmpPos {
   @Override
   public Expr optimize(final CompileContext cc) throws QueryException {
     exprs = simplifyAll(Simplify.DATA, cc);
+
+    // inlined operand depends on context: pos: last() - 1 → position() = last() - 1
+    if(!Checks.all(exprs, Expr::isSimple)) {
+      final ExprList list = new ExprList(2);
+      if(exact()) {
+        list.add(Pos.compare(exprs[0], CmpOp.EQ, info, cc));
+      } else {
+        if(exprs[0] != Itr.ONE) list.add(Pos.compare(exprs[0], CmpOp.GE, info, cc));
+        if(exprs[1] != Itr.MAX) list.add(Pos.compare(exprs[1], CmpOp.LE, info, cc));
+      }
+      return cc.replaceWith(this, list.size() == 1 ? list.get(0) :
+        new And(info, list.finish()).optimize(cc));
+    }
 
     // pos: 2.0 → pos: 2
     final QueryFunction<Expr, Expr> simplify = expr -> {
@@ -138,11 +152,10 @@ final class SimplePos extends Arr implements CmpPos {
   public Expr invert(final CompileContext cc) throws QueryException {
     // not(pos: $p) → position() != $p, not(pos: 1, $p) → position() > $p
     if(Checks.all(exprs, expr -> expr.seqType().one())) {
-      final QuerySupplier<Expr> pos = () -> cc.function(Function.POSITION, info);
-      if(exact()) return new CmpG(info, pos.get(), exprs[0], CmpOp.NE).optimize(cc);
+      if(exact()) return Pos.compare(exprs[0], CmpOp.NE, info, cc);
       if(Cmp.mayBeNaN(exprs)) return null;
-      if(exprs[0] == Itr.ONE) return new CmpG(info, pos.get(), exprs[1], CmpOp.GT).optimize(cc);
-      if(exprs[1] == Itr.MAX) return new CmpG(info, pos.get(), exprs[0], CmpOp.LT).optimize(cc);
+      if(exprs[0] == Itr.ONE) return Pos.compare(exprs[1], CmpOp.GT, info, cc);
+      if(exprs[1] == Itr.MAX) return Pos.compare(exprs[0], CmpOp.LT, info, cc);
     }
     return null;
   }

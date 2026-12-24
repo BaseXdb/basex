@@ -9,6 +9,7 @@ import org.basex.data.*;
 import org.basex.query.*;
 import org.basex.query.expr.*;
 import org.basex.query.func.*;
+import org.basex.query.func.fn.*;
 import org.basex.query.util.*;
 import org.basex.query.util.collation.*;
 import org.basex.query.util.list.*;
@@ -121,29 +122,30 @@ public abstract class FItem extends Item implements XQFunction {
    * @param cc compilation context ({@code null} during runtime)
    * @param ii input info (can be {@code null})
    * @return function body
-   * @throws QueryException query exception
    */
   private Expr funcBody(final VarScope vs, final Expr[] args, final SeqType declType,
-      final boolean unlimited, final CompileContext cc, final InputInfo ii)
-      throws QueryException {
+      final boolean unlimited, final CompileContext cc, final InputInfo ii) {
 
+    // create new function call (inlined if possible when optimized)
+    final DynFuncCall call = new DynFuncCall(ii, updating(), false, this, args);
+    Expr body = call;
+    if(cc != null) cc.pushScope(vs);
     try {
-      if(cc != null) cc.pushScope(vs);
-
-      // create new function call (inlined if possible when optimized)
-      final DynFuncCall call = new DynFuncCall(ii, updating(), false, this, args);
-      Expr body = cc != null ? call.optimize(unlimited, cc) : call;
+      if(cc != null) body = call.optimize(unlimited, cc);
 
       // add type check if return types differ
       if(declType != null && !body.seqType().instanceOf(declType)) {
         body = new TypeCheck(ii, body, declType);
         if(cc != null) body = body.optimize(cc);
       }
-      body.markTailCalls(null);
-      return body;
+    } catch(final QueryException ex) {
+      // the function may never be called: raise the error at runtime
+      body = FnError.get(ex);
     } finally {
       if(cc != null) cc.removeScope();
     }
+    body.markTailCalls(null);
+    return body;
   }
 
   /**
@@ -155,10 +157,9 @@ public abstract class FItem extends Item implements XQFunction {
    * @param cc compilation context ({@code null} during runtime)
    * @param ii input info (can be {@code null})
    * @return function item
-   * @throws QueryException query exception
    */
   public final FuncItem partial(final Expr[] args, final int[] perm, final QueryContext qc,
-      final CompileContext cc, final InputInfo ii) throws QueryException {
+      final CompileContext cc, final InputInfo ii) {
 
     final FuncType ft = funcType();
     final int al = args.length;

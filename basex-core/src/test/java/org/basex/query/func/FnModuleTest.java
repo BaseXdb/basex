@@ -1551,8 +1551,8 @@ public final class FnModuleTest extends SandboxTest {
     // swap distinct-values and sort
     check(func.args(" sort((<a>A</a>, <b>A</b>)[data()])"),
         "A", exists(SORT.className() + "/" + DISTINCT_VALUES.className()));
-    check(func.args(" sort((string(<_>X</_>), 1), (), string#1)"),
-        "1\nX", empty(DISTINCT_VALUES));
+    // no swap: equal values may have different sort keys
+    check(func.args(" sort((string(<_>X</_>), 1), (), string#1)"), "1\nX", root(func));
     // swapping distinct-values and sort must preserve the collation
     check(func.args(" sort((<a>A</a>, <b>a</b>)[data()])",
         "http://www.w3.org/2005/xpath-functions/collation/html-ascii-case-insensitive"), "A",
@@ -4192,6 +4192,7 @@ return
     query(func.args("&#x1C80;", "\\p{IsCyrillicExtended-C}"), true);
     query(func.args("&#x10D40;", "\\p{IsGaray}"), true);
     query(func.args("&#x10D40;", "[\\P{IsGaray}]"), false);
+    query(func.args("&#xF0000;", "\\P{IsHighPrivateUseSurrogates}"), true);
     error(func.args("a", "\\p{IsBadBlockName}"), REGINVALID_X);
     error(func.args("a", "[\\p{IsAlphabetic}]"), REGINVALID_X);
     error(func.args("a", "[a-z-[\\P{IsAlphabetic}]]"), REGINVALID_X);
@@ -5542,6 +5543,9 @@ return
     check(HEAD.args(func.args(input, " (" + first + ", 3)")), 4, exists(func));
     query(func.args(" (1 to 6) ! (. * " + _RANDOM_INTEGER.args(1) + " + .)",
         " (" + first + " + 1, 4, 4, -1, 9)"), "1\n3\n5\n6");
+    // positions in arrays
+    query(func.args(7, " [ () ]"), 7);
+    query(func.args(" (7, 8, 9)", " [ (1, 2) ]"), 9);
 
     // large input: no pre-evaluation
     check(func.args(" 1 to 300000", 5) + "[. = 6]", 6, exists(func));
@@ -8148,6 +8152,7 @@ return
     query(func.args(1), "");
     query(func.args("1, 2"), "");
     query(func.args("1, 2", true), "");
+    query(func.args(1, " ()"), "");
     check(func.args(" (1 to 10_000_000_000_000) ! string()", true), "", empty());
 
     error(func.args(" 1 + <a/>"), FUNCCAST_X_X);

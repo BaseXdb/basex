@@ -3,6 +3,7 @@ package org.basex.query.expr.path;
 import org.basex.query.*;
 import org.basex.query.expr.*;
 import org.basex.query.func.util.*;
+import org.basex.query.util.ft.*;
 import org.basex.query.value.*;
 import org.basex.query.value.node.*;
 import org.basex.query.value.type.*;
@@ -34,6 +35,8 @@ public final class PathCache {
   private VarBindings bindings;
   /** Key of the context value (can be {@code null}). */
   private Value key;
+  /** Full-text positions collected by the current evaluation (can be {@code null}). */
+  private FTPosData posData;
   /** Number of consecutive evaluations with the current key. */
   private int count;
   /** Number of evaluations with the same key after which a result is cached. */
@@ -108,6 +111,7 @@ public final class PathCache {
     } else {
       focus = null;
       key = null;
+      posData = null;
       bindings = null;
     }
   }
@@ -125,7 +129,8 @@ public final class PathCache {
       case STATIC -> true;
       case IDENTITY -> value == key;
     }) return false;
-    return bindings.same(qc);
+    // ft:mark, ft:extract and ft:count rely on positions that are only collected by an evaluation
+    return posData == qc.ft.posData && bindings.same(qc);
   }
 
   /**
@@ -140,6 +145,7 @@ public final class PathCache {
       case STATIC -> null;
       case IDENTITY -> value;
     };
+    posData = qc.ft.posData;
     bindings.record(qc);
     result = res;
     hit = false;

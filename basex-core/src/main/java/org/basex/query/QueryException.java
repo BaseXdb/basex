@@ -335,6 +335,16 @@ public class QueryException extends Exception {
   }
 
   /**
+   * Resets the marks of this exception, which was raised by a nested query.
+   * @return self reference for convenience
+   */
+  public final QueryException nested() {
+    catchable = true;
+    initializer = false;
+    return this;
+  }
+
+  /**
    * Checks if this exception was raised by the initializing expression of a record field.
    * @return result of check
    */

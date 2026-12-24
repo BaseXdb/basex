@@ -151,6 +151,20 @@ public final class Pos extends Single {
   }
 
   /**
+   * Returns a comparison of the context position and the specified positions.
+   * @param positions positions to be matched
+   * @param op comparison operator
+   * @param info input info (can be {@code null})
+   * @param cc compilation context
+   * @return optimized expression
+   * @throws QueryException query exception
+   */
+  static Expr compare(final Expr positions, final CmpOp op, final InputInfo info,
+      final CompileContext cc) throws QueryException {
+    return new CmpG(info, cc.function(Function.POSITION, info), positions, op).optimize(cc);
+  }
+
+  /**
    * Returns distinct ordered positions.
    * @param value positions
    * @param qc query context

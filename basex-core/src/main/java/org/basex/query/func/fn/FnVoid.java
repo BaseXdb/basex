@@ -40,7 +40,7 @@ public final class FnVoid extends StandardFunc {
       // keep wrapper if input is not vacuous (required for bodies of updating functions)
       // void(file:write($path, E)) → file:write($path, E)
       if(input.size() == 0 && input.vacuous()) return input;
-    } else if(defined(1) && arg(1) instanceof Value && toBoolean(arg(1), cc.qc)) {
+    } else if(arg(1) instanceof Value && toBooleanOrFalse(arg(1), cc.qc)) {
       // void(E, true()) → ()
       return Empty.VALUE;
     }

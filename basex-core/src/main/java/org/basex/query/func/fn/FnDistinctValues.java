@@ -58,7 +58,9 @@ public final class FnDistinctValues extends FnDuplicateValues {
     if(st.zero() && coll) return values;
 
     // X => sort() => distinct-values() → X => distinct-values() => sort()
+    // skip rewriting if sort keys are supplied: equal values may have different keys
     if(SORT.is(values) && !values.has(Flag.NDT) && (values.args().length == 1 ||
+        values.arg(2).seqType().zero() &&
         values.arg(0).seqType().type.instanceOf(BasicType.ANY_ATOMIC_TYPE))) {
       final Expr[] sortArgs = values.args().clone();
       sortArgs[0] = cc.function(DISTINCT_VALUES, info, defined(1) ?
@@ -69,7 +71,7 @@ public final class FnDistinctValues extends FnDuplicateValues {
     if(DISTINCT_VALUES.is(values) && arg(1).equals(values.arg(1))) return values;
 
     // distinct-values(db:get('db')//@lang) → ('de', 'en')
-    final Expr opt = optStats(cc);
+    final Expr opt = optStats(true, cc);
     if(opt != null) return opt;
 
     final BasicType type = st.type.atomic();
@@ -93,8 +95,10 @@ public final class FnDistinctValues extends FnDuplicateValues {
     // min(distinct-values($values)) → min($values), exists(distinct-values($v)) → exists($v)
     // existence check: items must atomize to single items ([], { 'a': () }/a: empty sequence)
     final boolean drop = mode == Simplify.EXISTENCE && arg(0).seqType().atomizesToOne() ||
-        mode.deduplicating() && !defined(1);
-    return cc.simplify(this, drop ? arg(0) : this, mode);
+        mode.oneOf(Simplify.DISTINCT, Simplify.SET) && !defined(1);
+    // count(distinct-values(db:get('db')//(a | b))) → 10
+    final Expr opt = drop ? arg(0) : mode == Simplify.COUNT ? optStats(false, cc) : null;
+    return cc.simplify(this, opt != null ? opt : this, mode);
   }
 
   /**
@@ -117,20 +121,24 @@ public final class FnDistinctValues extends FnDuplicateValues {
 
   /**
    * Tries to evaluate distinct values based on the database statistics.
+   * @param ordered order of values is relevant
    * @param cc compilation context
    * @return sequence of distinct values or {@code null}
    * @throws QueryException query exception
    */
-  private Expr optStats(final CompileContext cc) throws QueryException {
+  private Expr optStats(final boolean ordered, final CompileContext cc) throws QueryException {
     final Expr values = arg(0);
     if(!defined(1) && values instanceof final Path path) {
       final ArrayList<Stats> list = PathNodes.stats(path);
-      if(list != null) {
+      // the order of values on different paths is unknown
+      if(list != null && (!ordered || list.size() < 2)) {
         final ValueBuilder vb = new ValueBuilder(cc.qc);
         final ItemSet set = ItemSet.get(defaultCollation(), info);
         for(final Stats stats : list) {
           if(!StatsType.isCategory(stats.type)) return null;
           for(final byte[] value : stats.values) {
+            // empty strings are not stored in the order of their occurrence, and have no text nodes
+            if(value.length == 0) return null;
             final Atm item = Atm.get(value);
             if(set.add(item)) vb.add(item);
           }

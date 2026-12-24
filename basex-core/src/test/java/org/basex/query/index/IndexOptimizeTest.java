@@ -10,6 +10,7 @@ import org.basex.index.*;
 import org.basex.query.expr.ft.*;
 import org.basex.query.expr.index.*;
 import org.basex.query.value.item.*;
+import org.basex.query.value.seq.*;
 import org.basex.util.*;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.Test;
@@ -475,6 +476,90 @@ public final class IndexOptimizeTest extends SandboxTest {
     execute(new Optimize());
     query("head(db:get('" + NAME + "'))//*[text() = 'X']", "<x>X</x>");
     query("(# db:enforceindex #) { head(db:get('" + NAME + "'))//*[text() = 'X'] }", "<x>X</x>");
+  }
+
+  /** ENFORCEINDEX, full-text match options that conflict with the index. */
+  @Test public void enforceFtOptions() {
+    execute(new CreateDB(NAME, "<x><a>cats</a><a>cat</a><a>BAR</a></x>"));
+    final String query = "(# db:enforceindex #) { db:get('" + NAME + "')//a[text() contains text ";
+    query(query + "'cat'] }", "<a>cat</a>");
+    query(query + "'bar' using case insensitive using no stemming] }", "<a>BAR</a>");
+    error(query + "'cat' using stemming] }", FT_INDEX_X);
+    error(query + "'BAR' using case sensitive] }", FT_INDEX_X);
+    error(query + "'bar' using lowercase] }", FT_INDEX_X);
+    error(query + "'bar' using diacritics sensitive] }", FT_INDEX_X);
+
+    set(MainOptions.STEMMING, true);
+    try {
+      execute(new CreateDB(NAME, "<x><a>cats</a><a>cat</a></x>"));
+      query(query + "'cat' using stemming] }", "<a>cats</a>\n<a>cat</a>");
+      error(query + "'cat' using no stemming] }", FT_INDEX_X);
+    } finally {
+      set(MainOptions.STEMMING, false);
+    }
+  }
+
+  /** Index access: inverted paths that start at or pass through attributes. */
+  @Test public void invertAttributePaths() {
+    execute(new CreateDB(NAME, "<r><x a='1' b='2'><y c='3'>4</y></x><x a='5' b='6'/></r>"));
+    final String root = "db:get('" + NAME + "')";
+    query(root + "//@b[../@a = '1']/data()", 2);
+    query(root + "//x/@b[ancestor::x[@a = '1']]/data()", 2);
+    query(root + "//x/@b[ancestor-or-self::*[@a = '1']]/data()", 2);
+    query(root + "//@b[../y/@c = '3']/data()", 2);
+    query(root + "//@b[../y/text() = '4']/data()", 2);
+    query(root + "//@b[following::y/@c = '3']/data()", 2);
+    query(root + "//@b[../descendant::y/@c = '3']/data()", 2);
+    query(root + "//@b[../../x/@a = '1']/data()", "2\n6");
+    query(root + "//x[@b/../@a = '1']/@b/data()", 2);
+    query(root + "//x[@node()/../@a = '1']/@b/data()", 2);
+    query(root + "//x[@*/self::node()/../@a = '1']/@b/data()", 2);
+    query(root + "//x/@b/self::node()[. = '2']/data()", 2);
+    query(root + "//x/@b/descendant-or-self::node()[. = '2']/data()", 2);
+    // parent steps of attributes are inverted to attribute steps
+    check(root + "//@b[../@a = '1']/data()", 2, exists(ValueAccess.class));
+    check(root + "//y[../@a = '1']/@c/data()", 3, exists(ValueAccess.class));
+  }
+
+  /** Statistics must not be used if only some documents are addressed. */
+  @Test public void documentStatistics() {
+    execute(new CreateDB(NAME));
+    execute(new Add("1.xml", "<x><a>1</a><a>2</a></x>"));
+    execute(new Add("2.xml", "<x><a>100</a><a>200</a></x>"));
+    execute(new Optimize());
+
+    final String all = "db:get('" + NAME + "')", first = "db:get('" + NAME + "', '1.xml')";
+    for(final String root : new String[] { first, "doc('" + NAME + "/1.xml')", all + "[1]" }) {
+      query("sum(" + root + "//a)", 3);
+      query("avg(" + root + "//a)", 1.5);
+      query("max(" + root + "//a)", 2);
+      query("distinct-values(" + root + "//a)", "1\n2");
+    }
+    query("min(db:get('" + NAME + "', '2.xml')//a)", 100);
+    query("count((" + first + ", " + first + ")//a)", 2);
+
+    // all documents: statistics are used
+    check("sum(" + all + "//a)", 303, root(Dbl.class));
+    check("max(" + all + "//a)", 200, root(Dbl.class));
+    check("distinct-values(" + all + "//a)", "1\n2\n100\n200", empty(DISTINCT_VALUES));
+    // no matches in the database: no matches in single documents
+    check(first + "//a[. > 200]", "", root(Empty.class));
+  }
+
+  /** Distinct values, retrieved from the statistics. */
+  @Test public void distinctValuesStatistics() {
+    final String root = "distinct-values(db:get('" + NAME + "')//a";
+    execute(new CreateDB(NAME, "<x><a>b</a><a>a</a><a>b</a></x>"));
+    check(root + ")", "b\na", empty(DISTINCT_VALUES));
+
+    // empty elements have no text nodes
+    execute(new CreateDB(NAME, "<x><a/><a>a</a></x>"));
+    query(root + "/text())", "a");
+    query(root + ") ! `[{ . }]`", "[]\n[a]");
+    // values of different paths
+    execute(new CreateDB(NAME, "<x><a>b</a><y><a>c</a></y><a>a</a></x>"));
+    query(root + ")", "b\nc\na");
+    check("count(" + root + "))", 3, empty(DISTINCT_VALUES));
   }
 
   /** Leaf flags of elements with mixed content, rebuilt by an optimization. */

@@ -314,6 +314,8 @@ public enum QueryError {
 
   /** Error code. */
   FT_OPTIONS(FT, "options", "Wildcards and fuzzy option cannot both be specified."),
+  /** Error code. */
+  FT_INDEX_X(FT, "options", "Match options conflict with the full-text index of database '%'."),
 
   // HTTP Module
 

@@ -159,11 +159,11 @@ public final class Closure extends Single implements Scope, XQFunctionExpr {
       entry.getKey().refineType(bound.seqType(), cc);
     }
 
-    cc.pushScope(vs, anns);
+    pushScope(cc);
     try {
       expr = cc.compileOrError(expr, false);
     } finally {
-      cc.removeScope(this, anns);
+      removeScope(cc);
     }
     expr.markTailCalls(cc);
 
@@ -172,7 +172,7 @@ public final class Closure extends Single implements Scope, XQFunctionExpr {
 
   @Override
   public Expr optimize(final CompileContext cc) {
-    cc.pushScope(vs, anns);
+    pushScope(cc);
     try {
       // inline all values in the closure
       final Iterator<Entry<Var, Expr>> iter = global.entrySet().iterator();
@@ -213,7 +213,7 @@ public final class Closure extends Single implements Scope, XQFunctionExpr {
     } catch(final QueryException ex) {
       expr = FnError.get(ex);
     } finally {
-      cc.removeScope(this, anns);
+      removeScope(cc);
     }
 
     // declared type for instance-of/coercion (item()* if none), body type as refined return type
@@ -266,11 +266,11 @@ public final class Closure extends Single implements Scope, XQFunctionExpr {
     final Closure copy = refine(cc, ft.argTypes);
     for(int a = 0; a < arity; a++) copy.params[a].adoptCheck(ft.argTypes[a]);
     if(declType != null) {
-      cc.pushScope(copy.vs, copy.anns);
+      copy.pushScope(cc);
       try {
-        copy.expr = new TypeCheck(info, copy.expr, declType).optimize(cc);
+        copy.expr = TypeCheck.get(info, copy.expr, declType, null, cc);
       } finally {
-        cc.removeScope(copy, copy.anns);
+        copy.removeScope(cc);
       }
     }
     copy.declType = ft.declType.eq(Types.ITEM_ZM) ? null : ft.declType;
@@ -296,11 +296,14 @@ public final class Closure extends Single implements Scope, XQFunctionExpr {
       if(!param.seqType().eq(before)) {
         final InlineContext ic = new InlineContext(param, VarRef.get(info, param), cc);
         if(ic.inlineable(copy.expr)) {
-          cc.pushScope(copy.vs, copy.anns);
+          copy.pushScope(cc);
           try {
             copy.expr = ic.inline(copy.expr);
+          } catch(final QueryException ex) {
+            // the function may never be called: raise the error at runtime
+            copy.expr = FnError.get(ex);
           } finally {
-            cc.removeScope(copy, copy.anns);
+            copy.removeScope(cc);
           }
         }
       }
@@ -310,15 +313,33 @@ public final class Closure extends Single implements Scope, XQFunctionExpr {
 
   @Override
   public Expr simplifyFunc(final Simplify mode, final CompileContext cc) throws QueryException {
-    cc.pushScope(vs, anns);
+    pushScope(cc);
     try {
       final Expr ex = expr.simplifyFor(mode, cc);
       if(ex == expr) return this;
       expr = ex;
     } finally {
-      cc.removeScope(this, anns);
+      removeScope(cc);
     }
     return optimize(cc);
+  }
+
+  /**
+   * Pushes the variable scope and, unless it is captured, an absent focus to the stack.
+   * @param cc compilation context
+   */
+  private void pushScope(final CompileContext cc) {
+    if(!focus()) cc.pushFocus(null, false);
+    cc.pushScope(vs, anns);
+  }
+
+  /**
+   * Removes the variable scope and the absent focus from the stack.
+   * @param cc compilation context
+   */
+  private void removeScope(final CompileContext cc) {
+    cc.removeScope(this, anns);
+    if(!focus) cc.removeFocus();
   }
 
   @Override
@@ -443,7 +464,7 @@ public final class Closure extends Single implements Scope, XQFunctionExpr {
    * default values depend on the focus.
    * @return result of check
    */
-  private boolean focus() {
+  public boolean focus() {
     // function references: the default values of the called function are only known after parsing
     if(!focus && !compiled) {
       focus = name != null && expr instanceof StaticFuncCall && expr.has(Flag.CTX);

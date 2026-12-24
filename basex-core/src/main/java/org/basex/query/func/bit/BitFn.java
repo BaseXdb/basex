@@ -48,12 +48,13 @@ abstract class BitFn extends StandardFunc {
   }
 
   /**
-   * Checks if an expression yields items of type {@code xs:integer} (no subtypes).
+   * Checks if an expression yields at most one item of type {@code xs:integer} (no subtypes).
    * @param expr expression
    * @return result of check
    */
   static boolean integer(final Expr expr) {
-    return expr.seqType().type == BasicType.INTEGER;
+    final SeqType st = expr.seqType();
+    return st.zeroOrOne() && st.type == BasicType.INTEGER;
   }
 
   /**

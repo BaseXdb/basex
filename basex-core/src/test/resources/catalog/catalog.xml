@@ -9,4 +9,5 @@
   <uri name='http://doc.xml' uri='doc.xml' />
   <uri name='urn:x:module' uri='module.xqm' />
   <rewriteURI uriStartString='CAT1:/' rewritePrefix='./' />
+  <rewriteURI uriStartString='CAT2:/' rewritePrefix='../' />
 </catalog>

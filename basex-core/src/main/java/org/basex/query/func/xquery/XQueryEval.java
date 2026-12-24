@@ -136,6 +136,8 @@ public class XQueryEval extends StandardFunc {
           error == BASEX_OVERFLOW ? XQUERY_UNEXPECTED_X : null);
         // pass on error info of the module which caused the error
         final InputInfo ii = ex.info();
+        // errors of a function may originate from variables of the calling query
+        if(function == null) qe.nested();
         throw qe.info(pass ? ii != null ? ii : new InputInfo(query.path(), 1, 1) : info);
       } catch(final StackOverflowError ex) {
         throw XQUERY_UNEXPECTED_X.get(info, ex);
