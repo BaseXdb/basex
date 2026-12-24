@@ -5,6 +5,7 @@ import static org.basex.query.QueryError.*;
 import org.basex.core.jobs.*;
 import org.basex.io.serial.*;
 import org.basex.query.*;
+import org.basex.query.expr.path.*;
 import org.basex.query.func.fn.PlanFn.*;
 import org.basex.query.util.*;
 import org.basex.query.util.list.*;
@@ -60,13 +61,9 @@ public final class ElementToMap {
   public Item convert(final XNode node, final byte[] root) throws QueryException {
     // a document node is represented by its single element child (may be preceded by comments, PIs)
     XNode elem = node;
-    if(elem.type.instanceOf(NodeType.DOCUMENT)) {
-      for(final GNode child : elem.childIter()) {
-        if(child.kind() == Kind.ELEMENT) {
-          elem = (XNode) child;
-          break;
-        }
-      }
+    if(node.type.instanceOf(NodeType.DOCUMENT)) {
+      elem = (XNode) node.childIter(NodeTest.ELEMENT, false).next();
+      if(elem == null) throw JSON_SERIALIZE_X.get(info, "Document has no root element");
     }
     final Item value = apply(entry(elem), elem);
     if(value.isEmpty()) return value;

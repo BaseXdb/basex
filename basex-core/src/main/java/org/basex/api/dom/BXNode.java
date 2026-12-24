@@ -51,7 +51,7 @@ public abstract class BXNode implements Node {
       case TEXT -> new BXText(xnode);
       case COMMENT -> new BXComm(xnode);
       case PROCESSING_INSTRUCTION -> new BXPI(xnode);
-      case ATTRIBUTE -> new BXAttr(new FAttr(xnode.qname(), xnode.string()));
+      case ATTRIBUTE -> new BXAttr(xnode);
       default -> null;
     } : null;
   }
@@ -97,7 +97,27 @@ public abstract class BXNode implements Node {
 
   @Override
   public final short compareDocumentPosition(final Node node) {
-    return (short) Integer.compare(nd.compare(((BXNode) node).nd), 0);
+    final XNode other = ((BXNode) node).nd;
+    if(nd.is(other)) return 0;
+    final boolean following = nd.compare(other) < 0;
+    final int order = following ? DOCUMENT_POSITION_FOLLOWING : DOCUMENT_POSITION_PRECEDING;
+    return (short) (order | (!nd.root().is(other.root()) ?
+      DOCUMENT_POSITION_DISCONNECTED | DOCUMENT_POSITION_IMPLEMENTATION_SPECIFIC :
+      contains(nd, other) ? DOCUMENT_POSITION_CONTAINED_BY :
+      contains(other, nd) ? DOCUMENT_POSITION_CONTAINS : 0));
+  }
+
+  /**
+   * Checks if a node is an ancestor of another node.
+   * @param node possible ancestor
+   * @param desc possible descendant
+   * @return result of check
+   */
+  private static boolean contains(final XNode node, final XNode desc) {
+    for(XNode n = desc.parent(); n != null; n = n.parent()) {
+      if(n.is(node)) return true;
+    }
+    return false;
   }
 
   @Override
@@ -121,7 +141,7 @@ public abstract class BXNode implements Node {
   }
 
   @Override
-  public final BXNode getLastChild() {
+  public BXNode getLastChild() {
     GNode node = null;
     for(final GNode n : nd.childIter()) node = n;
     return get(node);
@@ -143,7 +163,7 @@ public abstract class BXNode implements Node {
   }
 
   @Override
-  public final BXNode getParentNode() {
+  public BXNode getParentNode() {
     return get(nd.parent());
   }
 

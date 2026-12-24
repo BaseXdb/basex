@@ -8243,6 +8243,9 @@ return
     // numbers: only XML whitespace is trimmed
     query(func.args(" <fn:number>&#x9;1&#xa;</fn:number>"), 1);
     error(func.args(" <fn:number>{ char(11) }1</fn:number>"), INVALID_JSON_X);
+    query(func.args(" <fn:number>-.5</fn:number>"), "-0.5");
+    error(func.args(" <fn:number>.</fn:number>"), INVALID_JSON_X);
+    error(func.args(" <fn:number>+-1</fn:number>"), INVALID_JSON_X);
   }
 
   /** Test method. */

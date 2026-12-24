@@ -43,6 +43,8 @@ public final class JsonNodeSerializer extends JsonSerializer {
   private final boolean atts;
   /** Node output cache. */
   private final ArrayOutput cache = new ArrayOutput();
+  /** Text of the current element. */
+  private final TokenBuilder text = new TokenBuilder();
 
   /** Current name of a pair (can be {@code null}). */
   private byte[] key;
@@ -208,22 +210,17 @@ public final class JsonNodeSerializer extends JsonSerializer {
       out.print('{');
     } else if(eq(type, ARRAY)) {
       out.print('[');
+    } else if(eq(type, NULL)) {
+      out.print(NULL);
     }
   }
 
   @Override
   protected void text(final byte[] value, final FTPos ftp) throws IOException {
     final byte[] type = types.get(level - 1);
-    if(eq(type, STRING)) {
-      string(value);
-    } else if(eq(type, BOOLEAN)) {
-      if(!eq(value, TRUE, FALSE))
-        throw error("Value of <%> is no boolean: \"%\"", opened.get(level - 1), value);
-      out.print(value);
-    } else if(eq(type, NUMBER)) {
-      if(Double.isNaN(toDouble(value)))
-        throw error("Value of <%> is no number: \"%\"", opened.get(level - 1), value);
-      out.print(value);
+    if(eq(type, STRING, BOOLEAN, NUMBER)) {
+      // value is output when the element is closed
+      text.add(value);
     } else if(trim(value).length != 0) {
       throw error("<%> is typed as \"%\" and cannot have a value", opened.get(level - 1), type);
     }
@@ -233,14 +230,7 @@ public final class JsonNodeSerializer extends JsonSerializer {
   protected void finishEmpty() throws IOException {
     finishOpen();
     final byte[] type = types.get(level);
-    if(eq(type, STRING)) {
-      out.print('"');
-      out.print('"');
-    } else if(eq(type, NULL)) {
-      out.print(NULL);
-    } else if(!eq(type, OBJECT, ARRAY)) {
-      throw error("Value expected for type \"%\"", type);
-    }
+    if(eq(type, BOOLEAN, NUMBER)) throw error("Value expected for type \"%\"", type);
     finishClose();
   }
 
@@ -253,6 +243,16 @@ public final class JsonNodeSerializer extends JsonSerializer {
     } else if(eq(type, OBJECT)) {
       indent();
       out.print('}');
+    } else if(eq(type, STRING)) {
+      string(text.next());
+    } else if(eq(type, BOOLEAN)) {
+      final byte[] value = text.next();
+      if(!eq(value, TRUE, FALSE)) throw error("Value of <%> is no boolean: \"%\"", elem, value);
+      out.print(value);
+    } else if(eq(type, NUMBER)) {
+      final byte[] value = text.next(), number = number(value);
+      if(number == null) throw error("Value of <%> is no number: \"%\"", elem, value);
+      out.print(number);
     }
   }
 

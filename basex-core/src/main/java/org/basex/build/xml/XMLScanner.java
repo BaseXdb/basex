@@ -986,9 +986,8 @@ final class XMLScanner extends Job {
    * Applies declared attribute defaults, normalization and ID types. [3.3.2, 3.3.3]
    * @param elem element name
    * @param atts attributes assembled from the start tag
-   * @param stripNS strip namespaces
    */
-  void attributes(final byte[] elem, final Atts atts, final boolean stripNS) {
+  void attributes(final byte[] elem, final Atts atts) {
     final TokenObjectMap<AttDecl> decls = attDecls.get(elem);
     if(decls == null) return;
     // normalize specified values of tokenized-type attributes, assign ID types
@@ -1001,7 +1000,7 @@ final class XMLScanner extends Job {
     for(final byte[] att : decls) {
       final AttDecl decl = decls.get(att);
       if(decl.value != null && !atts.contains(att)) {
-        atts.add(att, decl.value, stripNS).type(atts.size() - 1, decl.type);
+        atts.add(att, decl.value).type(atts.size() - 1, decl.type);
       }
     }
   }

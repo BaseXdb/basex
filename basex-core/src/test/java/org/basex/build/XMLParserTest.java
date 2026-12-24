@@ -310,6 +310,31 @@ public final class XMLParserTest extends SandboxTest {
     query("/a/@* ! name()", "a\na_1\na_2");
   }
 
+  /** STRIPNS option and the xml:space attribute. */
+  @Test public void stripNSSpace() {
+    set(MainOptions.STRIPNS, true);
+    set(MainOptions.STRIPWS, true);
+    for(final boolean b : new boolean[] { false, true }) {
+      set(MainOptions.INTPARSE, b);
+      execute(new CreateDB(NAME, "<x><a> </a><a xml:space='preserve'> </a></x>"));
+      query("x/a ! string-length()", "0\n1");
+      execute(new CreateDB(NAME, "<x><a space='preserve'> </a></x>"));
+      query("x/a ! string-length()", 0);
+    }
+  }
+
+  /** STRIPNS option and declared attributes. */
+  @Test public void stripNSDeclared() {
+    set(MainOptions.STRIPNS, true);
+    set(MainOptions.DTD, true);
+    for(final boolean b : new boolean[] { false, true }) {
+      set(MainOptions.INTPARSE, b);
+      execute(new CreateDB(NAME, "<!DOCTYPE a [<!ATTLIST a p:b CDATA 'x' p:c NMTOKEN #IMPLIED>]>"
+          + "<a p:b='y' p:c=' z ' xmlns:p='p'/>"));
+      query("a/@* ! `{ name() }={ . }`", "b=y\nc=z");
+    }
+  }
+
   /** Characters that are invalid in XML 1.0. */
   @Test public void invalidChars() {
     set(MainOptions.DTD, true);

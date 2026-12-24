@@ -32,15 +32,16 @@ public abstract class BXChar extends BXNode implements CharacterData {
 
   @Override
   public final int getLength() {
-    return nd.string().length;
+    return getNodeValue().length();
   }
 
   @Override
   public final String substringData(final int offset, final int count) {
     final String val = getNodeValue();
-    if(count < 0 || offset < 0 || offset >= val.length()) throw new DOMException(
+    final int length = val.length();
+    if(count < 0 || offset < 0 || offset > length) throw new DOMException(
         DOMException.INDEX_SIZE_ERR, "Invalid size values.");
-    return val.substring(offset, Math.min(val.length(), offset + count));
+    return val.substring(offset, offset + Math.min(length - offset, count));
   }
 
   @Override

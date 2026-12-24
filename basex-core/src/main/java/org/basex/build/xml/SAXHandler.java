@@ -138,11 +138,11 @@ public final class SAXHandler extends DefaultHandler2 {
           case "IDREF", "IDREFS" -> Data.IS_IDREFS;
           default -> 0;
         };
-        atts.add(an, av, stripNS).type(atts.size() - 1, type);
+        atts.add(an, av).type(atts.size() - 1, type);
       }
       final byte[] en = token(name);
       location();
-      builder.openElem(stripNS ? local(en) : en, atts, nsp);
+      builder.openElem(stripNS ? local(en) : en, stripNS ? atts.stripNS() : atts, nsp);
 
       boolean strip = strips.peek();
       if(stripWS) {

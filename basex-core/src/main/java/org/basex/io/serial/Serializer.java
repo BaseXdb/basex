@@ -345,11 +345,11 @@ public abstract class Serializer implements Closeable {
   protected void namespace(final byte[] prefix, final byte[] uri, final boolean standalone)
       throws IOException {
 
-    if(!inScope(prefix, uri)) {
+    if(standalone || !inScope(prefix, uri)) {
       if(canonical && uri.length > 0 && !Uri.get(uri).isAbsolute()) throw SERCANONURI_X.getIO(uri);
       namespaceAttribute(prefix.length == 0 ? XMLNS : concat(XMLNS_COLON, prefix), uri,
           standalone);
-      nspaces.add(prefix, uri);
+      if(!standalone) nspaces.add(prefix, uri);
     }
   }
 

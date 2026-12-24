@@ -174,7 +174,7 @@ public class XMLParser extends SingleParser {
         if(!stripNS) nsp.add(EMPTY, av);
       } else {
         // add attribute
-        atts.add(an, av, stripNS);
+        atts.add(an, av);
       }
 
       if(scanner.type != Type.R_BR && scanner.type != Type.CLOSE_R_BR) {
@@ -183,18 +183,19 @@ public class XMLParser extends SingleParser {
     }
 
     // apply DTD-declared attribute defaults and tokenized-type value normalization
-    scanner.attributes(raw, atts, stripNS);
+    scanner.attributes(raw, atts);
+    final Atts attributes = stripNS ? atts.stripNS() : atts;
 
     // send empty element to builder
     builder.location(line, column);
     if(scanner.type == Type.CLOSE_R_BR) {
-      builder.emptyElem(en, atts, nsp);
+      builder.emptyElem(en, attributes, nsp);
       if(elms.isEmpty()) closed = true;
       return scanner.more();
     }
 
     // send start element
-    builder.openElem(en, atts, nsp);
+    builder.openElem(en, attributes, nsp);
     elms.push(en);
     boolean strip = strips.peek();
     if(stripWS) {

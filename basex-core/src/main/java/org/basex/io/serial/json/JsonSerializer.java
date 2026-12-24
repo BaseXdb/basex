@@ -5,6 +5,7 @@ import static org.basex.util.Token.*;
 
 import java.io.*;
 import java.util.*;
+import java.util.regex.*;
 
 import org.basex.build.json.*;
 import org.basex.io.parse.json.*;
@@ -28,6 +29,12 @@ import org.basex.util.options.*;
 public abstract class JsonSerializer extends StandardSerializer {
   /** QName: fn:null. */
   private static final QNm FN_NULL = new QNm(JsonConstants.NULL, QueryText.FN_URI);
+  /** Valid JSON number. */
+  private static final Pattern VALID_NUMBER =
+      Pattern.compile("-?(0|[1-9]\\d*)(\\.\\d+)?([eE][-+]?\\d+)?");
+  /** Number that can be normalized to a valid JSON number. */
+  private static final Pattern NUMBER_INPUT =
+      Pattern.compile("[-+]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][-+]?\\d+)?");
 
   /** JSON options. */
   final JsonSerialOptions jopts;
@@ -219,6 +226,24 @@ public abstract class JsonSerializer extends StandardSerializer {
     out.print('"');
     expand(string, this::printUnmapped);
     out.print('"');
+  }
+
+  /**
+   * Normalizes a number to the JSON syntax.
+   * @param value value
+   * @return JSON number, or {@code null} if the value is invalid
+   */
+  static byte[] number(final byte[] value) {
+    final byte[] trimmed = trim(value);
+    final String string = Token.string(trimmed);
+    if(VALID_NUMBER.matcher(string).matches()) return trimmed;
+    if(!NUMBER_INPUT.matcher(string).matches()) return null;
+
+    return token(string.
+        replaceAll("^\\+", "").
+        replaceAll("^(-?)0+([\\d])", "$1$2").
+        replaceAll("^(-?)(\\.)", "$10$2").
+        replaceAll("(\\.)([\\D]|$)", "$10$2"));
   }
 
   /**

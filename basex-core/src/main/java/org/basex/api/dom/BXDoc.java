@@ -90,9 +90,7 @@ public final class BXDoc extends BXNode implements Document {
 
   @Override
   public BXElem getDocumentElement() {
-    final GNode elem = nd.childIter(NodeTest.ELEMENT, false).next();
-    if(elem == null) throw Util.notExpected();
-    return new BXElem((XNode) elem);
+    return (BXElem) get(nd.childIter(NodeTest.ELEMENT, false).next());
   }
 
   @Override

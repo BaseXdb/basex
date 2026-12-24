@@ -29,6 +29,8 @@ final class JsonMLConverter extends JsonXmlConverter {
 
   /** States of the open elements. */
   private final IntList states = new IntList();
+  /** Text to be added. */
+  private final TokenBuilder text = new TokenBuilder();
   /** Name of the element to be opened (can be {@code null}). */
   private byte[] name;
   /** Name of the attribute to be added (can be {@code null}). */
@@ -49,6 +51,7 @@ final class JsonMLConverter extends JsonXmlConverter {
   protected void init(final String uri) {
     super.init(uri);
     states.reset();
+    text.reset();
     name = null;
     attribute = null;
     inAtts = false;
@@ -105,7 +108,8 @@ final class JsonMLConverter extends JsonXmlConverter {
   @Override
   void addValue(final byte[] type, final byte[] value) throws QueryException, IOException {
     if(inAtts) {
-      atts.add(attribute, value);
+      // namespace declarations are ignored
+      if(!Token.eq(attribute, Token.XMLNS)) atts.add(attribute, value);
       attribute = null;
     } else if(states.isEmpty()) {
       throw error("Array expected, string found");
@@ -114,8 +118,8 @@ final class JsonMLConverter extends JsonXmlConverter {
       states.pop();
       states.add(NAMED);
     } else {
-      flush();
-      handler.text(value);
+      if(states.peek() != OPENED) flush();
+      text.add(value);
     }
   }
 
@@ -135,7 +139,7 @@ final class JsonMLConverter extends JsonXmlConverter {
   }
 
   /**
-   * Opens the current element if it has not been opened yet.
+   * Opens the current element if it has not been opened yet, and adds the collected text.
    * @throws IOException I/O exception
    */
   private void flush() throws IOException {
@@ -145,6 +149,7 @@ final class JsonMLConverter extends JsonXmlConverter {
       states.pop();
       states.add(OPENED);
     }
+    if(!text.isEmpty()) handler.text(text.next());
   }
 
   /**

@@ -74,20 +74,20 @@ public final class Atts extends ElementList {
   }
 
   /**
-   * Adds the next name/value pair.
-   * @param name name to be added (can be {@code null})
-   * @param value value to be added (can be {@code null})
-   * @param stripNS strip namespaces
-   * @return self reference
+   * Returns a copy without namespace prefixes.
+   * @return copy
    */
-  public Atts add(final byte[] name, final byte[] value, final boolean stripNS) {
-    if(!stripNS) return add(name, value);
-
-    final byte[] local = local(name);
-    byte[] an = local;
-    int c = 0;
-    while(contains(an)) an = concat(local, '_', token(++c));
-    return add(an, value);
+  public Atts stripNS() {
+    final int as = size();
+    final Atts atts = new Atts(as);
+    for(int a = 0; a < as; a++) {
+      final byte[] local = local(name(a));
+      byte[] an = local;
+      int c = 0;
+      while(atts.contains(an)) an = concat(local, '_', token(++c));
+      atts.add(an, value(a)).type(a, type(a));
+    }
+    return atts;
   }
 
   /**

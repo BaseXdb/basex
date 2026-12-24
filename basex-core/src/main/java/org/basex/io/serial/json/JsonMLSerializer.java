@@ -74,8 +74,10 @@ public final class JsonMLSerializer extends JsonSerializer {
 
   @Override
   protected void text(final byte[] value, final FTPos ftp) throws IOException {
-    out.print(',');
-    indent();
+    if(level != 0) {
+      out.print(',');
+      indent();
+    }
     out.print('"');
     printChars(value);
     out.print('"');

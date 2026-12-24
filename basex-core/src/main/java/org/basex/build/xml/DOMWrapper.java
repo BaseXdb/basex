@@ -63,11 +63,11 @@ public final class DOMWrapper extends Parser {
             } else if(startsWith(an, XMLNS_COLON)) {
               if(!stripNS) nsp.add(local(an), av);
             } else {
-              atts.add(an, av, stripNS);
+              atts.add(an, av);
             }
           }
           final byte[] en = token(n.getNodeName());
-          builder.openElem(stripNS ? local(en) : en, atts, nsp);
+          builder.openElem(stripNS ? local(en) : en, stripNS ? atts.stripNS() : atts, nsp);
         } else if(n instanceof Text) {
           builder.text(token(n.getNodeValue()));
         } else if(n instanceof Comment) {

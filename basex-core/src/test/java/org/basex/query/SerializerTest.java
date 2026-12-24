@@ -555,6 +555,12 @@ public final class SerializerTest extends SandboxTest {
     query(option + "[ xs:float('-0')]", "[-0]");
 
     query(option + "{ 1: (), 2: 3, 4: (5, 6) }", "{1:(),2:3,4:(5,6)}");
+
+    // namespace nodes: independent of the namespaces in scope
+    final String xml = "http://www.w3.org/XML/1998/namespace";
+    query(option + "namespace xml { '" + xml + "' }", "xmlns:xml=\"" + xml + '"');
+    query(option + "namespace p { 'u' }, namespace p { 'u' }, <p:a xmlns:p='u'/>",
+        "xmlns:p=\"u\"\nxmlns:p=\"u\"\n<p:a xmlns:p=\"u\"/>");
   }
 
   /** Test: method=basex. */

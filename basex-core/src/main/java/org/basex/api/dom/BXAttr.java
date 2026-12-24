@@ -16,7 +16,7 @@ public final class BXAttr extends BXNode implements Attr {
    * Constructor.
    * @param node node reference
    */
-  BXAttr(final FNode node) {
+  BXAttr(final XNode node) {
     super(node);
   }
 
@@ -58,8 +58,13 @@ public final class BXAttr extends BXNode implements Attr {
   }
 
   @Override
+  public BXNode getParentNode() {
+    return null;
+  }
+
+  @Override
   public BXElem getOwnerElement() {
-    return (BXElem) getParentNode();
+    return (BXElem) get(nd.parent());
   }
 
   @Override
@@ -93,6 +98,11 @@ public final class BXAttr extends BXNode implements Attr {
   }
 
   @Override
+  public BXText getLastChild() {
+    return getFirstChild();
+  }
+
+  @Override
   public BXNList getChildNodes() {
     return new BXNList(new GNodeList().add(text()));
   }
@@ -102,8 +112,6 @@ public final class BXAttr extends BXNode implements Attr {
    * @return text node
    */
   private FNode text() {
-    final FNode txt = new FTxt(nd.string());
-    txt.parent((FNode) nd);
-    return txt;
+    return new FTxt(nd.string(), nd);
   }
 }

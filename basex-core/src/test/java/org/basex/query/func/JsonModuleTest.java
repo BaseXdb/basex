@@ -192,6 +192,15 @@ public final class JsonModuleTest extends SandboxTest {
     parse("[ \"a\", { \"b\": \"c\" } ]", "'format': 'jsonml'", "<a b=\"c\"/>");
     parse("[ \"a\", { \"b\": \"\", \"c\": \"\" } ]", "'format': 'jsonml'", "<a b=\"\" c=\"\"/>");
 
+    // adjacent strings are merged to a single text node
+    query("json:parse('[ \"a\", \"b\", \"c\", [ \"d\", \"e\" ], \"f\", \"\", \"g\" ]', " +
+        "{ 'format': 'jsonml' })//text()/string()", "bc\ne\nfg");
+
+    // namespace declarations are ignored
+    query("json:parse('[ \"a\", { \"xmlns\": \"u\", \"b\": \"c\" } ]', " +
+        "{ 'format': 'jsonml' })/a/@*/name()", "b");
+    // attributes after text
+    parseError("[ \"a\", \"b\", { \"c\": \"\" } ]", "'format': 'jsonml'");
     // duplicate attribute
     parseError("[ \"a\", { \"b\": \"\", \"b\": \"\" } ]", "'format': 'jsonml'");
   }
@@ -340,6 +349,7 @@ public final class JsonModuleTest extends SandboxTest {
         JSON_SERIALIZE_X);
     error(func.args(" <a/>", " { " + opt + ", 'mapping': { 'root': 'json' } }"),
         JSON_SERIALIZE_X);
+    error(func.args(" document { 'x' }", " { " + opt + " }"), JSON_SERIALIZE_X);
 
     // round trip
     final String json = "{\"a\":[1,2],\"b\":\"x\"}";
@@ -374,6 +384,31 @@ public final class JsonModuleTest extends SandboxTest {
     serial("<json type='object'><city>Kraków</city></json>", "", "{\"city\":\"Kraków\"}");
     serial("<Kraków a='Kraków'>Kraków</Kraków>", "'format': 'jsonml'",
         "[\"Kraków\", {\"a\":\"Kraków\"},\"Kraków\"]");
+    serial("text { 'x' }", "'format': 'jsonml'", "\"x\"");
+
+    // numbers are normalized
+    query("for $n in ('+1', '-01', '00', '.5', '-.5', '1.', '1.e5', ' 1 ', '1E+5') return " +
+        _JSON_SERIALIZE.args(" <json type='number'>{ $n }</json>"),
+        "1\n-1\n0\n0.5\n-0.5\n1.0\n1.0e5\n1\n1E+5");
+    serial("<json type='number'>1<!--c-->.5</json>", "", "1.5");
+    serial("<json type='object'><pair name='a' type='number'>+1</pair></json>",
+        "'format': 'attributes'", "{\"a\":1}");
+    for(final String number : new String[] { "-+1", "+-1", ".", "-.", ".e5", "1e", "1.5." }) {
+      serialError("<json type='number'>" + number + "</json>", "");
+    }
+    serialError("<json type='number'>INF</json>", "");
+    serialError("<json type='number'><!--c--></json>", "");
+
+    // booleans
+    serial("<json type='boolean'>tr<!--c-->ue</json>", "", true);
+    serialError("<json type='boolean'>true<!--c-->true</json>", "");
+    serialError("<json type='boolean'><!--c--></json>", "");
+
+    // text nodes separated by comments or processing instructions
+    serial("<json>x<!--c-->y</json>", "", "\"xy\"");
+    serial("<json type='object'><a>x<?p?>y</a></json>", "", "{\"a\":\"xy\"}");
+    serial("<json type='array'><_><!--c--></_><_ type='null'><!--c--></_></json>", "",
+        "[\"\",null]");
 
     serialError("<json type='o'/>", ""); // invalid type
     serialError("<json type='array'><_ type='number'/></json>", ""); // value needed
