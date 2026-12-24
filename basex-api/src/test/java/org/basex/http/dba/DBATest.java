@@ -5,17 +5,20 @@ import static org.junit.jupiter.api.Assertions.*;
 import java.io.*;
 import java.net.http.*;
 import java.nio.charset.*;
+import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.regex.*;
 
 import org.basex.core.cmd.XQuery;
+import org.basex.core.StaticOptions;
 import org.basex.core.jobs.*;
 import org.basex.http.*;
 import org.basex.http.ws.WsPool;
 import org.basex.io.*;
 import org.basex.util.Performance;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * Tests for the DBA: deploys the application into the sandbox webapp, holds a login session, and
@@ -1303,6 +1306,136 @@ public final class DBATest extends WebappTest {
       send(409, "POST", path + "false", "2", "text/plain");
       send(200, "POST", path + "true", "3", "text/plain");
     }
+
+    /**
+     * Location hints are resolved against the document, or against its declared base URI.
+     * @param temp temporary directory
+     * @throws Exception exception
+     */
+    @Test public void moduleByHint(@TempDir final Path temp) throws Exception {
+      final Path app = Files.createDirectories(temp.resolve("app dir"));
+      final Path lib = Files.createDirectories(temp.resolve("lib"));
+      // the suffix of a module that is named by a hint is not restricted
+      Files.writeString(lib.resolve("m.module"), "module namespace m = 'm';");
+      final String dir = enc(app.toString() + File.separator);
+
+      // a relative hint, which leads out of the directory of the document
+      final String found = module("dir=" + dir + "&hint=" + enc("../lib/m.module"));
+      assertTrue(found.contains("\"name\":\"m.module\""), found);
+      assertTrue(found.contains("module namespace m = 'm';"), found);
+      // a declared base URI counts up to its last slash
+      for(final String base : new String[] { "../lib/", "../lib/other.xq" }) {
+        assertEquals(found, module("dir=" + dir + "&base=" + enc(base) +
+            "&hint=m.module"), base);
+      }
+      // without a trailing slash, a dot step names a directory, but the name of one does not
+      final String sub = Files.createDirectories(app.resolve("sub")) + File.separator;
+      for(final String[] test : new String[][] {
+          { dir, ".." }, { enc(sub), "../.." }, { dir, "../lib" } }) {
+        assertEquals(found, module("dir=" + test[0] + "&base=" + enc(test[1]) +
+            "&hint=" + enc("lib/m.module")), test[1]);
+      }
+      // an absolute hint does not depend on the base URI, even if that is no file
+      for(final String hint : new String[] { lib.resolve("m.module").toUri().toString(),
+          lib.resolve("m.module").toString() }) {
+        assertEquals(found, module("dir=" + dir + "&base=" +
+            enc("http://example.org/") + "&hint=" + enc(hint)), hint);
+      }
+
+      // nothing is found: missing files, directories, and web addresses
+      for(final String hint : new String[] { "missing.xqm", "../lib", "http://localhost:1/m.xqm" }) {
+        noModule("dir=" + dir + "&hint=" + enc(hint));
+      }
+    }
+
+    /**
+     * Modules without location hint are taken from the repository, and from nowhere else.
+     * @throws Exception exception
+     */
+    @Test public void moduleInRepository() throws Exception {
+      final Path repo = Path.of(context.soptions.get(StaticOptions.REPOPATH));
+      final Path file = repo.resolve("dba/junit/repo.xqm");
+      Files.createDirectories(file.getParent());
+      Files.writeString(file, "module namespace r = 'http://dba/junit/repo';");
+      try {
+        final String found = module("path=" + enc("dba/junit/repo"));
+        assertTrue(found.contains("\"name\":\"repo.xqm\""), found);
+        noModule("path=dba/junit/none");
+        send(400, "POST", "editor-module?path=" + enc("../outside"), "", "text/plain");
+      } finally {
+        Files.delete(file);
+      }
+    }
+
+    /**
+     * A hint may have surrounding whitespace, which is no part of the URI.
+     * @param temp temporary directory
+     * @throws Exception exception
+     */
+    @Test public void moduleByPaddedHint(@TempDir final Path temp) throws Exception {
+      Files.writeString(temp.resolve("m.xqm"), "module namespace m = 'm';");
+      final String found = module("dir=" + enc(temp.toString() + File.separator) +
+          "&hint=" + enc(" m.xqm ") + "&base=" + enc(" "));
+      assertTrue(found.contains("\"name\":\"m.xqm\""), found);
+    }
+
+    /**
+     * The content of a module is not sent again while the file stays the same.
+     * @param temp temporary directory
+     * @throws Exception exception
+     */
+    @Test public void moduleUnchanged(@TempDir final Path temp) throws Exception {
+      final Path file = temp.resolve("m.xqm");
+      Files.writeString(file, "module namespace m = 'm';");
+      final String params = "dir=" + enc(temp.toString() + File.separator) + "&hint=m.xqm";
+      final String found = module(params);
+      final Matcher stamp = Pattern.compile("\"stamp\":\"(.*?)\"").matcher(found);
+      assertTrue(stamp.find(), found);
+      // the value as a JSON parser would read it
+      final String known = "&stamp=" + enc(stamp.group(1).replace("\\/", "/").replace("\\\\", "\\"));
+      final String same = module(params + known);
+      assertTrue(same.contains("\"name\":\"m.xqm\"") && !same.contains("\"content\""), same);
+      Files.writeString(file, "module namespace m = 'm'; (: changed :)");
+      assertTrue(module(params + known).contains("(: changed :)"));
+    }
+
+    /**
+     * No module is returned from another host, nor one that is too long or no valid text.
+     * @param temp temporary directory
+     * @throws Exception exception
+     */
+    @Test public void moduleNotRead(@TempDir final Path temp) throws Exception {
+      final String dir = "dir=" + enc(temp.toString() + File.separator);
+      for(final String hint : new String[] { "//localhost/share/m.xqm", "\\\\localhost\\share\\m.xqm",
+          "file://localhost/share/m.xqm", "file:////localhost/share/m.xqm",
+          "file:/%2Flocalhost/share/m.xqm", "file:///%5C%5Clocalhost/share/m.xqm" }) {
+        noModule(dir + "&hint=" + enc(hint));
+        noModule(dir + "&hint=m.xqm&base=" + enc(hint));
+      }
+      Files.writeString(temp.resolve("big.xqm"), "module namespace m = 'm';" + " ".repeat(1_000_000));
+      noModule(dir + "&hint=big.xqm");
+      Files.write(temp.resolve("bad.xqm"), new byte[] { 'm', 0, 1 });
+      noModule(dir + "&hint=bad.xqm");
+    }
+
+    /**
+     * Checks that no module is returned.
+     * @param params query parameters
+     * @throws IOException I/O exception
+     */
+    private static void noModule(final String params) throws IOException {
+      assertEquals("{}", module(params).replaceAll("\\s", ""), params);
+    }
+
+    /**
+     * Requests an imported module.
+     * @param params query parameters
+     * @return response
+     * @throws IOException I/O exception
+     */
+    private static String module(final String params) throws IOException {
+      return post("editor-module?" + params, "");
+    }
   }
 
   /**
@@ -1479,6 +1612,34 @@ public final class DBATest extends WebappTest {
      */
     @BeforeEach public void open() throws Exception {
       connect("/workspace");
+    }
+
+    /**
+     * The state of the listed files, by which the client notices changes, tells empty directories
+     * apart: the imports of an unnamed query lead elsewhere after switching between them.
+     * @param temp temporary directory
+     * @throws Exception exception
+     */
+    @Test public void stampOfEmptyDirectory(@TempDir final Path temp) throws Exception {
+      final Path first = Files.createDirectory(temp.resolve("first"));
+      final String stamp = stamp(first);
+      assertNotEquals(stamp, stamp(Files.createDirectory(temp.resolve("second"))));
+      assertEquals(stamp, stamp(first));
+    }
+
+    /**
+     * Requests the file panel of a directory and returns the state of its files.
+     * @param dir directory
+     * @return state
+     * @throws Exception exception
+     */
+    private static String stamp(final Path dir) throws Exception {
+      sendMessage("{ \"type\": \"files\", \"sort\": \"\", \"dir\": \"" +
+          dir.toString().replace("\\", "\\\\") + "\" }");
+      final String message = pollMessage();
+      final Matcher matcher = Pattern.compile("data-stamp=\\\\\"(\\w+)").matcher(message);
+      assertTrue(matcher.find(), message);
+      return matcher.group(1);
     }
 
     /**

@@ -131,6 +131,19 @@ declare %private function config:invalid(
 };
 
 (:~
+ : Resolves a directory supplied by the client, without accessing its contents.
+ : @param  $dir  directory (empty: use the default)
+ : @return directory, in native notation
+ :)
+declare function config:resolve-dir(
+  $dir  as xs:string?
+) as xs:string {
+  (: the client remembers the directory and supplies it with every request; a relative step
+     ('sub', '..') is appended to the path it sends :)
+  file:path-to-native(file:resolve-path(($dir[.] otherwise $config:DBA-DIR) || '/'))
+};
+
+(:~
  : Resolves the directory of the file panel.
  : @param  $dir  directory supplied by the client (empty: use the default)
  : @return existing directory, in native notation
@@ -138,9 +151,7 @@ declare %private function config:invalid(
 declare function config:files-dir(
   $dir  as xs:string?
 ) as xs:string {
-  (: the client remembers the directory and supplies it with every request; a relative step
-     ('sub', '..') is appended to the path it sends :)
-  let $path := file:path-to-native(file:resolve-path(($dir[.] otherwise $config:DBA-DIR) || '/'))
+  let $path := config:resolve-dir($dir)
   (: ensure that the directory can be accessed :)
   return (void(file:list($path)), $path)
 };

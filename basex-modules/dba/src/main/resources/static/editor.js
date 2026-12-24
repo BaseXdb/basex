@@ -6,6 +6,9 @@ let _editor_changed;
 let _editor_run;
 /** Called when the 'Indent' preference changes; a page registers its own. */
 let _indent_changed;
+/** Reads and opens the modules that the editor of record imports ({ load, open }); a page
+    registers its own. Without it, an editor knows its own document only. */
+let _editor_modules;
 
 /** All editors, by the id of the text area each of them replaced. The editor of record is
     among them; the others are only edited and submitted with their form. */
@@ -118,6 +121,7 @@ function loadCodeMirror(language, edit, resize) {
           readOnly,
           // Lezer-driven syntax-error gutter, only for the XQuery editor
           parseErrors: language === "xquery",
+          modules: _editor_modules,
           extraKeys: [
             { key: "Ctrl-Enter", run: () => (_editor_run?.(), true) },
             { key: "Cmd-Enter",  run: () => (_editor_run?.(), true) }

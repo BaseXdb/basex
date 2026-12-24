@@ -13,8 +13,11 @@ declare variable $utils:JOB := 'dba-job';
 (:~ Request parameters that state what a page shows; see utils:dispatch. :)
 declare %private variable $utils:SELECTION := ('name', 'path', 'resource', 'dir');
 
-(:~ Regular expression for XQuery files; matches the suffixes of IO.XQSUFFIXES. :)
-declare variable $utils:XQUERY-REGEX := '\.(xq|xqm|xqy|xql|xqu|xquery|xpath)$';
+(:~ Suffixes of XQuery files, in the order of IO.XQSUFFIXES. :)
+declare variable $utils:XQUERY-SUFFIXES := ('xq', 'xqm', 'xqy', 'xql', 'xqu', 'xquery', 'xpath');
+
+(:~ Regular expression for XQuery files. :)
+declare variable $utils:XQUERY-REGEX := `\.({ string-join($utils:XQUERY-SUFFIXES, '|') })$`;
 
 (:~ Regular expression for the file names of backups. :)
 declare variable $utils:BACKUP-ZIP-REGEX := '^(.*)-(\d{4}-\d\d-\d\d)-(\d\d)-(\d\d)-(\d\d)\.zip$';
