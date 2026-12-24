@@ -3,6 +3,7 @@ package org.basex.query.func;
 import static org.basex.query.QueryError.*;
 
 import org.basex.*;
+import org.basex.io.*;
 import org.basex.util.*;
 import org.junit.jupiter.api.*;
 
@@ -120,6 +121,23 @@ public final class JavaFunctionTest extends SandboxTest {
         "qm:functionNS()", "http://www.w3.org/2005/xpath-functions");
     query("import module namespace qm = 'java:org.basex.query.func.QueryModuleTest';" +
         "qm:faculty(1 to 5)", "120");
+  }
+
+  /** Tests the context of module functions that are called in parallel. */
+  @Test public void moduleContext() {
+    final String imprt = "import module namespace qm = " +
+        "'java:org.basex.query.func.QueryModuleTest';\n";
+    final IOFile lib = new IOFile(sandbox(), "lib.xqm");
+    write(lib, "module namespace lib = 'LIB';\n" +
+        "declare default function namespace 'LIB';\n" + imprt +
+        "declare function lib:ns() { qm:functionNS() };");
+
+    query("declare default function namespace 'MAIN';\n" + imprt +
+        "import module namespace lib = 'LIB' at '" + lib.path() + "';\n" +
+        "xquery:fork-join((\n" +
+        "  fn() { fn:distinct-values((1 to 1000000) ! qm:functionNS()) },\n" +
+        "  fn() { fn:distinct-values((1 to 1000000) ! lib:ns()) }\n" +
+        "))", "MAIN\nLIB");
   }
 
   /** Expression argument. */

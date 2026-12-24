@@ -48,7 +48,7 @@ public class ModuleDemo extends QueryModule {
   public Value sequence() {
     FBuilder elem1 = FElem.build(new QNm("root1"));
     FBuilder elem2 = FElem.build(new QNm("root2"));
-    ValueBuilder vb = new ValueBuilder(queryContext);
+    ValueBuilder vb = new ValueBuilder(queryContext());
     vb.add(elem1.finish());
     vb.add(elem2.finish());
     return vb.value();
@@ -60,7 +60,7 @@ public class ModuleDemo extends QueryModule {
    * @return resulting value
    */
   public Value value(final Value value) {
-    ValueBuilder vb = new ValueBuilder(queryContext);
+    ValueBuilder vb = new ValueBuilder(queryContext());
     for(final Item item : value) {
       if(item instanceof AStr) {
         vb.add(item);
@@ -77,7 +77,7 @@ public class ModuleDemo extends QueryModule {
    * @return resulting value
    */
   public Value dbnodes(final Value value) {
-    ValueBuilder vb = new ValueBuilder(queryContext);
+    ValueBuilder vb = new ValueBuilder(queryContext());
     for(final Item item : value) {
       if(item instanceof final DBNode node) {
         vb.add(Itr.get(node.data().id(node.pre())));

@@ -581,6 +581,6 @@ public class Geo extends QueryModule {
       throws QueryException {
     final GeoFn fn = newFn.get();
     fn.exprs = exprs;
-    return fn.item(queryContext, null);
+    return fn.item(queryContext(), null);
   }
 }

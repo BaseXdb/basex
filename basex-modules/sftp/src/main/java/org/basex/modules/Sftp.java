@@ -116,7 +116,7 @@ public final class Sftp extends QueryModule {
       throw error("options", "Passphrase requires IdentityFile.");
     }
     if(proxyHost == null) {
-      final StaticOptions soptions = queryContext.context.soptions;
+      final StaticOptions soptions = queryContext().context.soptions;
       proxyHost = soptions.get(StaticOptions.PROXYHOST);
       if(proxyPort == 0) proxyPort = soptions.get(StaticOptions.PROXYPORT);
     }
@@ -141,7 +141,7 @@ public final class Sftp extends QueryModule {
     } catch(final JSchException ex) {
       if(session != null) sessions().remove(session);
       // report a stopped query as such, not as a connection error
-      queryContext.checkStop();
+      queryContext().checkStop();
       throw error(ex);
     }
   }
@@ -199,7 +199,7 @@ public final class Sftp extends QueryModule {
    * @return sessions
    */
   private SftpSessions sessions() {
-    return queryContext.resources.index(SftpSessions.class);
+    return queryContext().resources.index(SftpSessions.class);
   }
 
   /**
@@ -210,7 +210,7 @@ public final class Sftp extends QueryModule {
    * @throws QueryException query exception
    */
   public Value list(final ChannelSftp sftp, final Str path) throws QueryException {
-    final ValueBuilder vb = new ValueBuilder(queryContext);
+    final ValueBuilder vb = new ValueBuilder(queryContext());
     run(() -> {
       for(final LsEntry entry : ls(sftp, path.toJava())) vb.add(Str.get(entry.getFilename()));
     });
@@ -257,7 +257,7 @@ public final class Sftp extends QueryModule {
    * @throws QueryException query exception
    */
   public Value entries(final ChannelSftp sftp, final Str path) throws QueryException {
-    final ValueBuilder vb = new ValueBuilder(queryContext);
+    final ValueBuilder vb = new ValueBuilder(queryContext());
     run(() -> {
       final String dir = path.toJava();
       final String prefix = dir.isEmpty() || dir.endsWith("/") ? dir : dir + '/';
@@ -399,7 +399,7 @@ public final class Sftp extends QueryModule {
   public DBNode getXml(final ChannelSftp sftp, final Str path) throws QueryException {
     final IOContent io = new IOContent(get(sftp, path), path.toJava());
     try {
-      return new DBNode(Parser.xmlParser(io, queryContext.options()));
+      return new DBNode(Parser.xmlParser(io, queryContext().options()));
     } catch(final IOException ex) {
       throw error("parse", Util.message(ex));
     }

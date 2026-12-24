@@ -2,6 +2,7 @@ package org.basex.query;
 
 import java.lang.annotation.*;
 
+import org.basex.query.func.java.*;
 import org.basex.query.iter.*;
 
 /**
@@ -9,8 +10,8 @@ import org.basex.query.iter.*;
  * as well as Java instances, which will be treated as modules. Any class with a public,
  * empty constructor can be imported as module.</p>
  *
- * <p>If a class extends the {@link QueryModule} class, it inherits the {@link #queryContext}
- * and {@link #staticContext} variables, which provide access to all properties of the
+ * <p>If a class extends the {@link QueryModule} class, it inherits the {@link #queryContext()}
+ * and {@link #staticContext()} methods, which provide access to all properties of the
  * current query. E.g., they provide access to the current {@link QueryContext#next(Iter)
  * context value} or the {@link StaticContext#ns declared namespaces} of a query.</p>
  *
@@ -112,8 +113,32 @@ public abstract class QueryModule {
     String value();
   }
 
-  /** Global query context. */
+  /**
+   * Global query context.
+   * @deprecated not thread-safe, replaced by {@link #queryContext()}
+   */
+  @Deprecated
   public QueryContext queryContext;
-  /** Static context. */
+  /**
+   * Static context.
+   * @deprecated not thread-safe, replaced by {@link #staticContext()}
+   */
+  @Deprecated
   public StaticContext staticContext;
+
+  /**
+   * Returns the query context of the current call.
+   * @return query context
+   */
+  protected final QueryContext queryContext() {
+    return JavaCall.context().qc();
+  }
+
+  /**
+   * Returns the static context of the current call.
+   * @return static context
+   */
+  protected final StaticContext staticContext() {
+    return JavaCall.context().sc();
+  }
 }

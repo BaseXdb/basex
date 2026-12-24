@@ -53,7 +53,8 @@ public final class QueryModuleTest extends QueryModule {
    */
   @Requires(Permission.NONE)
   public Str functionNS() {
-    return Str.get(staticContext.funcNS == null ? QueryText.FN_URI : staticContext.funcNS);
+    final byte[] ns = staticContext().funcNS;
+    return Str.get(ns == null ? QueryText.FN_URI : ns);
   }
 
   /**
@@ -82,7 +83,7 @@ public final class QueryModuleTest extends QueryModule {
    * @throws QueryException query exception
    */
   public Itr faculty(final Expr expr) throws QueryException {
-    final Iter iter = expr.iter(queryContext);
+    final Iter iter = expr.iter(queryContext());
     long c = 1;
     for(Item item; (item = iter.next()) != null;) {
       c *= item.itr(null);

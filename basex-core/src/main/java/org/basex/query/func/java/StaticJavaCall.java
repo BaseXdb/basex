@@ -61,12 +61,8 @@ public final class StaticJavaCall extends JavaCall {
     final JavaCandidate jc = signature.candidate(values, null);
     if(jc == null) throw JAVAARGS_X_X_X.get(info, name(), paramTypes(method), argTypes(values));
 
-    // assign query context if module is inheriting the {@link QueryModule} interface
     final Object instance = qc.resources.modules().module(module, info);
-    if(instance instanceof final QueryModule qm) {
-      qm.staticContext = sc();
-      qm.queryContext = qc;
-    }
+    assign(instance, qc);
 
     // invoke found method
     try {

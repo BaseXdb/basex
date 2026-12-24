@@ -61,7 +61,7 @@ public final class Mail extends QueryModule {
    */
   public void send(final XQMap map) throws QueryException {
     final MailOptions mail = new MailOptions();
-    mail.assign(map, queryContext, null);
+    mail.assign(map, queryContext(), null);
 
     final String host = mail.get(HOST), user = mail.get(USER), password = mail.get(PASSWORD);
     final String from = mail.get(FROM);
@@ -191,7 +191,7 @@ public final class Mail extends QueryModule {
     final MimeBodyPart part = new MimeBodyPart();
     if(item instanceof final XQMap map) {
       final AttachmentOptions options = new AttachmentOptions();
-      options.assign(map, queryContext, null);
+      options.assign(map, queryContext(), null);
       final String name = options.get(AttachmentOptions.NAME);
       final Value content = options.get(AttachmentOptions.CONTENT);
       if(name == null || content.isEmpty()) {

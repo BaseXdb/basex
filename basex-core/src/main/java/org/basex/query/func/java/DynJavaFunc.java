@@ -123,13 +123,9 @@ final class DynJavaFunc extends DynJavaCall {
     final Object receiver = instances ? receiver(values) : null;
     final JavaCandidate jc = candidate(values, methods, receiver != null);
 
-    // assign query context if module is inheriting the {@link QueryModule} interface
     final Method method = (Method) jc.signature().executable;
     final Object instance = jc.signature().stat ? null : receiver;
-    if(instance instanceof final QueryModule qm) {
-      qm.staticContext = sc();
-      qm.queryContext = qc;
-    }
+    assign(instance, qc);
 
     // invoke found method
     try {

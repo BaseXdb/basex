@@ -44,6 +44,16 @@ import org.w3c.dom.Text;
  * @author Christian Gruen
  */
 public abstract class JavaCall extends Arr {
+  /**
+   * Context of a Java call.
+   * @param qc query context
+   * @param sc static context
+   */
+  public record CallContext(QueryContext qc, StaticContext sc) { }
+
+  /** Context of the call that is evaluated by the current thread. */
+  private static final ThreadLocal<CallContext> CONTEXT = new ThreadLocal<>();
+
   /** Updating flag. */
   public final boolean updating;
   /** Permission. */
@@ -67,7 +77,15 @@ public abstract class JavaCall extends Arr {
     // check permission
     checkPerm(qc, perm);
 
-    final Value value = eval(qc, qc.options().get(MainOptions.WRAPJAVA));
+    // calls can be nested: restore context of enclosing call
+    final CallContext context = CONTEXT.get();
+    final Value value;
+    CONTEXT.set(new CallContext(qc, sc()));
+    try {
+      value = eval(qc, qc.options().get(MainOptions.WRAPJAVA));
+    } finally {
+      CONTEXT.set(context);
+    }
     if(!updating) return value;
 
     // updating function: cache output
@@ -107,6 +125,27 @@ public abstract class JavaCall extends Arr {
     final ValueList list = new ValueList(exprs.length);
     for(final Expr expr : exprs) list.add(expr.value(qc));
     return list.finish();
+  }
+
+  /**
+   * Returns the context of the call that is evaluated by the current thread.
+   * @return context (can be {@code null})
+   */
+  public static CallContext context() {
+    return CONTEXT.get();
+  }
+
+  /**
+   * Assigns the contexts to the fields of a query module.
+   * @param instance class instance (can be {@code null})
+   * @param qc query context
+   */
+  @SuppressWarnings("deprecation")
+  final void assign(final Object instance, final QueryContext qc) {
+    if(instance instanceof final QueryModule qm) {
+      qm.staticContext = sc();
+      qm.queryContext = qc;
+    }
   }
 
   /**
