@@ -1560,7 +1560,7 @@ public class TextPanel extends BaseXPanel {
    * @param name local name of the function or variable (variables are prefixed with a dollar sign)
    */
   public final void gotoDeclaration(final String name) {
-    final Declaration declaration = rend.syntax().declaration(editor.text(), name, true);
+    final Declaration declaration = rend.syntax().declaration(editor.text(), name);
     if(declaration == null) return;
     setCaret(declaration.pos());
     gui.editor.posCode.invokeLater();

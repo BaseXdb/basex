@@ -162,7 +162,7 @@ public final class SyntaxXML extends SyntaxMarkup {
     for(int p = 0, tl = text.length; p < tl;) {
       final int cl = cl(text, p);
       color(text, p, p + cl);
-      openElements(stack, text, p, element);
+      openElements(stack, text, p);
       if(p < pos) open = stack.isEmpty() ? null : stack.peek();
       p += cl;
     }
@@ -179,6 +179,18 @@ public final class SyntaxXML extends SyntaxMarkup {
     attributes = null;
     element = null;
     return single(list);
+  }
+
+  /**
+   * Updates the names of the open elements after the character at the specified position.
+   * @param stack names of the open elements
+   * @param text text
+   * @param pos position
+   */
+  private void openElements(final TokenList stack, final byte[] text, final int pos) {
+    // the name of a start tag is pushed when the element is opened, and popped by its end tag
+    if(elementOpen(text, pos)) stack.add(element);
+    else if(modeBefore() == ETAG && modeAfter() != ETAG && !stack.isEmpty()) stack.pop();
   }
 
   @Override

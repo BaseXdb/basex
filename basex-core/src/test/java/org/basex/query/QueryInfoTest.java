@@ -206,6 +206,27 @@ public final class QueryInfoTest extends SandboxTest {
     assertFalse(info.contains("true() or true()"), info);
   }
 
+  /** Comments are removed from the query, but not from strings and constructors. */
+  @Test public void comments() {
+    for(final String query : new String[] { "\"(: a :)\", 1", "'x (: y'", "`(: { 1 } :)`",
+        "``[(: `{ 1 }`]``", "<a b=\"(: { 1 } :)\" c='d'>(: x :)</a>", "<!--(: x :)-->",
+        "<?a (: x :)?>", "<a><![CDATA[(:]]></a>", "(# a:b (: x :) #) { 1 }", "Q{(:}a" }) {
+      assertEquals(query, QueryInfo.removeComments(query, Integer.MAX_VALUE));
+    }
+    final String[][] queries = {
+      { "(: a :) 1(: b (: c :) :)+\n 2 (: d :)", "1 + 2" },
+      { "<a>{ (: x :) '(:' }</a>", "<a>{ '(:' }</a>" },
+      { "1 + (: a :)", "1 +" }, { "1 (: a", "1" }, { "(: a :)", "" }, { "", "" },
+      { "module namespace a = '(:'; (: a :) declare variable $a:a := 1;",
+        "module namespace a = '(:'; declare variable $a:a := 1;" }
+    };
+    for(final String[] query : queries) {
+      assertEquals(query[1], QueryInfo.removeComments(query[0], Integer.MAX_VALUE));
+    }
+    assertEquals("1 + 2", QueryInfo.removeComments("1 + 2", 5));
+    assertEquals("1 +" + DOTS, QueryInfo.removeComments("1 + 2", 3));
+  }
+
   /** The query plan is only included if it was requested. */
   @Test public void plan() {
     final XQuery query = new XQuery("1");

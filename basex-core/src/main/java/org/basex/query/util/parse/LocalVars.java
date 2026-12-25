@@ -18,17 +18,21 @@ import org.basex.util.*;
 public final class LocalVars {
   /** Stack of variable contexts. */
   private final ArrayList<VarContext> vars = new ArrayList<>();
-  /** Query parser. */
-  private final QueryParser parser;
+  /** Query context. */
+  private final QueryContext qc;
+  /** Static context. */
+  private final StaticContext sc;
   /** Names of undeclared static variables for which the local names have been recorded. */
   private final QNmSet recorded = new QNmSet();
 
   /**
    * Constructor.
-   * @param parser query parser
+   * @param qc query context
+   * @param sc static context
    */
-  public LocalVars(final QueryParser parser) {
-    this.parser = parser;
+  public LocalVars(final QueryContext qc, final StaticContext sc) {
+    this.qc = qc;
+    this.sc = sc;
   }
 
   /**
@@ -72,7 +76,7 @@ public final class LocalVars {
     final int ls = vars.size();
     while(++l < ls) {
       final VarContext vctx = vars.get(l);
-      final Var local = new Var(var.name, var.seqType(), parser.qc, info);
+      final Var local = new Var(var.name, var.seqType(), qc, info);
       vctx.add(local);
       vctx.bindings.put(local, new VarRef(info, var));
       var = local;
@@ -93,8 +97,8 @@ public final class LocalVars {
     final VarRef ref = resolveLocal(name, info);
     if(ref != null) return ref;
     // take the in-scope snapshot only for the first reference to an undeclared static variable
-    final Variables vr = parser.qc.vars;
-    return vr.newRef(name, info, parser.sc.imports,
+    final Variables vr = qc.vars;
+    return vr.newRef(name, info, sc.imports,
         vr.declared(name) || !recorded.add(name) ? null : inScopeNames());
   }
 

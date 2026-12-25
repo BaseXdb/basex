@@ -33,7 +33,7 @@ public final class AnnotationsTest extends SandboxTest {
     // numeric annotation values
     query("declare %local:x(.1) variable $a := 1; $a", 1);
     query("declare %local:x(1.) variable $a := 1; $a", 1);
-    error("declare %local:x(.) variable $a := 1; $a", NUMBER_X);
+    error("declare %local:x(.) variable $a := 1; $a", ANNVALUE_X);
   }
 
   /** Empty argument list is equivalent to no argument list. */
@@ -56,7 +56,12 @@ public final class AnnotationsTest extends SandboxTest {
     error("declare %pfff:public variable $x := 1; $x", NOURI_X);
     error("declare %public %public variable $x := 1; $x", DUPLVARVIS);
     error("declare %public %private variable $x := 1; $x", DUPLVARVIS);
-    error("declare %updating variable $x := 1; $x", UPDATINGVAR);
+    for(final String updating : new String[] { "updating", "%updating" }) {
+      error("declare " + updating + " variable $x := 1; $x", UPDATINGVAR);
+      error("declare " + updating + " type local:t as xs:integer; 1", UPDATINGTYPE);
+      error("declare " + updating + " record local:r(a); 1", UPDATINGTYPE);
+      query("declare " + updating + " %private function local:f() { () }; 1", 1);
+    }
     error("declare %updating updating function local:x() " +
         "{ insert node <a/> into <b/> }; local:x()", DUPLUPD);
     error("declare updating %updating function local:x() " +

@@ -143,12 +143,11 @@ public final class QueryOptions {
    * Remembers a parsed database option.
    * @param name name of option
    * @param value value of option
-   * @param parser query parser
+   * @param info input info
    * @throws QueryException query exception
    */
-  void add(final String name, final String value, final QueryParser parser) throws QueryException {
+  void add(final String name, final String value, final InputInfo info) throws QueryException {
     final String key = name.toUpperCase(Locale.ENGLISH);
-    final InputInfo info = parser.info();
     final MainOptions options = get();
     final Option<?> option = options.option(key);
     if(option == null) throw BASEX_OPTIONS_X.get(info, options.similar(name));

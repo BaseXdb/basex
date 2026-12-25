@@ -1,0 +1,98 @@
+[
+  {
+    "name": "character references in a braced URI",
+    "query": "declare namespace a = \"urn:a&amp;b\";\ndeclare function ‹a:f›() { () };\nQ{urn:a&#38;b}|f()"
+  },
+  {
+    "name": "a prefix in front of a braced URI is ignored",
+    "query": "declare namespace a = \"urn:a\";\ndeclare function ‹a:f›() { () };\nQ{urn:a}p:|f()"
+  },
+  {
+    "name": "whitespace in the URI of a prolog declaration and in a braced URI",
+    "query": "declare namespace a = \"  urn:a \";\ndeclare function ‹a:f›() { () };\nQ{ urn:a }|f()"
+  },
+  {
+    "name": "an escaped default function namespace",
+    "query": "declare default function namespace \"urn:a&amp;b\";\ndeclare namespace a = \"urn:a&#38;b\";\ndeclare function ‹a:f›() { () };\n|f()"
+  },
+  {
+    "name": "doubled quotes in a namespace attribute",
+    "query": "declare namespace a = \"urn:'x\";\ndeclare function ‹a:f›() { () };\n<e xmlns:b='urn:''x'>{ b:|f() }</e>"
+  },
+  {
+    "name": "an incomplete call",
+    "query": "declare function ‹local:f›() { () };\nlocal:|f("
+  },
+  {
+    "name": "an incomplete call picks its overload by the arguments so far",
+    "query": "declare function local:f() { () };\ndeclare function ‹local:f›($a, $b) { () };\nlocal:|f(1, 2"
+  },
+  {
+    "name": "an incomplete call of an undeclared function",
+    "query": "declare function local:f() { () };\nlocal:|g("
+  },
+  {
+    "name": "offsets after a supplementary character",
+    "query": "declare function ‹local:f›() { () };\n(\"😀\", local:|f()"
+  },
+  {
+    "name": "character references in a URI are decoded once",
+    "query": "declare namespace a = \"urn:&amp;amp;\";\ndeclare function ‹a:f›() { () };\nQ{urn:&amp;amp;}|f()"
+  },
+  {
+    "name": "an incomplete call with a braced URI",
+    "query": "declare namespace a = \"urn:a\";\ndeclare function ‹a:f›() { () };\nQ{urn:a}|f("
+  },
+  {
+    "name": "a declared function that does not fit an unprefixed call goes to the built-in one",
+    "query": "declare function count($a, $b) { () };\n|count(1)"
+  },
+  {
+    "name": "the same for an incomplete call",
+    "query": "declare function count($a, $b) { () };\n|count(1"
+  },
+  {
+    "name": "an incomplete call with a braced URI and a prefix, which is ignored",
+    "query": "declare namespace a = \"urn:a\";\ndeclare function ‹a:f›() { () };\nQ{urn:a}p:|f("
+  },
+  {
+    "name": "an incomplete call in an element that declares the prefix itself",
+    "query": "declare namespace a = \"urn:outer\";\ndeclare namespace b = \"urn:inner\";\ndeclare function a:f() { () };\ndeclare function ‹b:f›() { () };\n<e xmlns:a=\"urn:inner\">{ a:|f("
+  },
+  {
+    "name": "escaped braces in the value of a namespace attribute",
+    "query": "declare namespace q = \"urn:{x}\";\ndeclare function ‹q:f›() { () };\n<e xmlns:p=\"urn:{{x}}\">{ p:|f() }</e>"
+  },
+  {
+    "name": "an unfinished call counts its first argument, which an overload of that arity fits",
+    "query": "declare function local:f() { () };\ndeclare function ‹local:f›($a) { () };\nlocal:|f("
+  },
+  {
+    "name": "a no-break space around a URI stays",
+    "query": "declare namespace a = \" urn:a\";\ndeclare function ‹a:f›() { () };\nQ{ urn:a}|f()"
+  },
+  {
+    "name": "character references do not form brace escapes",
+    "query": "declare namespace q=\"urn:{{x}}\"; declare function ‹q:f›() {}; <e xmlns:p=\"urn:&#123;&#123;x&#125;&#125;\">{ p:|f() }</e>"
+  },
+  {
+    "name": "character references do not collapse into another namespace",
+    "query": "declare namespace q=\"urn:{x}\"; declare function q:f() {}; <e xmlns:p=\"urn:&#123;&#123;x&#125;&#125;\">{ p:|f() }</e>"
+  },
+  {
+    "name": "encoded braces in an open element namespace",
+    "query": "declare namespace q=\"urn:{{x}}\"; declare function ‹q:f›() {}; <e xmlns:p=\"urn:&#123;&#123;x&#125;&#125;\">{ p:|f("
+  },
+  {
+    "name": "declaration offsets after supplementary characters",
+    "query": "(: é😀 :) declare function ‹local:f›() {}; local:|f()"
+  },
+  {
+    "name": "variable declaration extents include the dollar sign",
+    "query": "(: é😀 :) let ‹$x› := 1 return $|x"
+  },
+  {
+    "name": "a variable name can be separated from its dollar sign",
+    "query": "let ‹$ (: name :) x› := 1 return $|x"
+  }
+]

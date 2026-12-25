@@ -371,15 +371,14 @@ abstract class Syntax {
   }
 
   /**
-   * Returns the declaration with the specified name.
+   * Returns the declaration with the specified local name.
    * @param text text
    * @param name name of the function or variable (variables are prefixed with a dollar sign)
-   * @param local compare local names
    * @return declaration, or {@code null} if it is not found
    */
-  final Declaration declaration(final byte[] text, final String name, final boolean local) {
+  final Declaration declaration(final byte[] text, final String name) {
     for(final Declaration declaration : declarations(text)) {
-      if((local ? declaration.local() : declaration.name()).equals(name)) return declaration;
+      if(declaration.local().equals(name)) return declaration;
     }
     return null;
   }

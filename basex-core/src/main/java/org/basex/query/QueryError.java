@@ -1000,7 +1000,7 @@ public enum QueryError {
   /** Error code. */
   NOQUOTE_X(XPST, 3, "Expecting quote%."),
   /** Error code. */
-  NUMBER_X(XPST, 3, "Incomplete number: '%'."),
+  NUMBER_X(XPST, 3, "Invalid number: '%'."),
   /** Error code. */
   QUERYEND_X(XPST, 3, "Unexpected '%'."),
   /** Error code. */
@@ -1084,8 +1084,6 @@ public enum QueryError {
   /** Error code. */
   EXPECTAFTER_X_X(XPST, 3, "Expecting % after '%'."),
   /** Error code. */
-  UNEXPRETURN(XPST, 3, "Unexpected 'return'."),
-  /** Error code. */
   UNKNOWNOP_X_X(XPST, 3, "Unknown operator '%', use %."),
   /** Error code. */
   QUERYSEMI(XPST, 3, "Unexpected ';', expressions are separated by ','."),
@@ -1110,7 +1108,7 @@ public enum QueryError {
   /** Error code. */
   FTSTOP(XPST, 3, "Expecting stop words."),
   /** Error code. */
-  FTMATCH_X(XPST, 3, "Unknown match option '%...'."),
+  FTMATCH_X(XPST, 3, "Expecting match option%."),
   /** Error code. */
   INTEXP(XPST, 3, "Expecting integer."),
   /** Error code. */

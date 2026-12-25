@@ -201,7 +201,6 @@ public final class PathIndex implements Index {
 
   /**
    * Returns all children or descendants of the specified nodes.
-   * Called by the query parser and optimizer.
    * @param nodes input nodes
    * @param desc if false, return only children
    * @return descendant nodes
@@ -211,10 +210,10 @@ public final class PathIndex implements Index {
     for(final PathNode node : nodes) {
       for(final PathNode child : node.children) {
         if(desc) child.addDesc(list, -1);
-        else if(!list.contains(child)) list.add(child);
+        else list.add(child);
       }
     }
-    return list;
+    return new ArrayList<>(new LinkedHashSet<>(list));
   }
 
   /**

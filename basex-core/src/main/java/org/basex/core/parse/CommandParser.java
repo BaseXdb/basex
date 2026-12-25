@@ -49,6 +49,8 @@ public abstract class CommandParser {
   PasswordReader pwReader;
   /** Possible completions (can be {@code null}). */
   Enum<?>[] completions;
+  /** Start position of the last parsed token. */
+  int mark;
   /** Input path. */
   String path = "";
   /** Parse single command. */
@@ -113,8 +115,7 @@ public abstract class CommandParser {
       if(completions != null) {
         for(final Enum<?> cmp : completions) list.add(cmp.name().toLowerCase(Locale.ENGLISH));
       }
-      final int marked = ex.markedColumn() + 1;
-      if(marked <= input.length()) valid = input.substring(0, marked);
+      valid = input.substring(0, mark);
     }
     return list.add(valid);
   }

@@ -154,9 +154,7 @@ public final class GUIInput extends BaseXCombo {
     if(textField().getCaretPosition() == query.length()) {
       final Data data = gui.context.data();
       if(queryMode() && data != null) {
-        try(QueryContext qc = new QueryContext(gui.context)) {
-          list = qc.suggest(query, data);
-        }
+        list = new QuerySuggest(query, data).suggest();
       } else if(cmdMode()) {
         list = CommandParser.get(query, gui.context).suggest();
       }

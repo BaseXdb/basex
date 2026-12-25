@@ -19,14 +19,16 @@ record Signature(String args, int[] starts, int[] ends) {
    * @return signature
    */
   static Signature get(final String args) {
-    // the parameter names are the character sequences between the separators
+    // optional and variadic parameters have a suffix: 'value?', 'values...'
     final IntList starts = new IntList(), ends = new IntList();
-    final int al = args.length();
-    for(int a = 0; a < al; a++) {
-      if(!name(args.charAt(a))) continue;
-      starts.add(a);
-      while(++a < al && name(args.charAt(a)));
-      ends.add(a);
+    int start = 1;
+    for(final String param : args.substring(1, args.length() - 1).split(", ")) {
+      final int pl = param.length();
+      if(pl != 0) {
+        starts.add(start);
+        ends.add(start + pl - (param.endsWith("...") ? 3 : param.endsWith("?") ? 1 : 0));
+      }
+      start += pl + 2;
     }
     return new Signature(args, starts.finish(), ends.finish());
   }
@@ -99,6 +101,15 @@ record Signature(String args, int[] starts, int[] ends) {
   }
 
   /**
+   * Checks if a function can be called with the specified number of arguments.
+   * @param arity number of arguments
+   * @return result of check
+   */
+  boolean accepts(final int arity) {
+    return arity >= required() && arity <= params();
+  }
+
+  /**
    * Returns the index of the parameter with the specified name.
    * @param name parameter name
    * @return index, or {@code -1} if the parameter does not exist
@@ -109,14 +120,5 @@ record Signature(String args, int[] starts, int[] ends) {
       if(ends[p] - starts[p] == nl && args.regionMatches(starts[p], name, 0, nl)) return p;
     }
     return -1;
-  }
-
-  /**
-   * Indicates if the specified character is part of a parameter name.
-   * @param ch character
-   * @return result of check
-   */
-  private static boolean name(final char ch) {
-    return Character.isLetterOrDigit(ch) || ch == '-';
   }
 }

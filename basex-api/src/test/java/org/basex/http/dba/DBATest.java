@@ -1705,7 +1705,7 @@ public final class DBATest extends WebappTest {
      */
     @Test public void dynamicError() throws Exception {
       assertEquals("{\"type\":\"error\",\"run\":1," +
-          "\"message\":\"Division by zero, dividend: 1.\",\"line\":1,\"column\":7}",
+          "\"message\":\"Division by zero, dividend: 1.\",\"line\":1,\"column\":3}",
           evaluate("1 div 0"));
     }
 

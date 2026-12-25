@@ -15,7 +15,7 @@ import org.basex.gui.listener.*;
 import org.basex.gui.text.*;
 import org.basex.gui.text.SearchBar.*;
 import org.basex.io.*;
-import org.basex.query.*;
+import org.basex.query.parse.*;
 import org.basex.query.util.pkg.*;
 import org.basex.util.*;
 
@@ -255,7 +255,7 @@ public final class EditorArea extends TextPanel {
     try {
       final byte[] text = getText();
       final boolean xquery = io.hasSuffix(IO.XQSUFFIXES);
-      final boolean library = xquery && QueryParser.isLibrary(Token.string(text));
+      final boolean library = xquery && QueryParser.isLibrary(text);
       io.write(text);
       view.project.save(io, rename, xquery, library);
       view.gui.saveOptions();

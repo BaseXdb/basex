@@ -100,22 +100,6 @@ public final class FuncType extends FType {
     return new FuncType(anns, declType, null, argTypes);
   }
 
-  /**
-   * Returns the wildcard function, map, record or array type with the specified name.
-   * @param name name of type
-   * @return type (can be {@code null})
-   */
-  public static Type get(final QNm name) {
-    if(name.uri().length != 0) return null;
-    return switch(Token.string(name.local())) {
-      case QueryText.FUNCTION, QueryText.FN -> FUNCTION;
-      case QueryText.MAP    -> MAP;
-      case QueryText.RECORD -> RECORD;
-      case QueryText.ARRAY  -> ARRAY;
-      default -> null;
-    };
-  }
-
   @Override
   public FuncType funcType() {
     return this;

@@ -99,12 +99,12 @@ public final class ModuleLoader {
   /**
    * Adds a package from the repository or a Java class.
    * @param uri module URI
-   * @param qp query parser
+   * @param importer module importer
    * @param info input info (can be {@code null})
    * @return {@code true} if the package has been found
    * @throws QueryException query exception
    */
-  public synchronized boolean addImport(final String uri, final QueryParser qp,
+  public synchronized boolean addImport(final String uri, final ModuleImporter importer,
       final InputInfo info) throws QueryException {
 
     // add Java repository package
@@ -116,13 +116,14 @@ public final class ModuleLoader {
       // no "java:" prefix: check EXPath repositories
       final Pkg pkg = pkg(context.repo, uri);
       if(pkg != null) {
-        packages(context, pkg.id(), this, (file, u) -> qp.module(file.path(), u, info), info);
+        packages(context, pkg.id(), this, (file, u) ->
+          importer.module(file.path(), u, info), info);
         return true;
       }
       // check XQuery modules
       final IOFile file = file(context.soptions.repoPath(), uri);
       if(file != null) {
-        qp.module(file.path(), uri, info);
+        importer.module(file.path(), uri, info);
         return true;
       }
       // convert to Java notation
@@ -144,7 +145,7 @@ public final class ModuleLoader {
     }
     // classes outside the repository must be query modules, or require admin permission
     if(!QueryModule.class.isAssignableFrom(clz) && !repository(clz)) {
-      qp.checkExternal(className, info);
+      importer.checkExternal(className, info);
     }
 
     // the class is instantiated when it is first used

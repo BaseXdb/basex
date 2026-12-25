@@ -333,7 +333,7 @@ final class StringParser extends CommandParser {
   private void consumeWS() {
     final int pl = parser.length;
     while(parser.pos < pl && parser.input[parser.pos] <= ' ') ++parser.pos;
-    parser.mark = parser.pos - 1;
+    mark = parser.pos;
   }
 
   /**
@@ -420,6 +420,6 @@ final class StringParser extends CommandParser {
    */
   private QueryException error(final Enum<?>[] complete, final String msg, final Object... ext) {
     completions = complete;
-    return new QueryException(parser.info(), QNm.EMPTY, msg, ext).suggest(parser);
+    return new QueryException(parser.info(), QNm.EMPTY, msg, ext);
   }
 }

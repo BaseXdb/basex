@@ -25,7 +25,7 @@ public final class TypeDecl {
   /** Input info, containing the static context of the declaring module. */
   public final InputInfo info;
   /** Annotations. */
-  private final AnnList anns;
+  public final AnnList anns;
 
   /**
    * Constructor.

@@ -25,7 +25,7 @@ final class SyntaxCommands extends Syntax {
   private static final int QUERY = 1;
 
   /** Highlighter for queries. */
-  private final SyntaxXQuery query = new SyntaxXQuery();
+  private final SyntaxXQuery query = new SyntaxXQuery(true);
   /** Text of the parsed line (can be {@code null}). */
   private byte[] parsed;
   /** Start of the parsed line. */

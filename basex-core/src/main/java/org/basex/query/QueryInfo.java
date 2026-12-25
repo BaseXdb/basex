@@ -10,6 +10,7 @@ import org.basex.core.*;
 import org.basex.core.locks.*;
 import org.basex.io.*;
 import org.basex.io.serial.*;
+import org.basex.query.parse.*;
 import org.basex.query.value.*;
 import org.basex.query.value.array.*;
 import org.basex.query.value.item.*;
@@ -273,12 +274,23 @@ public final class QueryInfo {
     if(!optimize.isEmpty()) map.put(OPTIMIZATION, new Section(false, optimize.entries()));
     if(!compile.isEmpty()) map.put(COMPILATION, new Section(false, compile.entries()));
     if(verbose && query != null) {
-      map.put(QUERY, text(QueryParser.removeComments(query, Integer.MAX_VALUE)));
+      map.put(QUERY, text(removeComments(query, Integer.MAX_VALUE)));
     }
     // the plan is included if it was serialized while the query was compiled
     if(queryPlan != null) map.put(PLAN, text(queryPlan));
 
     return new Sections(map, times);
+  }
+
+  /**
+   * Removes comments from the specified string and returns the first characters of a query.
+   * @param query query string
+   * @param max maximum length of string to return
+   * @return result
+   */
+  public static String removeComments(final String query, final int max) {
+    final SyntaxTree tree = QueryParser.parse(SyntaxTree.input(query));
+    return string(chop(normalize(tree.withoutComments()), max));
   }
 
   /**

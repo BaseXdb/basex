@@ -1324,6 +1324,7 @@ public final class RecordTest extends SandboxTest {
 
     // syntax
     error("declare record local:s(a) where; 1", NOEXPR);
+    error("declare record local:s(a) where ?a, ?a; 1", WRONGCHAR_X_X);
   }
 
   /**

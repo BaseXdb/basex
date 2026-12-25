@@ -49,8 +49,6 @@ public class QueryException extends Exception {
   private QueryError error;
   /** Error line and column (can be {@code null}). */
   private InputInfo info;
-  /** Marked error column. */
-  private int markedCol;
   /** Marks if this exception is catchable by a {@code try/catch} expression. */
   private boolean catchable = true;
   /** Marks if this exception was raised by the initializing expression of a record field. */
@@ -108,7 +106,6 @@ public class QueryException extends Exception {
     output = ex.output;
     error = ex.error;
     info = ex.info;
-    markedCol = ex.markedCol;
     catchable = ex.catchable;
     initializer = ex.initializer;
   }
@@ -137,14 +134,6 @@ public class QueryException extends Exception {
   }
 
   /**
-   * Returns the column number of a marked error.
-   * @return column number
-   */
-  public final int markedColumn() {
-    return markedCol;
-  }
-
-  /**
    * Returns the line number of the error.
    * @return line number, or {@code 0} if unknown
    */
@@ -158,16 +147,6 @@ public class QueryException extends Exception {
    */
   public final String path() {
     return info == null ? null : info.path();
-  }
-
-  /**
-   * Sets code suggestions.
-   * @param qp query parser
-   * @return self reference
-   */
-  public final QueryException suggest(final InputParser qp) {
-    pos(qp);
-    return this;
   }
 
   /**
@@ -233,18 +212,6 @@ public class QueryException extends Exception {
   final QueryException error(final QueryError err) {
     error = err;
     return this;
-  }
-
-  /**
-   * Adopts input information from the specified parser.
-   * @param parser parser
-   */
-  final void pos(final InputParser parser) {
-    markedCol = parser.mark;
-    if(info != null) return;
-    // check if line/column information has already been added
-    parser.pos = Math.min(parser.mark, parser.length);
-    info = parser.info();
   }
 
   /**

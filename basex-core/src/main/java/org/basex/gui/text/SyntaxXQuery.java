@@ -6,20 +6,16 @@ import static org.basex.util.Token.*;
 
 import java.awt.*;
 import java.io.*;
-import java.lang.reflect.*;
 import java.util.*;
 import java.util.function.*;
 import java.util.regex.*;
 
 import org.basex.io.*;
-import org.basex.query.*;
 import org.basex.query.ann.*;
-import org.basex.query.expr.*;
-import org.basex.query.expr.path.*;
 import org.basex.query.func.*;
 import org.basex.query.func.inspect.*;
+import org.basex.query.parse.*;
 import org.basex.query.util.*;
-import org.basex.query.value.item.*;
 import org.basex.query.value.type.*;
 import org.basex.util.*;
 import org.basex.util.hash.*;
@@ -34,8 +30,8 @@ import org.basex.util.list.*;
 final class SyntaxXQuery extends SyntaxMarkup {
   /** Reserved words and type names. */
   private static final HashSet<String> KEYWORDS = new HashSet<>();
-  /** Names of built-in functions. */
-  private static final HashSet<String> FUNCTIONS = new HashSet<>();
+  /** Maximum size of a text for which names are classified with the syntax tree. */
+  private static final int MAXTREE = 1 << 21;
   /** Maximum length of a keyword. */
   private static final int MAXKEY = 64;
 
@@ -57,14 +53,10 @@ final class SyntaxXQuery extends SyntaxMarkup {
   private static final ArrayList<Completion> FOLLOWERS = new ArrayList<>();
   /** Signatures of the built-in functions, with and without namespace prefix. */
   private static final HashMap<String, Signature> SIGNATURES = new HashMap<>();
-  /** Keywords that precede the name of a bound variable. */
-  private static final Set<String> BINDERS = Set.of(AT, CASE, COPY, COUNT, END, EVERY, FOR, KEY,
-    LET, MEMBER, NEXT, PREVIOUS, SCORE, SOME, START, "value", VARIABLE);
-  /** Pattern for the prefix, URI and optional location of an imported module. */
-  private static final Pattern MODULE_IMPORT = Pattern.compile("import\\s+module\\s+namespace\\s+" +
-    "([^\\s=]+)\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')(?:\\s*at\\s*(?:\"([^\"]*)\"|'([^']*)'))?");
   /** Declarations of imported modules, indexed by their paths. */
   private static final HashMap<String, Imported> MODULES = new HashMap<>();
+  /** Names of the variables of a catch clause. */
+  private static final TokenList CATCH_VARS = new TokenList();
   /** Code completions (documentation tags of a comment). */
   private static final ArrayList<Completion> TAGS = new ArrayList<>();
   /** Placeholder in a snippet for the namespace prefix of a library module. */
@@ -91,16 +83,16 @@ final class SyntaxXQuery extends SyntaxMarkup {
   /** Operators that may start a line (no '<', '-', '/': constructors, numbers, paths). */
   private static final String LEADING = "=+|!";
   /** Operator keywords that follow an operand. */
-  private static final HashSet<String> INFIX = new HashSet<>(Arrays.asList(
-    AND, BUT, CAST, CASTABLE, DIV, EXCEPT, IDIV, INSTANCE, INTERSECT, MOD, OR, OTHERWISE, TO, TREAT,
-    UNION, UPDATE));
+  private static final HashSet<String> INFIX = new HashSet<>();
   /** Keywords that are followed by an expression. */
   private static final HashSet<String> DANGLING = new HashSet<>(Arrays.asList(
     AS, CASE, DEFAULT, ELSE, IN, OF, RETURN, SATISFIES, THEN, WHERE, WITH));
   static {
-    // comparison operators are infix operators as well; every infix operator dangles
-    for(final CmpOp op : CmpOp.values()) INFIX.add(op.toValueString());
-    INFIX.add(CmpOp.EQ.toNodeString());
+    // 'contains' and 'transform' are usually function names; every infix operator dangles
+    for(final Keyword keyword : Keyword.values()) {
+      if(keyword.precedence != 0 && keyword != Keyword.CONTAINS && keyword != Keyword.TRANSFORM)
+        INFIX.add(keyword.string);
+    }
     DANGLING.addAll(INFIX);
   }
 
@@ -121,62 +113,17 @@ final class SyntaxXQuery extends SyntaxMarkup {
   /** Mode: URI of an EQName ({@code Q{...}}). */
   private static final int EQNAME = MODES + 7;
 
-  /** Declaration scan: outside a declaration. */
-  private static final int OUTSIDE = 0;
-  /** Declaration scan: after the {@code declare} keyword. */
-  private static final int DECLARED = 1;
-  /** Declaration scan: after the {@code function} keyword. */
-  private static final int FUNCTION_NAME = 2;
-  /** Declaration scan: after the {@code variable} keyword. */
-  private static final int VARIABLE_NAME = 3;
-  /** Declaration scan: before the first name of a declaration or the query body. */
-  private static final int INITIAL = 4;
-  /** Declaration scan: after the {@code default} keyword of a declaration. */
-  private static final int DEFAULTED = 5;
-  /** Declaration scan: in the parameter list of a function or the field list of a record. */
-  private static final int FUNCTION_PARAMS = 6;
-  /** Declaration scan: after the {@code record} keyword. */
-  private static final int RECORD_NAME = 7;
-  /** Declaration scan: after the {@code type} keyword. */
-  private static final int TYPE_NAME = 8;
-
-  /** Module scan: before the module declaration. */
-  private static final int MODULE_KEYWORD = 0;
-  /** Module scan: after the {@code module} keyword. */
-  private static final int MODULE_NAMESPACE = 1;
-  /** Module scan: after the {@code namespace} keyword. */
-  private static final int MODULE_PREFIX = 2;
-  /** Module scan: prefix found, or main module. */
-  private static final int MODULE_DONE = 3;
+  /** Role of a name: decided by the characters that surround it. */
+  private static final byte UNKNOWN = 0;
+  /** Role of a name: keyword. */
+  private static final byte KEYWORD = 1;
+  /** Role of a name: name of a step, declaration, parameter or key. */
+  private static final byte PLAIN = 2;
 
   // initialize keywords
   static {
-    try {
-      for(final Field f : QueryText.class.getFields()) {
-        if("IGNORE".equals(f.getName())) break;
-        KEYWORDS.add((String) f.get(null));
-      }
-      for(final BasicType type : BasicType.values()) {
-        final QNm name = type.qname();
-        final byte[] prefix = NSGlobal.prefix(name.uri());
-        KEYWORDS.add((prefix.length != 0 ? string(prefix) + ':' : "") + string(name.local()));
-      }
-      for(final Axis axis : Axis.values()) KEYWORDS.add(axis.name);
-      for(final CmpOp op : CmpOp.values()) {
-        KEYWORDS.add(op.toValueString());
-        Collections.addAll(KEYWORDS, op.nodes);
-      }
-      for(final QNm name : Functions.BUILT_IN) {
-        if(Functions.HIDDEN.contains(name)) continue;
-        final String local = string(name.local());
-        final byte[] prefix = NSGlobal.prefix(name.uri());
-        if(prefix.length != 0) FUNCTIONS.add(string(prefix) + ':' + local);
-        // functions of the default function namespace can be addressed without prefix
-        if(eq(name.uri(), QueryText.FN_URI)) FUNCTIONS.add(local);
-      }
-    } catch(final Exception ex) {
-      Util.stack(ex);
-    }
+    for(final Keyword keyword : Keyword.values()) KEYWORDS.add(keyword.string);
+    for(final BasicType type : BasicType.values()) KEYWORDS.add(string(type.qname().prefixId()));
   }
 
   // initialize code completions
@@ -244,13 +191,43 @@ final class SyntaxXQuery extends SyntaxMarkup {
       TAGS.add(new Completion(name, name, name + ' ', false));
     }
     TAGS.sort(Comparator.comparing(Completion::match));
+    // add the variables of a catch clause
+    for(final byte[] field : Records.ERROR_DETAILS.get().fields()) {
+      CATCH_VARS.add(concat("$err:", field));
+    }
+    CATCH_VARS.add("$err:map");
 
     Collections.addAll(COMPLETIONS, TYPES, abbrs, names, prefixedAbbrs, prefixedNames);
     Collections.addAll(ANNOTATIONS, annAbbrs, annNames);
   }
 
+  /** Highlighter of queries that are embedded in another text. */
+  private final boolean embedded;
   /** Indicates if the last resolved name is a keyword. */
   private boolean nameKeyword;
+  /** Role of the last resolved name. */
+  private byte nameRole;
+  /** Syntax tree of the last processed text (can be {@code null}). */
+  private SyntaxTree tree;
+  /** Start offsets of the names in the last processed text. */
+  private final IntList starts = new IntList();
+  /** Roles of the names. */
+  private final ByteList roles = new ByteList();
+
+  /**
+   * Constructor.
+   */
+  SyntaxXQuery() {
+    this(false);
+  }
+
+  /**
+   * Constructor.
+   * @param embedded highlighter of queries that are embedded in another text
+   */
+  SyntaxXQuery(final boolean embedded) {
+    this.embedded = embedded;
+  }
 
   @Override
   int initialMode() {
@@ -387,7 +364,8 @@ final class SyntaxXQuery extends SyntaxMarkup {
       if(cp(text, skipWsBack(text, nameStart)) == '$') return green;
       // a name glued to a preceding digit is the tail of a numeric literal: '10_000', '1e5', '0xF'
       if(digit(prev)) return purple;
-      return prev == '%' || nameKeyword ? blue : plain;
+      return prev == '%' || nameRole == KEYWORD || nameRole == UNKNOWN && nameKeyword ? blue :
+        plain;
     }
     // numeric literals (a dot is only a decimal point if it is not part of a name)
     return digit(ch) || ch == '.' && (digit(cp(text, pos + 1)) || digit(prev(text, pos))) ?
@@ -416,6 +394,7 @@ final class SyntaxXQuery extends SyntaxMarkup {
   @Override
   void classify(final byte[] text, final int start, final int end) {
     nameKeyword = keyword(text, start, end);
+    nameRole = role(text, start);
   }
 
   @Override
@@ -452,7 +431,7 @@ final class SyntaxXQuery extends SyntaxMarkup {
     final int next = skipWs(text, end);
     final int nc = cp(text, next);
     if(nc == '(' || nc == '#' || nc == ':' && cp(text, next + 1) == ':')
-      return KEYWORDS.contains(name) || FUNCTIONS.contains(name);
+      return KEYWORDS.contains(name) || SIGNATURES.containsKey(name);
 
     // reserved words are no keywords in name tests: '//name', '@id', 'child::text', '$map?key'
     final int prev = skipWsBack(text, first), pc = cp(text, prev);
@@ -483,76 +462,314 @@ final class SyntaxXQuery extends SyntaxMarkup {
     return true;
   }
 
+  // SYNTAX TREE ==================================================================================
+
+  /**
+   * Returns the syntax tree of a text.
+   * @param text text
+   * @return syntax tree
+   */
+  private SyntaxTree tree(final byte[] text) {
+    if(tree == null || tree.input != text) {
+      tree = QueryParser.parse(text);
+      starts.reset();
+      roles.reset();
+      roles(tree.root);
+    }
+    return tree;
+  }
+
+  /**
+   * Returns the role of a name.
+   * @param text text
+   * @param start start of the name
+   * @return role
+   */
+  private byte role(final byte[] text, final int start) {
+    if(embedded || text.length > MAXTREE) return UNKNOWN;
+    tree(text);
+    final int n = starts.sortedIndexOf(start);
+    return n < 0 ? UNKNOWN : roles.get(n);
+  }
+
+  /**
+   * Collects the roles of the names of a node.
+   * @param node node
+   */
+  private void roles(final SyntaxNode node) {
+    for(final SyntaxNode child : node.children) {
+      if(child.size() != 0) {
+        roles(child);
+      } else if(child.keyword != null || child.kind.eqName()) {
+        starts.add(tree.start(child));
+        roles.add(child.keyword != null ? KEYWORD : switch(node.kind) {
+          case PATH, STEP, LOOKUP, METHOD_CALL, RECORD_FIELD, MODULE_DECL, MODULE_IMPORT,
+            NAMESPACE_DECL -> PLAIN;
+          case FUNCTION_DECL, RECORD_DECL, TYPE_DECL, KEYWORD_ARGUMENT ->
+            child == node.name() ? PLAIN : UNKNOWN;
+          default -> UNKNOWN;
+        });
+      }
+    }
+  }
+
+  /**
+   * Returns the text of a name, without the braced URI.
+   * @param name name
+   * @return text
+   */
+  private String text(final SyntaxNode name) {
+    final int start = tree.start(name);
+    return string(tree.input, start, name.end - start);
+  }
+
+  /**
+   * Checks if a name refers to a function.
+   * @param name name
+   * @param parent parent node
+   * @return result of check
+   */
+  private static boolean call(final SyntaxNode name, final SyntaxNode parent) {
+    return switch(parent.kind) {
+      case FUNCTION_CALL, FUNCTION_REF, ARROW, MAPPING -> name == parent.child(0);
+      case RECORD_EXTENDS -> name == parent.name();
+      default -> false;
+    };
+  }
+
+  // DECLARATIONS =================================================================================
+
   @Override
   ArrayList<Declaration> declarations(final byte[] text) {
-    return scan(text, new Context(-1));
+    final ArrayList<Declaration> declarations = new ArrayList<>();
+    int line = 1, pos = 0;
+    for(final SyntaxNode node : tree(text).root.children) {
+      final boolean variable = node.kind == SyntaxKind.VAR_DECL;
+      if(!variable && node.kind != SyntaxKind.FUNCTION_DECL && node.kind != SyntaxKind.RECORD_DECL)
+        continue;
+      final SyntaxNode name = (variable ? node.child(SyntaxKind.VARIABLE) : node).name();
+      if(name == null) continue;
+
+      final int start = tree.start(name);
+      for(; pos < start; pos++) {
+        if(text[pos] == '\n') line++;
+      }
+      declarations.add(new Declaration((variable ? "$" : "") + text(name),
+        variable ? "" : args(node), start, line));
+    }
+    return declarations;
   }
+
+  /**
+   * Returns the parameter names of a function or record declaration.
+   * @param node function or record declaration
+   * @return argument string
+   */
+  private String args(final SyntaxNode node) {
+    final StringList params = new StringList();
+    final BoolList optional = new BoolList();
+    final SyntaxNode list = node.kind == SyntaxKind.RECORD_DECL ? node :
+      node.child(SyntaxKind.PARAMETERS);
+    for(final SyntaxNode param : list.children) {
+      // fixed fields are no parameters
+      final SyntaxNode name = switch(param.kind) {
+        case PARAMETER -> param.child(SyntaxKind.VARIABLE).name();
+        case RECORD_FIELD -> param.has(Keyword.FIXED) ? null : param.name();
+        default -> null;
+      };
+      if(name != null) {
+        params.add(text(name));
+        optional.add(param.child(SyntaxKind.ASSIGN) != null);
+      }
+    }
+    return Signature.args(params, optional);
+  }
+
+  @Override
+  ArrayList<Declaration> imported(final byte[] text,
+      final BiFunction<String, String, ArrayList<IOFile>> modules) {
+    final ArrayList<Declaration> list = new ArrayList<>();
+    for(final ModuleImport imprt : imports(text)) {
+      final String prefix = imprt.prefix + ':';
+      for(final IOFile file : modules.apply(imprt.uri, imprt.location)) {
+        for(final Declaration declaration : module(file)) {
+          final String local = declaration.local(), name = local.startsWith("$") ?
+            '$' + prefix + local.substring(1) : prefix + local;
+          list.add(new Declaration(name, declaration.args(), -1, declaration.line()));
+        }
+      }
+    }
+    return list;
+  }
+
+  /**
+   * Returns the imports of modules with a prefix.
+   * @param text text
+   * @return imports
+   */
+  private ArrayList<ModuleImport> imports(final byte[] text) {
+    final ArrayList<ModuleImport> list = new ArrayList<>();
+    for(final SyntaxNode node : tree(text).root.children) {
+      if(node.kind != SyntaxKind.MODULE_IMPORT || node.name() == null) continue;
+      final StringList strings = new StringList();
+      for(final SyntaxNode child : node.children) {
+        if(child.kind == SyntaxKind.STRING) strings.add(tree.string(child));
+      }
+      if(!strings.isEmpty()) list.add(new ModuleImport(text(node.name()), strings.get(0),
+        strings.size() > 1 ? strings.get(1) : null));
+    }
+    return list;
+  }
+
+  // COMPLETIONS ==================================================================================
 
   @Override
   ArrayList<ArrayList<Completion>> completions(final byte[] text, final int pos,
       final BiFunction<String, String, ArrayList<IOFile>> modules) {
-    final Context context = new Context(pos);
-    final ArrayList<Declaration> declarations = scan(text, context);
-    // snippets adopt the namespace prefix of a library module
-    final String prefix = context.prefix.isEmpty() ? "" : context.prefix + ":";
-
-    final int before = prev(text, pos);
+    // the mode of a tag is entered by its angle bracket
+    scan(text, cp(text, pos) == '<' ? pos + 1 : pos);
+    final int mode = state[MODE], before = prev(text, pos);
     // an at sign introduces a documentation tag; a comment has no other candidates
-    if(context.mode == COMMENT) return before == '@' ? single(TAGS) : new ArrayList<>();
+    if(mode == COMMENT) return before == '@' ? single(TAGS) : new ArrayList<>();
     // a percent sign introduces an annotation
     if(before == '%') return ANNOTATIONS;
-    if(context.mode == TAG) {
-      return single(tagCandidates(text, pos, context.elements, context.attributes));
+
+    // an end tag is closed by the name of the innermost open element; its typed name is ignored
+    if(mode == ETAG) {
+      final SyntaxTree prefix = QueryParser.parse(Arrays.copyOf(text, pos));
+      final int offset = Token.lastIndexOf(prefix.input, '<');
+      SyntaxNode element = null;
+      for(final SyntaxNode node : new SyntaxScope(prefix, offset).path) {
+        if(node.kind == SyntaxKind.DIR_ELEMENT && node.start < offset && node.end > offset)
+          element = node;
+      }
+      return element == null ? new ArrayList<>() :
+        single(candidates(new TokenSet(prefix.text(element.child(0))), ""));
     }
-    // an end tag is closed by the name of the innermost open element
-    if(context.mode == ETAG) return context.element == null ? new ArrayList<>() :
-      single(candidates(new TokenSet(context.element), ""));
+    final SyntaxNode root = tree(text).root;
+    final Names nms = new Names();
+    collect(root, nms);
+    if(mode == TAG) return single(tagCandidates(text, pos, nms.elements, nms.attributes));
     // a question mark introduces the lookup of a map or array, or of a record field
     if(before == '?') {
-      final ArrayList<ArrayList<Completion>> lists = single(candidates(context.fields, ""));
-      lists.add(candidates(context.lookups, ""));
+      final ArrayList<ArrayList<Completion>> lists = single(candidates(nms.fields, ""));
+      lists.add(candidates(nms.lookups, ""));
       return lists;
     }
     // a sequence type follows the 'as' and 'instance of' keywords
     if(Strings.eq(endName(text, pos), AS, OF)) {
-      final ArrayList<ArrayList<Completion>> lists = single(candidates(context.types, ""));
+      final ArrayList<ArrayList<Completion>> lists = single(candidates(nms.types, ""));
       lists.add(TYPES);
       return lists;
     }
+    // snippets adopt the namespace prefix of a library module
+    final SyntaxNode module = root.child(SyntaxKind.MODULE_DECL);
+    final String prefix = module == null || module.name() == null ? "" : text(module.name()) + ':';
     // a declaration is continued by the keywords of its syntax
-    if(context.scan == DECLARED) return single(resolve(PROLOG, prefix));
-    if(context.scan == DEFAULTED) return single(resolve(DEFAULTS, prefix));
+    final String declaration = declKeyword(root, pos);
+    if(DECLARE.equals(declaration)) return single(resolve(PROLOG, prefix));
+    if(DEFAULT.equals(declaration)) return single(resolve(DEFAULTS, prefix));
     // the name of a new declaration has no candidates
-    if(context.scan == FUNCTION_NAME || context.scan == VARIABLE_NAME) return new ArrayList<>();
+    if(Strings.eq(declaration, FUNCTION, VARIABLE)) return new ArrayList<>();
 
+    final ArrayList<Declaration> declarations = declarations(text);
     declarations.addAll(imported(text, modules));
     final ArrayList<Declaration> merged = merge(declarations);
     final ArrayList<Completion> local = new ArrayList<>();
-    for(final Declaration declaration : merged) {
+    for(final Declaration decl : merged) {
       // functions are completed with their parameters; variables are in scope in the whole module
-      final String name = declaration.name();
+      final String name = decl.name();
       if(name.indexOf('$') != -1) {
         local.add(Completion.get(name, false));
       } else {
         // the cursor is placed inside the parentheses if the function has parameters
-        final String args = declaration.args();
+        final String args = decl.args();
         local.add(new Completion(name.toLowerCase(Locale.ENGLISH), name + args,
           name + (args.length() > 2 ? "(|)" : "()"), false));
       }
     }
-    local.addAll(candidates(context.variables, ""));
+    final SyntaxScope scope = new SyntaxScope(tree, pos);
+    final TokenSet variables = new TokenSet();
+    for(final SyntaxNode variable : scope.variables()) {
+      if(variable.name() != null) variables.add(token('$' + text(variable.name())));
+    }
+    for(final SyntaxNode node : scope.path) {
+      if(node.kind == SyntaxKind.CATCH) CATCH_VARS.forEach(variables::add);
+    }
+    local.addAll(candidates(variables, ""));
 
     final ArrayList<ArrayList<Completion>> lists = new ArrayList<>();
     // an operand is followed by a keyword; an argument may start with its parameter name
-    final int last = skipWsBack(text, pos), ch = cp(text, last);
+    final int ch = cp(text, skipWsBack(text, pos));
     if(operand(text, pos)) lists.add(FOLLOWERS);
-    else if(ch == '(' || ch == ',') lists.add(arguments(text, last, merged));
+    else if(ch == '(' || ch == ',') lists.add(arguments(scope, pos, merged));
     lists.add(local);
     // a new declaration may be started
-    if(context.scan == INITIAL) lists.add(resolve(DECLARATIONS, prefix));
+    if("".equals(declaration)) lists.add(resolve(DECLARATIONS, prefix));
     lists.add(resolve(SNIPPETS, prefix));
     lists.addAll(COMPLETIONS);
     return lists;
+  }
+
+  /**
+   * Collects the names that are proposed by a code completion.
+   * @param node node
+   * @param nms names
+   */
+  private void collect(final SyntaxNode node, final Names nms) {
+    final TokenSet set = switch(node.kind) {
+      case DIR_ELEMENT -> nms.elements;
+      case DIR_ATTRIBUTE -> nms.attributes;
+      case LOOKUP -> nms.lookups;
+      case RECORD_FIELD -> nms.fields;
+      case TYPE_DECL, RECORD_DECL -> nms.types;
+      default -> null;
+    };
+    final SyntaxNode name = set == null ? null : node.name();
+    if(name != null && name.end > name.start) set.add(token(text(name)));
+    for(final SyntaxNode child : node.children) {
+      if(child.size() != 0) collect(child, nms);
+    }
+  }
+
+  /**
+   * Returns the last keyword of an incomplete declaration.
+   * @param root root node
+   * @param pos position
+   * @return {@code declare}, {@code default}, {@code function} or {@code variable}; an empty string
+   *   if a declaration may start; {@code null} otherwise
+   */
+  private String declKeyword(final SyntaxNode root, final int pos) {
+    // node between the last semicolon and the position
+    SyntaxNode node = null;
+    final int rs = root.size();
+    for(int r = 0; r < rs && root.child(r).start < pos; r++) {
+      final SyntaxNode child = root.child(r);
+      if(child.kind == SyntaxKind.SEMICOLON) {
+        node = null;
+      } else if(child.end > child.start) {
+        if(node != null) return null;
+        node = child;
+      }
+    }
+    if(node == null) return "";
+    // a single keyword is parsed as name, or skipped in a library module
+    if(node.kind == SyntaxKind.ERROR && node.size() == 1) node = node.child(0);
+    if(node.size() == 0) {
+      return node.kind == SyntaxKind.NAME && DECLARE.equals(text(node)) ? DECLARE : null;
+    }
+    if(!node.child(0).is(Keyword.DECLARE)) return null;
+    String last = DECLARE;
+    final int ns = node.size();
+    for(int n = 1; n < ns && node.child(n).start < pos; n++) {
+      final SyntaxNode child = node.child(n);
+      if(child.end == child.start || child.kind == SyntaxKind.ANNOTATION ||
+          child.is(Keyword.UPDATING)) continue;
+      if(!DECLARE.equals(last) || !child.is(Keyword.DEFAULT) && !child.is(Keyword.FUNCTION) &&
+          !child.is(Keyword.VARIABLE)) return null;
+      last = child.keyword.string;
+    }
+    return last;
   }
 
   @Override
@@ -560,46 +777,135 @@ final class SyntaxXQuery extends SyntaxMarkup {
     return SIGNATURES.get(name);
   }
 
+  // DEFINITIONS ==================================================================================
+
   @Override
   Definition definition(final byte[] text, final int pos) {
-    // name in code at the specified position, or ending at this position
-    reset();
-    if(!(pos < text.length && name(text, pos)) && !(pos > 0 && name(text, pos - 1))) return null;
-    final int s = nameStart, e = nameEnd;
-    // names in strings, comments and element content are ignored
-    scan(text, s + 1);
-    if(!code()) return null;
+    // name at the specified position, or ending at this position
+    tree(text);
+    SyntaxScope scope = scope(pos);
+    if(scope == null) scope = scope(pos - 1);
+    if(scope == null) return null;
 
-    final String word = string(text, s, e - s);
-    // a variable name may be separated from its '$' by whitespace, as in the highlighter
-    final boolean variable = cp(text, skipWsBack(text, s)) == '$';
-    if(!variable && !call(text, e)) return new Definition(null, word, -1, s, e);
+    final SyntaxNode node = scope.node(), parent = scope.parent();
+    final int s = tree.start(node), e = node.end;
+    final boolean binding = parent.kind == SyntaxKind.VARIABLE,
+        variable = binding || parent.kind == SyntaxKind.VAR_REF;
+    final String word = text(node), name = variable ? '$' + word : word;
+    // declarations and bindings have no definition
+    if(binding || !variable && !call(node, parent)) return new Definition(null, name, -1, s, e);
 
-    // the closest preceding binding of a local variable (none for the binding itself)
-    final String name = variable ? '$' + word : word;
+    final String uri = scope.uri(node, !variable), local = word.substring(word.indexOf(':') + 1);
     if(variable) {
-      final int binding = binding(text, s, word);
-      if(binding != -1) return new Definition(null, name, binding == s ? -1 : binding, s, e);
-    }
-    // declarations of the module
-    final Declaration declaration = declaration(text, name, false);
-    if(declaration != null) {
-      final int dp = declaration.pos();
-      return new Definition(null, name, dp == s ? -1 : dp, s, e);
-    }
-    // declarations of an imported module
-    final int colon = word.indexOf(':');
-    if(colon != -1) {
-      final Matcher m = MODULE_IMPORT.matcher(string(text));
-      final String prefix = word.substring(0, colon), local = word.substring(colon + 1);
-      while(m.find()) {
-        final String location = group(m, 4);
-        if(m.group(1).equals(prefix) && location != null) {
-          return new Definition(location, variable ? '$' + local : local, -1, s, e);
+      // the closest preceding binding of a local variable
+      for(final SyntaxNode var : scope.variables().reversed()) {
+        if(matches(var.name(), local, uri, false)) {
+          return new Definition(null, name, tree.start(var.name()), s, e);
         }
       }
     }
+    // declarations of the module
+    final int found = variable ? varPos(local, uri) : funcPos(local, uri, arity(parent),
+      word.equals(local) && SIGNATURES.containsKey(word));
+    if(found != -1) return new Definition(null, name, found, s, e);
+
+    // declarations of an imported module
+    for(final ModuleImport imprt : imports(text)) {
+      if(imprt.uri.equals(uri) && imprt.location != null) {
+        return new Definition(imprt.location, variable ? '$' + local : local, -1, s, e);
+      }
+    }
     return new Definition(null, name, -1, s, e);
+  }
+
+  /**
+   * Checks if a name has the specified local name and namespace URI.
+   * @param name name (can be {@code null})
+   * @param local local name
+   * @param uri namespace URI
+   * @param function function name
+   * @return result of check
+   */
+  private boolean matches(final SyntaxNode name, final String local, final String uri,
+      final boolean function) {
+    if(name == null) return false;
+    final String string = text(name);
+    return string.substring(string.indexOf(':') + 1).equals(local) &&
+      new SyntaxScope(tree, name.start).uri(name, function).equals(uri);
+  }
+
+  /**
+   * Returns the position of a declared variable.
+   * @param local local name
+   * @param uri namespace URI
+   * @return position, or {@code -1} if it is not declared
+   */
+  private int varPos(final String local, final String uri) {
+    for(final SyntaxNode node : tree.root.children) {
+      final SyntaxNode var = node.kind == SyntaxKind.VAR_DECL ?
+        node.child(SyntaxKind.VARIABLE) : null;
+      if(var != null && matches(var.name(), local, uri, false)) return tree.start(var.name());
+    }
+    return -1;
+  }
+
+  /**
+   * Returns the position of a declared function or record.
+   * @param local local name
+   * @param uri namespace URI
+   * @param arity number of arguments
+   * @param builtIn indicates if a built-in function has the same name
+   * @return position, or {@code -1} if it is not declared
+   */
+  private int funcPos(final String local, final String uri, final int arity,
+      final boolean builtIn) {
+    // functions with a matching number of parameters are preferred, unfinished ones are avoided
+    SyntaxNode found = null, unfinished = null;
+    for(final SyntaxNode node : tree.root.children) {
+      final boolean record = node.kind == SyntaxKind.RECORD_DECL;
+      if(!record && node.kind != SyntaxKind.FUNCTION_DECL ||
+          !matches(node.name(), local, uri, true)) continue;
+      final SyntaxNode body = node.child(SyntaxKind.ENCLOSED);
+      if(record || body != null && body.size() != 0 || node.child(SyntaxKind.EXTERNAL) != null) {
+        if(Signature.get(args(node)).accepts(arity)) return tree.start(node.name());
+        if(found == null) found = node;
+      } else if(unfinished == null) {
+        unfinished = node;
+      }
+    }
+    if(found == null) found = unfinished;
+    return found == null || builtIn ? -1 : tree.start(found.name());
+  }
+
+  /**
+   * Returns the scope of a name.
+   * @param pos position
+   * @return scope (can be {@code null})
+   */
+  private SyntaxScope scope(final int pos) {
+    final SyntaxScope scope = new SyntaxScope(tree, pos);
+    final SyntaxNode node = scope.node();
+    return pos >= 0 && scope.parent() != null && pos < node.end &&
+      pos >= tree.start(node) && node.kind.eqName() ? scope : null;
+  }
+
+  /**
+   * Returns the number of arguments of a function call or reference.
+   * @param call function call or reference
+   * @return number of arguments, or {@code -1} if it is unknown
+   */
+  private int arity(final SyntaxNode call) {
+    if(call.kind == SyntaxKind.FUNCTION_REF) return toInt(tree.text(call.last()));
+    if(call.kind == SyntaxKind.RECORD_EXTENDS) return -1;
+    // arguments are separated by commas; the arrow operator supplies the first one
+    int arity = call.kind == SyntaxKind.FUNCTION_CALL ? 0 : 1;
+    final int cs = call.size();
+    for(int c = 1; c < cs; c++) {
+      final SyntaxKind kind = call.child(c).kind;
+      if(kind != SyntaxKind.LPAREN && kind != SyntaxKind.RPAREN && kind != SyntaxKind.COMMA)
+        arity++;
+    }
+    return arity;
   }
 
   @Override
@@ -608,9 +914,10 @@ final class SyntaxXQuery extends SyntaxMarkup {
     final String name = definition.name();
     if(!name.startsWith("$")) {
       // functions are outlined if they are called or referenced, even if they are built-in
-      final int s = definition.start(), e = definition.end();
-      if(!call(text, e) || Strings.eq(endName(text, s), FUNCTION, RECORD)) return null;
-      final String called = string(text, s, e - s);
+      tree(text);
+      final SyntaxScope scope = scope(definition.start());
+      if(scope == null || !call(scope.node(), scope.parent())) return null;
+      final String called = text(scope.node());
       final Signature signature = signature(text, called, modules);
       return signature != null ? called + signature.args() : null;
     }
@@ -622,7 +929,7 @@ final class SyntaxXQuery extends SyntaxMarkup {
       for(final Declaration declaration : module(file)) {
         if(declaration.local().equals(name)) {
           try {
-            return outline(file.read(), declaration.pos());
+            return new SyntaxXQuery().outline(file.read(), declaration.pos());
           } catch(final IOException ex) {
             Util.debug(ex);
           }
@@ -639,83 +946,23 @@ final class SyntaxXQuery extends SyntaxMarkup {
    * @return binding, or {@code null} if it cannot be determined
    */
   String outline(final byte[] text, final int pos) {
-    final int dollar = skipWsBack(text, pos);
-    reset();
-    if(dollar < 0 || text[dollar] != '$' || !name(text, pos)) return null;
+    tree(text);
+    final SyntaxScope scope = scope(pos);
+    if(scope == null) return null;
+    final SyntaxNode variable = scope.parent();
+    if(variable.kind != SyntaxKind.VARIABLE && variable.kind != SyntaxKind.VAR_REF) return null;
     // a clause starts with its keyword, a declaration or parameter with the variable
+    final int dollar = variable.start;
     final String keyword = endName(text, dollar);
     final int start = keyword.isEmpty() || VARIABLE.equals(keyword) ? dollar :
       skipWsBack(text, dollar) + 1 - keyword.length();
-    // the binding ends with the variable name or its type; values are omitted
-    int end = nameEnd;
-    final int as = skipWs(text, end);
-    if(startsWith(text, as, AS) && !XMLToken.isNCChar(cp(text, as + 2))) {
-      end = type(text, skipWs(text, as + 2));
+    // the types of a typeswitch case are no part of the variable
+    final SyntaxNode cs = scope.path.get(scope.path.size() - 3);
+    int end = variable.end;
+    if(cs.kind == SyntaxKind.TYPESWITCH_CASE && variable.kind == SyntaxKind.VARIABLE) {
+      for(int c = 0; c < cs.size() && !cs.child(c).is(Keyword.RETURN); c++) end = cs.child(c).end;
     }
     return string(normalize(subtoken(text, start, end)));
-  }
-
-  /**
-   * Returns the end of the sequence type that starts at the specified position.
-   * @param text text
-   * @param pos start position
-   * @return end position
-   */
-  private int type(final byte[] text, final int pos) {
-    int p = name(text, pos) ? nameEnd : pos;
-    // a type may be followed by arguments; a choice of types is parenthesized
-    final int open = skipWs(text, p), tl = text.length;
-    if(open < tl && text[open] == '(') {
-      for(int q = open, depth = 0; q < tl; q++) {
-        if(OPENING.indexOf(text[q]) != -1) {
-          depth++;
-        } else if(CLOSING.indexOf(text[q]) != -1 && --depth == 0) {
-          p = q + 1;
-          break;
-        }
-      }
-    }
-    // occurrence indicator
-    return p < tl && "?*+".indexOf(text[p]) != -1 ? p + 1 : p;
-  }
-
-  /**
-   * Checks if a name is followed by an argument list or a function reference.
-   * @param text text
-   * @param end end of the name
-   * @return result of check
-   */
-  private static boolean call(final byte[] text, final int end) {
-    final int ch = cp(text, skipWs(text, end));
-    return ch == '(' || ch == '#';
-  }
-
-  /**
-   * Returns a string of a module import, which is either double- or single-quoted.
-   * @param m matcher of a module import
-   * @param group group of the double-quoted string, followed by the one of the single-quoted string
-   * @return string, or {@code null} if it does not exist
-   */
-  private static String group(final Matcher m, final int group) {
-    return m.group(group) != null ? m.group(group) : m.group(group + 1);
-  }
-
-  @Override
-  ArrayList<Declaration> imported(final byte[] text,
-      final BiFunction<String, String, ArrayList<IOFile>> modules) {
-    final ArrayList<Declaration> list = new ArrayList<>();
-    final Matcher m = MODULE_IMPORT.matcher(string(text));
-    while(m.find()) {
-      final String prefix = m.group(1) + ':';
-      for(final IOFile file : modules.apply(group(m, 2), group(m, 4))) {
-        for(final Declaration declaration : module(file)) {
-          final String local = declaration.local(), name = local.startsWith("$") ?
-            '$' + prefix + local.substring(1) : prefix + local;
-          list.add(new Declaration(name, declaration.args(), -1, declaration.line()));
-        }
-      }
-    }
-    return list;
   }
 
   /**
@@ -743,28 +990,27 @@ final class SyntaxXQuery extends SyntaxMarkup {
   /**
    * Returns the parameter names of the function whose argument list encloses the specified
    * position.
-   * @param text text
-   * @param last position of the opening parenthesis or comma before the completed string
+   * @param scope scope
+   * @param pos start of the completed string
    * @param declarations declarations of the module
    * @return candidates
    */
-  private ArrayList<Completion> arguments(final byte[] text, final int last,
+  private ArrayList<Completion> arguments(final SyntaxScope scope, final int pos,
       final ArrayList<Declaration> declarations) {
     final ArrayList<Completion> list = new ArrayList<>();
-    final int open = opening(text, last);
-    if(open == -1 || text[open] != '(') return list;
-
-    // a variable is a dynamic call
-    final int before = skipWsBack(text, open);
-    if(!name(text, before) || nameStart > 0 && text[nameStart - 1] == '$') return list;
+    // skip missing expressions and the completed string
+    int p = scope.path.size() - 1;
+    while(p > 0 && (scope.path.get(p).size() == 0 || scope.path.get(p).start >= pos)) p--;
+    final SyntaxNode call = scope.path.get(p), called = call.name();
+    if(called == null || !call(called, call)) return list;
 
     // built-in functions take precedence, as in the signature popup
-    final String name = string(text, nameStart, nameEnd - nameStart);
+    final String name = text(called);
     Signature signature = signature(name);
     if(signature == null) signature = signature(declarations, name);
     if(signature != null) {
-      for(int p = 0; p < signature.params(); p++) {
-        final String param = signature.name(p);
+      for(int s = 0; s < signature.params(); s++) {
+        final String param = signature.name(s);
         list.add(new Completion(param, param + " :=", param + " := ", false));
       }
     }
@@ -772,70 +1018,12 @@ final class SyntaxXQuery extends SyntaxMarkup {
   }
 
   /**
-   * Returns the position of the innermost unclosed bracket at or before the specified position.
-   * @param text text
-   * @param pos position
-   * @return position, or {@code -1} if there is none
+   * Import of a module.
+   * @param prefix namespace prefix
+   * @param uri module URI
+   * @param location location (can be {@code null})
    */
-  private static int opening(final byte[] text, final int pos) {
-    int depth = 0;
-    for(int p = pos; p >= 0; p--) {
-      final int ch = text[p];
-      if(ch == ')' || ch == ']' || ch == '}') {
-        depth++;
-      } else if(ch == '(' || ch == '[' || ch == '{') {
-        if(depth == 0) return p;
-        depth--;
-      }
-    }
-    return -1;
-  }
-
-  /**
-   * Returns the closest binding of a variable that precedes or contains the specified position.
-   * @param text text
-   * @param pos position of the variable name
-   * @param name variable name
-   * @return position of the bound name, or {@code -1} if none is found
-   */
-  private int binding(final byte[] text, final int pos, final String name) {
-    final byte[] token = token(name);
-    final int nl = token.length;
-    int binding = -1;
-    reset();
-    for(int p = 0; p <= pos; p += cl(text, p)) {
-      color(text, p, p + cl(text, p));
-      if(text[p] != '$' || !code()) continue;
-      final int s = skipWs(text, p + 1), e = s + nl;
-      if(e <= text.length && Arrays.equals(text, s, e, token, 0, nl) && end(text, e) == e &&
-          bound(text, p, e)) binding = s;
-    }
-    return binding;
-  }
-
-  /**
-   * Checks if a variable reference binds the variable.
-   * @param text text
-   * @param dollar position of the dollar sign
-   * @param end end of the variable name
-   * @return result of check
-   */
-  private boolean bound(final byte[] text, final int dollar, final int end) {
-    // assignment ('let $x := ...'), keyword ('for $x in', 'at $p')
-    if(startsWith(text, skipWs(text, end), ":=") || BINDERS.contains(endName(text, dollar)))
-      return true;
-    // parameter of a declared or inline function
-    final int before = skipWsBack(text, dollar);
-    if(before < 0 || text[before] != '(' && text[before] != ',') return false;
-    final int p = opening(text, before);
-    if(p < 0 || text[p] != '(') return false;
-    final String fn = endName(text, p);
-    if(Strings.eq(fn, FUNCTION, FN)) return true;
-    // the name of a declared function may have a prefix
-    int q = nameStart(text, skipWsBack(text, p) + 1);
-    if(q > 0 && text[q - 1] == ':') q = nameStart(text, q - 1);
-    return !fn.isEmpty() && FUNCTION.equals(endName(text, q));
-  }
+  private record ModuleImport(String prefix, String uri, String location) { }
 
   /**
    * Adds the snippets that continue a declaration, without the keywords that introduce it.
@@ -903,204 +1091,6 @@ final class SyntaxXQuery extends SyntaxMarkup {
     abbrs.add(new Completion(ABBR.matcher(name).replaceAll("$1").toLowerCase(Locale.ENGLISH),
       label, insert, alias));
     names.add(new Completion(name.toLowerCase(Locale.ENGLISH), label, insert, alias));
-  }
-
-  /**
-   * Returns the function and variable declarations of the specified text.
-   * @param text text
-   * @param context context of the code completion
-   * @return declarations
-   */
-  private ArrayList<Declaration> scan(final byte[] text, final Context context) {
-    final int pos = context.pos;
-    final ArrayList<Declaration> declarations = new ArrayList<>();
-    reset();
-
-    // start and line of the current name, nesting depth of the arguments of an annotation
-    int begin = -1, beginLine = 1, line = 1, scan = INITIAL, depth = 0, module = MODULE_KEYWORD;
-    boolean annotation = false;
-    // names of the open elements, name of the last start tag
-    final TokenList stack = new TokenList();
-    byte[] element = null;
-    // parameter names of the current function, their optionality, and flag for the next parameter
-    final StringList params = new StringList();
-    final BoolList optional = new BoolList();
-    boolean parameter = false, record = false;
-
-    final int tl = text.length;
-    for(int p = 0; p < tl;) {
-      final int cl = cl(text, p), ch = cp(text, p);
-      color(text, p, p + cl);
-
-      if(p == pos) {
-        context.scan = scan;
-        // the mode of a tag is entered by its angle bracket
-        context.mode = ch == '<' ? state[MODE] : modeBefore();
-        context.element = stack.isEmpty() ? null : stack.peek();
-      }
-
-      // a colon continues a name if it separates prefix and local name
-      final boolean code = code(), nc = code && (XMLToken.isNCChar(ch) ||
-        ch == ':' && begin != -1 && XMLToken.isNCStartChar(cp(text, p + cl)));
-      if(nc) {
-        if(begin == -1) {
-          begin = p;
-          beginLine = line;
-        }
-      } else {
-        if(begin != -1) {
-          final String word = string(text, begin, p - begin);
-          if(begin > 0) {
-            final int prev = text[begin - 1];
-            // a dollar sign indicates the declaration or reference of a variable
-            if(prev == '$') {
-              final byte[] var = token('$' + word);
-              if(begin < pos && !context.variables.contains(var) && bound(text, begin - 1, p)) {
-                context.variables.add(var);
-              }
-              // the first variable of a parameter is its name; the others occur in default values
-              if(scan == FUNCTION_PARAMS && parameter && !record) {
-                params.add(word);
-                optional.add(false);
-                parameter = false;
-              }
-            }
-            // a question mark indicates the lookup of a map or array
-            if(prev == '?') context.lookups.add(token(word));
-            // in a start tag, the element name follows the angle bracket
-            if(tag()) {
-              if(prev == '<') {
-                element = token(word);
-                context.elements.add(element);
-              } else {
-                context.attributes.add(token(word));
-              }
-            }
-          }
-          // the module declaration is the first one of a library module
-          if(module != MODULE_DONE) {
-            switch(module) {
-              case MODULE_KEYWORD -> {
-                // the words of a version declaration are skipped
-                if(MODULE.equals(word)) {
-                  module = MODULE_NAMESPACE;
-                } else if(!Strings.eq(word, XQUERY, VERSION, ENCODING)) {
-                  module = MODULE_DONE;
-                }
-              }
-              case MODULE_NAMESPACE -> module = NAMESPACE.equals(word) ? MODULE_PREFIX :
-                MODULE_DONE;
-              default -> {
-                context.prefix = word;
-                module = MODULE_DONE;
-              }
-            }
-          }
-          switch(scan) {
-            case OUTSIDE, INITIAL -> {
-              if(DECLARE.equals(word)) {
-                scan = DECLARED;
-                depth = 0;
-              } else {
-                scan = OUTSIDE;
-              }
-            }
-            case DECLARED -> {
-              // the name and the arguments of an annotation are no prolog keywords
-              if(annotation || depth > 0) {
-                annotation = false;
-              } else if(FUNCTION.equals(word)) {
-                scan = FUNCTION_NAME;
-              } else if(VARIABLE.equals(word)) {
-                scan = VARIABLE_NAME;
-              } else if(RECORD.equals(word)) {
-                scan = RECORD_NAME;
-              } else if(TYPE.equals(word)) {
-                scan = TYPE_NAME;
-              } else if(DEFAULT.equals(word)) {
-                scan = DEFAULTED;
-              } else if(!UPDATING.equals(word)) {
-                scan = OUTSIDE;
-              }
-            }
-            case DEFAULTED -> scan = OUTSIDE;
-            case TYPE_NAME -> {
-              context.types.add(token(word));
-              scan = OUTSIDE;
-            }
-            case FUNCTION_PARAMS -> {
-              // the words of a parameter list are names, types and keywords
-              if(record && parameter && depth == 1 && text[begin - 1] != '%') {
-                // the first word of a field declaration is its name, unless it is an annotation
-                params.add(word);
-                optional.add(false);
-                parameter = false;
-              }
-            }
-            default -> {
-              if(scan == FUNCTION_NAME || scan == RECORD_NAME) {
-                // the parameter names are collected until the list is closed
-                declarations.add(new Declaration(word, "()", begin, beginLine));
-                record = scan == RECORD_NAME;
-                scan = FUNCTION_PARAMS;
-                params.reset();
-                optional.reset();
-                depth = 0;
-              } else {
-                declarations.add(new Declaration('$' + word, "", begin, beginLine));
-                scan = OUTSIDE;
-              }
-            }
-          }
-          begin = -1;
-        }
-        if(code && scan == DECLARED) {
-          if(ch == '%') annotation = true;
-          else if(ch == '(') depth++;
-          else if(ch == ')' && depth > 0) depth--;
-        } else if(code && scan == FUNCTION_PARAMS) {
-          // types and default values may be parenthesized: only the outermost list is relevant
-          if(ch == '(') {
-            parameter = ++depth == 1;
-          } else if(ch == ',') {
-            parameter = depth == 1;
-          } else if(ch == ':' && p + cl < tl && text[p + cl] == '=' && !params.isEmpty()) {
-            // a default value makes the last parameter optional
-            optional.set(params.size() - 1, true);
-          } else if(ch == ')' && depth > 0 && --depth == 0) {
-            // the declaration adopts the collected parameter names
-            final Declaration decl = declarations.getLast();
-            // records are types with fields
-            if(record) {
-              context.types.add(token(decl.name()));
-              for(final String field : params) context.fields.add(token(field));
-            }
-            declarations.set(declarations.size() - 1, new Declaration(decl.name(),
-              Signature.args(params, optional), decl.pos(), decl.line()));
-            parameter = false;
-            scan = OUTSIDE;
-          }
-        }
-        if(code && ch == ';') {
-          // a semicolon ends a declaration: a new one may follow, its variables are out of scope
-          scan = INITIAL;
-          if(p < pos) context.variables.clear();
-        } else if(code && scan == INITIAL && !ws(ch)) {
-          // an expression was started: no declaration can follow
-          scan = OUTSIDE;
-        }
-      }
-      openElements(stack, text, p, element);
-
-      if(ch == '\n') line++;
-      p += cl;
-    }
-    if(pos >= tl) {
-      context.scan = scan;
-      context.mode = state[MODE];
-      context.element = stack.isEmpty() ? null : stack.peek();
-    }
-    return declarations;
   }
 
   @Override
@@ -1352,12 +1342,8 @@ final class SyntaxXQuery extends SyntaxMarkup {
    */
   private record Imported(long time, ArrayList<Declaration> declarations) { }
 
-  /** Names and states that are collected by a text scan for a code completion. */
-  private static final class Context {
-    /** Start of the completed string ({@code -1} if no completion is requested). */
-    private final int pos;
-    /** Names of the variables in scope. */
-    private final TokenSet variables = new TokenSet();
+  /** Names that are proposed by a code completion. */
+  private static final class Names {
     /** Names of all lookups. */
     private final TokenSet lookups = new TokenSet();
     /** Names of declared types and records. */
@@ -1368,22 +1354,5 @@ final class SyntaxXQuery extends SyntaxMarkup {
     private final TokenSet elements = new TokenSet();
     /** Names of all attribute constructors. */
     private final TokenSet attributes = new TokenSet();
-    /** Namespace prefix of a library module. */
-    private String prefix = "";
-    /** Declaration scan state at the completion position. */
-    private int scan = OUTSIDE;
-    /** Highlighting mode at the completion position. */
-    private int mode = CODE;
-    /** Name of the innermost element that is open at the completion position (can be
-     * {@code null}). */
-    private byte[] element;
-
-    /**
-     * Constructor.
-     * @param pos start of the completed string
-     */
-    private Context(final int pos) {
-      this.pos = pos;
-    }
   }
 }

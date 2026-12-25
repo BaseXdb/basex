@@ -187,23 +187,10 @@ public final class QueryContext extends Job implements Closeable {
    */
   public AModule parse(final String query, final String uri, final StaticContext sc)
       throws QueryException {
-    return QueryParser.isLibrary(query) ? parseLibrary(query, uri, sc) : parseMain(query, uri, sc);
-  }
-
-  /**
-   * Collects suggestions for completing a path expression.
-   * @param query query string
-   * @param data data reference
-   * @return list of suggestions, followed by valid input string
-   */
-  public StringList suggest(final String query, final Data data) {
-    final QuerySuggest qs = new QuerySuggest(query, this, data);
-    try {
-      qs.parseMain();
-      return qs.complete(qs.mark);
-    } catch(final QueryException ex) {
-      return qs.complete(ex.column() - 1);
-    }
+    return run(info.parsing, () -> {
+      final ModuleBuilder builder = builder(query, uri, sc);
+      return builder.isLibrary() ? builder.libraryModule(true) : main(builder);
+    });
   }
 
   /**
@@ -217,13 +204,32 @@ public final class QueryContext extends Job implements Closeable {
   public MainModule parseMain(final String query, final String uri, final StaticContext sc)
       throws QueryException {
 
-    return run(info.parsing, () -> {
-      if(parent == null) info.query = query;
-      code.main = new QueryParser(query, uri, this, sc).parseMain();
-      // assigned before compilation, which may turn the expression into a vacuous one
-      code.vacuous = code.main.expr.vacuous();
-      return code.main;
-    });
+    return run(info.parsing, () -> main(builder(query, uri, sc)));
+  }
+
+  /**
+   * Creates a module builder.
+   * @param query query string
+   * @param uri base URI (can be {@code null})
+   * @param sc static context (can be {@code null})
+   * @return builder
+   */
+  private ModuleBuilder builder(final String query, final String uri, final StaticContext sc) {
+    if(parent == null) info.query = query;
+    return new ModuleBuilder(query, uri, this, sc);
+  }
+
+  /**
+   * Creates a main module and assigns the root expression.
+   * @param builder module builder
+   * @return main module
+   * @throws QueryException query exception
+   */
+  private MainModule main(final ModuleBuilder builder) throws QueryException {
+    code.main = builder.mainModule();
+    // assigned before compilation, which may turn the expression into a vacuous one
+    code.vacuous = code.main.expr.vacuous();
+    return code.main;
   }
 
   /**
@@ -248,10 +254,7 @@ public final class QueryContext extends Job implements Closeable {
    */
   public LibraryModule parseLibrary(final String query, final String uri, final StaticContext sc)
       throws QueryException {
-    return run(info.parsing, () -> {
-      if(parent == null) info.query = query;
-      return new QueryParser(query, uri, this, sc).parseLibrary(true);
-    });
+    return run(info.parsing, () -> builder(query, uri, sc).libraryModule(true));
   }
 
   /**

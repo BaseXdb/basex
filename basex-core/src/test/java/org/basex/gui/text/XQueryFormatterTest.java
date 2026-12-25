@@ -48,8 +48,15 @@ public final class XQueryFormatterTest {
     format("return $a and\n$b", "return $a and\n  $b");
     // ...but the operands of a logical expression in the first line of a bracket are aligned
     format("not(\n$a and\n$b or\n$c\n)", "not(\n  $a and\n  $b or\n  $c\n)");
-    // comparison operators are derived from CmpOp, not listed literally
+    // operators are derived from Keyword, not listed literally
     format("$a\neq $b", "$a\n  eq $b");
+    for(final String op : new String[] { "is", "is-not", "precedes", "follows", "precedes-or-is",
+      "follows-or-is", "coerce to" }) {
+      format("$a\n" + op + " $b", "$a\n  " + op + " $b");
+      format("$a " + op + "\n$b", "$a " + op + "\n  $b");
+    }
+    // ...but names of functions are no operators
+    format("$a,\ncontains($b, $c),\ntransform($d)", "$a,\ncontains($b, $c),\ntransform($d)");
     // a non-clause continuation does not break the alignment of a following clause
     format("let $x := ()\notherwise 0\nreturn $x", "let $x := ()\n  otherwise 0\nreturn $x");
     format("let $entries :=\nlet $sec := ()\notherwise 0\nreturn {}\nreturn $entries",

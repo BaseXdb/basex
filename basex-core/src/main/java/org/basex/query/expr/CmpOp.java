@@ -37,7 +37,7 @@ public enum CmpOp {
   },
 
   /** General comparison: less. */
-  LT("<", "<<", "precedes") {
+  LT("<", "<<") {
     @Override
     public boolean eval(final int v) {
       return v != Item.NAN_DUMMY && v < 0;
@@ -83,7 +83,7 @@ public enum CmpOp {
   },
 
   /** General comparison: greater. */
-  GT(">", ">>", "follows") {
+  GT(">", ">>") {
     @Override
     public boolean eval(final int v) {
       return v > 0;
@@ -155,17 +155,17 @@ public enum CmpOp {
   public final String general;
   /** Value comparator. */
   public final String value;
-  /** Node comparators. */
-  public final String[] nodes;
+  /** Node comparator. */
+  private final String node;
 
   /**
    * Constructor.
    * @param general string representation of general comparator
-   * @param nodes string representation of node comparators
+   * @param node string representation of node comparator
    */
-  CmpOp(final String general, final String... nodes) {
+  CmpOp(final String general, final String node) {
     this.general = general;
-    this.nodes = nodes;
+    this.node = node;
     value = name().toLowerCase(Locale.ENGLISH);
   }
 
@@ -205,11 +205,11 @@ public enum CmpOp {
   }
 
   /**
-   * Returns the first string representation of the node comparator.
+   * Returns the string representation of the node comparator.
    * @return node comparator
    */
   public String toNodeString() {
-    return nodes[0];
+    return node;
   }
 
   /**

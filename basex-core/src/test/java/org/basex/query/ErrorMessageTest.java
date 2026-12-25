@@ -61,8 +61,7 @@ public final class ErrorMessageTest extends SandboxTest {
   @Test public void keywordHint() {
     errorAt("for x in 1 return x", EXPECTAFTER_X_X, 5);
     errorAt("let x := 1 return x", EXPECTAFTER_X_X, 5);
-    errorAt("for $x in 1 where if group by $x retrun $x", EXPECTAFTER_X_X, 22);
-    errorAt("return 1", UNEXPRETURN, 8);
+    errorAt("return 1", QUERYEND_X, 8);
     errorAt("copy x := <a/> modify () return x", EXPECTAFTER_X_X, 6);
     errorAt("delete $x", EXPECTAFTER_X_X, 8);
     errorAt("insert $a into $b", EXPECTAFTER_X_X, 8);
@@ -75,36 +74,56 @@ public final class ErrorMessageTest extends SandboxTest {
     errorAt("comment 'x' 1", EXPECTAFTER_X_X, 9);
     errorAt("function $x { $x }", EXPECTAFTER_X_X, 10);
     errorAt("fn $x { $x }", EXPECTAFTER_X_X, 4);
+    // clauses of a FLWOR expression
+    errorAt("let $a := 1 let b := 2 return $a", EXPECTAFTER_X_X, 17);
+    // brackets
+    errorAt("(1, for b in 2 return b)", EXPECTAFTER_X_X, 9);
+    errorAt("abs(if 1 then 2 else 3)", EXPECTAFTER_X_X, 8);
+    errorAt("[ delete $x ]", EXPECTAFTER_X_X, 10);
+    errorAt("{ 'a': some x in 1 satisfies x }", EXPECTAFTER_X_X, 13);
+    errorAt("<a>{ let x := 1 return x }</a>", EXPECTAFTER_X_X, 10);
+    errorAt("declare function f() { return 1 }; f()", QUERYEND_X, 31);
+    errorAt("(1 = 1 ? 2 : 3)", QUERYCOLON, 12);
   }
 
   /** No hint for keywords that are parsed successfully or not followed by an operand. */
   @Test public void noKeywordHint() {
-    errorAt("if/a 1", QUERYEND_X, 7);
-    errorAt("if/child::a 1", QUERYEND_X, 14);
+    errorAt("if/a 1", QUERYEND_X, 6);
+    errorAt("if/child::a 1", QUERYEND_X, 13);
     errorAt("for $x in 1 count $c retrun $x", FLWORRETURN, 22);
-    errorAt("map { } 1", QUERYEND_X, 10);
-    errorAt("1 instance of empty-sequence() 2", QUERYEND_X, 33);
-    errorAt("<a/>/text = 1 2", QUERYEND_X, 16);
-    errorAt("<a/>/functions 1", QUERYEND_X, 17);
-    errorAt("fn:abs(1) 2", QUERYEND_X, 12);
-    errorAt("<a/>/element(a) 1", QUERYEND_X, 18);
+    errorAt("for $x in 1 where if group by $x retrun $x", FLWORRETURN, 34);
+    errorAt("(delete div 2 3)", WRONGCHAR_X_X, 15);
+    errorAt("map { } 1", QUERYEND_X, 9);
+    errorAt("1 instance of empty-sequence() 2", QUERYEND_X, 32);
+    errorAt("<a/>/text = 1 2", QUERYEND_X, 15);
+    errorAt("<a/>/functions 1", QUERYEND_X, 16);
+    errorAt("fn:abs(1) 2", QUERYEND_X, 11);
+    errorAt("<a/>/element(a) 1", QUERYEND_X, 17);
     error("{ { }?a : 1 } 2", QUERYEND_X);
     error("<local:a/>/self::local :*", QUERYEND_X);
   }
 
   /** Common mistakes are reported with specific messages. */
   @Test public void commonMistakes() {
-    errorAt("1; 2", QUERYSEMI, 3);
-    errorAt("1 = 1 ? 2 : 3", QUERYCOLON, 12);
-    errorAt("1 == 2", UNKNOWNOP_X_X, 4);
-    errorAt("(1 && 2)", UNKNOWNOP_X_X, 6);
-    errorAt("try { 1 } catch { 2 }", EXPECTAFTER_X_X, 16);
+    errorAt("1; 2", QUERYSEMI, 2);
+    errorAt("1 = 1 ? 2 : 3", QUERYCOLON, 11);
+    errorAt("1 == 2", UNKNOWNOP_X_X, 3);
+    errorAt("(1 && 2)", UNKNOWNOP_X_X, 4);
+    errorAt("1 <> 2", UNKNOWNOP_X_X, 3);
+    errorAt("1 % 2", UNKNOWNOP_X_X, 3);
+    errorAt("if(!true()) { 1 }", UNKNOWNOP_X_X, 4);
+    errorAt("true() and !true()", UNKNOWNOP_X_X, 12);
+    errorAt("where 1 return 1", QUERYEND_X, 7);
+    errorAt("(else 1)", QUERYEND_X, 7);
+    errorAt("declare functoin local:f() { 1 }; 1", DECLINCOMPLETE, 9);
+    errorAt("import modul 'a'; 1", EXPECTAFTER_X_X, 8);
+    errorAt("try { 1 } catch { 2 }", EXPECTAFTER_X_X, 17);
     errorAt("if (1) 2 else 3", NOTHEN_X, 8);
     errorAt("insert node $a in $b", INSERTMODE, 16);
     errorAt("1 instance of empty-sequence x", WRONGCHAR_X_X, 30);
-    errorAt("for $x in 1 where return $x", UNEXPRETURN, 26);
+    errorAt("for $x in 1 where return $x", QUERYEND_X, 26);
     errorAt("for $x in", NOEXPR, 10);
-    errorAt("validate type xs:integer {<e>2026</e>}", IMPLVAL, 39);
+    errorAt("validate type xs:integer {<e>2026</e>}", IMPLVAL, 1);
   }
 
   /** Missing operands are reported with the operator. */
@@ -124,26 +143,37 @@ public final class ErrorMessageTest extends SandboxTest {
   @Test public void found() {
     errorMessage("some $x in 1 where $x", WRONGCHAR_X_X, "found 'where'");
     errorMessage("1 instance xs:integer", WRONGCHAR_X_X, "found 'xs:integer'");
+    errorMessage("fn($a) => $a", WRONGCHAR_X_X, "found '=>'");
+    errorMessage("declare namespace a := 'a'; 1", WRONGCHAR_X_X, "found ':='");
+    errorMessage("1a", NUMBER_X, "'1a'");
+    errorMessage("0b12", NUMBER_X, "'0b12'");
+    errorMessage("1_", NUMBER_X, "'1_'");
+    errorMessage("'a' contains text 'a' using", FTMATCH_X, "Expecting match option.");
+    errorMessage("'a' contains text 'a' using x", FTMATCH_X, "found 'x'");
     errorMessage("1 => 1", ARROWSPEC_X, "found '1'");
     errorMessage("1 =>", ARROWSPEC_X, "arrow operator.");
+    errorMessage("1 => a#b()", WRONGCHAR_X_X, "Expecting '(', found '#'");
+    errorMessage("1 => if()", RESERVED_X, "'if'");
+    errorMessage("1 => element a { }()", RESERVED_X, "'element'");
     errorMessage("1 cast as 2", TYPEINVALID_X, "found '2'");
+    errorMessage("declare ft-option; 1", WRONGCHAR_X_X, "Expecting 'using', found ';'");
   }
 
   /** Coercion errors in record constructors are reported at the call site. */
   @Test public void recordConstructor() {
-    errorAt("declare record local:r(x as xs:integer); local:r('a')", INVTYPE_X, 49);
+    errorAt("declare record local:r(x as xs:integer); local:r('a')", INVTYPE_X, 42);
   }
 
   /** Coercion errors in function calls are reported at the call site. */
   @Test public void functionCall() {
     final String inlined = "declare function local:f($x as xs:integer) { $x }; ";
-    errorAt(inlined + "local:f('a')", INVTYPE_X, 59);
+    errorAt(inlined + "local:f('a')", INVTYPE_X, 52);
     errorAt(inlined + "for $s in ('1', 'a') return local:f(if($s = '1') then 1 else $s)",
-        INVTYPE_X, 87);
+        INVTYPE_X, 80);
     final String recursive = "declare function local:f($x as xs:integer) "
         + "{ if($x > 3) then $x else local:f($x + 1) }; ";
     errorAt(recursive + "for $s in ('1', 'a') return local:f(if($s = '1') then 1 else $s)",
-        INVTYPE_X, 124);
+        INVTYPE_X, 117);
   }
 
   /** Destructuring errors name the binding pattern. */
@@ -172,7 +202,7 @@ public final class ErrorMessageTest extends SandboxTest {
     query("substring('abc', ([], 2))", "bc");
     // an inlined argument is reported at the call site
     errorAt("declare function local:f($n) { let $m := { $n: 1 } return substring('abc', $m) };"
-        + " local:f(random:uuid())", FIATOMIZE_X, 68);
+        + " local:f(random:uuid())", FIATOMIZE_X, 59);
   }
 
   /** Unprefixed call of a user-defined function with wrong arity reports an arity mismatch. */

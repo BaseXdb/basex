@@ -37,6 +37,7 @@ import org.basex.io.parse.xml.*;
 import org.basex.query.*;
 import org.basex.query.func.*;
 import org.basex.query.func.fn.*;
+import org.basex.query.parse.*;
 import org.basex.query.scope.*;
 import org.basex.query.value.item.*;
 import org.basex.query.value.node.*;
@@ -638,7 +639,7 @@ public final class EditorView extends View {
       String input = string(text);
       if(action == Action.EXECUTE || gui.gopts.get(GUIOptions.EXECRT)) {
         // find main module if current file cannot be evaluated; return early if no module is found
-        if(!xquery || QueryParser.isLibrary(input)) {
+        if(!xquery || QueryParser.isLibrary(text)) {
           final EditorArea ea = execEditor();
           if(ea == null) return;
           file = ea.file();

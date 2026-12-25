@@ -7,9 +7,16 @@ import java.util.*;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 
+import org.basex.build.json.*;
+import org.basex.build.json.JsonOptions.*;
 import org.basex.core.*;
 import org.basex.io.*;
+import org.basex.io.parse.json.*;
 import org.basex.query.util.pkg.*;
+import org.basex.query.value.*;
+import org.basex.query.value.array.*;
+import org.basex.query.value.item.*;
+import org.basex.query.value.map.*;
 import org.basex.util.*;
 import org.basex.util.list.*;
 import org.junit.jupiter.api.*;
@@ -52,7 +59,8 @@ public final class SyntaxXQueryTest extends SyntaxTest {
     // map lookups and name tests of an axis step are no keywords either
     check("$m?key", "VV....");
     // a lookup is glued to its name; a detached question mark is an occurrence indicator
-    check("$x as xs:string? external", "VV.KK.KKKKKKKKK..KKKKKKKK");
+    check("declare variable $x as xs:string? external; 1",
+      "KKKKKKK.KKKKKKKK.VV.KK.KKKKKKKKK..KKKKKKKK..N");
     check("child::text", "KKKKK......");
     // function calls, node tests and axes are still highlighted
     check("count(1)", "KKKKK.N.");
@@ -277,6 +285,135 @@ public final class SyntaxXQueryTest extends SyntaxTest {
         q.length()));
   }
 
+  /**
+   * Definitions, shared with basex-lsp (use: vertical bar, declaration: angle quotation marks).
+   * @throws Exception exception
+   */
+  @Test public void sharedDefinitions() throws Exception {
+    final JsonParserOptions options = new JsonParserOptions();
+    options.set(JsonOptions.FORMAT, JsonFormat.W3);
+    final Value cases = JsonConverter.get(options).convert(
+      new IOFile("src/test/resources/definitions.json"));
+    assertEquals(24, ((XQArray) cases).structSize());
+    for(final Value value : ((XQArray) cases).members()) {
+      final String query = Token.string(((XQMap) value).get(Str.get("query")).itemAt(0).
+        string(null)), text = query.replaceAll("[|\u2039\u203a]", "");
+      final int pos = query.replaceAll("[\u2039\u203a]", "").indexOf('|');
+      final int end = query.replaceAll("[|\u2039]", "").indexOf('\u203a');
+      // the definition refers to the name without dollar sign
+      int start = query.replaceAll("[|\u203a]", "").indexOf('\u2039');
+      if(end != -1 && text.charAt(start) == '$') {
+        start = end;
+        while(XMLToken.isNCChar(text.charAt(start - 1))) start--;
+      }
+      definition(text, bytes(text, pos), start == -1 ? -1 : bytes(text, start));
+    }
+  }
+
+  /**
+   * Converts a string offset to a byte offset.
+   * @param string string
+   * @param offset string offset
+   * @return byte offset
+   */
+  private static int bytes(final String string, final int offset) {
+    return Token.token(string.substring(0, offset)).length;
+  }
+
+  /** Definitions with regard to the scope of a variable. */
+  @Test public void scopes() {
+    // variables of a nested expression are not visible outside
+    String q = "let $x := 1 let $y := (let $x := 2 return $x) return $x";
+    definition(q, q.length(), q.indexOf("$x") + 1);
+    // a variable is not visible in its own binding
+    q = "let $x := 1 let $x := $x + 1 return 2";
+    definition(q, q.indexOf("$x + 1") + 1, q.indexOf("$x") + 1);
+    q = "for $x in 1 return some $x in $x satisfies $x";
+    definition(q, q.indexOf("$x satisfies") + 1, q.indexOf("$x") + 1);
+    definition(q, q.length(), q.indexOf("$x in $x") + 1);
+    q = "copy $x := <a/>, $y := $x modify () return $y";
+    definition(q, q.indexOf("$x modify") + 1, q.indexOf("$x") + 1);
+    definition(q, q.length(), q.indexOf("$y") + 1);
+    q = "copy $x := $x modify () return 1";
+    definition(q, q.indexOf("$x modify") + 1, -1);
+    // overloads: parameters whose names contain special characters
+    q = "declare function f($a_b.c) { 1 }; declare function f($a, $b) { 2 }; f(1, 2)";
+    definition(q, q.lastIndexOf("f("), q.lastIndexOf("f($a"));
+    // arrow expressions: name of the function, arguments
+    q = "declare function f($a, $b) { 1 }; 1 => f(2), 1 => $g(f)";
+    definition(q, q.indexOf("f(2)"), q.indexOf("f($a"));
+    definition(q, q.indexOf("f)"), -1);
+    // conditions of a window clause
+    q = "for sliding window $w in 1 start $s when 1 end $e when $s = $e return ($w, $s)";
+    definition(q, q.indexOf("$s = ") + 1, q.indexOf("$s") + 1);
+    definition(q, q.indexOf("$w, ") + 1, q.indexOf("$w") + 1);
+    q = "typeswitch(1) case $a as a return $a default $a return $a";
+    definition(q, q.indexOf("$a default") + 1, q.indexOf("$a") + 1);
+    definition(q, q.length(), q.indexOf("$a return $a", 40) + 1);
+    // grouping variables without expression are references
+    q = "for $x in (1, 2) group by $x return $x";
+    definition(q, q.indexOf("$x return") + 1, q.indexOf("$x") + 1);
+    definition(q, q.length(), q.indexOf("$x") + 1);
+    q = "for $x in (1, 2) group by $x := $x idiv 2 return $x";
+    definition(q, q.length(), q.indexOf("$x :=") + 1);
+    definition(q, q.indexOf("$x idiv") + 1, q.indexOf("$x") + 1);
+    // variables after unexpected input
+    for(final String body : new String[] { "let $x := 1 return if($x) then 1 esle ",
+        "let $x := 1 return $x adn ", "for $x in 1 return <a>{ $x }</a> ",
+        "some $x in 1 satisfies $x adn ", "if(1) then let $x := 1 retrun ",
+        "(let $x := (b, a) return $x adn 1 ", "let $a b, $x := 1 return ",
+        "et $x := 1 return ", "let $x := { 'a': 1 return ", "let $x := fn($a) { 1 return ",
+        "let $x := f(1) return $x/(b, a) itersect " }) {
+      q = body + "$x";
+      definition(q, q.length(), q.indexOf("$x") + 1);
+    }
+    q = "(let $x := 1 return $x) $x";
+    definition(q, q.length(), -1);
+    q = "let $x := 1 return $x, $x";
+    definition(q, q.length(), -1);
+    // base type of a record
+    q = "declare record local:p(x); declare record local:q extends local:p(z); 1";
+    definition(q, q.lastIndexOf("local:p"), q.indexOf("local:p"));
+    // variables in element constructors
+    q = "let $x := 1 return <a b='{ $x }'>{ $x }</a>";
+    definition(q, q.lastIndexOf("$x") + 1, q.indexOf("$x") + 1);
+  }
+
+  /** Declarations of a text with syntax errors. */
+  @Test public void recovery() {
+    for(final String error : new String[] { "declare function a() { let $x := };",
+        "declare function a() { let $x := 1 };", "declare function a() { for $i in (1, 2 };",
+        "declare function a() { 1 2 };", "declare function a() { f(1 };",
+        "declare function a() { [ 1 };", "declare function a() { if(1 };",
+        "declare function a() { <a><b></a> };", "declare function a() { <a b='{ 1 2 }'/> };",
+        "declare function a() { 1", "declare function a() { let $x := 1 return",
+        "declare function a(", "declare function a($a $b) { 1 };",
+        "declare function a() { 1 + };", "declare function a() { 'x\n};" }) {
+      declarations(error + "\ndeclare variable $b := 1; $b", "a 1",
+        "$b " + (error.contains("\n") ? 3 : 2));
+    }
+    // missing opening braces, attributes without value
+    for(final String body : new String[] { "<p>{ if($x) { 1 } else }: text</p>",
+        "<a>{ $x update }</a>", "<p>{ try { $x } catch * }: text</p>",
+        "<p>{ sort($x, (), fn($y) ) }: text</p>", "<p>{ (# a:b #) }: text</p>",
+        "<b c= d='e'/>, ", "<b c=>1</b>", "<b c=d/>", "<b c d='e'/>",
+        "f($x, a => b, 1)" }) {
+      declarations("declare function a($x) { " + body + " };\ndeclare variable $b := 1; $b",
+        "a 1", "$b 2");
+    }
+    declarations("declare fnction a() { 1 }; declare variable $b := 1; $b", "$b 1");
+    declarations("declare variable $a := ; declare variable $b := 1; $b", "$a 1", "$b 1");
+    declarations("1 + 2; declare variable $b := 1; $b", "$b 1");
+  }
+
+  /** Names that are also keywords or built-in functions. */
+  @Test public void keywordNames() {
+    check("declare function count($for) { 1 };", "KKKKKKK.KKKKKKKK.......VVVV....N...");
+    check("for/return", "..........");
+    check("f(value := 1)", "...........N.");
+    check("{ 'a': 1 }?map", "..SSS..N......");
+  }
+
   /** Declarations with a local name. */
   @Test public void declarationLocal() {
     final Syntax syntax = new SyntaxXQuery();
@@ -284,11 +421,10 @@ public final class SyntaxXQueryTest extends SyntaxTest {
     final String q = "declare function m:f() {}; declare variable $m:v := 1; " +
       "declare variable $w := 2;";
     final byte[] text = Token.token(q);
-    assertEquals(q.indexOf("m:f"), syntax.declaration(text, "f", true).pos());
-    assertEquals(q.indexOf("m:v"), syntax.declaration(text, "$v", true).pos());
-    assertEquals(q.indexOf("w :="), syntax.declaration(text, "$w", true).pos());
-    assertNull(syntax.declaration(text, "v", true));
-    assertNull(syntax.declaration(text, "f", false));
+    assertEquals(q.indexOf("m:f"), syntax.declaration(text, "f").pos());
+    assertEquals(q.indexOf("m:v"), syntax.declaration(text, "$v").pos());
+    assertEquals(q.indexOf("w :="), syntax.declaration(text, "$w").pos());
+    assertNull(syntax.declaration(text, "v"));
   }
 
   /** Outlines of variable bindings. */
@@ -305,6 +441,9 @@ public final class SyntaxXQueryTest extends SyntaxTest {
     outline("declare function f(\n  $a  as map(*),\n  $b := (1, 2)\n) { };", "$b", "$b");
     outline("fn($a as (xs:int | xs:string)?) { }", "$a", "$a as (xs:int | xs:string)?");
     outline("$x", "$x", "$x");
+    outline("typeswitch(1) case $a as xs:int | xs:string return $a default return 1", "$a",
+      "case $a as xs:int | xs:string");
+    outline("typeswitch(1) case a return 1 default $b return $b", "$b", "default $b");
   }
 
   /**
@@ -468,6 +607,9 @@ public final class SyntaxXQueryTest extends SyntaxTest {
     completion("<a><b></_", "b", "b");
     completion("<a><b/></_", "a", "a");
     completion("<a><b></b></_", "a", "a");
+    // the typed name may equal the name of an outer element
+    completion("<p><pre></_p", "pre", "pre");
+    completion("<p><pre></_p", "p", null);
     // no element is open
     completion("<a></a></_", "a", null);
     // no other candidates
@@ -508,7 +650,14 @@ public final class SyntaxXQueryTest extends SyntaxTest {
     completion("_ let $a := 1 return $a", "$a", null);
     // semicolons in strings and comments end no declaration
     completion("let $a := 'x;y' return _", "$a", "$a");
-    completion("let $a := 1 (: ; :) return _", "$a", "$a");  }
+    completion("let $a := 1 (: ; :) return _", "$a", "$a");
+    // default values cannot refer to other parameters
+    completion("declare function f($a, $b := _) { 1 };", "$a", null);
+    completion("declare function f($a, $b := 1) { _ };", "$a", "$a");
+    // variables of a catch clause
+    completion("try { 1 } catch * { _ }", "$err:code", "$err:code");
+    completion("try { _ } catch * { 1 }", "$err:code", null);
+  }
 
   /** Candidates that are already typed are not proposed. */
   @Test public void typed() {
@@ -556,6 +705,13 @@ public final class SyntaxXQueryTest extends SyntaxTest {
     completion("for $a at $p in 1 return _", "$p", "$p");
     completion("function($a) { _ }", "$a", "$a");
     completion("$undefined, _", "$undefined", null);
+    // unexpected input continues the preceding expression
+    for(final String start : new String[] { "", "(", "f(", "if(", "typeswitch(", "validate {",
+        "(# a:b #) {" }) {
+      completion(start + "let $x := 1 return $x _$y", "$x", "$x");
+      completion(start + "let $x := 1 return $x, _$y", "$x", null);
+      completion(start + "$x := 1 _$y", "$x", "$x");
+    }
   }
 
   /** Declared types and the fields of records. */
@@ -572,6 +728,10 @@ public final class SyntaxXQueryTest extends SyntaxTest {
     labels("declare function abc($a, $b) {}; declare function abc() {}; _abc", "abc(a?, b?)");
     labels("declare function abc($a, $b := 1) {}; declare function abc($a, $b, $c) {}; _abc",
       "abc(a, b?, c?)");
+    labels("declare function abc($a.c, $x:y := 1) {}; _abc", "abc(a.c, x:y?)");
+    labels("declare function abc($a.) {}; declare function abc($a., $b) {}; _abc", "abc(a., b?)");
+    // fixed fields are no parameters
+    labels("declare record abc(%fixed a := 1, b, c := 2); _abc", "abc(b, c?)");
     // the signature of a declared function
     final Syntax syntax = new SyntaxXQuery();
     syntax.init(PLAIN);
