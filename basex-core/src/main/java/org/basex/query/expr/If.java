@@ -4,6 +4,7 @@ import static org.basex.query.func.Function.*;
 
 import org.basex.query.*;
 import org.basex.query.CompileContext.*;
+import org.basex.query.func.*;
 import org.basex.query.iter.*;
 import org.basex.query.util.*;
 import org.basex.query.value.*;
@@ -21,6 +22,19 @@ import org.basex.util.hash.*;
  * @author Christian Gruen
  */
 public final class If extends Arr {
+  /** Visitor that rejects references to global variables and functions. */
+  private static final ASTVisitor LOCAL = new ASTVisitor() {
+    @Override
+    public boolean staticVar(final StaticVar var) {
+      return false;
+    }
+
+    @Override
+    public boolean staticFunc(final StaticFunc func) {
+      return false;
+    }
+  };
+
   /** Condition. */
   public Expr cond;
 
@@ -84,7 +98,16 @@ public final class If extends Arr {
 
   @Override
   public Expr compile(final CompileContext cc) throws QueryException {
+    // literals, global variables and function calls may have been used on purpose,
+    // and a different context value may be bound the next time
+    final InputInfo ii = cond.info(info);
+    final String string = !cc.dynamic && cond.exprSize() > 1 && !cond.has(Flag.CTX) &&
+      cond.accept(LOCAL) ? cond.toString() : null;
     cond = cond.compile(cc);
+    // paths without results have already been reported
+    if(string != null && cond instanceof Value && cond != Empty.VALUE) {
+      cc.remark(ii, QueryText.OPTCOND_X_X, cond.ebv(cc.qc, info), string);
+    }
 
     final int el = exprs.length;
     for(int e = 0; e < el; e++) {

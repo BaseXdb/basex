@@ -105,6 +105,7 @@ public interface Text {
     "  -R          Toggle query execution" + NL +
     "  -s<param>   Set serialization parameter (name=value)" + NL +
     "  -t[path]    Run tests in file or directory" + NL +
+    "  -T          Toggle output of function profile" + NL +
     "  -u          Toggle updates in original files" + NL +
     "  -v          Toggle output of progress info" + NL +
     "  -V          Toggle detailed query output" + NL +
@@ -135,6 +136,7 @@ public interface Text {
     "  -r<num>     Run query multiple times" + NL +
     "  -R          Toggle query execution" + NL +
     "  -s<param>   Set serialization parameter (name=value)" + NL +
+    "  -T          Toggle output of function profile" + NL +
     "  -U<name>    Specify username" + NL +
     "  -v          Toggle output of progress info" + NL +
     "  -V          Toggle detailed query output" + NL +
@@ -811,6 +813,8 @@ public interface Text {
   String RECENTLY_OPENED = lang("recently_opened");
   /** Command info. */
   String CHECK_PROJECT = lang("check_project");
+  /** Command info. */
+  String PROFILE_FUNCTIONS = lang("profile_functions");
   /** Command info. */
   String RUN_QUERY = lang("run_query");
   /** Command info. */

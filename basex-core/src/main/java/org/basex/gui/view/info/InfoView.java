@@ -16,6 +16,7 @@ import org.basex.gui.listener.*;
 import org.basex.gui.text.*;
 import org.basex.gui.view.*;
 import org.basex.query.*;
+import org.basex.query.func.unit.*;
 import org.basex.util.*;
 import org.basex.util.list.*;
 
@@ -30,10 +31,13 @@ public final class InfoView extends View implements LinkListener, QueryTracer {
   private static final String ALL_KEY = "all";
   /** Key of the section with the command that was run. */
   private static final String COMMAND_KEY = "command";
+  /** Key of the section with the differences of failed tests. */
+  private static final String FAILURES_KEY = "failures";
   /** Keys of the sections, in the order in which they are displayed. */
-  private static final String[] SECTIONS = { ALL_KEY, COMMAND_KEY, QueryInfo.ERROR,
-      QueryInfo.EVALUATION, QueryInfo.RESULT, QueryInfo.OPTIMIZED_QUERY, QueryInfo.OPTIMIZATION,
-      QueryInfo.COMPILATION, QueryInfo.QUERY, QueryInfo.PLAN, QueryInfo.TIMING
+  private static final String[] SECTIONS = { ALL_KEY, COMMAND_KEY, QueryInfo.ERROR, FAILURES_KEY,
+      QueryInfo.EVALUATION, QueryInfo.PROFILING, QueryInfo.RESULT, QueryInfo.OPTIMIZED_QUERY,
+      QueryInfo.OPTIMIZATION, QueryInfo.COMPILATION, QueryInfo.QUERY, QueryInfo.PLAN,
+      QueryInfo.TIMING
   };
 
   /** Error start. */
@@ -99,11 +103,11 @@ public final class InfoView extends View implements LinkListener, QueryTracer {
 
       section = sections.getSelectedItem();
       final byte[] start = new TokenBuilder().bold().add(section).add(COL).norm().nline().finish();
-      final byte[] end = new TokenBuilder().bold().finish();
+      final byte[] end = new TokenBuilder().hline().finish();
       final int s = Token.indexOf(all, start);
       if(s != -1) {
         final int e = Token.indexOf(all, end, s + start.length);
-        newText = Token.substring(all, s, e != -1 ? e : all.length);
+        newText = Token.substring(all, s, e != -1 ? e + end.length : all.length);
       } else {
         newText = all;
       }
@@ -167,8 +171,9 @@ public final class InfoView extends View implements LinkListener, QueryTracer {
     final StringList error = new StringList(1);
     final StringList command = new StringList(1);
 
-    // a query hands its information over as data; everything else is read from the info string
+    // queries and tests hand information over as data; the rest is read from the info string
     final AQuery query = cmd instanceof final AQuery aq ? aq : null;
+    final Test test = cmd instanceof final Test tst ? tst : null;
     final QueryInfo.Sections qs = query != null ? query.sections() : null;
     final Map<String, StringList> sctns = new LinkedHashMap<>();
     times = qs != null ? qs.times() : new LongList(1);
@@ -214,16 +219,26 @@ public final class InfoView extends View implements LinkListener, QueryTracer {
       }
     }
 
+    if(test != null) {
+      final StringList failures = new StringList();
+      for(final Difference diff : test.suite.differences) {
+        failures.add(new TokenBuilder().add(LI).uline().add(diff.name).add(" (").add(diff.info).
+          add(')').uline().nline().
+          add("  Expected: ").add(diff.start).bold().add(diff.expected).norm().nline().
+          add("  Returned: ").add(diff.start).bold().add(diff.returned).norm().toString());
+      }
+      sctns.put(Strings.titleCase(FAILURES_KEY), failures);
+    }
+
     timeStrings = sctns.getOrDefault(Strings.titleCase(QueryInfo.TIMING), new StringList(0));
 
-    final boolean test = cmd instanceof Test;
     /* reset old text if:
      * a) deletion was requested by the last function call
      * b) the result contains execution times
      * c) result is not ok and no XQUnit tests are run */
-    if(clear || !times.isEmpty() || !(ok || test)) {
+    if(clear || !times.isEmpty() || !(ok || test != null)) {
       tb.reset();
-    } else if(test) {
+    } else if(test != null) {
       // XQUnit tests: adopt trace output
       sctns.computeIfAbsent(Strings.titleCase(QueryInfo.EVALUATION), k -> new StringList(1)).
           add(tb.toString().trim());

@@ -346,7 +346,7 @@ public abstract class Arr extends ParseExpr {
    * @param expr expression
    * @return result of check
    */
-  protected static boolean mayBePositional(final Expr expr) {
+  public static boolean mayBePositional(final Expr expr) {
     return expr.seqType().mayBeNumber() || expr.has(Flag.POS);
   }
 

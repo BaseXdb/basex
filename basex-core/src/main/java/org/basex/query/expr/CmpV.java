@@ -8,6 +8,7 @@ import java.util.function.*;
 
 import org.basex.query.*;
 import org.basex.query.CompileContext.*;
+import org.basex.query.util.index.*;
 import org.basex.query.value.*;
 import org.basex.query.value.item.*;
 import org.basex.query.value.seq.*;
@@ -72,6 +73,12 @@ public final class CmpV extends Cmp {
       expr = toGeneral(cc, false);
     }
     return cc.simplify(this, expr, mode);
+  }
+
+  @Override
+  public boolean indexAccessible(final IndexInfo ii) {
+    // comparisons with single items have already been rewritten to general comparisons
+    return op == CmpOp.EQ && ii.type(exprs[0], null) != null && ii.reject(IDXVALUECMP);
   }
 
   /**

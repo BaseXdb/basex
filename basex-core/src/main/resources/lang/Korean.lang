@@ -289,6 +289,7 @@ plot                 = 플롯
 port                 = 포트
 preferences          = 환경설정
 previous_bookmark    = 이전 책갈피
+profile_functions    = 함수 프로파일링
 project              = 프로젝트
 properties           = 속성
 put                  = 추가

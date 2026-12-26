@@ -428,13 +428,35 @@ public final class FTWords extends FTExpr {
 
   @Override
   public boolean indexAccessible(final IndexInfo ii) throws QueryException {
+    final FTOpt opt = ftOpt;
+    final IndexDb idb = db;
+    try {
+      return accessible(ii);
+    } finally {
+      // the expression must not be modified if it is only checked
+      if(ii.explain) {
+        ftOpt = opt;
+        db = idb;
+        ii.cc.qc.exprCaches.remove(this);
+      }
+    }
+  }
+
+  /**
+   * Checks if the full-text index can be accessed, and assigns the options of the database.
+   * @param ii index info
+   * @return result of check
+   * @throws QueryException query exception
+   */
+  private boolean accessible(final IndexInfo ii) throws QueryException {
     /* if the following conditions yield true, the index is accessed:
      * - all query terms are statically available
      * - no FTTimes option is specified
      * - explicitly set case, diacritics and stemming match options do not
      *   conflict with index options. */
     final Data data = ii.db.data();
-    if(data == null && !ii.enforce() || occ != null) return false;
+    if(occ != null) return false;
+    if(data == null && !ii.enforce()) return ii.reject(IDXUNKNOWN);
 
     final boolean stopwords = data != null && !data.meta.stopwords.isEmpty();
     if(data != null) {
@@ -442,9 +464,9 @@ public final class FTWords extends FTExpr {
        * conflict with the index options. As a consequence, though, index-based
        * querying might yield other results than sequential scanning. */
       final MetaData md = data.meta;
-      if(conflict(md) ||
-          // too long tokens and stop words are not indexed, but may match
-          (ftOpt.is(WC) || ftOpt.is(FZ)) && (md.skipped.contains(IndexType.FULLTEXT) ||
+      if(conflict(md)) return ii.reject(IDXOPTIONS);
+      // too long tokens and stop words are not indexed, but may match
+      if((ftOpt.is(WC) || ftOpt.is(FZ)) && (md.skipped.contains(IndexType.FULLTEXT) ||
           stopwords)) return false;
       // assign database options (options may be shared by copies of this expression)
       ftOpt = ftOpt.copy().assign(md);

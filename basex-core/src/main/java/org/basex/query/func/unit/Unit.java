@@ -41,6 +41,8 @@ final class Unit {
   private final IOFile file;
   /** Parent job. */
   private final Job job;
+  /** Query info, shared by all evaluated functions. */
+  private final QueryInfo qi;
 
   /** Query string. */
   private String input;
@@ -61,17 +63,21 @@ final class Unit {
   int tests;
   /** Results of the tests. */
   final ArrayList<Remark> remarks = new ArrayList<>();
+  /** Differences between expected and returned values. */
+  final ArrayList<Difference> differences = new ArrayList<>();
 
   /**
    * Constructor.
    * @param file file
    * @param ctx database context
    * @param job job
+   * @param qi query info, shared by all evaluated functions
    */
-  Unit(final IOFile file, final Context ctx, final Job job) {
+  Unit(final IOFile file, final Context ctx, final Job job, final QueryInfo qi) {
     this.file = file;
     this.ctx = ctx;
     this.job = job;
+    this.qi = qi;
   }
 
   /**
@@ -90,12 +96,14 @@ final class Unit {
     final ArrayList<StaticFunc> test = new ArrayList<>(0);
     final Performance perf = new Performance();
 
-    try(QueryContext qc = new QueryContext(ctx)) {
+    try(QueryContext qc = new QueryContext(ctx, null, qi)) {
       files = new ModuleFiles(ctx.queryCache);
       input = file.readString();
       qc.modules.files = files;
       qc.parse(input, file.path());
       files.add(qc);
+      // functions are also reported if no tests are run
+      if(qc.option(MainOptions.PROFILE)) qc.funcs.profile(qi.profile);
 
       // loop through all functions
       for(final StaticFunc sf : qc.funcs) {
@@ -183,18 +191,20 @@ final class Unit {
               failures++;
               final TokenBuilder tb = new TokenBuilder();
               for(final QNm code : codes) tb.add(tb.isEmpty() ? "" : ", ").add(code.prefixId());
-              final byte[] names = tb.finish();
-              testcase.node(FElem.build(Q_FAILURE).node(FElem.build(Q_EXPECTED).text(names)));
-              remark(sf.info, string(names) + " expected.", true);
+              final byte[] expected = tb.finish();
+              testcase.node(FElem.build(Q_FAILURE).node(FElem.build(Q_EXPECTED).text(expected)));
+              remark(sf.info, string(expected) + " expected.", Severity.ERROR);
             } else {
-              remark(sf.info, Text.OK, false);
+              remark(sf.info, Text.OK, Severity.INFO);
             }
           } catch(final QueryException ex) {
-            addError(ex, testcase, codes);
             final boolean error = !expected(codes, ex.qname());
+            if(error) addError(ex, testcase);
+            if(error && ex instanceof final UnitException ue)
+              differences.add(new Difference(string(sf.name.prefixString()), ue));
             final String message = error ? ex.getLocalizedMessage() : Text.OK;
-            remark(sf.info, message, error);
-            if(error && !sf.info.equals(ex.info())) remark(ex.info(), message, true);
+            remark(sf.info, message, error ? Severity.ERROR : Severity.INFO);
+            if(error && !sf.info.equals(ex.info())) remark(ex.info(), message, Severity.ERROR);
           }
         } else {
           // skip test
@@ -208,15 +218,15 @@ final class Unit {
       // run finalizing tests
       for(final StaticFunc sf : afterModule) eval(sf, 0);
     } catch(final QueryException ex) {
-      remark(ex.info(), ex.getLocalizedMessage(), true);
+      remark(ex.info(), ex.getLocalizedMessage(), Severity.ERROR);
       if(current == null) {
         // handle errors caused by parsing or compilation
-        addError(ex, suite, null);
+        addError(ex, suite);
       } else {
         // handle errors caused by initializing or finalizing unit functions
         final FBuilder init = FElem.build(Q_TESTINIT).attr(Q_NAME, current.name.local()).
             attr(Q_TIME, time(perf));
-        addError(ex, init, null);
+        addError(ex, init);
         suite.node(init);
       }
     } finally {
@@ -233,10 +243,10 @@ final class Unit {
    * Adds the result of a test.
    * @param info position in the code (can be {@code null})
    * @param message message
-   * @param error error
+   * @param severity severity
    */
-  private void remark(final InputInfo info, final String message, final boolean error) {
-    if(info != null) remarks.add(new Remark(info, message, error));
+  private void remark(final InputInfo info, final String message, final Severity severity) {
+    if(info != null) remarks.add(new Remark(info, message, severity));
   }
 
   /**
@@ -259,43 +269,40 @@ final class Unit {
    * Adds an error element to the specified test case.
    * @param ex exception
    * @param testcase testcase element
-   * @param codes expected error codes (can be {@code null})
    */
-  private void addError(final QueryException ex, final FBuilder testcase, final QNm[] codes) {
+  private void addError(final QueryException ex, final FBuilder testcase) {
     final QNm name = ex.qname();
-    if(!expected(codes, name)) {
-      final FBuilder error;
-      final boolean fail = UNIT_FAIL.eq(name);
-      if(fail) {
-        failures++;
-        error = FElem.build(Q_FAILURE);
-      } else {
-        errors++;
-        error = FElem.build(Q_ERROR);
-      }
-      error.attr(Q_LINE, ex.line()).attr(Q_COLUMN, ex.column());
-      final String url = IO.get(ex.path()).url();
-      if(!file.url().equals(url)) error.attr(Q_URI, url);
-
-      if(ex instanceof final UnitException ue) {
-        // unit exception: add expected and returned values
-        error.node(element(ue.returned, ue.returnedType, Q_RETURNED, ue.count));
-        error.node(element(ue.expected, ue.expectedType, Q_EXPECTED, ue.count));
-      } else if(!fail) {
-        // exception other than failure: add type
-        error.attr(Q_TYPE, name.prefixId(QueryText.ERROR_URI));
-      }
-
-      // add info
-      final Value value = ex.value();
-      if(value != null && value.size() == 1) {
-        error.node(element((Item) value, null, Q_INFO, -1));
-      } else {
-        // otherwise, add error message
-        error.node(FElem.build(Q_INFO).text(ex.getLocalizedMessage()));
-      }
-      testcase.node(error);
+    final FBuilder error;
+    final boolean fail = UNIT_FAIL.eq(name);
+    if(fail) {
+      failures++;
+      error = FElem.build(Q_FAILURE);
+    } else {
+      errors++;
+      error = FElem.build(Q_ERROR);
     }
+    error.attr(Q_LINE, ex.line()).attr(Q_COLUMN, ex.column());
+    final String url = IO.get(ex.path()).url();
+    if(!file.url().equals(url)) error.attr(Q_URI, url);
+
+    if(ex instanceof final UnitException ue) {
+      // unit exception: add expected and returned values
+      error.node(element(ue.returned, ue.returnedType, Q_RETURNED, ue.count));
+      error.node(element(ue.expected, ue.expectedType, Q_EXPECTED, ue.count));
+    } else if(!fail) {
+      // exception other than failure: add type
+      error.attr(Q_TYPE, name.prefixId(QueryText.ERROR_URI));
+    }
+
+    // add info
+    final Value value = ex.value();
+    if(value != null && value.size() == 1) {
+      error.node(element((Item) value, null, Q_INFO, -1));
+    } else {
+      // otherwise, add error message
+      error.node(FElem.build(Q_INFO).text(ex.getLocalizedMessage()));
+    }
+    testcase.node(error);
   }
 
   /**
@@ -372,7 +379,7 @@ final class Unit {
     current = func;
 
     ScheduledFuture<?> timer = null;
-    try(QueryContext qc = job.pushJob(new QueryContext(ctx))) {
+    try(QueryContext qc = job.pushJob(new QueryContext(ctx, null, qi))) {
       if(timeout > 0) timer = ctx.jobs.schedule(qc::timeout, timeout);
       try {
         // imported modules may have been changed by a unit function

@@ -182,6 +182,17 @@ public abstract class BaseXTest extends SandboxTest {
   }
 
   /**
+   * Test profiled function calls.
+   * @throws IOException I/O exception
+   */
+  @Test public void profile() throws IOException {
+    final String query = "-qdeclare function local:f() { 1 }; local:f()";
+    contains(Strings.titleCase(QueryInfo.PROFILING) + Text.COL + Prop.NL + Text.LI +
+      "local:f#0: 1 call, ", "-T", query);
+    equals("1" + Prop.NL, "-T", "-T", query);
+  }
+
+  /**
    * Turn on whitespace stripping.
    * @throws IOException I/O exception
    */

@@ -96,6 +96,8 @@ public final class QueryContext extends Job implements Closeable {
   public TokenObjectMap<Collation> collations;
   /** Profiling results. */
   public final QueryProfiler profiler = new QueryProfiler(this);
+  /** Profiled function calls (can be {@code null}). */
+  public FuncProfile profile;
 
   /** Counter for variable IDs. */
   public int varIDs;
@@ -163,7 +165,10 @@ public final class QueryContext extends Job implements Closeable {
     globals = parent != null ? parent.globals : new GlobalValues();
     user = parent != null ? parent.user : context.user();
     maxPerm = parent != null ? parent.maxPerm : Perm.ADMIN;
-    if(parent != null) options.state(parent.options.state());
+    if(parent != null) {
+      options.state(parent.options.state());
+      profile = parent.profile;
+    }
   }
 
   /**
@@ -320,6 +325,9 @@ public final class QueryContext extends Job implements Closeable {
     try {
       run(info.compiling, () -> {
         options.compile();
+        if(profile == null && option(MainOptions.PROFILE)) {
+          profile = parent != null ? new FuncProfile() : info.profile;
+        }
 
         bindings.assign();
         bindContext();
@@ -378,6 +386,7 @@ public final class QueryContext extends Job implements Closeable {
    */
   public void compile(final boolean dynamic) throws QueryException {
     checkStop();
+    if(profile != null) funcs.profile(info.profile);
 
     info.runtime = false;
     try {
@@ -411,6 +420,7 @@ public final class QueryContext extends Job implements Closeable {
       }
       // initializing expressions of record fields may be evaluated by coercions
       vars.compileFields(cc);
+      if(dynamic && info.explain && parent == null && code.main != null) code.explain(cc);
     } catch(final StackOverflowError | ArraySizeException | UncheckedIOException ex) {
       throw limitError(ex, null);
     } finally {
@@ -768,6 +778,7 @@ public final class QueryContext extends Job implements Closeable {
     } else {
       // otherwise, adopt update reference (may have been initialized by sub query)
       parent.updates = updates;
+      if(profile != null && profile != parent.profile) info.profile.add(profile);
       parent.popJob(this);
     }
 

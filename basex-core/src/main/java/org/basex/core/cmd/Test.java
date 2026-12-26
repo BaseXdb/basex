@@ -3,13 +3,11 @@ package org.basex.core.cmd;
 import static org.basex.core.Text.*;
 
 import java.io.*;
-import java.util.*;
 
 import org.basex.core.*;
 import org.basex.core.users.*;
 import org.basex.io.*;
 import org.basex.io.serial.*;
-import org.basex.query.QueryInfo.*;
 import org.basex.query.func.unit.*;
 
 /**
@@ -20,7 +18,7 @@ import org.basex.query.func.unit.*;
  */
 public final class Test extends Command {
   /** Test suite. */
-  private Suite suite = new Suite();
+  public Suite suite = new Suite();
 
   /**
    * Default constructor.
@@ -50,14 +48,6 @@ public final class Test extends Command {
     } catch(final IOException ex) {
       return error(ex);
     }
-  }
-
-  /**
-   * Returns the results of the tests.
-   * @return remarks on the test functions and the positions of errors
-   */
-  public ArrayList<Remark> remarks() {
-    return suite.remarks;
   }
 
   /**

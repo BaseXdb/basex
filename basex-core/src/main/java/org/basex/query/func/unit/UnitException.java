@@ -3,6 +3,7 @@ package org.basex.query.func.unit;
 import java.util.function.*;
 
 import org.basex.data.*;
+import org.basex.io.serial.*;
 import org.basex.query.*;
 import org.basex.query.value.item.*;
 import org.basex.query.value.type.*;
@@ -25,6 +26,10 @@ final class UnitException extends QueryException {
   final Type returnedType;
   /** Item count. */
   final int count;
+  /** Full representation of the expected item (can be {@code null}). */
+  byte[] expectedText;
+  /** Full representation of the returned item (can be {@code null}). */
+  byte[] returnedText;
 
   /**
    * Default constructor.
@@ -51,7 +56,27 @@ final class UnitException extends QueryException {
    * @throws QueryException query exception
    */
   void report(final Predicate<Data> test, final QueryContext qc) throws QueryException {
+    expectedText = text(expected);
+    returnedText = text(returned);
     if(expected != null) expected = Unit.report(expected, test, qc);
     if(returned != null) returned = Unit.report(returned, test, qc);
+  }
+
+  /**
+   * Returns the full representation of an item.
+   * @param item item (can be {@code null})
+   * @return token
+   */
+  private static byte[] text(final Item item) {
+    if(item == null) return Token.token("()");
+    final SerializerOptions sopts = new SerializerOptions();
+    sopts.set(SerializerOptions.METHOD, SerialMethod.ADAPTIVE);
+    sopts.set(SerializerOptions.LINE_ENDING, "\n");
+    try {
+      return item.serialize(sopts).finish();
+    } catch(final QueryIOException ex) {
+      Util.debug(ex);
+      return Token.token(item.toErrorString());
+    }
   }
 }

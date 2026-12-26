@@ -62,7 +62,7 @@ public class BaseX extends CLI {
       // loop through all commands
       final StringBuilder bind = new StringBuilder();
       SerializerOptions sopts = null;
-      boolean v = false, qi = false, qp = false;
+      boolean v = false, qi = false, qp = false, qt = false;
       final int os = ops.size();
       for(int o = 0; o < os; o++) {
         final int c = ops.get(o);
@@ -120,6 +120,10 @@ public class BaseX extends CLI {
             console = false;
             execute(new Test(value), verbose);
           }
+          case 'T' -> {
+            execute(new Set(MainOptions.PROFILE, null), false);
+            qt ^= true;
+          }
           case 'u' -> execute(new Set(MainOptions.WRITEBACK, null), false);
           case 'v' -> v ^= true;
           case 'V' -> {
@@ -139,7 +143,7 @@ public class BaseX extends CLI {
           case 'z' -> execute(new Set(MainOptions.SERIALIZE, null), false);
           default -> { }
         }
-        verbose = qi || qp || v;
+        verbose = qi || qp || qt || v;
       }
       if(console) console();
     } finally {
@@ -207,7 +211,7 @@ public class BaseX extends CLI {
         } else if(ch == 'r') {
           // option followed by a number
           v = String.valueOf(arg.number());
-        } else if(ch == 'u' && local() || Strings.contains("RvVwWxz", ch)) {
+        } else if(ch == 'u' && local() || Strings.contains("RTvVwWxz", ch)) {
           // toggle options
           v = "";
         } else if(!local()) {

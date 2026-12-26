@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.*;
 
+import org.basex.query.*;
 import org.basex.query.edit.*;
 import org.basex.util.*;
 import org.basex.util.list.*;
@@ -157,7 +158,7 @@ public final class TextEditorTest {
   /** Remarks are visited and removed like bookmarks. */
   @Test public void bookmarksRemarks() {
     final TextEditor editor = editor("a\nb\nc");
-    final Mark mark = new Mark("A", false);
+    final Mark mark = new Mark("A", Severity.INFO);
     editor.remarks(Map.of(1, mark, 3, mark));
     editor.pos(2);
     editor.toggleBookmark();
@@ -846,7 +847,7 @@ public final class TextEditorTest {
     final byte[] text = Token.token("a\nb\n");
     final TextEditor editor = new TextEditor(EditorOptions.DEFAULTS);
     editor.text(text);
-    final Mark a = new Mark("A", false), c = new Mark("C", true);
+    final Mark a = new Mark("A", Severity.INFO), c = new Mark("C", Severity.ERROR);
     editor.remarks(Map.of(1, a, 3, c, 9, a));
     assertEquals(a, editor.remark(0));
     assertNull(editor.remark(2));
@@ -857,7 +858,10 @@ public final class TextEditorTest {
     assertEquals(a, editor.remark(0));
     editor.remarks(Map.of());
     assertNull(editor.remark(0));
-    assertEquals(new Mark("A · C", true), a.merge(c));
+    assertEquals(new Mark("A · C", Severity.ERROR), a.merge(c));
+    final Mark w = new Mark("W", Severity.WARNING);
+    assertEquals(new Mark("W · A", Severity.WARNING), w.merge(a));
+    assertEquals(new Mark("C · W", Severity.ERROR), c.merge(w));
   }
 
   /** Position of the caret after a variable has been renamed. */

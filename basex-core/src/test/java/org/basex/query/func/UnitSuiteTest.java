@@ -2,14 +2,16 @@ package org.basex.query.func;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import java.io.*;
+import java.util.*;
 
 import org.basex.*;
+import org.basex.core.*;
 import org.basex.core.cmd.Close;
 import org.basex.core.cmd.CreateDB;
 import org.basex.io.*;
 import org.basex.io.out.*;
 import org.basex.query.*;
+import org.basex.query.func.unit.*;
 import org.junit.jupiter.api.*;
 
 /**
@@ -61,13 +63,10 @@ public final class UnitSuiteTest extends SandboxTest {
     query(doc + "//testcase[@name = 'skipped']/@skipped/data()", "skip");
   }
 
-  /**
-   * Results with positions.
-   * @throws IOException I/O exception
-   */
-  @Test public void remarks() throws IOException {
+  /** Results with positions. */
+  @Test public void remarks() {
     final IOFile file = new IOFile(sandbox(), "remarks.xqm");
-    file.write("module namespace _ = '_';\n" +
+    write(file, "module namespace _ = '_';\n" +
       "declare %unit:test function _:ok() { () };\n" +
       "declare %unit:test function _:equals() {\n" +
       "  unit:assert-equals(1, 2) };\n" +
@@ -79,32 +78,133 @@ public final class UnitSuiteTest extends SandboxTest {
     for(int r = 0; r < 2; r++) {
       test.run(context, new ArrayOutput());
       final StringBuilder sb = new StringBuilder();
-      for(final QueryInfo.Remark remark : test.remarks()) {
+      for(final QueryInfo.Remark remark : test.suite.remarks) {
         assertEquals(file.path(), remark.info().path());
-        sb.append(remark.info().line()).append(remark.error() ? " ! " : " ").
+        sb.append(remark.info().line()).append(remark.severity() == Severity.ERROR ? " ! " : " ").
           append(remark.message()).append('\n');
       }
       assertEquals("2 OK\n3 ! Item 1: 2 expected, 1 found.\n4 ! Item 1: 2 expected, 1 found.\n" +
         "5 ! err:FORG0001 expected.\n6 OK\n", sb.toString());
     }
     // syntax errors
-    file.write("module namespace _ = '_';\ndeclare %unit:test function _:x() { + };");
+    write(file, "module namespace _ = '_';\ndeclare %unit:test function _:x() { + };");
     test.run(context, new ArrayOutput());
-    assertEquals(1, test.remarks().size());
-    assertEquals(2, test.remarks().getFirst().info().line());
+    assertEquals(1, test.suite.remarks.size());
+    assertEquals(2, test.suite.remarks.getFirst().info().line());
+  }
+
+  /** Profiled function calls of several test modules. */
+  @Test public void profile() {
+    final IOFile dir = new IOFile(sandbox(), "profile");
+    assertTrue(dir.md());
+    write(new IOFile(dir, "lib.xqm"), "module namespace lib = 'lib';\n" +
+      "declare function lib:used() { 1 };\n" +
+      "declare function lib:unused() { 1 };");
+    for(final String name : new String[] { "a", "b" }) {
+      write(new IOFile(dir, name + ".xqm"), "module namespace _ = '_';\n" +
+        "import module namespace lib = 'lib' at 'lib.xqm';\n" +
+        "declare %unit:test function _:t1() { lib:used() };\n" +
+        "declare %unit:test function _:t2() { lib:used() };\n" +
+        "declare %unit:test %unit:ignore function _:t3() { lib:unused() };");
+    }
+    final org.basex.core.cmd.Test test = new org.basex.core.cmd.Test(dir.path());
+    set(MainOptions.PROFILE, true);
+    try {
+      test.run(context, new ArrayOutput());
+    } finally {
+      set(MainOptions.PROFILE, false);
+    }
+    final TreeSet<String> remarks = new TreeSet<>();
+    for(final QueryInfo.Remark remark : test.suite.remarks) {
+      remarks.add(new IOFile(remark.info().path()).name() + '/' + remark.info().line() + ": " +
+        remark.message().replaceAll(", .*", ""));
+    }
+    assertEquals("[a.xqm/3: 1 call, a.xqm/3: OK, a.xqm/4: 1 call, a.xqm/4: OK, " +
+      "a.xqm/5: Not called, b.xqm/3: 1 call, b.xqm/3: OK, b.xqm/4: 1 call, b.xqm/4: OK, " +
+      "b.xqm/5: Not called, lib.xqm/2: 4 calls, lib.xqm/3: Not called]", remarks.toString());
+
+    // no profiling
+    test.run(context, new ArrayOutput());
+    assertEquals(4, test.suite.remarks.size());
+  }
+
+  /** Differences between expected and returned values. */
+  @Test public void differences() {
+    // different start, middle, end
+    difference("'abc'", "'xbc'", "\"", "xbc\"", "abc\"");
+    difference("'abc'", "'axc'", "\"a", "xc\"", "bc\"");
+    difference("'abc'", "'ab'", "\"ab", "\"", "c\"");
+    // long values
+    final String a50 = "a".repeat(50), b100 = "b".repeat(100);
+    difference("'" + a50 + "1" + b100 + "'", "'" + a50 + "2'",
+      Text.DOTS + a50.substring(10), "2\"", "1" + b100.substring(21) + Text.DOTS);
+    // values are not shortened before they are compared
+    difference("map:build(1 to 1000)", "map:put(map:build(1 to 1000), 1000, 0)",
+      Text.DOTS + "95,996:996,997:997,998:998,999:999,1000:", "0}", "1000}");
+    // characters outside the BMP, whitespace
+    difference("'&#x1F600;&#x1F601;'", "'&#x1F600;&#x1F602;'", "\"\uD83D\uDE00",
+      "\uD83D\uDE02\"", "\uD83D\uDE01\"");
+    difference("'a&#xa;&#x9;b'", "'a&#xa;&#x9;c'", "\"a&#xA;&#x9;", "c\"", "b\"");
+    difference("<a>&#xa;1</a>", "<a>&#xa;2</a>", "<a>&#xA;", "2</a>", "1</a>");
+    difference("'&#xd;1'", "'&#xd;2'", "\"&#xD;", "2\"", "1\"");
+    difference("<a>&#xd;1</a>", "<a>&#xd;2</a>", "<a>&#xD;", "2</a>", "1</a>");
+    // nodes, different types, missing values
+    difference("<a><b>1</b></a>", "<a><b>2</b></a>", "<a><b>", "2</b></a>", "1</b></a>");
+    difference("1", "'1'", "", "\"1\"", "1");
+    difference("xs:untypedAtomic('1')", "xs:anyURI('2')", "\"", "2\"", "1\"");
+    difference("(1, 2)", "1", "", "()", "2");
+    difference("()", "1", "", "1", "()");
+    // identical representations
+    difference("<a/>", "document { <a/> }", "<a/>", " (document-node())", " (element())");
+
+    // several tests, other failures
+    final IOFile file = new IOFile(sandbox(), "differences.xqm");
+    write(file, "module namespace _ = '_';\n" +
+      "declare %unit:test function _:a() { unit:assert-equals(1, 2) };\n" +
+      "declare %unit:test function _:b() { unit:assert(false()) };\n" +
+      "declare %unit:test function _:c() { error() };\n" +
+      "declare %unit:test function _:d() { unit:assert-equals(1, 1) };\n" +
+      "declare %unit:test('expected', 'unit:fail') function _:e() { unit:assert-equals(1, 2) };\n" +
+      "declare %unit:test function _:f() { unit:assert-equals(3, 4) };");
+    final org.basex.core.cmd.Test cmd = new org.basex.core.cmd.Test(file.path());
+    cmd.run(context);
+    final StringBuilder sb = new StringBuilder();
+    for(final Difference diff : cmd.suite.differences) {
+      sb.append(diff.name).append(' ').append(diff.info.line()).append(' ');
+    }
+    assertEquals("_:a 2 _:f 7 ", sb.toString());
   }
 
   /**
-   * Runs tests declared in a main module, which are not reachable from its main expression.
-   * @throws IOException I/O exception
+   * Checks the difference between two values.
+   * @param returned returned value
+   * @param expected expected value
+   * @param start common characters
+   * @param exp expected characters
+   * @param ret returned characters
    */
-  @Test public void mainModule() throws IOException {
+  private static void difference(final String returned, final String expected, final String start,
+      final String exp, final String ret) {
+    final IOFile file = new IOFile(sandbox(), "difference.xqm");
+    write(file, "module namespace _ = '_'; declare %unit:test function _:t() { " +
+      "unit:assert-equals(" + returned + ", " + expected + ") };");
+    final org.basex.core.cmd.Test cmd = new org.basex.core.cmd.Test(file.path());
+    cmd.run(context);
+    assertEquals(1, cmd.suite.differences.size(), cmd.info());
+    final Difference diff = cmd.suite.differences.getFirst();
+    assertEquals(start, diff.start);
+    assertEquals(exp, diff.expected);
+    assertEquals(ret, diff.returned);
+  }
+
+  /** Runs tests declared in a main module, which are not reachable from its main expression. */
+  @Test public void mainModule() {
     final IOFile main = new IOFile(sandbox(), "main.xq");
-    main.write("declare %unit:test function local:t() { unit:assert(true()) }; ()");
+    write(main, "declare %unit:test function local:t() { unit:assert(true()) }; ()");
     final ArrayOutput ao = new ArrayOutput();
     new org.basex.core.cmd.Test(main.path()).run(context, ao);
     final IOFile report = new IOFile(sandbox(), "main.xml");
-    report.write(ao.finish());
+    write(report, ao.toString());
     final String doc = "doc('" + report.url() + "')";
     query(doc + "//testsuite/@tests/data()", 1);
     query("count(" + doc + "//testcase/(failure | error))", 0);
@@ -171,14 +271,11 @@ public final class UnitSuiteTest extends SandboxTest {
     query("contains(" + doc + "//testcase[@name = 'inline']/failure/returned, '$x_')", false);
   }
 
-  /**
-   * Imported modules that are changed by a function are parsed again.
-   * @throws IOException I/O exception
-   */
-  @Test public void changedModule() throws IOException {
+  /** Imported modules that are changed by a function are parsed again. */
+  @Test public void changedModule() {
     final IOFile lib = new IOFile(sandbox(), "changed-lib.xqm");
     final String code = "module namespace lib = 'lib'; declare function lib:f() { 1 };";
-    lib.write(code);
+    write(lib, code);
     assertTrue(lib.file().setLastModified(1000000));
     final String doc = run("changed", "import module namespace lib = 'lib' at '" + lib.name() + "';"
       + "declare %unit:before-module function _:init() { "
@@ -196,18 +293,14 @@ public final class UnitSuiteTest extends SandboxTest {
    * @return doc() expression addressing the report
    */
   private static String run(final String name, final String module) {
-    try {
-      final IOFile mod = new IOFile(sandbox(), name + ".xqm");
-      mod.write("module namespace _ = '_'; " + module);
-      // templates are not created for files that may still be modified
-      assertTrue(mod.file().setLastModified(1000000));
-      final ArrayOutput ao = new ArrayOutput();
-      new org.basex.core.cmd.Test(mod.path()).run(context, ao);
-      final IOFile report = new IOFile(sandbox(), name + ".xml");
-      report.write(ao.finish());
-      return "doc('" + report.url() + "')";
-    } catch(final IOException ex) {
-      throw new RuntimeException(ex);
-    }
+    final IOFile mod = new IOFile(sandbox(), name + ".xqm");
+    write(mod, "module namespace _ = '_'; " + module);
+    // templates are not created for files that may still be modified
+    assertTrue(mod.file().setLastModified(1000000));
+    final ArrayOutput ao = new ArrayOutput();
+    new org.basex.core.cmd.Test(mod.path()).run(context, ao);
+    final IOFile report = new IOFile(sandbox(), name + ".xml");
+    write(report, ao.toString());
+    return "doc('" + report.url() + "')";
   }
 }

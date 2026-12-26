@@ -728,7 +728,7 @@ public abstract class Path extends ParseExpr {
     final ArrayList<PathNode> nodes = rn != null ? PathNodes.get(this, rn, false) : null;
     // $doc/NON-EXISTING/PATH → ()
     if(nodes != null ? nodes.isEmpty() : emptySteps(rt)) {
-      cc.info(QueryText.OPTPATH_X, this);
+      cc.remark(info, QueryText.OPTPATH_X, this);
       return Empty.VALUE;
     }
     return this;
@@ -1117,6 +1117,7 @@ public abstract class Path extends ParseExpr {
 
   @Override
   public final boolean accept(final ASTVisitor visitor) {
+    visitor.path(this, null);
     if(root == null) {
       if(!visitor.lock(Locking.CONTEXT, false)) return false;
     } else if(!root.accept(visitor)) {

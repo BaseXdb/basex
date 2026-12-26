@@ -533,12 +533,30 @@ public class TextPanel extends BaseXPanel {
   }
 
   /**
-   * Jumps to the next or previous line with a bookmark or a remark.
+   * Jumps to the next or previous line with a bookmark or a remark, and shows the remark.
    * @param next next/previous flag
    */
   public final void bookmark(final boolean next) {
     final int pos = editor.bookmark(next);
-    if(pos != -1) jumpTo(pos);
+    if(pos == -1) return;
+    outline.hide();
+    jumpTo(pos);
+    // the position of the popup is known once the text has been scrolled
+    SwingUtilities.invokeLater(() -> {
+      final Mark remark = editor.remark(pos);
+      final int y = rend.cursorBottom();
+      if(remark != null && y != -1) remark(remark, pos, y - rend.fontHeight());
+    });
+  }
+
+  /**
+   * Shows a remark above a line.
+   * @param remark remark
+   * @param start start of the line
+   * @param top top of the rendered row, relative to the text panel
+   */
+  private void remark(final Mark remark, final int start, final int top) {
+    outline.show(string(chop(token(remark.message()), 200)), new Point(rend.x(start), top));
   }
 
   /**
@@ -757,8 +775,7 @@ public class TextPanel extends BaseXPanel {
       remarked = start;
       // discard the outline and underline of a name
       pointer(false);
-      outline.show(string(chop(token(remark.message()), 200)),
-        new Point(rend.x(start), rend.rowTop()));
+      remark(remark, start, rend.rowTop());
     }
     return true;
   }
@@ -993,7 +1010,8 @@ public class TextPanel extends BaseXPanel {
       return;
     }
 
-    // hide the signature popup
+    // hide the outline and signature popups
+    if(ESCAPE.is(e)) outline.hide();
     if(ESCAPE.is(e) && signature.visible()) {
       signature.hide();
       e.consume();
@@ -1008,6 +1026,7 @@ public class TextPanel extends BaseXPanel {
 
     // re-animate cursor
     caret(true);
+    outline.hide();
 
     // operations without cursor movement...
     final int fh = rend.fontHeight();

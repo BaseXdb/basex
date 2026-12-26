@@ -289,6 +289,7 @@ plot                 = Plot
 port                 = port
 preferences          = Preferences
 previous_bookmark    = Previous bookmark
+profile_functions    = Profile functions
 project              = Project
 properties           = Properties
 put                  = Put

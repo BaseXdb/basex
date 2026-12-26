@@ -289,6 +289,7 @@ plot                 = Plot
 port                 = 端口
 preferences          = 选项
 previous_bookmark    = 上一个书签
+profile_functions    = 分析函数调用
 project              = 项目
 properties           = 属性
 put                  = 添加

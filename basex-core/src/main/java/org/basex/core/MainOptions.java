@@ -148,6 +148,8 @@ public class MainOptions extends Options {
   public static final NumberOption RUNS = new NumberOption("RUNS", 1);
   /** Flag for enforcing index rewritings. */
   public static final BooleanOption ENFORCEINDEX = new BooleanOption("ENFORCEINDEX", false);
+  /** Profiles calls of user-defined functions. */
+  public static final BooleanOption PROFILE = new BooleanOption("PROFILE", false);
   /** Deep node copies. */
   public static final BooleanOption COPYNODE = new BooleanOption("COPYNODE", true);
   /** Unwrap Java object. */
@@ -207,7 +209,7 @@ public class MainOptions extends Options {
       Stream.of(EXTPARSING)).toArray(Option<?>[]::new);
   /** Options that are read when queries are parsed and compiled. */
   public static final Option<?>[] COMPILING = { CATALOG, INLINELIMIT, UNROLLLIMIT, WITHDB,
-      ENFORCEINDEX };
+      ENFORCEINDEX, PROFILE };
   /** All create options. */
   public static final Option<?>[] CREATING = Stream.concat(Stream.of(INDEXING),
       Stream.of(PARSING)).toArray(Option<?>[]::new);

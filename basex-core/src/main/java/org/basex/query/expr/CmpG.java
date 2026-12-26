@@ -631,8 +631,8 @@ public class CmpG extends Cmp {
 
   @Override
   public final boolean indexAccessible(final IndexInfo ii) throws QueryException {
-    // only equality expressions on codepoint collation can be rewritten
-    if(!byCodepoint(CmpOp.EQ)) return false;
+    // only equality expressions can be rewritten
+    if(op != CmpOp.EQ) return false;
 
     Expr expr1 = exprs[0];
     IndexType type = null;
@@ -641,7 +641,16 @@ public class CmpG extends Cmp {
       expr1 = expr1.arg(0);
       type = IndexType.TOKEN;
     }
-    return ii.create(exprs[1], ii.type(expr1, type), info);
+    type = ii.type(expr1, type);
+    // support limited to codepoint collation
+    if(defaultCollation() != null) return type != null && ii.reject(QueryText.IDXCOLLATION);
+    return ii.create(exprs[1], type, info);
+  }
+
+  @Override
+  public final boolean accept(final ASTVisitor visitor) {
+    visitor.comparison(this);
+    return super.accept(visitor);
   }
 
   @Override

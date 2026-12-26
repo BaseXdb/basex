@@ -376,7 +376,10 @@ public final class GUI extends JFrame implements BaseXWindow {
     final ArrayOutput output = new ArrayOutput();
     output.setLimit(gopts.get(GUIOptions.MAXTEXT));
     // sets the maximum number of hits
-    if(cmd instanceof final AQuery query) query.maxResults(gopts.get(GUIOptions.MAXRESULTS));
+    if(cmd instanceof final AQuery query) {
+      query.maxResults(gopts.get(GUIOptions.MAXRESULTS));
+      query.explain();
+    }
 
     final Performance perf = new Performance();
     boolean ok = true;
@@ -422,7 +425,7 @@ public final class GUI extends JFrame implements BaseXWindow {
         editor.info(cause, stopped, true);
         if(cmd instanceof final AQuery query) editor.remarks(query.remarks());
       }
-      if(cmd instanceof final Test test) editor.remarks(test.remarks());
+      if(cmd instanceof final Test test) editor.remarks(test.suite.remarks);
 
       // update context and send notifications if command was successful
       if(ok) {
@@ -576,6 +579,7 @@ public final class GUI extends JFrame implements BaseXWindow {
     final boolean inf = gopts.get(GUIOptions.SHOWINFO);
     context.options.set(MainOptions.QUERYINFO, inf);
     context.options.set(MainOptions.XMLPLAN, String.valueOf(inf));
+    context.options.set(MainOptions.PROFILE, gopts.get(GUIOptions.PROFILE));
 
     final Data data = context.data();
     status.database(data);

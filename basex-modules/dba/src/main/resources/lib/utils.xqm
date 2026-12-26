@@ -294,6 +294,14 @@ declare function utils:query-info(
           case $value instance of map(*) return <ul>{
             for key $name value $entry in $value return <li>{ utils:title($name) }: { $entry }</li>
           }</ul>
+          case $value instance of array(map(*)) return <ul>{
+            for $entry in $value?*
+            return <li>{
+              string-join(
+                for key $name value $item in $entry return `{ utils:title($name) }: { $item }`, ', '
+              )
+            }</li>
+          }</ul>
           case $value instance of array(*) return <ul>{ $value?* ! <li>{ . }</li> }</ul>
           default return <pre>{ $value }</pre>
         }

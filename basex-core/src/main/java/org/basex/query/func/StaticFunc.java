@@ -45,6 +45,8 @@ public final class StaticFunc extends StaticDecl implements XQFunction {
   private boolean simple;
   /** Indicates if the function body enforces the declared return type. */
   private boolean checked;
+  /** Indicates if calls can be profiled (external and implicit constructor functions: false). */
+  boolean profiled;
 
   /** Compiled default expressions (entries can be {@code null}). */
   private final CompiledDefault[] dflts;
@@ -84,6 +86,7 @@ public final class StaticFunc extends StaticDecl implements XQFunction {
     this.expr = expr;
     updating = anns.contains(Annotation.UPDATING);
     memo = anns.contains(Annotation._BASEX_MEMO);
+    profiled = expr != null && castType == null && !(expr instanceof ShapeConstructor);
 
     final int dl = defaults.length;
     int mn = dl;
@@ -138,6 +141,7 @@ public final class StaticFunc extends StaticDecl implements XQFunction {
     sf.compiled = compiled;
     sf.simple = simple;
     sf.checked = checked;
+    sf.profiled = profiled;
   }
 
   /**
@@ -363,20 +367,26 @@ public final class StaticFunc extends StaticDecl implements XQFunction {
   @Override
   public Value invokeInternal(final QueryContext qc, final InputInfo ii, final Value[] args)
       throws QueryException {
-    if(!memo) return qc.invoke(params, args, true, expr, simple, null);
+    final FuncProfile profile = profiled ? qc.profile : null;
+    final FuncProfile.Call call = profile != null ? profile.start(this) : null;
+    try {
+      if(!memo) return qc.invoke(params, args, true, expr, simple, null);
 
-    // coerce arguments before computing the key
-    final int pl = params.length;
-    final Value[] values = new Value[pl];
-    for(int p = 0; p < pl; p++) values[p] = params[p].checkType(args[p], qc, null);
-    final MemoKey key = new MemoKey(this, values);
-    Value value = qc.globalCaches.memoized(key);
-    if(value == null) {
-      value = qc.invoke(params, values, false, expr, simple, null);
-      // skip placeholders of deferred tail calls
-      if(!qc.stack.tailCall()) qc.globalCaches.memoize(key, value);
+      // coerce arguments before computing the key
+      final int pl = params.length;
+      final Value[] values = new Value[pl];
+      for(int p = 0; p < pl; p++) values[p] = params[p].checkType(args[p], qc, null);
+      final MemoKey key = new MemoKey(this, values);
+      Value value = qc.globalCaches.memoized(key);
+      if(value == null) {
+        value = qc.invoke(params, values, false, expr, simple, null);
+        // skip placeholders of deferred tail calls
+        if(!qc.stack.tailCall()) qc.globalCaches.memoize(key, value);
+      }
+      return value;
+    } finally {
+      if(profile != null) profile.finish(call);
     }
-    return value;
   }
 
   /**
@@ -464,7 +474,9 @@ public final class StaticFunc extends StaticDecl implements XQFunction {
   @Override
   public Expr inline(final Expr[] exprs, final boolean unlimited, final CompileContext cc)
       throws QueryException {
-    if(memo || !cc.inlineable(anns, expr, unlimited) || has(Flag.CTX)) return null;
+    // the calls of profiled functions must be preserved
+    if(memo || profiled && cc.qc.profile != null ||
+        !cc.inlineable(anns, expr, unlimited) || has(Flag.CTX)) return null;
     cc.info(OPTINLINE_X, (Supplier<?>) this::funcLabel);
     // local:inc(E) → let $x := E return $x + 1  (with local:inc($x) { $x + 1 })
     return cc.inline(params, exprs, null, expr, null, info);

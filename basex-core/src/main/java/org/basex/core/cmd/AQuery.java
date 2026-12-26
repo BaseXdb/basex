@@ -43,6 +43,8 @@ public abstract class AQuery extends Command {
   private PlanStage planStage = PlanStage.NONE;
   /** Maximum number of results (ignored if negative). */
   private int maxResults = -1;
+  /** Report reasons for missing index access. */
+  private boolean explain;
   /** Indicates if the query has performed updates. */
   private boolean updated;
 
@@ -116,12 +118,11 @@ public abstract class AQuery extends Command {
         if(qp != null) qp.close();
       }
     }
-    // add query plan, if not done yet, and info string
+    // add query plan, if not done yet
     queryPlan(planStage);
-    final long printed = out.size() - start;
-    info(info.toString(qp, printed, hits, jc().locks, error == null));
-    // the info view is given the same information as data
-    sections = info.toSections(qp, printed, hits, jc().locks);
+    // the info string and the info view are based on the same sections
+    sections = info.toSections(qp, out.size() - start, hits, jc().locks);
+    info(info.toString(qp, sections, error == null));
     message = error != null ? error : exception != null ? Util.message(exception) : null;
 
     // release the processor: the commands of a script stay referenced until the script has finished
@@ -146,6 +147,13 @@ public abstract class AQuery extends Command {
    */
   public final void maxResults(final int max) {
     maxResults = max;
+  }
+
+  /**
+   * Reports reasons for missing index access (only required by the GUI).
+   */
+  public final void explain() {
+    explain = true;
   }
 
   @Override
@@ -216,11 +224,14 @@ public abstract class AQuery extends Command {
   }
 
   /**
-   * Returns the remarks of the optimizer.
+   * Returns the remarks of the optimizer and the profiled function calls.
    * @return remarks
    */
   public final ArrayList<QueryInfo.Remark> remarks() {
-    return info != null ? info.remarks() : new ArrayList<>();
+    if(info == null) return new ArrayList<>();
+    final ArrayList<QueryInfo.Remark> remarks = info.remarks();
+    remarks.addAll(info.profile.remarks());
+    return remarks;
   }
 
   /**
@@ -245,6 +256,7 @@ public abstract class AQuery extends Command {
     } else {
       info.reset();
     }
+    if(explain) info.explain = true;
 
     qp = pushJob(new QueryProcessor(query, uri, ctx, info));
     qp.qc.globalBindings = true;

@@ -64,11 +64,14 @@ public final class FnContainsToken extends StandardFunc {
 
   @Override
   public boolean indexAccessible(final IndexInfo ii) throws QueryException {
-    // support limited to codepoint collation
     final Expr value = arg(0), token = arg(1);
-    if(defined(2) || defaultCollation() != null || !token.seqType().oneString()) return false;
+    final IndexType type = ii.type(value, IndexType.TOKEN);
+    if(type == null) return false;
+    // support limited to codepoint collation
+    if(defined(2) || defaultCollation() != null) return ii.reject(QueryText.IDXCOLLATION);
+    if(!token.seqType().oneString()) return ii.reject(QueryText.IDXTYPE);
     // the runtime trims the lookup token; the same must happen for index access
     final Expr expr = ii.cc.function(Function.NORMALIZE_SPACE, info, token);
-    return ii.create(expr, ii.type(value, IndexType.TOKEN), info);
+    return ii.create(expr, type, info);
   }
 }

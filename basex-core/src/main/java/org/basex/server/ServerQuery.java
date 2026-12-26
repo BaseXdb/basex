@@ -154,7 +154,7 @@ public final class ServerQuery extends Job {
       }
 
       // generate query info
-      info.append(qi.toString(qp, po.size() - start, hits, jc().locks, true));
+      info.append(qi.toString(qp, qi.toSections(qp, po.size() - start, hits, jc().locks), true));
     } catch(final QueryException | JobException ex) {
       throw new BaseXException(ex);
     } catch(final StackOverflowError ex) {

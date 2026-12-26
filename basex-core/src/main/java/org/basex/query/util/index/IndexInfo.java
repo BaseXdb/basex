@@ -46,9 +46,15 @@ public final class IndexInfo {
   public Expr expr;
   /** Costs of index access ({@code null} if no index access is possible). */
   public IndexCosts costs;
+  /** Indicates if the expression is only checked, but not rewritten. */
+  public boolean explain;
   /** Indicates if the last step addresses a text node. */
   boolean text;
 
+  /** Reason why no index access is possible (can be {@code null}). */
+  private String reason;
+  /** Type of the index the reason refers to (can be {@code null}). */
+  private IndexType reasonType;
   /** Axis of the step that applies the name test. */
   private Axis axis = Axis.PARENT;
   /** Predicate expression (can be {@code null}). */
@@ -73,6 +79,36 @@ public final class IndexInfo {
     this.db = db;
     this.step = step;
     this.nodes = nodes;
+  }
+
+  /**
+   * Assigns the reason why no index access is possible.
+   * @param string reason (can be {@code null})
+   * @return {@code false}
+   */
+  public boolean reject(final String string) {
+    reason = string;
+    return false;
+  }
+
+  /**
+   * Assigns the reason why an index type cannot be used.
+   * @param string reason
+   * @param type index type (can be {@code null})
+   * @return {@code null}
+   */
+  private IndexType reject(final String string, final IndexType type) {
+    reason = string;
+    reasonType = type;
+    return null;
+  }
+
+  /**
+   * Returns the reason why no index access is possible.
+   * @return reason (can be {@code null})
+   */
+  String reason() {
+    return reason != null ? Util.info(reason, reasonType) : null;
   }
 
   /**
@@ -114,20 +150,22 @@ public final class IndexInfo {
       }
     } else if(kind == Kind.ELEMENT) {
       // stop if database is unknown or out-dated
-      if(data == null || !data.meta.complete) return null;
+      if(data == null) return reject(IDXUNKNOWN, null);
+      if(!data.meta.complete) return reject(IDXOUTDATED, null);
 
       if(last.test instanceof NameTest || last.test instanceof UnionTest) {
         test = last.test;
       } else if(!mixed || last.test != NodeTest.ELEMENT) {
         // a wildcard test is only supported if all elements are indexed (checked below)
-        return null;
+        return reject(IDXWILDCARD, null);
       }
 
       if(mixed) {
         // string values of elements are indexed: the index yields the elements themselves
         axis = Axis.SELF;
       } else if(!leaf(test, data)) {
-        return null;
+        return reject(test instanceof final NameTest nt && nt.dbName() == null ? IDXWILDCARD :
+          IDXMIXED, null);
       }
       text = true;
     } else if(kind == Kind.ATTRIBUTE) {
@@ -140,14 +178,14 @@ public final class IndexInfo {
     // check if the index contains results for the specified elements or attributes
     final IndexType it = type != null ? type : text ? IndexType.TEXT : IndexType.ATTRIBUTE;
     if(text ? it != IndexType.TEXT && it != IndexType.FULLTEXT :
-      it != IndexType.TOKEN && it != IndexType.ATTRIBUTE) return null;
+      it != IndexType.TOKEN && it != IndexType.ATTRIBUTE) return reject(IDXKIND_X, it);
 
     // database is known at compile time: perform additional checks
     if(data != null) {
       // check if required index exists
-      if(!data.meta.index(it)) return null;
+      if(!data.meta.index(it)) return reject(IDXMISSING_X, it);
       // check if values of targeted names are indexed
-      if(!indexed(pred.qname().test, new IndexNames(it, data))) return null;
+      if(!indexed(pred.qname().test, new IndexNames(it, data))) return reject(IDXNAME_X, it);
     }
     return it;
   }
@@ -185,6 +223,18 @@ public final class IndexInfo {
   }
 
   /**
+   * Returns the number of nodes that are compared by the predicate.
+   * @return number of nodes, or {@code -1} if it is unknown
+   */
+  long size() {
+    final ArrayList<PathNode> pn = predNodes();
+    if(pn == null) return -1;
+    long size = 0;
+    for(final PathNode node : pn) size += node.stats.count;
+    return size;
+  }
+
+  /**
    * Checks if the values of the names addressed by a test are indexed.
    * @param test node test
    * @param names names of the indexed elements and attributes
@@ -208,7 +258,8 @@ public final class IndexInfo {
       throws QueryException {
 
     final Data data = db.data();
-    if(type == null || search == null || data == null && !enforce()) return false;
+    if(type == null || search == null) return false;
+    if(data == null && !enforce()) return reject(IDXUNKNOWN);
 
     // //a[text() = 'x'] → db:text('db', 'x')/parent::a
     if(search instanceof final Value value) {
@@ -221,8 +272,11 @@ public final class IndexInfo {
       final Predicate<byte[]> add = token -> {
         // do not use text/attribute index if string is empty or too long
         final int tl = token.length;
-        return (type == IndexType.TOKEN || tl > 0 && (data == null || tl <= data.meta.maxlen)) &&
-            addToken(token, type, data, tokens, size);
+        if(type != IndexType.TOKEN) {
+          if(tl == 0) return reject(IDXEMPTY);
+          if(data != null && tl > data.meta.maxlen) return reject(IDXLENGTH);
+        }
+        return addToken(token, type, data, tokens, size);
       };
 
       ArrayList<Stats> stats = null;
@@ -243,7 +297,7 @@ public final class IndexInfo {
             }
           }
         } else {
-          return false;
+          return reject(IDXSTRING);
         }
       }
       valueAccess(tokens, size, type, info, search);
@@ -255,8 +309,8 @@ public final class IndexInfo {
      * - for $x in ('a', 1) return //*[text() = $x]
      * - //*[text() = .]
      * - //*[text() = (if(random:double() < .5) then 'X' else 'Y')] */
-    if(!search.seqType().type.isStringOrUntyped() || search.has(Flag.CTX, Flag.NDT))
-      return false;
+    if(!search.seqType().type.isStringOrUntyped()) return reject(IDXTYPE);
+    if(search.has(Flag.CTX, Flag.NDT)) return reject(IDXCONTEXT);
 
     // estimate costs for dynamic query terms
     costs = enforce() ? IndexCosts.ENFORCE_DYNAMIC :
@@ -360,7 +414,8 @@ public final class IndexInfo {
       final Expr st = Step.get(cc, root, info, axis, test);
       rt = Path.get(cc, info, root, st);
     }
-    expr = pred.invert(rt);
+    // the original steps and predicates must not be optimized again if they are only checked
+    expr = explain ? rt : pred.invert(rt);
     optInfo = opt;
     return true;
   }
@@ -405,8 +460,12 @@ public final class IndexInfo {
    */
   private ArrayList<Stats> intStats() {
     final ArrayList<Stats> list = stats();
-    return list != null && Checks.all(list, stats -> StatsType.isCategory(stats.type) &&
-      StatsType.isInteger(stats.type)) ? list : null;
+    final boolean ints = list != null && Checks.all(list, stats -> StatsType.isInteger(stats.type));
+    if(ints && Checks.all(list, stats -> StatsType.isCategory(stats.type))) return list;
+
+    final Data data = db.data();
+    reject(ints ? IDXMAXCATS : data != null && !data.meta.uptodate ? IDXOUTDATED : IDXSTRING);
+    return null;
   }
 
   /**

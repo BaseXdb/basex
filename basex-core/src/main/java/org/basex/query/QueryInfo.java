@@ -38,6 +38,8 @@ public final class QueryInfo {
   /** Section key. */
   public static final String EVALUATION = "evaluation";
   /** Section key. */
+  public static final String PROFILING = "profiling";
+  /** Section key. */
   public static final String RESULT = "result";
   /** Section key. */
   public static final String OPTIMIZED_QUERY = "optimized-query";
@@ -73,9 +75,13 @@ public final class QueryInfo {
   private final Infos evaluate = new Infos();
   /** Remarks of the optimizer. */
   private final LinkedHashSet<Remark> remarks = new LinkedHashSet<>();
+  /** Profiled function calls. */
+  public final FuncProfile profile = new FuncProfile();
 
   /** Verbose info. */
   final boolean verbose;
+  /** Report reasons for missing index access. */
+  public boolean explain;
   /** Number of runs. */
   private final int runs;
 
@@ -103,6 +109,7 @@ public final class QueryInfo {
    */
   public QueryInfo(final Context context, final boolean verbose) {
     this.verbose = verbose;
+    explain = verbose;
     runs = Math.max(1, context.options.get(MainOptions.RUNS));
   }
 
@@ -117,6 +124,7 @@ public final class QueryInfo {
     synchronized(remarks) {
       remarks.clear();
     }
+    profile.reset();
   }
 
   /**
@@ -170,7 +178,7 @@ public final class QueryInfo {
    * @param ext text extensions
    */
   void remark(final InputInfo input, final String string, final Object... ext) {
-    add(new Remark(input, info(string, ext), false));
+    add(new Remark(input, info(string, ext), Severity.INFO));
   }
 
   /**
@@ -206,27 +214,20 @@ public final class QueryInfo {
   /**
    * Returns detailed query information.
    * @param qp query processor
-   * @param printed printed bytes
-   * @param hits number of returned hits
-   * @param locks read and write locks (can be {@code null})
+   * @param sections sections
    * @param success success flag
    * @return query information
    */
-  public String toString(final QueryProcessor qp, final long printed, final long hits,
-      final Locks locks, final boolean success) {
-
+  public String toString(final QueryProcessor qp, final Sections sections, final boolean success) {
     final TokenBuilder tb = new TokenBuilder();
-    if(verbose) {
-      // the command line has an order of its own: it follows the phases of a query
-      final Map<String, Section> sections = toSections(qp, printed, hits, locks).sections();
-      for(final String key : new String[] { QUERY, COMPILATION, OPTIMIZATION,
-          OPTIMIZED_QUERY, EVALUATION, TIMING, RESULT }) {
-        final Section section = sections.get(key);
-        if(section == null) continue;
-        // an empty line precedes a section: the last one is not followed by one
-        tb.add(NL).add(Strings.titleCase(key)).add(COL).add(NL);
-        for(final String line : lines(section)) tb.add(line).add(NL);
-      }
+    // the command line has an order of its own: it follows the phases of a query
+    for(final String key : verbose ? new String[] { QUERY, COMPILATION, OPTIMIZATION,
+        OPTIMIZED_QUERY, EVALUATION, PROFILING, TIMING, RESULT } : new String[] { PROFILING }) {
+      final Section section = sections.sections().get(key);
+      if(section == null) continue;
+      // an empty line precedes a section: the last one is not followed by one
+      tb.add(NL).add(Strings.titleCase(key)).add(COL).add(NL);
+      for(final String line : lines(section)) tb.add(line).add(NL);
     }
     if(success) {
       // name query files, but not directories (the default for query strings)
@@ -255,7 +256,8 @@ public final class QueryInfo {
     final MapBuilder mb = new MapBuilder();
     for(final Map.Entry<String, Section> section :
         toSections(qp, -1, hits, locks).sections().entrySet()) {
-      mb.put(section.getKey(), value(section.getValue()));
+      final String key = section.getKey();
+      mb.put(key, key.equals(PROFILING) ? profile.toArray() : value(section.getValue()));
     }
     return mb.map();
   }
@@ -304,6 +306,9 @@ public final class QueryInfo {
     map.put(TIMING, new Section(false, timing));
 
     if(!evaluate.isEmpty()) map.put(EVALUATION, new Section(false, evaluate.entries()));
+
+    final List<Entry> functions = profile.entries();
+    if(!functions.isEmpty()) map.put(PROFILING, new Section(false, functions));
 
     final List<Entry> result = new ArrayList<>(6);
     result.add(new Entry("items", String.valueOf(hits)));
@@ -423,9 +428,9 @@ public final class QueryInfo {
    * Remark on a position in the code.
    * @param info position in the code
    * @param message message
-   * @param error error
+   * @param severity severity
    */
-  public record Remark(InputInfo info, String message, boolean error) { }
+  public record Remark(InputInfo info, String message, Severity severity) { }
 
   /**
    * Entry of a section.

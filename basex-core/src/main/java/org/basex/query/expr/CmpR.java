@@ -336,7 +336,8 @@ public final class CmpR extends CmpRange {
     if(data == null ? !ii.enforce() : data.inMemory()) return false;
 
     final IndexType type = ii.type(expr, null);
-    if(type == null) return false;
+    // the index is only used for certain ranges: no reasons are reported
+    if(type == null) return ii.reject(null);
 
     // try the value index first: when the targeted node has integer-category statistics,
     // the range can be projected losslessly onto a long range and looked up exactly
@@ -345,6 +346,7 @@ public final class CmpR extends CmpRange {
       final IndexCosts costs = ii.costs;
       if(ii.create(range[0], range[1], info)) return true;
       ii.costs = costs;
+      ii.reject(null);
     }
 
     // statistics of the indexed values

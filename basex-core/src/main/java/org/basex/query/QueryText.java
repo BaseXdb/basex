@@ -364,6 +364,29 @@ public interface QueryText {
   /** Optimization info. */ String OPTEXIT_X = "enable early exit: %";
   /** Optimization info. */ String OPTVALUES_X = "read values from database table if possible: %";
   /** Optimization info. */ String OPTOPEN_X = "open database \"%\"";
+  /** Optimization info. */ String OPTCOND_X_X = "condition is always %: %";
+  /** Optimization info. */ String OPTNOINDEX_X_X = "no index access for %: %";
+
+  /** No index access. */ String IDXMISSING_X = "% index does not exist";
+  /** No index access. */ String IDXNAME_X = "name is not included in % index";
+  /** No index access. */ String IDXKIND_X = "% index does not support these nodes";
+  /** No index access. */ String IDXOUTDATED = "database is outdated and needs to be optimized";
+  /** No index access. */ String IDXUNKNOWN = "database is unknown at compile time";
+  /** No index access. */ String IDXMIXED = "elements may have child elements";
+  /** No index access. */ String IDXWILDCARD = "elements are addressed by a wildcard";
+  /** No index access. */ String IDXEMPTY = "empty strings are not indexed";
+  /** No index access. */ String IDXLENGTH = "string is too long";
+  /** No index access. */ String IDXMAXCATS = "too many distinct integers (see MAXCATS)";
+  /** No index access. */ String IDXSTRING = "value is no string";
+  /** No index access. */ String IDXTYPE = "value may not be a string";
+  /** No index access. */ String IDXCONTEXT = "value depends on context or is nondeterministic";
+  /** No index access. */ String IDXCOLLATION = "collation is not supported";
+  /** No index access. */ String IDXVALUECMP = "value comparison with possibly multiple items";
+  /** No index access. */ String IDXOPTIONS = "match options differ from those of the index";
+  /** No index access. */ String IDXPOSITION = "step has positional predicates";
+
+  /** Profiling info. */ String PROFCALLS_X_X_X = "%, % (self: %)";
+  /** Profiling info. */ String PROFUNCALLED = "Not called";
 
   // MISCELLANEOUS ================================================================================
 

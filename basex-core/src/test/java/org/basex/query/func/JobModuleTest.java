@@ -1010,6 +1010,16 @@ public final class JobModuleTest extends SandboxTest {
     query(_JOB_RESULT.args(id), 3);
     query(func.args(id), "");
 
+    // profiled function calls
+    id = query(_JOB_EVAL.args("declare option db:profile 'true'; " +
+      "declare function local:f($n) { $n }; (1 to 2) ! local:f(.)", " ()",
+      " { 'cache': true(), 'info': true() }"));
+    query(_JOB_WAIT.args(id));
+    query("let $p := " + _MAP_GET.args(" " + func.args(id), "profiling") +
+      " return (array:size($p), $p?1?function, $p?1?calls, $p?1?total >= $p?1?self, " +
+      "$p?1?self instance of xs:decimal)", "1\nlocal:f#1\n2\ntrue\ntrue");
+    query(_JOB_RESULT.args(id), "1\n2");
+
     // an empty result is kept as long as information is attached to it
     id = query(_JOB_EVAL.args("()", " ()", " { 'cache': true(), 'info': true() }"));
     query(_JOB_WAIT.args(id));

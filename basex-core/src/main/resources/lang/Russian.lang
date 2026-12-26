@@ -289,6 +289,7 @@ plot                 = График
 port                 = порт
 preferences          = Настройки
 previous_bookmark    = Предыдущая закладка
+profile_functions    = Профилировать функции
 project              = Проект
 properties           = Свойства
 put                  = Добавить

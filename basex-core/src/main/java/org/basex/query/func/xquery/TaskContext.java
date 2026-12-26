@@ -96,6 +96,8 @@ final class TaskContext {
     }
     // grouped under the job of all branches
     try(QueryContext bqc = new QueryContext(group); Binding bound = bqc.bind()) {
+      // calls are recorded by a single thread
+      if(bqc.profile != null) bqc.profile = new FuncProfile();
       final Value value = fn.apply(bqc);
       if(cache) value.cache(false, info);
       return value;

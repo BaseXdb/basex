@@ -4,10 +4,15 @@ import java.util.*;
 import java.util.concurrent.*;
 
 import org.basex.core.locks.*;
+import org.basex.query.expr.CmpG;
+import org.basex.query.expr.Expr;
+import org.basex.query.expr.path.*;
 import org.basex.query.func.*;
 import org.basex.query.scope.*;
 import org.basex.query.util.*;
+import org.basex.query.util.index.*;
 import org.basex.query.value.*;
+import org.basex.query.value.item.*;
 import org.basex.query.value.type.*;
 import org.basex.query.var.*;
 import org.basex.util.*;
@@ -267,6 +272,53 @@ public final class QueryCode {
     final Set<StaticDecl> decls = new HashSet<>();
     return collect(fields, decls, null, false) && Checks.all(decls, decl ->
       !(decl instanceof final StaticVar sv && (sv.external || sv.has(Flag.CTX))));
+  }
+
+  /**
+   * Reports why paths in the main module and reachable declarations do not access an index.
+   * @param cc compilation context
+   */
+  void explain(final CompileContext cc) {
+    final Set<Scope> scopes = new LinkedHashSet<>();
+    scopes.add(main);
+    if(ctxValue != null) scopes.add(ctxValue);
+    // references to variables may have been replaced by their values
+    for(final StaticVar sv : vars) {
+      if(sv.compiled()) scopes.add(sv);
+    }
+    final Set<StaticDecl> decls = new LinkedHashSet<>();
+    collect(List.copyOf(scopes), decls, vars, true);
+    scopes.addAll(decls);
+    final Set<FuncItem> visited = new HashSet<>();
+    final ASTVisitor visitor = new ASTVisitor() {
+      @Override
+      public void path(final Path path, final Expr[] preds) {
+        IndexRewrite.explain(path, preds, null, cc);
+      }
+
+      @Override
+      public void comparison(final CmpG cmp) {
+        IndexRewrite.explain(cmp, cc);
+      }
+
+      @Override
+      public boolean subScope(final Scope scope) {
+        return scope.visit(this);
+      }
+
+      @Override
+      public boolean funcItem(final FuncItem func) {
+        if(visited.add(func)) func.visit(this);
+        return true;
+      }
+
+      @Override
+      public boolean value(final Value value) {
+        funcItems(value);
+        return true;
+      }
+    };
+    for(final Scope scope : scopes) scope.visit(visitor);
   }
 
   /**

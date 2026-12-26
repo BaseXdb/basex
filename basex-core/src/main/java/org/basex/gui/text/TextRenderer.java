@@ -197,8 +197,11 @@ final class TextRenderer extends BaseXBack {
     final int pos = layout.iter.pos();
     final Mark remark = text.remark(pos);
     if(remark == null && !text.bookmarked(pos)) return;
-    g.setColor(remark == null ? GUIConstants.color4 : remark.error() ? GUIConstants.red :
-      GUIConstants.green);
+    g.setColor(remark == null ? GUIConstants.color4 : switch(remark.severity()) {
+      case INFO -> GUIConstants.green;
+      case WARNING -> GUIConstants.purple;
+      case ERROR -> GUIConstants.red;
+    });
     g.fillRect(1, layout.lineY + 1, 3, fontHeight - 2);
   }
 

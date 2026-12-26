@@ -8,6 +8,7 @@ import java.util.*;
 import org.basex.core.*;
 import org.basex.core.jobs.*;
 import org.basex.io.*;
+import org.basex.query.*;
 import org.basex.query.QueryInfo.*;
 import org.basex.query.value.node.*;
 import org.basex.util.*;
@@ -27,8 +28,10 @@ public final class Suite {
   public int skipped;
   /** Tests. */
   public int tests;
-  /** Results of the tests. */
+  /** Results of the tests and profiled function calls. */
   public final ArrayList<Remark> remarks = new ArrayList<>();
+  /** Differences between expected and returned values. */
+  public final ArrayList<Difference> differences = new ArrayList<>();
 
   /**
    * Tests all test functions in the specified path.
@@ -43,6 +46,7 @@ public final class Suite {
 
     final Performance perf = new Performance();
     final FBuilder suites = FElem.build(Q_TESTSUITES);
+    final QueryInfo qi = new QueryInfo(ctx, false);
     if(root.isDir()) {
       for(final String path : root.descendants()) {
         final IOFile file = new IOFile(root, path);
@@ -53,14 +57,16 @@ public final class Suite {
     }
 
     for(final IOFile file : files) {
-      final Unit unit = new Unit(file, ctx, job);
+      final Unit unit = new Unit(file, ctx, job, qi);
       unit.test(suites);
       errors += unit.errors;
       failures += unit.failures;
       skipped += unit.skipped;
       tests += unit.tests;
       remarks.addAll(unit.remarks);
+      differences.addAll(unit.differences);
     }
+    remarks.addAll(qi.profile.remarks());
     return suites.attr(Q_TIME, Unit.time(perf)).finish();
   }
 }

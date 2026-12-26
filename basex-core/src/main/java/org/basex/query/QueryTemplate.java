@@ -105,6 +105,8 @@ public final class QueryTemplate implements Closeable {
     qc.generic = true;
     try {
       qc.options.compile();
+      // profiling: functions that are not called would be missing
+      if(qc.option(MainOptions.PROFILE)) throw new CompileContext.Deferred();
       final CompileContext cc = new CompileContext(qc, false);
       QueryCompiler.compile(cc, copies);
       qc.vars.compileFields(cc);

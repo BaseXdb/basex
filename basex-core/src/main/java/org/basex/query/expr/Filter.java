@@ -358,6 +358,7 @@ public abstract class Filter extends Preds {
 
   @Override
   public final boolean accept(final ASTVisitor visitor) {
+    if(root instanceof final Path path) visitor.path(path, exprs);
     for(final Expr expr : exprs) {
       visitor.enterFocus();
       final boolean more = expr.accept(visitor);

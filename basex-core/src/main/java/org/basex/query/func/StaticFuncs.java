@@ -200,6 +200,16 @@ public final class StaticFuncs extends ExprInfo implements Iterable<StaticFunc> 
   }
 
   /**
+   * Registers all functions to be profiled.
+   * @param profile function profile
+   */
+  public void profile(final FuncProfile profile) {
+    for(final StaticFunc func : this) {
+      if(func.profiled) profile.add(func);
+    }
+  }
+
+  /**
    * Compiles all functions.
    * @param cc compilation context
    */
@@ -492,6 +502,11 @@ public final class StaticFuncs extends ExprInfo implements Iterable<StaticFunc> 
     @Override
     public boolean accept(final ASTVisitor visitor) {
       return expr != null && super.accept(visitor);
+    }
+
+    @Override
+    public int exprSize() {
+      return expr.exprSize();
     }
 
     @Override

@@ -912,7 +912,7 @@ public final class EditorView extends View {
   }
 
   /**
-   * Shows remarks of the optimizer or the results of tests in the margins of the editors.
+   * Shows remarks of the optimizer, profiled calls or test results in the margins of the editors.
    * @param remarks remarks
    */
   public void remarks(final List<Remark> remarks) {
@@ -920,7 +920,7 @@ public final class EditorView extends View {
     for(final Remark remark : remarks) {
       final InputInfo ii = remark.info();
       if(ii.path() != null) files.computeIfAbsent(new IOFile(ii.path()).path(),
-        path -> new TreeMap<>()).merge(ii.line(), new Mark(remark.message(), remark.error()),
+        path -> new TreeMap<>()).merge(ii.line(), new Mark(remark.message(), remark.severity()),
         Mark::merge);
     }
     SwingUtilities.invokeLater(() -> {

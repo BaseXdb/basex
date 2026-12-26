@@ -289,6 +289,7 @@ plot                 = プロット
 port                 = ポート
 preferences          = 設定
 previous_bookmark    = 前のブックマーク
+profile_functions    = 関数のプロファイル
 project              = プロジェクト
 properties           = プロパティ
 put                  = 追加

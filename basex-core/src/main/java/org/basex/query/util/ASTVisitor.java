@@ -7,6 +7,7 @@ import org.basex.core.*;
 import org.basex.data.*;
 import org.basex.query.*;
 import org.basex.query.expr.*;
+import org.basex.query.expr.path.*;
 import org.basex.query.func.*;
 import org.basex.query.func.java.*;
 import org.basex.query.scope.*;
@@ -230,6 +231,19 @@ public abstract class ASTVisitor {
   public boolean javaCall(final JavaCall call) {
     return true;
   }
+
+  /**
+   * Notifies the visitor of a path, or of a filter with a path as root.
+   * @param path path
+   * @param preds predicates of the filter (can be {@code null})
+   */
+  public void path(final Path path, final Expr[] preds) { }
+
+  /**
+   * Notifies the visitor of a general comparison.
+   * @param cmp comparison
+   */
+  public void comparison(final CmpG cmp) { }
 
   /**
    * Notifies the visitor of an expression entering a modify clause.

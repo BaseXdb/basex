@@ -41,6 +41,9 @@ import org.basex.util.*;
  * @author Christian Gruen
  */
 public final class IndexRewrite {
+  /** Minimum number of compared nodes for reporting missing index access. */
+  private static final int MIN_NODES = 100;
+
   /** Private constructor. */
   private IndexRewrite() { }
 
@@ -70,9 +73,7 @@ public final class IndexRewrite {
     final Data data = path.data();
     ArrayList<PathNode> nodes = PathNodes.root(rt, data, false);
     // static vs dynamic access
-    final IndexDb db = data != null ?
-      new IndexStaticDb(data, info) :
-      new IndexDynDb(root == null ? new ContextValue(info) : root, info);
+    final IndexDb db = db(root, data, info);
     final int sl = steps.length;
     for(int s = 0; s < sl; s++) {
       // only accept descendant steps without positional predicates
@@ -189,6 +190,102 @@ public final class IndexRewrite {
     for(int s = stepIndex + 1; s < sl; s++) indexSteps.add(steps[s]);
 
     return indexSteps.isEmpty() ? indexRoot : Path.get(cc, info, indexRoot, indexSteps.finish());
+  }
+
+  /**
+   * Reports why an optimized comparison does not access an index.
+   * @param cmp comparison
+   * @param cc compilation context
+   */
+  public static void explain(final CmpG cmp, final CompileContext cc) {
+    if(cmp.cmpOp() == CmpOp.EQ && cmp.arg(0) instanceof final AxisPath path) {
+      // //x = 'a' is equivalent to exists(//x[. = 'a'])
+      final InputInfo info = cmp.info();
+      explain(path, new Expr[] { new CmpG(info, new ContextValue(info), cmp.arg(1), CmpOp.EQ) },
+        cmp, cc);
+    }
+  }
+
+  /**
+   * Reports why the predicates of an optimized path or filter do not access an index.
+   * @param path path expression
+   * @param filter predicates of a filter with the path as root (can be {@code null})
+   * @param expr expression to be reported instead of the predicate (can be {@code null})
+   * @param cc compilation context
+   */
+  public static void explain(final Path path, final Expr[] filter, final Expr expr,
+      final CompileContext cc) {
+
+    // only consider databases for which an index can exist
+    final Expr root = path.root;
+    if(root == null || !root.seqType().type.instanceOf(NodeType.DOCUMENT)) return;
+    final Data data = path.data();
+    if(data != null ? data.inMemory() : !_DB_GET.is(root)) return;
+
+    final IndexDb db = db(root, data, path.info());
+    ArrayList<PathNode> nodes = PathNodes.root(root, data, false);
+    final int sl = path.steps.length;
+    for(int s = 0; s < sl; s++) {
+      final Step step = path.axisStep(s);
+      if(step == null || !step.axis.down || step.selector != null) return;
+      if(nodes != null) nodes = step.nodes(nodes, false);
+
+      final boolean positional = step.mayBePositional();
+      if(filter == null) {
+        explain(step, step.exprs, nodes, db, expr, cc);
+      } else if(s + 1 == sl && !positional) {
+        explain(step, filter, nodes, db, expr, cc);
+      }
+      if(positional) return;
+    }
+  }
+
+  /**
+   * Reports why predicates do not access an index.
+   * @param step step that addresses the nodes
+   * @param preds predicates
+   * @param nodes path nodes of the step (can be {@code null})
+   * @param db index database
+   * @param expr expression to be reported instead of the predicate (can be {@code null})
+   * @param cc compilation context
+   */
+  private static void explain(final Step step, final Expr[] preds, final ArrayList<PathNode> nodes,
+      final IndexDb db, final Expr expr, final CompileContext cc) {
+
+    final boolean positional = Checks.any(preds, Arr::mayBePositional);
+    for(final Expr pred : preds) {
+      // the remaining predicates refer to a subset of the nodes
+      if(Arr.mayBePositional(pred)) break;
+      final IndexInfo ii = new IndexInfo(db, cc, step, nodes);
+      ii.explain = true;
+      String reason = null;
+      try {
+        reason = !cc.narrow(() -> pred.indexAccessible(ii)) ? ii.reason() :
+          positional ? QueryText.IDXPOSITION : null;
+      } catch(final QueryException ex) {
+        // the query itself must not be affected
+        Util.debug(ex);
+      }
+      if(reason == null) continue;
+      // an index is of no use if few nodes are compared
+      final long size = ii.size();
+      if(size == -1 || size >= MIN_NODES) {
+        cc.remark(pred.info(step.info()), QueryText.OPTNOINDEX_X_X, expr != null ? expr : pred,
+          reason);
+      }
+    }
+  }
+
+  /**
+   * Returns the database source for index operations.
+   * @param root root expression (can be {@code null})
+   * @param data data reference (can be {@code null})
+   * @param info input info (can be {@code null})
+   * @return static or dynamic database source
+   */
+  private static IndexDb db(final Expr root, final Data data, final InputInfo info) {
+    return data != null ? new IndexStaticDb(data, info) :
+      new IndexDynDb(root == null ? new ContextValue(info) : root, info);
   }
 
   /**

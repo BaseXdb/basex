@@ -177,6 +177,8 @@ public final class GUIOptions extends Options {
   public static final BooleanOption EXECRT = new BooleanOption("EXECRT", false);
   /** Flag for real-time query compilation. */
   public static final BooleanOption COMPILERT = new BooleanOption("COMPILERT", false);
+  /** Flag for profiling function calls. */
+  public static final BooleanOption PROFILE = new BooleanOption("PROFILE", false);
 
   /** Name of new database. */
   public static final StringOption DBNAME = new StringOption("DBNAME", "");
@@ -253,9 +255,10 @@ public final class GUIOptions extends Options {
    */
   public GUIOptions() {
     super(new IOFile(HOMEDIR + IO.GUISUFFIX));
-    // reset real-time operations
+    // reset real-time operations and profiling, which disables optimizations
     set(FILTERRT, false);
     set(EXECRT, false);
+    set(PROFILE, false);
 
     // normalize and clean file paths
     for(final StringOption path : new StringOption[] { WORKPATH, PROJECTPATH })

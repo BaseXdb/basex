@@ -239,7 +239,7 @@ public abstract class Step extends Preds {
     final boolean typeError = axis.oneOf(ATTRIBUTE, NAMESPACE) && rtype.seqType().mayBeJNode();
     // attribute::element() → (), parent::comment() → ()
     if(!typeError && !selectorMayFail() && (t == null || noMatches() || seqType().zero())) {
-      cc.info(QueryText.OPTSTEP_X, this);
+      cc.remark(info, QueryText.OPTSTEP_X, this);
       return cc.emptySeq(this);
     }
 
