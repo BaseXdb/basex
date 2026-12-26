@@ -114,13 +114,52 @@ public final class RestXqFilterTest extends RestXqTest {
     contentType(MediaType.TEXT_PLAIN, "", "<x/>, <y/>");
     contentType(MediaType.TEXT_PLAIN, "", "document { <x/>, <y/> }");
     contentType(MediaType.TEXT_PLAIN, "", "attribute a { }");
-    contentType(MediaType.TEXT_PLAIN, "", "{ 'a': 1 }");
-    contentType(MediaType.TEXT_PLAIN, "%R:produces('application/json')", "{ 'a': 1 }");
+    contentType(MediaType.APPLICATION_JSON, "", "{ 'a': 1 }");
+    contentType(MediaType.APPLICATION_JSON, "%R:produces('application/json')", "{ 'a': 1 }");
+    contentType(MediaType.APPLICATION_JSON, "", "<R:response/>, { 'a': 1 }");
+    contentType(MediaType.TEXT_PLAIN, "", "{ 'a': 1 }, { 'a': 2 }");
+    contentType(MediaType.TEXT_PLAIN, "%output:method('adaptive')", "{ 'a': 1 }");
+    contentType(MediaType.TEXT_PLAIN, "%output:media-type('text/plain')", "{ 'a': 1 }");
+    contentType(MediaType.TEXT_PLAIN, "%output:typed('yes')", "{ 'a': (1, 2) }");
+    contentType(new MediaType("application/x+json"), "%output:media-type('application/x+json')",
+        "{ 'a': 1 }");
     contentType(MediaType.TEXT_PLAIN, "%output:method('adaptive')", "xs:base64Binary('AA==')");
     contentType(MediaType.APPLICATION_OCTET_STREAM, "", "xs:base64Binary('AA==')");
     contentType(MediaType.TEXT_HTML, "%output:media-type('text/html')", "1");
     contentType(null, "", "()");
-    contentType(MediaType.APPLICATION_XML, "", "(1 to 2) ! <x/>[random:double() < 2]");
+    // results of unknown size
+    contentType(MediaType.TEXT_PLAIN, "", "(1 to 2) ! <x/>[random:double() < 2]");
+    contentType(MediaType.APPLICATION_XML, "", "(1 to 2)[. = 1] ! <x/>");
+  }
+
+  /**
+   * Maps and arrays are output as JSON.
+   * @throws Exception exception
+   */
+  @Test public void json() throws Exception {
+    final String f = "declare %R:path('') function m:f() ";
+    get("{\"a\":true}", f + "{ { 'a': true() } };", "");
+    get("[1,null]", f + "{ [ 1, () ] };", "");
+    // result of unknown size
+    get("{\"a\":1}", f + "{ (1 to 2)[. = 1] ! { 'a': . } };", "");
+
+    // several items, other media types: unchanged
+    final String map = "{\"a\":true()}";
+    get(map + '\n' + map, f + "{ (1 to 3)[. < 3] ! { 'a': true() } };", "");
+    final String header = "{ <R:response><http:response><http:header name='Content-Type' " +
+        "value='TYPE'/></http:response></R:response>, { 'a': true() } };";
+    get("{\"a\":true}", f + header.replace("TYPE", "application/json"), "");
+    get(map, f + header.replace("TYPE", "text/plain"), "");
+
+    // values that are rejected by JSON: no truncated response
+    get(500, f + "{ { 'a': (1, 2) } };", "");
+    get(500, f + "{ { 'a': string-join((1 to 100000) ! 'x'), 'b': (1, 2) } };", "");
+
+    // both directions
+    post("{\"name\":\"A\",\"age\":5}",
+        "declare record m:person(name as xs:string, age as xs:integer);" +
+        "declare %R:POST('{$p}') %R:path('') function m:add($p as m:person) as m:person { $p };",
+        "", "{ \"name\": \"A\", \"age\": 5 }", MediaType.APPLICATION_JSON);
   }
 
   /**

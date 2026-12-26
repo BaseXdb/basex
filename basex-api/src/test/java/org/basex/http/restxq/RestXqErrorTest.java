@@ -7,6 +7,7 @@ import java.io.*;
 import org.basex.core.cmd.Close;
 import org.basex.core.cmd.CreateDB;
 import org.basex.core.cmd.DropDB;
+import org.basex.util.http.HTTPText;
 import org.junit.jupiter.api.*;
 
 /**
@@ -40,6 +41,12 @@ public final class RestXqErrorTest extends RestXqTest {
     get("F", "declare %R:path('') function m:a() { 1 + <a/> };" +
         "declare %R:error('Q{http://www.w3.org/2005/xqt-errors}*')"
         + "function m:b() { 'F' };", "");
+
+    // map that cannot be output as JSON (implicit and explicit method)
+    get("F", "declare %R:path('') function m:a() { { 'a': (1, 2) } };" +
+        "declare %R:error('err:SERE0023') function m:b() { 'F' };", "");
+    get("F", "declare %R:path('') %output:method('json') function m:a() { { 'a': (1, 2) } };" +
+        "declare %R:error('err:SERE0023') function m:b() { 'F' };", "");
 
     // competing error annotations
     get("1", "declare %R:path('') function m:a() { 1 + <a/> };" +
@@ -149,21 +156,38 @@ public final class RestXqErrorTest extends RestXqTest {
    * @throws Exception exception
    */
   @Test public void errorResponse() throws Exception {
-    // status is derived from the raised name; plain-text body (default)
-    register("declare %R:path('') function m:a() { web:error(400, 'bad') };");
-    assertEquals("bad", get(400, ""));
-    // structured body, serialized as JSON
-    register("declare %R:path('') function m:a() { " +
-        "web:error(400, { 'code': 42 }, { 'method': 'json' }) };");
-    assertEquals("{\"code\":42}", get(400, ""));
+    // explicit method
+    errorResponse("{\"code\":42}", "application/json", "{ 'code': 42 }, { 'method': 'json' }");
+    // default output: same rules as for function results
+    errorResponse("{\"code\":42}", "application/json", "{ 'code': 42 }");
+    errorResponse("[\"x\"]", "application/json", "[ 'x' ]");
+    errorResponse("<a>b</a>", "application/xml", "<a>b</a>");
+    errorResponse("bad", "text/plain", "'bad'");
+    errorResponse("bad", "application/octet-stream", "xs:base64Binary('YmFk')");
+    // maps that cannot be serialized
+    errorResponse("HTTP 400", "text/plain", "{ 'code': (1, 2) }");
+    errorResponse("HTTP 400", "text/plain", "{ 'code': 42 }, { 'method': 'text' }");
     // the output encoding only determines which characters are escaped
-    register("declare %R:path('') function m:a() { web:error(400, <a>é€</a>, " +
-        "{ 'method': 'xml', 'encoding': 'ISO-8859-1', 'omit-xml-declaration': true() }) };");
-    assertEquals("<a>é&#x20AC;</a>", get(400, ""));
+    errorResponse("<a>é&#x20AC;</a>", "application/xml", "<a>é€</a>, " +
+        "{ 'method': 'xml', 'encoding': 'ISO-8859-1', 'omit-xml-declaration': true() }");
     // status codes are only derived from valid 'status' names
     get(404, "declare %R:path('') function m:a() { error(xs:QName('R:status404')) };", "");
     get(500, "declare %R:path('') function m:a() { error(xs:QName('R:status999')) };", "");
     get(500, "declare %R:path('') function m:a() { error(xs:QName('R:other')) };", "");
+  }
+
+  /**
+   * Checks the response of a function that calls {@code web:error}.
+   * @param expected expected body
+   * @param type expected media type
+   * @param args arguments after the status code
+   * @throws Exception exception
+   */
+  private static void errorResponse(final String expected, final String type, final String args)
+      throws Exception {
+    register("declare %R:path('') function m:a() { web:error(400, " + args + ") };");
+    assertEquals(expected, get(400, ""));
+    assertContains(header(HTTPText.CONTENT_TYPE), type);
   }
 
   /**
@@ -183,6 +207,38 @@ public final class RestXqErrorTest extends RestXqTest {
     register("declare %R:path('') %output:method('json') function m:a() { " +
         "{ 'a': string-join((1 to 100000) ! 'x'), 'b': (1, 2) } };");
     assertThrows(IOException.class, () -> get(200, ""));
+  }
+
+  /**
+   * Error functions discard the output, the status and the headers of the failed function.
+   * @throws Exception exception
+   */
+  @Test public void errorReset() throws Exception {
+    final String f = "declare %R:error('*') function m:b() { 'F' };" +
+        "declare %R:path('') function m:a() ";
+    get("F", f + "{ for $i in 1 to 10 return if($i = 10) then error() else $i };", "");
+    // cached JSON result, streamed result
+    for(final String result : new String[] { "{ 'a': (1, 2) }",
+        "for $i in 1 to 10 return if($i = 10) then error() else $i" }) {
+      get("F", f + "{ <R:response><http:response status='201'>" +
+          "<http:header name='Cache-Control' value='max-age=3600'/>" +
+          "</http:response></R:response>, " + result + " };", "");
+      assertNull(header(HTTPText.CACHE_CONTROL));
+      // headers that have not been assigned by the function are preserved
+      get("F", f + "{ session:set('a', 1), <R:response><http:response>" +
+          "<http:header name='Set-Cookie' value='x=y'/>" +
+          "</http:response></R:response>, " + result + " };", "");
+      assertContains(String.valueOf(header(HTTPText.SET_COOKIE)), "JSESSIONID");
+    }
+    // session is created after the headers have been assigned
+    get("F", f + "{ <R:response><http:response>" +
+        "<http:header name='Set-Cookie' value='x=y'/></http:response></R:response>, " +
+        "for $i in 1 to 10 return if($i = 10) then (session:set('a', 1), error()) else $i };", "");
+    assertContains(String.valueOf(header(HTTPText.SET_COOKIE)), "JSESSIONID");
+    // error function without result
+    get("", "declare %R:error('*') function m:b() { () };" +
+        "declare %R:path('') %output:media-type('text/csv') function m:a() { 1, error() };", "");
+    assertNull(header(HTTPText.CONTENT_TYPE));
   }
 
   /**

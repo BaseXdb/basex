@@ -39,28 +39,26 @@ public final class ResultIter extends Iter {
     } else {
       item = iter.next();
     }
-    if(item instanceof final Lazy lazy) {
-      // look ahead: the last item will not be accessed again after it has been consumed
+    // the last item will not be accessed again after it has been consumed
+    if(item instanceof final Lazy lazy && finished()) lazy.once();
+    return item;
+  }
+
+  /**
+   * Looks ahead and checks if all items have been returned.
+   * @return result of check
+   */
+  public boolean finished() {
+    if(!ahead) {
       ahead = true;
       try {
         next = iter.next();
-        if(next == null) lazy.once();
       } catch(final QueryException ex) {
         // raise error after the current item has been serialized
         error = ex;
       }
     }
-    return item;
-  }
-
-  @Override
-  public Item get(final long i) throws QueryException {
-    return iter.get(i);
-  }
-
-  @Override
-  public long size() throws QueryException {
-    return iter.size();
+    return next == null && error == null;
   }
 
   @Override

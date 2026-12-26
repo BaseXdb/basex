@@ -14,6 +14,8 @@ import java.util.regex.*;
 import org.basex.build.csv.*;
 import org.basex.build.html.*;
 import org.basex.build.json.*;
+import org.basex.build.json.JsonOptions.*;
+import org.basex.build.json.JsonParserOptions.*;
 import org.basex.core.*;
 import org.basex.http.*;
 import org.basex.http.web.*;
@@ -30,6 +32,7 @@ import org.basex.query.value.item.*;
 import org.basex.query.value.map.*;
 import org.basex.query.value.seq.*;
 import org.basex.query.value.type.*;
+import org.basex.query.var.*;
 import org.basex.util.*;
 import org.basex.util.http.*;
 import org.basex.util.list.*;
@@ -232,6 +235,9 @@ public final class RestXqFunction extends WebFunction {
     // bind request body in the correct format
     if(requestBody != null) {
       final MediaType type = conn.mediaType();
+      if(jsonBody() && type.parameter(JsonOptions.FORMAT.name()) == null) {
+        mopts.set(MainOptions.JSONPARSER, jsonOptions(mopts.get(MainOptions.JSONPARSER)));
+      }
       final IO body = conn.requestCtx.body();
       final Value value;
       try {
@@ -285,6 +291,42 @@ public final class RestXqFunction extends WebFunction {
       bind(permission.var, args, RestXqPerm.map(wf, conn), qc, "Error info");
     }
     return args;
+  }
+
+  /**
+   * Checks if the variable for the request body only permits maps and arrays.
+   * @return result of check
+   */
+  boolean jsonBody() {
+    return requestBody != null && type(requestBody).type.instanceOf(Types.MAP_OR_ARRAY);
+  }
+
+  /**
+   * Returns the declared type of a function parameter.
+   * @param name variable name
+   * @return type
+   */
+  SeqType type(final QNm name) {
+    for(final Var var : function.params) {
+      if(var.name.eq(name)) return var.declaredType().deref();
+    }
+    throw Util.notExpected();
+  }
+
+  /**
+   * Returns options for converting JSON to maps and arrays, unless another format is specified.
+   * @param options specified options
+   * @return copy of the options
+   */
+  static JsonParserOptions jsonOptions(final JsonParserOptions options) {
+    final JsonParserOptions opts = new JsonParserOptions(options);
+    if(opts.get(JsonOptions.FORMAT) == JsonFormat.DIRECT) {
+      opts.set(JsonOptions.FORMAT, JsonFormat.W3);
+      if(opts.get(JsonParserOptions.NUMBER_FORMAT) == null) {
+        opts.set(JsonParserOptions.NUMBER_FORMAT, JsonNumberFormat.ADAPTIVE);
+      }
+    }
+    return opts;
   }
 
   /**

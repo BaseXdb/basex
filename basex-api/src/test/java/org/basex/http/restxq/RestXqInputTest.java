@@ -1,5 +1,7 @@
 package org.basex.http.restxq;
 
+import static org.junit.jupiter.api.Assertions.*;
+
 import org.basex.util.http.MediaType;
 import org.junit.jupiter.api.*;
 
@@ -53,6 +55,76 @@ public final class RestXqInputTest extends RestXqTest {
   @Test public void json() throws Exception {
     post("<A__B/>", "declare %R:POST('{$x}') %R:path('') function m:f($x) {$x/*/*};", "",
         "{ \"A_B\": \"\" }", MediaType.APPLICATION_JSON);
+  }
+
+  /**
+   * JSON: conversion to maps and arrays, derived from the type of the body variable.
+   * @throws Exception exception
+   */
+  @Test public void jsonTyped() throws Exception {
+    final String f = "declare %R:POST('{$x}') %R:path('') ";
+    final MediaType json = MediaType.APPLICATION_JSON;
+    post("x", f + "function m:f($x as map(*)) { $x?a };", "", "{ \"a\": \"x\" }", json);
+    post("2", f + "function m:f($x as array(*)) { array:size($x) };", "", "[ 1, 2 ]", json);
+    post("2", f + "function m:f($x as (map(*) | array(*))) { array:size($x) };", "",
+        "[ 1, 2 ]", json);
+
+    // records: integers are accepted
+    final String record = "declare record m:person(name as xs:string, age as xs:integer);" + f;
+    post("6", record + "function m:f($x as m:person) { $x?age + 1 };", "",
+        "{ \"name\": \"A\", \"age\": 5 }", json);
+    post(400, "{ \"name\": \"A\", \"age\": \"5\" }", json, "");
+
+    // empty input
+    post("true", f + "function m:f($x as map(*)?) { empty($x) };", "", "null", json);
+    assertEquals("true", post("", json, ""));
+    register(f + "function m:f($x as map(*)) { empty($x) };");
+    post(400, "null", json, "");
+
+    // types that permit other input: conversion to XML
+    post("true", f + "function m:f($x as item()) { $x instance of document-node() };", "",
+        "{}", json);
+    post("true", f + "function m:f($x as (map(*) | document-node())) { " +
+        "$x instance of document-node() };", "", "{}", json);
+    post("<A_B/>", f + "%input:json('format=direct,lax=true') " +
+        "function m:f($x as document-node()) { $x/*/* };", "", "{ \"A_B\": \"\" }", json);
+  }
+
+  /**
+   * JSON: options for input that is converted to maps and arrays.
+   * @throws Exception exception
+   */
+  @Test public void jsonTypedOptions() throws Exception {
+    final String f = "declare %R:POST('{$x}') %R:path('') ";
+    final String function = "function m:f($x as map(*)) { $x?a instance of xs:TYPE };";
+    final String integer = function.replace("TYPE", "integer");
+    final String dbl = function.replace("TYPE", "double");
+    final String input = "{ \"a\": 5 }";
+    final MediaType json = MediaType.APPLICATION_JSON;
+
+    post("true", f + integer, "", input, json);
+    post("true", f + "%input:json('format=direct') " + integer, "", input, json);
+    // explicit number format, explicit format
+    post("true", f + "%input:json('number-format=double') " + dbl, "", input, json);
+    post("true", f + "%input:json('format=w3') " + dbl, "", input, json);
+    // parameters of the media type
+    post("true", f + dbl, "", input, new MediaType(json + ";number-format=double"));
+    post("true", f + dbl, "", input, new MediaType(json + ";format=w3"));
+    register(f + integer);
+    post(400, input, new MediaType(json + ";format=direct"), "");
+  }
+
+  /**
+   * JSON: options for a typed request body do not affect form parameters.
+   * @throws Exception exception
+   */
+  @Test public void jsonTypedForm() throws Exception {
+    final String multipart = "--b\r\nContent-Disposition: form-data; name=\"a\"\r\n" +
+        "Content-Type: application/json\r\n\r\n{ \"b\": 1 }\r\n--b--\r\n";
+    final MediaType type = new MediaType(MediaType.MULTIPART_FORM_DATA + ";boundary=b");
+    post("true", "declare %R:POST('{$x}') %R:path('') %R:form-param('a', '{$a}') " +
+        "function m:f($x as map(*)*, $a) { $x?b instance of xs:integer and " +
+        "not($a instance of map(*)) };", "", multipart, type);
   }
 
   /**

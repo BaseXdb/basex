@@ -13,6 +13,7 @@ import org.basex.core.StaticOptions.*;
 import org.basex.core.jobs.*;
 import org.basex.io.serial.*;
 import org.basex.query.*;
+import org.basex.query.value.*;
 import org.basex.query.value.item.*;
 import org.basex.server.*;
 import org.basex.util.*;
@@ -136,17 +137,17 @@ public abstract class BaseXServlet extends HttpServlet {
         // insufficient permissions of an authenticated user
         code = SC_FORBIDDEN;
       }
-      final SerializerOptions sopts = qe.output();
-      if(sopts != null) {
+      if(qe.output() != null) {
         // render the error value as the response body
-        String body;
+        final Value value = qe.value();
+        final SerializerOptions sopts = qe.output().json(value.seqType());
         try {
-          body = qe.value().serializeUnencoded(sopts).toString();
+          conn.error(code, qe.getLocalizedMessage(), value.serializeUnencoded(sopts).finish(),
+              sopts.mediaType(value));
         } catch(final QueryIOException ex2) {
           Util.debug(ex2);
-          body = qe.getLocalizedMessage();
+          conn.error(code, qe.getLocalizedMessage());
         }
-        conn.error(code, qe.getLocalizedMessage(), body, sopts.mediaType(qe.value()));
       } else {
         conn.error(code, full ? Util.message(qe) : qe.getLocalizedMessage());
       }

@@ -251,5 +251,10 @@ public final class RestXqPathTest extends RestXqTest {
     get("x xs:integer id xs:string?", "declare %R:path('w/{ $x = [0-9]+ }') " +
         "%R:query-param('id', '{$y}') function m:f($x as xs:integer, $y as xs:string?) {" +
         "  string-join(rest:wadl()//*:param ! `{ @name } { @type }`, ' ') };", "w/1");
+    // media type of a function that returns a map
+    get("application/json", "declare %R:path('w') function m:f() as map(*) {" +
+        "  { 'a': 1 } };" +
+        "declare %R:path('x') function m:g() {" +
+        "  string(rest:wadl()//*:resource[@path = 'w']//@mediaType) };", "x");
   }
 }

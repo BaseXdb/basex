@@ -56,7 +56,8 @@ public abstract class WebFunction implements Comparable<WebFunction> {
       throws QueryException {
     this.function = function;
     this.module = module;
-    sopts = qc.parameters();
+    // the parameters of the query context are shared by all functions
+    sopts = new SerializerOptions(qc.parameters());
   }
 
   /**

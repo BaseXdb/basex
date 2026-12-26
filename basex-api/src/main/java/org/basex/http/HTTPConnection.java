@@ -206,7 +206,8 @@ public final class HTTPConnection implements ClientInfo {
    * @throws IOException I/O exception
    */
   public void error(final int code, final String info) throws IOException {
-    error(code, info, info, null);
+    error(code, info, info != null ? new TokenBuilder(token(info)).normalize().finish() : null,
+        null);
   }
 
   /**
@@ -217,7 +218,7 @@ public final class HTTPConnection implements ClientInfo {
    * @param type media type of the response body (can be {@code null})
    * @throws IOException I/O exception
    */
-  public void error(final int code, final String log, final String body, final MediaType type)
+  public void error(final int code, final String log, final byte[] body, final MediaType type)
       throws IOException {
     discardBody();
     log(code, log);
@@ -320,8 +321,7 @@ public final class HTTPConnection implements ClientInfo {
     response.setHeader(CACHE_CONTROL, "no-cache, no-store, must-revalidate");
     response.setHeader(PRAGMA, "no-cache");
     response.setHeader(EXPIRES, "0");
-    final String info = ex.getMessage();
-    error(460, info, info, MediaType.TEXT_PLAIN);
+    error(460, ex.getMessage());
   }
 
   /**
@@ -331,7 +331,7 @@ public final class HTTPConnection implements ClientInfo {
    * @param type media type of the response body (can be {@code null})
    * @throws IOException I/O exception
    */
-  public void status(final int code, final String body, final MediaType type) throws IOException {
+  public void status(final int code, final byte[] body, final MediaType type) throws IOException {
     try {
       response.resetBuffer();
       if(code == SC_UNAUTHORIZED && !response.containsHeader(WWW_AUTHENTICATE)) {
@@ -342,10 +342,10 @@ public final class HTTPConnection implements ClientInfo {
       response.setStatus(HTTPText.validStatus(code) ? code : SC_INTERNAL_SERVER_ERROR);
       if(body != null) {
         contentType(type != null ? type : MediaType.TEXT_PLAIN, Strings.UTF8);
-        response.getOutputStream().write(new TokenBuilder(token(body)).normalize().finish());
+        response.getOutputStream().write(body);
       }
     } catch(final IllegalStateException | IllegalArgumentException ex) {
-      logError(code, body, ex);
+      logError(code, ex);
     }
   }
 
@@ -448,15 +448,10 @@ public final class HTTPConnection implements ClientInfo {
   /**
    * Logs an error that occurred while sending a status.
    * @param code status code
-   * @param info detailed information (can be {@code null})
    * @param ex exception
    */
-  private void logError(final int code, final String info, final Exception ex) {
+  private void logError(final int code, final Exception ex) {
     Util.debug(ex);
-    final StringBuilder sb = new StringBuilder();
-    sb.append("Code: ").append(code);
-    if(info != null) sb.append(", Info: ").append(info);
-    sb.append(", Error: ").append(Util.message(ex));
-    log(SC_INTERNAL_SERVER_ERROR, sb.toString());
+    log(SC_INTERNAL_SERVER_ERROR, "Code: " + code + ", Error: " + Util.message(ex));
   }
 }

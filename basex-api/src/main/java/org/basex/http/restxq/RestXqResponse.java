@@ -7,6 +7,8 @@ import static org.basex.util.Token.*;
 import java.io.*;
 import java.util.*;
 
+import jakarta.servlet.http.*;
+
 import org.basex.core.*;
 import org.basex.http.*;
 import org.basex.http.web.*;
@@ -40,6 +42,11 @@ public final class RestXqResponse extends WebResponse {
   private Integer status;
   /** Explicitly assigned content type (can be {@code null}). */
   private String contentType;
+  /** Explicitly assigned headers. */
+  private final ArrayList<Map.Entry<String, String>> headers = new ArrayList<>();
+  /** Previous values of the headers that have been assigned to the response. */
+  private final TreeMap<String, Collection<String>> previous =
+      new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
 
   /**
    * Constructor.
@@ -72,7 +79,8 @@ public final class RestXqResponse extends WebResponse {
 
   @Override
   public Response serialize(final boolean body) throws QueryException, IOException {
-    final ArrayOutput cache = singleton != null ? new ArrayOutput() : null;
+    ArrayOutput cache = singleton != null ? new ArrayOutput() : null;
+    final MediaType type;
     boolean response;
 
     qc.register(ctx);
@@ -80,21 +88,18 @@ public final class RestXqResponse extends WebResponse {
       qc.optimize();
 
       // evaluate query
-      final Iter iter = new ResultIter(qc.iter());
+      final ResultIter iter = new ResultIter(qc.iter());
       Item item = iter.next();
       response = item != null;
 
-      SerializerOptions so = func.sopts;
       boolean head = true;
-      int start = 0;
 
       // handle special cases
       if(response(item)) {
         // custom response
-        so = build((XNode) item);
+        build((XNode) item);
         item = iter.next();
         head = item != null;
-        start = 1;
       }
       if(head && func.methods.size() == 1 && func.methods.contains(Method.HEAD.name()))
         throw func.error(HEAD_METHOD);
@@ -107,23 +112,18 @@ public final class RestXqResponse extends WebResponse {
         }
       }
 
+      // single map or array: output as JSON, cache result to report values that JSON rejects
+      final boolean single = item != null && iter.finished();
+      final SerializerOptions so = single ? func.sopts.json(item.seqType()) : func.sopts;
+      if(so != func.sopts) cache = new ArrayOutput();
+
       // initialize serializer
       conn.sopts(so);
-      // an explicitly assigned content type is sent unchanged
-      if(contentType != null) {
-        conn.response.setContentType(contentType);
-      } else if(item != null) {
-        // result of unknown size: the first item decides; several items: same type as empty result
-        final long size = iter.size();
-        conn.initResponse(so.mediaType(size == -1 || size - start == 1 ? item : Empty.VALUE));
-      }
-      if(cache == null) conn.timing(qc.info);
-
-      if(status != null) {
-        final int s = status;
-        conn.log(s, s == 302 ? HTTPText.LOCATION + ": " +
-          conn.response.getHeader(HTTPText.LOCATION) : "");
-        conn.status(s, null, null);
+      // several items: same type as empty result
+      type = item != null ? so.mediaType(single ? item : Empty.VALUE) : null;
+      if(cache == null) {
+        head(type);
+        conn.timing(qc.info);
       }
 
       // serialize result
@@ -135,17 +135,23 @@ public final class RestXqResponse extends WebResponse {
             ser.serialize(item);
           }
         } catch(final IOException ex) {
+          // serialization error: can be handled by error functions
+          if(ex instanceof final QueryIOException qe) throw qe.getCause();
           // client has disconnected: stop the query
-          if(cache == null) qc.stop();
+          qc.stop();
           throw ex;
         }
       }
+    } catch(final QueryException ex) {
+      reset();
+      throw ex;
     } finally {
       if(cache != null) conn.timing(qc.info);
     }
 
-    // write cached result
+    // write cached result: nothing is assigned to the response if serialization fails
     if(cache != null) {
+      head(type);
       final int size = (int) cache.size();
       if(size > 0) conn.response.getOutputStream().write(cache.buffer(), 0, size);
     }
@@ -164,6 +170,66 @@ public final class RestXqResponse extends WebResponse {
   }
 
   /**
+   * Assigns the headers, the content type and the status to the response.
+   * @param type media type of the result (can be {@code null})
+   * @throws IOException I/O exception
+   */
+  private void head(final MediaType type) throws IOException {
+    for(final Map.Entry<String, String> header : headers) {
+      final String name = header.getKey(), value = header.getValue();
+      final boolean first = previous.putIfAbsent(name,
+          new ArrayList<>(conn.response.getHeaders(name))) == null;
+      // multiple Set-Cookie headers must be added one by one
+      if(name.equalsIgnoreCase(HTTPText.SET_COOKIE) || !first) {
+        conn.response.addHeader(name, value);
+      } else {
+        conn.response.setHeader(name, value);
+      }
+    }
+    // an explicitly assigned content type is sent unchanged
+    if(contentType != null) {
+      conn.response.setContentType(contentType);
+    } else if(type != null) {
+      conn.initResponse(type);
+    }
+    if(status != null) {
+      final int s = status;
+      conn.log(s, s == 302 ? HTTPText.LOCATION + ": " +
+        conn.response.getHeader(HTTPText.LOCATION) : "");
+      conn.status(s, null, null);
+    }
+  }
+
+  /**
+   * Discards the headers and the content type that have been assigned to the response.
+   */
+  private void reset() {
+    final HttpServletResponse response = conn.response;
+    if(response.isCommitted()) return;
+
+    final TreeMap<String, Collection<String>> map = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+    for(final String name : response.getHeaderNames()) {
+      map.put(name, new ArrayList<>(response.getHeaders(name)));
+    }
+    map.remove(HTTPText.CONTENT_TYPE);
+    previous.forEach((name, values) -> {
+      if(name.equalsIgnoreCase(HTTPText.SET_COOKIE)) {
+        // the session may have been created later: only discard cookies of the function
+        headers.forEach(header -> map.get(name).remove(header.getValue()));
+      } else {
+        map.put(name, values);
+      }
+    });
+    // single headers cannot be removed in all servlet containers
+    response.reset();
+    map.forEach((name, values) -> {
+      for(final String value : values) {
+        if(!response.getHeaders(name).contains(value)) response.addHeader(name, value);
+      }
+    });
+  }
+
+  /**
    * Checks if the specified item is a response element.
    * @param item item (can be {@code null})
    * @return result of check
@@ -173,12 +239,11 @@ public final class RestXqResponse extends WebResponse {
   }
 
   /**
-   * Builds a response element and creates the serialization parameters.
+   * Processes a response element and assigns the serialization parameters.
    * @param response response element
-   * @return serialization parameters
    * @throws QueryException query exception
    */
-  private SerializerOptions build(final GNode response) throws QueryException {
+  private void build(final GNode response) throws QueryException {
     // don't allow attributes
     final GNode attr = response.attributeIter().next();
     if(attr != null) throw func.error(UNEXP_NODE_X, attr);
@@ -199,8 +264,6 @@ public final class RestXqResponse extends WebResponse {
           status = code;
         }
 
-        // remember header names to distinguish first occurrence from repetitions
-        final Set<String> seen = new HashSet<>();
         for(final GNode gchild : node.childIter()) {
           final XNode child = (XNode) gchild;
           // process http:header elements
@@ -211,14 +274,8 @@ public final class RestXqResponse extends WebResponse {
               if(n.equalsIgnoreCase(HTTPText.CONTENT_TYPE)) {
                 contentType = v;
               } else {
-                final String hv = n.equalsIgnoreCase(HTTPText.LOCATION) ? conn.resolve(v) : v;
-                // multiple Set-Cookie headers must be added one by one
-                if(n.equalsIgnoreCase(HTTPText.SET_COOKIE) ||
-                    !seen.add(n.toLowerCase(Locale.ENGLISH))) {
-                  conn.response.addHeader(n, hv);
-                } else {
-                  conn.response.setHeader(n, hv);
-                }
+                headers.add(Map.entry(n,
+                    n.equalsIgnoreCase(HTTPText.LOCATION) ? conn.resolve(v) : v));
               }
             }
           } else {
@@ -236,6 +293,5 @@ public final class RestXqResponse extends WebResponse {
 
     // set content type and serialize data
     if(contentType != null) sopts.set(SerializerOptions.MEDIA_TYPE, contentType);
-    return sopts;
   }
 }

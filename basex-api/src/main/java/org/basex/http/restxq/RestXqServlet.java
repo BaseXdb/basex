@@ -79,7 +79,11 @@ public class RestXqServlet extends BaseXServlet {
       func = conn.response.isCommitted() ? null : modules.restxq(conn, ex.qname());
       if(func == null) throw ex;
 
-      new RestXqResponse(conn).create(func, ex, body);
+      // discard status and unsent output of the failed function
+      conn.status(SC_OK, null, null);
+      if(new RestXqResponse(conn).create(func, ex, body) != Response.CUSTOM) {
+        conn.log(SC_OK, "");
+      }
     }
   }
 }

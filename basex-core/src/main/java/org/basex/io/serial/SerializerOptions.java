@@ -191,16 +191,6 @@ public final class SerializerOptions extends Options {
   }
 
   /**
-   * Returns serialization parameters with the text output method.
-   * @return serialization parameters
-   */
-  public static SerializerOptions text() {
-    final SerializerOptions options = new SerializerOptions();
-    options.set(METHOD, SerialMethod.TEXT);
-    return options;
-  }
-
-  /**
    * Returns serialization parameters for serializing to a string.
    * @return serialization parameters
    */
@@ -296,6 +286,20 @@ public final class SerializerOptions extends Options {
   }
 
   /**
+   * Returns serialization parameters that output a single map or array as JSON by default.
+   * @param st sequence type of the result
+   * @return copy with the JSON output method, or self reference
+   */
+  public SerializerOptions json(final SeqType st) {
+    if(get(METHOD) != SerialMethod.BASEX || yes(TYPED) || !st.zeroOrOne() ||
+        !st.type.instanceOf(Types.MAP_OR_ARRAY) ||
+        !get(MEDIA_TYPE).isEmpty() && !mediaType().isJSON()) return this;
+    final SerializerOptions options = new SerializerOptions(this);
+    options.set(METHOD, SerialMethod.JSON);
+    return options;
+  }
+
+  /**
    * Returns the media type defined by these serialization parameters.
    * @return media type
    */
@@ -332,7 +336,7 @@ public final class SerializerOptions extends Options {
    * @return media type
    */
   public MediaType mediaType(final SeqType st) {
-    return mediaType(st.one() && st.instanceOf(Types.DOCUMENT_OR_ELEMENT_ZO),
+    return json(st).mediaType(st.one() && st.instanceOf(Types.DOCUMENT_OR_ELEMENT_ZO),
         st.instanceOf(Types.BINARY_O));
   }
 
