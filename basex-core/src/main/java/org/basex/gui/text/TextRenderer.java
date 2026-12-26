@@ -6,6 +6,7 @@ import java.util.*;
 import org.basex.gui.*;
 import org.basex.gui.layout.*;
 import org.basex.gui.text.SearchBar.*;
+import org.basex.query.QueryInfo.*;
 import org.basex.query.debug.*;
 import org.basex.util.*;
 import org.basex.util.list.*;
@@ -210,7 +211,7 @@ final class TextRenderer extends BaseXBack {
    */
   private void drawMark(final Layout layout, final Graphics g) {
     final int pos = layout.iter.pos();
-    final Mark remark = text.remark(pos);
+    final Remark remark = text.remark(pos);
     if(remark == null && !text.bookmarked(pos)) return;
     g.setColor(remark == null ? GUIConstants.color4 : switch(remark.severity()) {
       case INFO -> GUIConstants.gray;

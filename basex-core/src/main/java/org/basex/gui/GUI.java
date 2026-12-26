@@ -422,7 +422,7 @@ public final class GUI extends JFrame implements BaseXWindow {
     // sets the maximum number of hits
     if(cmd instanceof final AQuery query) {
       query.maxResults(gopts.get(GUIOptions.MAXRESULTS));
-      query.explain();
+      query.explain(gopts.get(GUIOptions.ALLOPTS));
     }
 
     final Performance perf = new Performance();

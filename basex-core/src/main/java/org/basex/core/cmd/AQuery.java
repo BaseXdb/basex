@@ -45,6 +45,8 @@ public abstract class AQuery extends Command {
   private int maxResults = -1;
   /** Report reasons for missing index access. */
   private boolean explain;
+  /** Collect remarks on all optimizations. */
+  private boolean detailed;
   /** Indicates if the query has performed updates. */
   private boolean updated;
 
@@ -151,9 +153,11 @@ public abstract class AQuery extends Command {
 
   /**
    * Reports reasons for missing index access (only required by the GUI).
+   * @param all collect remarks on all optimizations
    */
-  public final void explain() {
+  public final void explain(final boolean all) {
     explain = true;
+    detailed = all;
   }
 
   @Override
@@ -229,8 +233,9 @@ public abstract class AQuery extends Command {
    */
   public final ArrayList<QueryInfo.Remark> remarks() {
     if(info == null) return new ArrayList<>();
-    final ArrayList<QueryInfo.Remark> remarks = info.remarks();
-    remarks.addAll(info.profile.remarks());
+    // details of the optimizer are returned last
+    final ArrayList<QueryInfo.Remark> remarks = info.profile.remarks();
+    remarks.addAll(info.remarks());
     return remarks;
   }
 
@@ -257,6 +262,7 @@ public abstract class AQuery extends Command {
       info.reset();
     }
     if(explain) info.explain = true;
+    info.detailed = detailed;
 
     qp = pushJob(new QueryProcessor(query, uri, ctx, info));
     qp.qc.globalBindings = true;

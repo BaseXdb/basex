@@ -363,6 +363,7 @@ serialization        = Sorszámozási paraméterek
 sessions_%           = % munkamenet
 sessions_killed_%    = % munkamenetek kilőve.
 set_context          = Beállítás kontextusként
+show_all_opts        = Összes optimalizálás megjelenítése
 show_atts            = Attribútumok megjelenítése
 show_hidden_files    = Rejtett fájlok megjelenítése
 show_indent_guides   = Behúzási segédvonalak megjelenítése

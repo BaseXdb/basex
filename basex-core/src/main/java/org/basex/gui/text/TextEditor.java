@@ -8,6 +8,7 @@ import java.util.function.*;
 
 import org.basex.gui.*;
 import org.basex.gui.text.SearchBar.*;
+import org.basex.query.QueryInfo.*;
 import org.basex.query.debug.*;
 import org.basex.query.edit.*;
 import org.basex.util.*;
@@ -69,7 +70,7 @@ public final class TextEditor {
   /** Indicates if the stop belongs to a caller of the current function. */
   private boolean caller;
   /** Remarks, indexed by the start positions of their lines. */
-  private Map<Integer, Mark> remarks = Map.of();
+  private Map<Integer, Remark> remarks = Map.of();
   /** Text to which the remarks refer (can be {@code null}). */
   private byte[] remarked;
   /** Selections that were replaced by expanding them (start and end positions). */
@@ -2486,12 +2487,12 @@ public final class TextEditor {
    * Assigns remarks to the lines of the current text; they are hidden if the text is changed.
    * @param list remarks, indexed by line numbers
    */
-  void remarks(final Map<Integer, Mark> list) {
+  void remarks(final Map<Integer, Remark> list) {
     remarks = new HashMap<>();
     remarked = text;
     final int tl = text.length, max = list.isEmpty() ? 0 : Collections.max(list.keySet());
     for(int t = 0, line = 1; line <= max && t <= tl; line++) {
-      final Mark remark = list.get(line);
+      final Remark remark = list.get(line);
       if(remark != null) remarks.put(t, remark);
       t = eol(t) + 1;
     }
@@ -2510,7 +2511,7 @@ public final class TextEditor {
    * @param p start of the line
    * @return remark (can be {@code null})
    */
-  Mark remark(final int p) {
+  Remark remark(final int p) {
     return remarked == text ? remarks.get(p) : null;
   }
 

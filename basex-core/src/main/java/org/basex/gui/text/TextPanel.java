@@ -20,6 +20,7 @@ import org.basex.gui.listener.*;
 import org.basex.gui.text.SearchBar.*;
 import org.basex.gui.text.TextEditor.*;
 import org.basex.io.*;
+import org.basex.query.QueryInfo.*;
 import org.basex.query.debug.*;
 import org.basex.query.edit.*;
 import org.basex.query.parse.*;
@@ -50,6 +51,9 @@ public class TextPanel extends BaseXPanel {
       return this != KEEP && this != LINE;
     }
   }
+
+  /** Maximum number of displayed lines of a remark. */
+  private static final int MAX_REMARK_LINES = 30;
 
   /** Text editor. */
   public final TextEditor editor;
@@ -614,7 +618,7 @@ public class TextPanel extends BaseXPanel {
     jumpTo(pos);
     // the position of the popup is known once the text has been scrolled
     SwingUtilities.invokeLater(() -> {
-      final Mark remark = editor.remark(pos);
+      final Remark remark = editor.remark(pos);
       final int y = rend.cursorBottom();
       if(remark != null && y != -1) remark(remark, pos, y - rend.fontHeight());
     });
@@ -626,8 +630,16 @@ public class TextPanel extends BaseXPanel {
    * @param start start of the line
    * @param top top of the rendered row, relative to the text panel
    */
-  private void remark(final Mark remark, final int start, final int top) {
-    outline.show(string(chop(token(remark.message()), 200)), new Point(rend.x(start), top));
+  private void remark(final Remark remark, final int start, final int top) {
+    final StringList lines = new StringList();
+    for(final String line : remark.message().split("\r?\n")) {
+      if(lines.size() == MAX_REMARK_LINES) {
+        lines.add(Text.DOTS);
+        break;
+      }
+      lines.add(string(chop(token(line), 200)));
+    }
+    outline.show(lines, new Point(rend.x(start), top));
   }
 
   /**
@@ -834,7 +846,7 @@ public class TextPanel extends BaseXPanel {
   private boolean remark() {
     final int start = editor.hasRemarks() && rend.gutter(mouse) ?
       editor.bol(rend.jump(mouse).pos()) : -1;
-    final Mark remark = editor.remark(start);
+    final Remark remark = editor.remark(start);
     final boolean show = remark != null && remarked != start;
     remarked = remark != null ? start : -1;
     if(show) {
@@ -849,7 +861,7 @@ public class TextPanel extends BaseXPanel {
    * Assigns remarks to the lines of the text.
    * @param remarks remarks, indexed by line numbers
    */
-  public final void remarks(final Map<Integer, Mark> remarks) {
+  public final void remarks(final Map<Integer, Remark> remarks) {
     editor.remarks(remarks);
     rend.repaint();
   }
@@ -897,7 +909,8 @@ public class TextPanel extends BaseXPanel {
             max = 100;
           }
           if(string != null) {
-            outline.show(string(chop(token(string), max)), new Point(rend.x(start), rend.rowTop()));
+            outline.show(new StringList(string(chop(token(string), max))),
+              new Point(rend.x(start), rend.rowTop()));
             outlined = true;
           }
         }

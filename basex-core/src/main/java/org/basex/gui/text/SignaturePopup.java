@@ -8,6 +8,7 @@ import javax.swing.*;
 
 import org.basex.gui.layout.*;
 import org.basex.query.parse.*;
+import org.basex.util.list.*;
 
 /**
  * Popup window with the signature of a called function, or the outline of a referenced name.
@@ -52,21 +53,23 @@ final class SignaturePopup extends TextPopup {
     int s = index == -1 ? string.length() : name.length() + 1;
     for(int p = 0; p < index; p++) s += signature.params()[p].length() + 2;
     final int e = index == -1 ? s : s + signature.names().get(index).length();
-    add(string.substring(0, s), false);
-    add(string.substring(s, e), true);
-    add(string.substring(e), false);
+    add(string.substring(0, s), false, content);
+    add(string.substring(s, e), true, content);
+    add(string.substring(e), false, content);
     display();
   }
 
   /**
-   * Shows a string.
-   * @param string string
+   * Shows one or more lines.
+   * @param lines lines
    * @param pnt position of the popup, relative to the text panel
    */
-  void show(final String string, final Point pnt) {
+  void show(final StringList lines, final Point pnt) {
     point = pnt;
     content.removeAll();
-    add(string, false);
+    final BaseXBack rows = new BaseXBack(false).layout(new RowLayout());
+    for(final String line : lines) add(line, false, rows);
+    content.add(rows);
     display();
   }
 
@@ -80,18 +83,19 @@ final class SignaturePopup extends TextPopup {
   }
 
   /**
-   * Adds a part of the signature.
+   * Adds a string to a component.
    * @param string string
    * @param bold emphasize the string
+   * @param target target component
    */
-  private void add(final String string, final boolean bold) {
+  private static void add(final String string, final boolean bold, final BaseXBack target) {
     if(string.isEmpty()) return;
     // the signature is rendered like the candidates of the code completion
     final JLabel label = new JLabel(string);
     final Font f = label.getFont().deriveFont((float) popupFontSize);
     label.setFont(bold ? f.deriveFont(Font.BOLD) : f);
     label.setForeground(textColor);
-    content.add(label);
+    target.add(label);
   }
 
   @Override

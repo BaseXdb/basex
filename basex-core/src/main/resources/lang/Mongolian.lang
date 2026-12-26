@@ -363,6 +363,7 @@ serialization        = Цувралчлалын параметрүүд
 sessions_%           = % суулт (session)
 sessions_killed_%    = % суулт (session) устгагдсан.
 set_context          = Контекст болгож тохируулах
+show_all_opts        = Бүх оновчлолыг харуулах
 show_atts            = Атрибутуудыг харах
 show_hidden_files    = Нуугдсан файлуудыг харах
 show_indent_guides   = Догол мөрийн шугамыг харах

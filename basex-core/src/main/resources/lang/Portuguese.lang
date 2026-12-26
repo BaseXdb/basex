@@ -363,6 +363,7 @@ serialization        = Parâmetros de serialização
 sessions_%           = % sessão(ões)
 sessions_killed_%    = % sessões encerradas.
 set_context          = Definir como contexto
+show_all_opts        = Mostrar todas as otimizações
 show_atts            = Mostrar atributos
 show_hidden_files    = Mostrar arquivos ocultos
 show_indent_guides   = Mostrar guias de indentação

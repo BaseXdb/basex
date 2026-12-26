@@ -507,6 +507,16 @@ public final class QueryInfo {
     private boolean sameLine(final Remark remark) {
       return info.line() == remark.info.line() && Objects.equals(info.path(), remark.info.path());
     }
+
+    /**
+     * Merges two remarks on the same line.
+     * @param remark remark to be appended
+     * @return merged remark with the higher severity
+     */
+    public Remark merge(final Remark remark) {
+      return new Remark(info, message + '\n' + remark.message,
+        severity.compareTo(remark.severity) < 0 ? remark.severity : severity);
+    }
   }
 
   /**

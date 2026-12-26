@@ -484,6 +484,9 @@ public enum GUIMenuCmd implements GUICommand {
   /** Profiling of function calls on/off. */
   C_PROFILE(PROFILE_FUNCTIONS, null, Requires.NOTHING, GUIOptions.PROFILE),
 
+  /** Remarks on all optimizations on/off. */
+  C_SHOW_ALL_OPTS(SHOW_ALL_OPTS, null, Requires.NOTHING, GUIOptions.ALLOPTS),
+
   /** Real-time compilation on/off. */
   C_RT_COMPILATION(RT_COMPILATION, null, Requires.NOTHING, GUIOptions.COMPILERT),
 

@@ -363,6 +363,7 @@ serialization        = Seriigaj parametroj
 sessions_%           = % seanco(j)
 sessions_killed_%    = % seancoj ĉesigitaj.
 set_context          = Agordi kiel kuntekston
+show_all_opts        = Montri ĉiujn optimumigojn
 show_atts            = Montri atributojn
 show_hidden_files    = Montri kaŝitajn dosierojn
 show_indent_guides   = Montri deŝovajn gvidliniojn

@@ -363,6 +363,7 @@ serialization        = Serileştirme Parametreleri
 sessions_%           = % oturum
 sessions_killed_%    = % oturum sonlandırıldı
 set_context          = Bağlam olarak ayarla
+show_all_opts        = Tüm optimizasyonları göster
 show_atts            = Öznitelikleri göster
 show_hidden_files    = Gizli dosyaları göster
 show_indent_guides   = Girinti kılavuzlarını göster

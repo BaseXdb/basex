@@ -363,6 +363,7 @@ serialization        = Serialization parameters
 sessions_%           = % session(s)
 sessions_killed_%    = % sessions killed.
 set_context          = Set as context
+show_all_opts        = Show all optimizations
 show_atts            = Show attributes
 show_hidden_files    = Show hidden files
 show_indent_guides   = Show indentation guides

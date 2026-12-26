@@ -185,6 +185,8 @@ public final class GUIOptions extends Options {
   public static final BooleanOption DEBUGRIGHT = new BooleanOption("DEBUGRIGHT", true);
   /** Flag for profiling function calls. */
   public static final BooleanOption PROFILE = new BooleanOption("PROFILE", false);
+  /** Flag for showing all optimizations in the editor. */
+  public static final BooleanOption ALLOPTS = new BooleanOption("ALLOPTS", false);
 
   /** Name of new database. */
   public static final StringOption DBNAME = new StringOption("DBNAME", "");
@@ -265,10 +267,11 @@ public final class GUIOptions extends Options {
    */
   public GUIOptions() {
     super(new IOFile(HOMEDIR + IO.GUISUFFIX));
-    // reset real-time operations and profiling, which disables optimizations
+    // reset real-time operations, profiling (which disables optimizations) and detailed remarks
     set(FILTERRT, false);
     set(EXECRT, false);
     set(PROFILE, false);
+    set(ALLOPTS, false);
 
     // normalize and clean file paths
     for(final StringOption path : new StringOption[] { WORKPATH, PROJECTPATH })

@@ -363,6 +363,7 @@ serialization        = Parametri de serializare
 sessions_%           = % sesiuni
 sessions_killed_%    = % sesiuni ucise.
 set_context          = Setează drept context
+show_all_opts        = Afișează toate optimizările
 show_atts            = Afişează atributele
 show_hidden_files    = Afisare fisiere ascunse
 show_indent_guides   = Afișează ghidajele de indentare

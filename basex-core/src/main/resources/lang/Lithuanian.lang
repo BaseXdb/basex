@@ -363,6 +363,7 @@ serialization        = Serializavimo parametrai
 sessions_%           = % sesija (-ų)
 sessions_killed_%    = Nutraukta % sesija (-ų).
 set_context          = Nustatyti kaip kontekstą
+show_all_opts        = Rodyti visus optimizavimus
 show_atts            = Rodyti atributus
 show_hidden_files    = Rodyti paslėptus failus
 show_indent_guides   = Rodyti įtraukų gaires

@@ -408,6 +408,34 @@ public final class QueryInfoTest extends SandboxTest {
     }
   }
 
+  /** Remarks on all optimizations. */
+  @Test public void details() {
+    set(MainOptions.QUERYINFO, false);
+    try {
+      final String query = "(1,\n2 + 3,\nif(1 = 2) then 4 else 5)";
+      // repeated runs are not based on cached code
+      for(int r = 0; r < 3; r++) {
+        for(final boolean all : new boolean[] { false, true }) {
+          final XQuery xq = new XQuery(query);
+          xq.explain(all);
+          xq.run(context);
+          final StringList details = new StringList(), others = new StringList();
+          for(final Remark remark : xq.remarks()) {
+            (remark.severity() == Severity.INFO ? details : others).add(
+              remark.info().line() + ": " + remark.message());
+          }
+          assertArrayEquals(new String[] { "3: condition is always false: (1 = 2)" },
+            others.finish());
+          final String string = details.toString();
+          assertEquals(all, string.contains("2: evaluate"), string);
+          assertEquals(all, !details.isEmpty(), string);
+        }
+      }
+    } finally {
+      set(MainOptions.QUERYINFO, true);
+    }
+  }
+
   /** Remarks on the steps of an optimization are nested if they refer to the same line. */
   @Test public void nestedDetails() {
     nestedDetails("declare %basex:inline(0) function local:f($n as xs:double) {\n$n gt 1 };\n" +

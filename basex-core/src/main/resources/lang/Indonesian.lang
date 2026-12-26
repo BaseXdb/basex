@@ -363,6 +363,7 @@ serialization        = Parameter serialisasi
 sessions_%           = % sesi
 sessions_killed_%    = % sesi ditutup.
 set_context          = Setel sebagai konteks
+show_all_opts        = Tampilkan semua optimasi
 show_atts            = Tampilkan atribut
 show_hidden_files    = Tampilkan berkas tersembuyi
 show_indent_guides   = Tampilkan panduan indentasi

@@ -1243,6 +1243,8 @@ public interface Text {
   /** Color schema information. */
   String BLUE = lang("blue");
 
+  /** Show all optimizations. */
+  String SHOW_ALL_OPTS = lang("show_all_opts");
   /** Show attributes. */
   String SHOW_ATTS = lang("show_atts");
   /** Algorithm. */

@@ -111,8 +111,10 @@ abstract class TextPopup {
     }
     window.pack();
     final Point screen = panel.getLocationOnScreen();
-    window.setLocation(screen.x + point.x,
-      screen.y + point.y - (above ? window.getHeight() : 0));
+    final int y = screen.y + point.y;
+    // large popups must not exceed the upper border of the screen
+    window.setLocation(screen.x + point.x, above ? Math.max(y - window.getHeight(),
+      Math.min(y, panel.getGraphicsConfiguration().getBounds().y)) : y);
     window.setVisible(true);
   }
 

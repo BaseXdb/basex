@@ -363,6 +363,7 @@ serialization        = Serialisatieparameters
 sessions_%           = % sessie(s)
 sessions_killed_%    = % sessies gestopt.
 set_context          = Als context instellen
+show_all_opts        = Alle optimalisaties tonen
 show_atts            = Toon attributen
 show_hidden_files    = Toon verborgen bestanden
 show_indent_guides   = Toon inspringhulplijnen

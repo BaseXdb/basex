@@ -363,6 +363,7 @@ serialization        = シリアライズパラメータ
 sessions_%           = % セッション
 sessions_killed_%    = % セッションが切断されました。
 set_context          = コンテキストに設定
+show_all_opts        = すべての最適化を表示
 show_atts            = 属性の表示
 show_hidden_files    = 隠しファイルを表示
 show_indent_guides   = インデントガイドを表示

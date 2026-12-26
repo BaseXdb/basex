@@ -363,6 +363,7 @@ serialization        = 序列化参数
 sessions_%           = % 会话
 sessions_killed_%    = % 会话已终止
 set_context          = 设为上下文
+show_all_opts        = 显示所有优化
 show_atts            = 显示属性
 show_hidden_files    = 显示隐藏文件
 show_indent_guides   = 显示缩进参考线

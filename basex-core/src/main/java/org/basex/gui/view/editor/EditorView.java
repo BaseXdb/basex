@@ -1087,6 +1087,7 @@ public final class EditorView extends View {
         if(id != parseID.get()) return;
         qc.parse(input, file.path());
         if(gui.gopts.get(GUIOptions.COMPILERT)) {
+          qc.info.detailed = gui.gopts.get(GUIOptions.ALLOPTS);
           qc.compile();
           remarks = qc.info.remarks();
           final MainModule main = qc.code.main;
@@ -1173,16 +1174,18 @@ public final class EditorView extends View {
    * @param remarks remarks
    */
   public void remarks(final List<Remark> remarks) {
-    final TreeMap<String, TreeMap<Integer, Mark>> files = new TreeMap<>(IO.COMPARATOR);
+    final TreeMap<String, TreeMap<Integer, Remark>> files = new TreeMap<>(IO.COMPARATOR);
     for(final Remark remark : remarks) {
       final InputInfo ii = remark.info();
+      // spaces are narrow in proportional fonts
+      final String indent = "    ".repeat(remark.level());
       if(ii.path() != null) files.computeIfAbsent(new IOFile(ii.path()).path(),
-        path -> new TreeMap<>()).merge(ii.line(), new Mark(remark.message(), remark.severity()),
-        Mark::merge);
+        path -> new TreeMap<>()).merge(ii.line(), new Remark(ii, indent + LI + remark.message(),
+        remark.severity()), Remark::merge);
     }
     SwingUtilities.invokeLater(() -> {
       for(final EditorArea edit : editors()) {
-        final TreeMap<Integer, Mark> lines = files.get(edit.file().path());
+        final TreeMap<Integer, Remark> lines = files.get(edit.file().path());
         // the positions refer to the evaluated text, or to the saved contents of other modules
         if(edit == getEditor() ? eq(edit.getText(), edit.last) || !edit.modified() :
           lines != null && !edit.modified())
