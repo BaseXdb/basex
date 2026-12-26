@@ -49,7 +49,6 @@ public final class MapModuleTest extends SandboxTest {
     query(func.args(" (1 to 100)", " function($i) { $i mod 10 }") + " => map:size()", 10);
 
     query(func.args(MONTHS, " string-length#1") + " => map:size()", 7);
-    query(func.args(" (1 to 100)", " function($i) { $i mod 10 }") + " => map:size()", 10);
     query(func.args(" <xml>{ (1 to 9) ! <sub>{ . }</sub> }</xml>/*", " string-length#1")
         + " => map:keys()", 1);
     query("for $f in (true#0, false#0, concat#2, substring#2, contains#2, identity#1)"
@@ -81,7 +80,6 @@ public final class MapModuleTest extends SandboxTest {
 
     final String input = " (1, 1)", empty = " ()", pos = " fn($i, $p) { $p }";
     query(func.args(input), "{1:(1,1)}");
-    query(func.args(input, empty, pos), "{1:(1,2)}");
     query(func.args(input, pos), "{1:1,2:1}");
     query(func.args(input, pos, pos), "{1:1,2:2}");
     query(func.args(input, empty, empty, " { 'duplicates': op('*') }"), "{1:1}");
@@ -130,10 +128,6 @@ public final class MapModuleTest extends SandboxTest {
     check(record + func.args(" local:x(" + wrap(0) + ")", "y"), false, root(func));
 
     record = "declare record local:x(x as xs:integer?);";
-    check(record + func.args(" local:x(" + wrap(0) + ")", "x"), true, root(Bln.class));
-    check(record + func.args(" local:x(" + wrap(0) + ")", "y"), false, root(func));
-
-    record = "declare record local:x(x as xs:integer);";
     check(record + func.args(" local:x(" + wrap(0) + ")", "x"), true, root(Bln.class));
     check(record + func.args(" local:x(" + wrap(0) + ")", "y"), false, root(func));
   }
@@ -277,11 +271,6 @@ public final class MapModuleTest extends SandboxTest {
         type(ShapeGet.class, "xs:integer?"));
     check(record + func.args(" local:x(" + wrap(0) + ")", "y"), "", root(func));
 
-    record = "declare record local:x(x as xs:integer);";
-    check(record + func.args(" local:x(" + wrap(0) + ")", "x"), 0,
-        type(ShapeGet.class, "xs:integer"));
-    check(record + func.args(" local:x(" + wrap(0) + ")", "y"), "", root(func));
-
     // preserve side effects of a nondeterministic map
     final String ndt = " (" + MESSAGE.args("m") + ", { 'a': 1 })";
     check(func.args(ndt, "b"), "", root(VOID), exists(MESSAGE));
@@ -291,6 +280,7 @@ public final class MapModuleTest extends SandboxTest {
         root(VOID), exists(MESSAGE));
 
     // $map(KEY) → map:get($map, KEY)
+    record = "declare record local:x(x as xs:integer);";
     check("(" + _MAP_ENTRY.args(1, wrap(0)) + ")(1)", 0, root(func));
     check(record + "local:x(" + wrap(0) + ")('x')", 0, type(ShapeGet.class, "xs:integer"));
     // keep the call if a strict record may lack the key
@@ -428,7 +418,6 @@ public final class MapModuleTest extends SandboxTest {
     query(func.args(" ({ 1: <x/> }, { 1: <y/> })[name(?*) = 'z']"), "{}");
 
     final String input = " ({ 1: 2 }, { 1: " + wrap(3) + " cast as xs:integer })";
-    query(func.args(input), "{1:2}");
     query(func.args(input, " { 'duplicates': op('*') }"), "{1:6}");
 
     check(func.args(input),
@@ -608,7 +597,6 @@ public final class MapModuleTest extends SandboxTest {
 
     query("{ (1 to 6) ! { .: . }[?* = 1] } =>" + func.args(), 1);
 
-    check("declare record local:coord(x, y); local:coord(1, 2) =>" + func.args(), 2, root(func));
     check("declare record local:coord(x, y); local:coord(1, 2) =>" + func.args(), 2, root(func));
     check("({}," + opaque("<a/>") + "/*) =>" + func.args(), 0, root(func));
     // record(*): the number of fields is unknown

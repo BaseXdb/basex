@@ -1037,7 +1037,7 @@ public enum BasicType implements Type {
   public static String similar(final QNm qname) {
     final BasicType similar = Levenshtein.similarOrPrefix(qname.local(), values(),
         value -> value.parent != null ? value.qname().local() : null);
-    return QueryError.similar(qname.prefixId(XML), similar);
+    return Strings.similar(qname.prefixId(XML), similar);
   }
 
   /**

@@ -1,8 +1,6 @@
-package org.basex.util;
+package org.basex.data;
 
 import static org.basex.util.Token.*;
-
-import org.basex.data.*;
 
 /**
  * This class converts tokens to a numeric value. The bytes of the inlined values are composed

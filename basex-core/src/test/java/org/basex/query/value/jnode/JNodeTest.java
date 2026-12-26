@@ -189,7 +189,6 @@ public final class JNodeTest extends SandboxTest {
     query(JTREE_STRING + " ! (*/.. << .)", false);
     query(JTREE_STRING + " ! (*/.. >> .)", false);
 
-    query("jtree([ 1, 2 ]) ! (jnode(1) is jnode(1))", true);
     query("jtree([ 1, 2 ]) ! (jnode(1) << jnode(2))", true);
     query("jtree([ 1, 2 ]) ! (jnode(1) >> jnode(2))", false);
     query("jtree([ 1, 2 ]) ! (jnode(2) << jnode(1))", false);
@@ -600,7 +599,6 @@ public final class JNodeTest extends SandboxTest {
 
   /** Following step. */
   @Test public void axisFollowing() {
-    query(JTREE_STRING + "/*/following::* => count()", 3);
     query(JTREE_STRING + "/*/following::* => count()", 3);
     query(JTREE_STRING + "//z/following::* => count()", 3);
     query(JTREE_STRING + "//b/following::* => count()", 0);

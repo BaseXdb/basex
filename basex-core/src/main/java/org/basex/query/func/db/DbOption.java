@@ -30,7 +30,7 @@ public final class DbOption extends DbOptionMap {
     if(value == null) {
       final StringList names = new StringList().add(mopts.names());
       if(admin) names.add(ctx.soptions.names());
-      throw DB_OPTION_X.get(info, QueryError.similar(key, Levenshtein.similar(key, names.finish()),
+      throw DB_OPTION_X.get(info, Strings.similar(key, Levenshtein.similar(key, names.finish()),
           name -> name.toLowerCase(Locale.ENGLISH)));
     }
     return toValue(value);

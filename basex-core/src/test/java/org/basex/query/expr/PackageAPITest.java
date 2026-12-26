@@ -153,7 +153,7 @@ public final class PackageAPITest extends SandboxTest {
   @Test public void notInstalledMin() {
     error(
         desc(PKG5, "pkg5", "12.0",
-            "<dependency package='" + PKG1 + "' versions='12.7'/>"),
+            "<dependency package='" + PKG1 + "' semver-min='12.7'/>"),
         REPO_NOTFOUND_X, "Missing dependency not detected.");
   }
 

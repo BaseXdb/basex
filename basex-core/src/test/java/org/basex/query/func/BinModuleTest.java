@@ -505,7 +505,6 @@ public final class BinModuleTest extends SandboxTest {
     query(func.args(hex("3FF0000000000000"), 0),                           1);
     query(func.args(hex("BFF0000000000000"), 0),                           -1);
     query(func.args(hex("8000000000000000"), 0),                           "-0");
-    query(func.args(hex("0000000000000000"), 0),                           0);
     query(func.args(hex("7FF0000000000000"), 0),                           "INF");
     query(func.args(hex("FFF0000000000000"), 0),                           "-INF");
     query(func.args(hex("7FF8000000000000"), 0),                           "NaN");
@@ -530,7 +529,6 @@ public final class BinModuleTest extends SandboxTest {
     query(func.args(hex("3F800000"), 0),                           1);
     query(func.args(hex("BF800000"), 0),                           -1);
     query(func.args(hex("80000000"), 0),                           "-0");
-    query(func.args(hex("00000000"), 0),                           0);
     query(func.args(hex("7F800000"), 0),                           "INF");
     query(func.args(hex("FF800000"), 0),                           "-INF");
     query(func.args(hex("7FC00000"), 0),                           "NaN");

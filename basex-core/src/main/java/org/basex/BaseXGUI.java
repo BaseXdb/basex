@@ -191,7 +191,7 @@ public final class BaseXGUI extends Main {
 
   @Override
   protected void parseArgs() throws BaseXException {
-    final MainParser arg = new MainParser(this);
+    final ArgsParser arg = new ArgsParser(this);
     while(arg.more()) {
       if(arg.dash()) {
         // activate debug mode

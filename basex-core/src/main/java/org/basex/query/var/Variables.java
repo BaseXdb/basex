@@ -106,7 +106,7 @@ public final class Variables extends ExprInfo implements Iterable<StaticVar> {
             throw VARPRIVATE_X.get(ref.info(), ref);
           }
           throw VARUNDEF_X.get(ref.info(),
-              QueryError.similar(ref, similarName(ref.name, ur.localNames, sc),
+              Strings.similar(ref, similarName(ref.name, ur.localNames, sc),
                   n -> Util.info("$%", n.prefixString())));
         }
         if(!Token.eq(modUri, refUri) && !ur.hasImport) {

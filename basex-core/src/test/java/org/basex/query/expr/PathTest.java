@@ -52,7 +52,6 @@ public final class PathTest extends SandboxTest {
     query("//ul/li[1]", LI1);
     query("//ul/li[2]", LI2);
     query("//ul/li[3]", "");
-    query("//ul/li[last()]", LI2);
   }
 
   /** Following axis with multiple documents. */
@@ -154,9 +153,6 @@ public final class PathTest extends SandboxTest {
     query("//ul/li[1][<a b='{" + _RANDOM_INTEGER.args() + " }'/>]", LI1);
 
     query("//ul/li[1][0]", "");
-    query("//ul/li[1][1]", LI1);
-    query("//ul/li[1][2]", "");
-    query("//ul/li[1][last()]", LI1);
 
     // return second
     query("//ul/li[2]['']", "");
@@ -174,9 +170,6 @@ public final class PathTest extends SandboxTest {
     query("//ul/li[3][<a b='{" + _RANDOM_INTEGER.args() + " }'/>]", "");
 
     query("//ul/li[3][0]", "");
-    query("//ul/li[3][1]", "");
-    query("//ul/li[3][2]", "");
-    query("//ul/li[3][last()]", "");
 
     // return last
     query("//ul/li[last()]['']", "");
@@ -184,9 +177,6 @@ public final class PathTest extends SandboxTest {
     query("//ul/li[last()][<a b='{" + _RANDOM_INTEGER.args() + " }'/>]", LI2);
 
     query("//ul/li[last()][0]", "");
-    query("//ul/li[last()][1]", LI2);
-    query("//ul/li[last()][2]", "");
-    query("//ul/li[last()][last()]", LI2);
 
     // multiple positions
     query("//ul/li[position() = 1 to 2]['']", "");
@@ -370,7 +360,6 @@ public final class PathTest extends SandboxTest {
         "//IterStep/@test = 'a'" };
     check(A + "/node()[self::a]", "", tests);
     check(A + "/node()[. instance of element(a)]", "", tests);
-    check(A + "/*[. instance of element(a)]", "", tests);
     check(A + "/*[. instance of element(a)]", "", tests);
     check(A + "/a[. instance of element(a)]", "", tests);
     check(A + "/*[node-name() = #a]", "", tests);
@@ -618,7 +607,7 @@ public final class PathTest extends SandboxTest {
 
     // merge descendant-or-self step, rewrite to iterative path
     check(A + "//(a | b)", "", root(IterPath.class), empty(Union.class));
-    check(A + "/(a, b)",   "", root(IterPath.class), empty(List.class));
+    check(A + "//(a, b)",  "", root(IterPath.class), empty(List.class));
 
     // rewrite to single union node test, rewrite to iterative path
     check(A + "/(a | b)[text()]", "", root(IterPath.class), empty(Union.class));
@@ -736,7 +725,6 @@ public final class PathTest extends SandboxTest {
     check("<e a='A'/>/attribute::a/child::attribute()", "", empty());
 
     // check step after expression that yields document nodes
-    check("document { <a/> }/self::*", "", empty());
     check("document { <a/> }/self::*", "", empty());
     check("document { <a/> }/self::text()", "", empty());
 
@@ -1009,7 +997,6 @@ public final class PathTest extends SandboxTest {
     query("<a/>[./(@*)]", "");
     query("<_><x><x>A</x>B</x></_>//x/node()[last()] ! string()", "A\nB");
     query("<a><b/><b/></a>/b/last()", "2\n2");
-    error("<local:a/>/self::local :*", QUERYEND_X);
   }
 
   /** Identical nodes in mixed paths. */

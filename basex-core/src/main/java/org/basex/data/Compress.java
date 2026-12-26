@@ -1,8 +1,8 @@
-package org.basex.util;
+package org.basex.data;
 
 import java.util.*;
 
-import org.basex.data.*;
+import org.basex.util.*;
 
 /**
  * This class compresses and decompresses tokens. It is inspired by the

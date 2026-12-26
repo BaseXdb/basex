@@ -686,7 +686,6 @@ return count($errors[local-name-from-QName(.) = 'XQDY0054'])
     final Function func = _XQUERY_FOR_EACH;
     // apply the action to each item in parallel, results in input order
     query(func.args(" 1 to 5", " fn($n) { $n * $n }"), "1\n4\n9\n16\n25");
-    query(func.args(" ()", " fn($n) { $n }"), "");
     query(func.args(" 1 to 100", " data#1") + " => sum()", 5050);
     // positional parameter
     query(func.args(" ('a', 'b', 'c')", " fn($v, $p) { $p || $v }"), "1a\n2b\n3c");

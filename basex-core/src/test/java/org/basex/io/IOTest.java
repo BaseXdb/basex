@@ -78,7 +78,6 @@ public final class IOTest {
   @Test public void ioURL() {
     assertEquals("http:/"                   , new IOUrl("http:/").toString());
     assertEquals("http://a"                 , new IOUrl("http://a").toString());
-    assertEquals("http://a"                 , new IOUrl("http://a").toString());
     assertEquals("http://a/b"               , new IOUrl("http://a/b").toString());
     assertEquals("http://a/b/"              , new IOUrl("http://a/b/").toString());
     assertEquals("http://."                 , new IOUrl("http://.").toString());

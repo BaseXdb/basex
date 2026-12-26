@@ -1,8 +1,7 @@
-package org.basex.util;
+package org.basex.util.hash;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import org.basex.util.hash.*;
 import org.junit.jupiter.api.*;
 
 /**

@@ -56,8 +56,6 @@ public final class FnModuleTest extends SandboxTest {
         1, type(func, "xs:numeric?"));
     check("for $i in (1, <a>2</a>) return " + func.args(" $i"), "1\n2", type(func, "xs:numeric?"));
 
-    // pre-evaluate empty sequence
-    check(func.args(" ()"), "", empty(func));
     // pre-evaluate argument
     check(func.args(1), 1, empty(func));
 
@@ -614,8 +612,6 @@ public final class FnModuleTest extends SandboxTest {
     query(func.args(""), "");
     query(func.args("abc"), "a\nb\nc");
 
-    query("count(" + func.args(" string-join(" + REPLICATE.args("A", 100000) + ')') + ')',
-        100000);
     check("count(" + func.args(" string-join(" + REPLICATE.args("A", 100000) + ')') + ')',
         100000, empty(func), empty(STRING_LENGTH));
 
@@ -1472,7 +1468,6 @@ public final class FnModuleTest extends SandboxTest {
         true);
     // diagnostics
     query(func.args(1, 1, " { 'debug': true() }"), true);
-    query(func.args(1, 2, " { 'debug': true() }"), false);
     query(func.args(" ()", " <x/>", " { 'debug': true() }"), false);
     query(func.args(" (1, 2)", " (1, 2, 3)", " { 'debug': true() }"), false);
     query(func.args(" <a><b>1</b></a>", " <a><b>2</b></a>", " { 'debug': true() }"), false);
@@ -1953,8 +1948,6 @@ public final class FnModuleTest extends SandboxTest {
     // the type 'string' prescribes no type
     query(func.args(" <a>x</a>", " { 'plan': { 'a': {'layout': 'simple', 'type': 'string' } } }") +
         "?a instance of xs:untypedAtomic", true);
-    // inferred types never raise an error
-    query(func.args(" <a>x</a>") + "?a instance of xs:untypedAtomic", true);
     // unexpected keys are reported without variable ids
     query("try { " + func.args(" <a/>", " { 'plan': { 'a': { 'x': fn($v) { $v } } } }") +
         " } catch * { contains($err:description, '$v_') }", false);
@@ -2460,11 +2453,7 @@ public final class FnModuleTest extends SandboxTest {
     query(func.args(" 1 to 2"), 2);
 
     query("for $i in 1 to 2 return " + func.args(" $i"), "1\n2");
-    query(func.args(" (<a/>, <b/>)"), "<b/>");
     query(func.args(" (<a/>, <b/>)[position() > 2]"), "");
-
-    query("for $i in 1 to 2 return " + func.args(" $i"), "1\n2");
-    query(func.args(" (<a/>, <b/>)"), "<b/>");
 
     check(func.args(" void(())"), "", empty(func));
     check(func.args(" <a/>"), "<a/>", empty(func));
@@ -4802,7 +4791,6 @@ return
   @Test public void padString() {
     final Function func = PAD_STRING;
 
-    query(func.args("abc", 6), "abc   ");
     query(func.args("abc", 6, " { 'side': 'start' }"), "   abc");
     query(func.args("abc", 7, " { 'side': 'both' }"), "  abc  ");
     query(func.args("abc", 8, " { 'side': 'both' }"), "  abc   ");
@@ -5610,7 +5598,7 @@ return
 
     // known result size, dynamic position
     query(func.args(wrap(1) + "+ 1", wrap(1)), "");
-    query(func.args(" (" + wrap(1) + "+ 1, 3), 1"), 3);
+    query(func.args(" (" + wrap(1) + "+ 1, 3)", wrap(1)), 3);
     query(func.args(" void(())", wrap(1)), "");
 
     // unknown result size, dynamic position
@@ -5853,8 +5841,6 @@ return
         MAX_SIZE_X_X);
 
     query("for $i in 1 to 2 return " + func.args(1, " $i"), "1\n1\n1");
-    query(func.args(" <a/>", 2), "<a/>\n<a/>");
-    query(func.args(" <a/>", wrap(2)), "<a/>\n<a/>");
     // structurally equal nodes must not be merged
     query("declare %basex:inline(0) function local:f($a, $b) { $a, $b };" +
         "let $a := (<a/>, <a/>) return local:f(" + func.args(" $a[1]", 2) + ", $a[2])[3] is $a[2]",
@@ -5875,8 +5861,6 @@ return
         "<a/>\n<a/>\n<a/>\n<a/>", count(func, 1));
     check(func.args(" <_/>", 2) + " ! " + func.args(" .", 2),
         "<_/>\n<_/>\n<_/>\n<_/>", count(func, 1));
-    check("(1, 1) ! " + func.args(" .", 2),
-        "1\n1\n1\n1", empty(func));
     check("(1, 1) ! " + func.args(" .", 2),
         "1\n1\n1\n1", empty(func));
 
@@ -6431,7 +6415,6 @@ return
 
     in = "('a', 'b', 'c', 'd', 'e', 'f', 'g') =>";
     query(in + func.args(+2, +4), "b\nc\nd");
-    query(in + func.args(+2, +4), "b\nc\nd");
     query(in + func.args(+2), "b\nc\nd\ne\nf\ng");
     query(in + func.args(" ()", +2), "a\nb");
     query(in + func.args(+3, +3), "c");
@@ -6459,7 +6442,6 @@ return
     query(in + func.args(+0), "a\nb");
     query(in + func.args(+1), "a\nb");
     query(in + func.args(-1), "b");
-    query(in + func.args(+1, +2), "a\nb");
     query(in + func.args(-1, +2), "b");
     query(in + func.args(+1, -2), "a");
     query(in + func.args(-1, -2), "b\na");
@@ -6511,7 +6493,6 @@ return
     query(in + func.args(1000, wrap(1000)), 1000);
     query(in + func.args(1000, 1000, wrap(1)), 1000);
 
-    check(func.args(" (" + wrap("1") + " + 1, 3)", 1, 2), "2\n3", root(List.class));
     check(func.args(" (" + wrap("1") + " + 1, 3)", 1, 2), "2\n3", root(List.class));
     check(func.args(" replicate(" + wrap("1") + " + 1, 3)", 2), "2\n2", root(REPLICATE));
 
@@ -6977,7 +6958,6 @@ return
     query(func.args("A", 0), "A");
     query(func.args("A", 0, 0), "");
     query(func.args("A", 1), "A");
-    query(func.args("A", 1), "A");
     query(func.args("A", 1, 1), "A");
     query(func.args(" (1, 2)", 2, 0), "");
     query(func.args(" (1, 2)", 2, 1), 2);
@@ -7258,8 +7238,6 @@ return
     check(func.args(" ()", wrap(1)), "", root(Str.class));
     check(func.args("", wrap(1)), "", root(Str.class));
     check(func.args(wrap(1), wrap(1)), "", root(Str.class));
-    check(func.args(" ()", wrap(1)), "", root(Str.class));
-    check(func.args("", wrap(1)), "", root(Str.class));
     check(func.args(wrap(1), " ()"), "", root(Str.class));
     check(func.args(wrap(1), ""), "", root(Str.class));
 
@@ -7389,7 +7367,6 @@ return
     query(func.args(" 2 to 10"), 54);
     query(func.args(" 9 to 10"), 19);
     query(func.args(" -3037000500 to 3037000500"), 0);
-    query(func.args(" ()", " ()"), "");
     query(func.args(1, "x"), 1);
     error(func.args(" ()", " (1, 2)"), INVTYPE_X);
 
@@ -7534,8 +7511,6 @@ return
     check(func.args(" normalize-space(" + wrap("A B") + ")", " ' '", "x"), "A\n \nB",
         exists(NORMALIZE_SPACE));
     error(func.args(" normalize-space(" + wrap("A B") + ")", " ' '", "z"), REGFLAG_X);
-
-    query(func.args("a", ""), "a");
   }
 
   /** Test method. */

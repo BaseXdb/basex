@@ -191,7 +191,8 @@ public final class ElementMapRoundtripTest extends SandboxTest {
         + "'type': 'integer' } } })?a?('@x') instance of xs:untypedAtomic", true);
     // element and attribute entries of the same name coexist, in both orders
     query("let $plan := element-to-map-plan(<r><x><i>1</i><i>2</i></x><e x='z'/></r>) "
-        + "return element-to-map(<r><x><i>3</i></x></r>, { 'plan': $plan })?r?x => array:size()", 1);
+        + "return element-to-map(<r><x><i>3</i></x></r>, { 'plan': $plan })?r?x => array:size()",
+        1);
     query("element-to-map(<a x='1'><x>2</x></a>, { 'plan': { 'x': { 'layout': 'simple', "
         + "'type': 'string' }, '@x': { 'type': 'integer' } } })?a?x instance of xs:untypedAtomic",
         true);

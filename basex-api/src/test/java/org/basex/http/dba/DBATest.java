@@ -1343,7 +1343,8 @@ public final class DBATest extends WebappTest {
       }
 
       // nothing is found: missing files, directories, and web addresses
-      for(final String hint : new String[] { "missing.xqm", "../lib", "http://localhost:1/m.xqm" }) {
+      for(final String hint : new String[] { "missing.xqm", "../lib",
+          "http://localhost:1/m.xqm" }) {
         noModule("dir=" + dir + "&hint=" + enc(hint));
       }
     }
@@ -1392,7 +1393,8 @@ public final class DBATest extends WebappTest {
       final Matcher stamp = Pattern.compile("\"stamp\":\"(.*?)\"").matcher(found);
       assertTrue(stamp.find(), found);
       // the value as a JSON parser would read it
-      final String known = "&stamp=" + enc(stamp.group(1).replace("\\/", "/").replace("\\\\", "\\"));
+      final String known = "&stamp=" +
+        enc(stamp.group(1).replace("\\/", "/").replace("\\\\", "\\"));
       final String same = module(params + known);
       assertTrue(same.contains("\"name\":\"m.xqm\"") && !same.contains("\"content\""), same);
       Files.writeString(file, "module namespace m = 'm'; (: changed :)");
@@ -1406,13 +1408,15 @@ public final class DBATest extends WebappTest {
      */
     @Test public void moduleNotRead(@TempDir final Path temp) throws Exception {
       final String dir = "dir=" + enc(temp.toString() + File.separator);
-      for(final String hint : new String[] { "//localhost/share/m.xqm", "\\\\localhost\\share\\m.xqm",
+      for(final String hint : new String[] { "//localhost/share/m.xqm",
+          "\\\\localhost\\share\\m.xqm",
           "file://localhost/share/m.xqm", "file:////localhost/share/m.xqm",
           "file:/%2Flocalhost/share/m.xqm", "file:///%5C%5Clocalhost/share/m.xqm" }) {
         noModule(dir + "&hint=" + enc(hint));
         noModule(dir + "&hint=m.xqm&base=" + enc(hint));
       }
-      Files.writeString(temp.resolve("big.xqm"), "module namespace m = 'm';" + " ".repeat(1_000_000));
+      Files.writeString(temp.resolve("big.xqm"),
+        "module namespace m = 'm';" + " ".repeat(1_000_000));
       noModule(dir + "&hint=big.xqm");
       Files.write(temp.resolve("bad.xqm"), new byte[] { 'm', 0, 1 });
       noModule(dir + "&hint=bad.xqm");

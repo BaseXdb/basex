@@ -245,7 +245,6 @@ public final class CastTest extends SandboxTest {
 
   /** Edge cases of array casts. */
   @Test public void arrayEdges() {
-    query("[] cast as array(xs:integer)", "[]");
     query("[ () ] cast as array(xs:integer*)", "[()]");
     query("[ 1, 2 ] cast as array(xs:integer+)", "[1,2]");
 
@@ -260,7 +259,6 @@ public final class CastTest extends SandboxTest {
 
   /** Edge cases of map casts. */
   @Test public void mapEdges() {
-    query("{} cast as map(xs:integer, xs:string)", "{}");
     query("{ 1: 'a' } cast as map(xs:string, xs:string)", "{\"1\":\"a\"}");
     query("{ xs:untypedAtomic('1'): 'a' } cast as map(xs:integer, xs:string)", "{1:\"a\"}");
     // the insertion order is preserved

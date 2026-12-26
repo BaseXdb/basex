@@ -16,6 +16,7 @@ import org.basex.query.value.item.*;
 import org.basex.query.value.map.*;
 import org.basex.query.value.seq.*;
 import org.basex.query.value.type.*;
+import org.basex.util.*;
 import org.basex.util.similarity.*;
 
 /**
@@ -116,7 +117,7 @@ public final class FnReplace extends RegExFn {
               final String name = string.substring(s + 1, i);
               if(!names.contains(name)) {
                 final String similar = Levenshtein.similar(token(name), regExpr.getGroupNames());
-                throw REGGROUP_X.get(info, QueryError.similar("$<" + name + '>', similar,
+                throw REGGROUP_X.get(info, Strings.similar("$<" + name + '>', similar,
                     n -> "$<" + n + '>'));
               }
               sb.append("${").append(name).append('}');

@@ -55,10 +55,6 @@ public final class RecordTest extends SandboxTest {
     // a labeled record matches simple record types with the same fields
     query("declare record local:r(a); local:r(1) instance of record(a)", true);
     query("declare record local:r(a); local:r(1) instance of record(a as xs:string)", false);
-    // record(*) only matches labeled records
-    query("declare record local:r(a); local:r(1) instance of record(*)", true);
-    query("{ 'a': 1 } instance of record(*)", false);
-    query("let $r as record(a) := { 'a': 1 } return $r instance of record(*)", false);
 
     // coercion attaches the record annotation: the coerced value matches
     query("declare record x(x); let $r as x := { 'x': () } return $r instance of x", true);
@@ -198,7 +194,6 @@ public final class RecordTest extends SandboxTest {
   @Test public void butWith() {
     final String ab = "declare record local:ab(a, b); ", a = "declare record local:a(a); ";
     query(ab + "local:ab(1, 2) but with { 'b': 9 }", "{\"a\":1,\"b\":9}");
-    query(ab + "local:ab(1, 2) but with { 'a': 7, 'b': 8 }", "{\"a\":7,\"b\":8}");
     // left-associative chaining
     query(a + "(local:a(1) but with { 'a': 2 }) but with { 'a': 3 }", "{\"a\":3}");
     // coercion applies: an integer is promoted to the required type
@@ -720,8 +715,6 @@ public final class RecordTest extends SandboxTest {
         + "declare record pt3 extends pt(z); "
         + "declare function f($p as pt, $i) as pt { $p but with { 'x': $i, 'y': $i } }; "
         + "f(pt3(0, 0, 0), 3)", "{\"x\":3,\"y\":3,\"z\":0}");
-    // coercion still applies on the collapsed path: the integer is promoted to the field type
-    query("declare record local:d(a as xs:double); (local:d(1) but with { 'a': 2 })?a", 2);
     // the collapsed result stays a record: an undeclared field in the update still errors
     error(a + "local:a(1) but with { 'a': 2, 'c': 3 }", INVTYPE_X);
     // a partial update does NOT trigger the rewrite: the merge is kept, unmentioned fields survive

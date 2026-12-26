@@ -10,7 +10,7 @@ import org.basex.core.*;
  * @author BaseX Team, BSD License
  * @author Christian Gruen
  */
-public final class MainParser {
+public final class ArgsParser {
   /** User interface. */
   private final Main main;
 
@@ -25,7 +25,7 @@ public final class MainParser {
    * Default constructor.
    * @param main calling object
    */
-  public MainParser(final Main main) {
+  public ArgsParser(final Main main) {
     this.main = main;
   }
 

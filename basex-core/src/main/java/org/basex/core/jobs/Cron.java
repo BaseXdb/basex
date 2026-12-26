@@ -1,9 +1,10 @@
-package org.basex.util;
+package org.basex.core.jobs;
 
 import java.time.*;
 import java.util.*;
 
 import org.basex.core.*;
+import org.basex.util.*;
 
 /**
  * Cron expression: parses a schedule pattern and computes subsequent execution times.

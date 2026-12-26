@@ -142,7 +142,7 @@ public abstract class XQMap extends XQStruct {
     final Value value = getOrNull(k);
     if(value != null) return value;
     if(type instanceof final RecordType rt && rt.index(k) == 0) {
-      throw RECORDFIELD_X.get(ii, QueryError.similar(k,
+      throw RECORDFIELD_X.get(ii, Strings.similar(k,
           Levenshtein.similar(k.string(ii), rt.fields().keys()), Str::get));
     }
     return Empty.VALUE;

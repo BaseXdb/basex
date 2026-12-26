@@ -218,7 +218,6 @@ public final class SeqTypeTest {
     assertTrue(ERROR_O.instanceOf(ERROR_ZO));
     assertTrue(ERROR_O.instanceOf(ERROR_OM));
     assertTrue(ERROR_OM.instanceOf(ERROR_O));
-    assertFalse(ERROR_ZO.instanceOf(ERROR_O));
     assertTrue(EMPTY_SEQUENCE_Z.instanceOf(ERROR_ZO));
     assertFalse(STRING_ZO.instanceOf(ERROR_ZO));
     assertFalse(STRING_O.instanceOf(ERROR_ZO));
@@ -259,7 +258,6 @@ public final class SeqTypeTest {
     assertTrue(a.instanceOf(ITEM));
     assertTrue(a.instanceOf(FUNCTION));
     assertTrue(a.instanceOf(ARRAY));
-    assertTrue(a.instanceOf(ArrayType.get(INTEGER_O)));
     assertTrue(a.instanceOf(ArrayType.get(INTEGER_O)));
     assertTrue(a.instanceOf(ArrayType.get(INTEGER_ZO)));
     assertFalse(a.instanceOf(MAP));

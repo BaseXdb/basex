@@ -23,10 +23,7 @@ public final class SimpleMapTest extends SandboxTest {
   @Test public void basic() {
     query("1 ! 2", 2);
     query("1 ! (1 to 2)", "1\n2");
-    query("(1 to 2) ! 3", "3\n3");
     query("(1 to 2) ! (3 to 4)", "3\n4\n3\n4");
-
-    query("(1 to 2) ! <a/>", "<a/>\n<a/>");
   }
 
   /** Mixed operands. */

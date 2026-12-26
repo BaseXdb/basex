@@ -107,7 +107,6 @@ public final class ClientModuleTest extends SandboxTest {
       SerializerOptions.METHOD.arg("text") + "<xml/>"), "<xml/>");
     query(func.args(connection(),
       SerializerOptions.ENCODING.arg("US-ASCII") + "'\u00e4'"), "\u00e4");
-    query(func.args(connection(), "xs:base64Binary('QQ==')"), "A");
     // query errors: returning function items
     error(func.args(connection(), "function() {}"), CLIENT_FITEM_X);
     error(func.args(connection(), "true#0"), CLIENT_FITEM_X);

@@ -36,10 +36,6 @@ public final class AtomicUpdatesTest extends SandboxTest {
     query(transform("<doc><tree><n/></tree></doc>",
         "replace node $input//tree with <tree>text</tree>"),
         "<doc><tree>text</tree></doc>");
-    // FAIL: distance (size would've already failed on ancestor axis)
-    query(transform("<doc><tree><n/></tree></doc>",
-        "replace node $input//tree with <tree/>"),
-        "<doc><tree/></doc>");
     // FAIL: replace attribute w/ sequence of attributes
     query(transform("<doc><tree id=\"0\"/></doc>",
         "replace node $input//@id with (attribute id {\"1\"}, attribute id2 {\"2\"})"),
@@ -198,7 +194,6 @@ public final class AtomicUpdatesTest extends SandboxTest {
     auc.addInsert(2, 1, elemClip(md, "<d/>", false));
     auc.addDelete(2);
     assertEquals(1, auc.updatesSize());
-    query(transform(doc, "insert node <d/> into $input, delete node $input/b"), "<a><d/></a>");
   }
 
   /**

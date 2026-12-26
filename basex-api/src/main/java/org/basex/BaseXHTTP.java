@@ -258,7 +258,7 @@ public final class BaseXHTTP extends CLI {
   protected void parseArgs() throws IOException {
     // invoked by the super constructor: field initializers have not been run yet
     options = new HashMap<>();
-    final MainParser arg = new MainParser(this);
+    final ArgsParser arg = new ArgsParser(this);
     boolean daemon = true;
 
     while(arg.more()) {

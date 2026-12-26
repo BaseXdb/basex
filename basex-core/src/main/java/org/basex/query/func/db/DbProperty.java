@@ -27,7 +27,7 @@ public final class DbProperty extends DbPropertyMap {
     }
     final MetaProp similar = Levenshtein.similar(Token.token(key), MetaProp.values(),
         MetaProp::name);
-    throw DB_PROPERTY_X.get(info, QueryError.similar(key, similar,
+    throw DB_PROPERTY_X.get(info, Strings.similar(key, similar,
         prop -> prop.name().toLowerCase(Locale.ENGLISH)));
   }
 }

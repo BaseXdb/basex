@@ -453,7 +453,7 @@ public interface Type {
     list.add(QueryText.MAP).add(QueryText.ARRAY);
     for(final Kind kind : Kind.values()) list.add(kind.name);
     final byte[] similar = Levenshtein.similarOrPrefix(qname.local(), list.finish());
-    return QueryError.similar(qname.prefixId(Token.XML), similar);
+    return Strings.similar(qname.prefixId(Token.XML), similar);
   }
 
   /**

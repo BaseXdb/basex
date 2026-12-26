@@ -1,9 +1,9 @@
-package org.basex.util.ft;
+package org.basex.query.expr.ft;
 
 import java.util.*;
 
 import org.basex.query.*;
-import org.basex.query.expr.ft.*;
+import org.basex.util.ft.*;
 import org.basex.util.list.*;
 
 /**

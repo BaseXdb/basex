@@ -282,7 +282,7 @@ public final class BaseXServer extends CLI implements Runnable {
 
   @Override
   protected void parseArgs() throws IOException {
-    final MainParser arg = new MainParser(this);
+    final ArgsParser arg = new ArgsParser(this);
     while(arg.more()) {
       if(arg.dash()) {
         switch(arg.next()) {

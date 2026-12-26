@@ -67,7 +67,6 @@ public final class XQueryExtensionsTest extends SandboxTest {
     query("<x/>/parent::* -> (self::y or count(*) eq 1)", false);
 
     check("2 -> .", 2, root(Itr.class));
-    check("2 -> .", 2, root(Itr.class));
 
     check("void(()) -> void(()) -> 2", 2, root(Pipeline.class), count(VOID, 2));
     check("void(()) -> 2", 2, root(Pipeline.class));

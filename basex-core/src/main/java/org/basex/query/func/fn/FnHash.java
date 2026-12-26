@@ -69,7 +69,7 @@ public final class FnHash extends StandardFunc {
       final ArrayList<String> algs = new ArrayList<>(Security.getAlgorithms("MessageDigest"));
       Collections.addAll(algs, "CRC-32", "CRC-32C", "BLAKE2B", "BLAKE3");
       final String similar = Levenshtein.similar(Token.token(alg), algs.toArray(String[]::new));
-      throw HASH_ALGORITHM_X.get(info, similar("'" + algorithm + "'", similar)).cause(ex);
+      throw HASH_ALGORITHM_X.get(info, Strings.similar("'" + algorithm + "'", similar)).cause(ex);
     }
 
     if(value instanceof B64Lazy) {

@@ -196,7 +196,7 @@ public class BaseX extends CLI {
     ops = new IntList();
     vals = new StringList();
 
-    final MainParser arg = new MainParser(this);
+    final ArgsParser arg = new ArgsParser(this);
     while(arg.more()) {
       final char ch;
       String v = null;

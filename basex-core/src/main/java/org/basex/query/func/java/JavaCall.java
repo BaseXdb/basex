@@ -439,7 +439,7 @@ public abstract class JavaCall extends Arr {
       for(final String type : types) sj.add(type.substring(type.lastIndexOf('.') + 1));
       return JAVAARGS_X_X.get(info, member, sj);
     }
-    return JAVAMEMBER_X.get(info, similar(member, similar));
+    return JAVAMEMBER_X.get(info, Strings.similar(member, similar));
   }
 
   /**

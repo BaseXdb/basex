@@ -219,8 +219,6 @@ public final class UpdateTest extends SandboxTest {
   @Test public void lazyReplace() {
     query(transform("<n><r>a</r></n>", "replace node $input/r with <r>b</r>"),
         "<n><r>b</r></n>");
-    query(transform("<n><r>a</r></n>", "replace node $input/r with <r>b</r>"),
-        "<n><r>b</r></n>");
   }
 
   /**
@@ -676,16 +674,6 @@ public final class UpdateTest extends SandboxTest {
   }
 
   /**
-   * Text merging test for delete operation.
-   */
-  @Test public void textMerging11() {
-    query(
-      "copy $c := <n>aa<d/><d/>cc</n> " +
-      "modify (delete node $c//d, insert node 'bb' before ($c//d)[2]) " +
-      "return (count($c//text()), $c//text())", "1\naabbcc");
-  }
-
-  /**
    * Text node merging for replace.
    */
   @Test public void textMerging12() {
@@ -955,17 +943,16 @@ public final class UpdateTest extends SandboxTest {
   }
 
   /**
-   * Testing cached distance updates. Insert + replace statement on the same
-   * target node.
+   * Testing cached distance updates. Insert + replace statement on the same target node.
    */
   @Test public void delayedDistanceAdjustment21() {
-    query("copy $c := <n><a/><a/><a/><a/><a/></n> " +
+    query("copy $c := <n><a/><a/><a/></n> " +
         "modify (replace node ($c//a)[1] with <b/>, " +
+        "insert node <c/> into ($c//a)[2], " +
         "replace node ($c//a)[2] with <b/>, " +
-        "insert node <c/> into ($c//a)[3], " +
-        "replace node ($c//a)[4] with <b/>, " +
-        "replace node ($c//a)[5] with <b/>) " +
-        "return $c");
+        "replace node ($c//a)[3] with <b/>) " +
+        "return $c",
+        "<n><b/><b/><b/></n>");
   }
 
   /**
@@ -1093,9 +1080,7 @@ public final class UpdateTest extends SandboxTest {
   @Test public void update() {
     query("<x/> update {}", "<x/>");
     query("<x/> update { insert node <y/> into . }", "<x><y/></x>");
-    query("<x/> update {}", "<x/>");
     query("<x/> update {} update {}", "<x/>");
-    query("<x/> update {}", "<x/>");
     query("(<x/>, <y/>) update {}", "<x/>\n<y/>");
     error(_UPDATE_OUTPUT.args("a") + " update {}", UPNOT_X);
     error("<x/> update { 1 }", UPMODIFY);

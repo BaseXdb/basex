@@ -1,4 +1,4 @@
-package org.basex.util;
+package org.basex.core.jobs;
 
 import static org.junit.jupiter.api.Assertions.*;
 

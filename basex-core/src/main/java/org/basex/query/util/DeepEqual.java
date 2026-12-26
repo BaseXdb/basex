@@ -32,9 +32,9 @@ public final class DeepEqual {
   /** Options. */
   public final DeepEqualOptions options;
   /** Unicode normalization form for strings (can be {@code null}). */
-  public final NormalizationForm normalization;
+  private final NormalizationForm normalization;
   /** Whitespace normalization for strings. */
-  public final boolean whitespace;
+  private final boolean whitespace;
   /** Compare type annotations of atomic items. */
   private final boolean typeAnnotations;
 
@@ -196,6 +196,25 @@ public final class DeepEqual {
     if(item1 == item2) return true;
     if(typeAnnotations && item1.type instanceof BasicType && item1.type != item2.type) return false;
     return item1.deepEqual(item2, this);
+  }
+
+  /**
+   * Checks strings for deep equality.
+   * @param string1 first string
+   * @param string2 second string
+   * @return result of check
+   */
+  public boolean equal(final byte[] string1, final byte[] string2) {
+    byte[] s1 = string1, s2 = string2;
+    if(normalization != null) {
+      s1 = normalization.normalize(s1);
+      s2 = normalization.normalize(s2);
+    }
+    if(whitespace) {
+      s1 = Token.normalize(s1);
+      s2 = Token.normalize(s2);
+    }
+    return coll != null ? coll.compare(s1, s2) == 0 : Token.eq(s1, s2);
   }
 
   /**

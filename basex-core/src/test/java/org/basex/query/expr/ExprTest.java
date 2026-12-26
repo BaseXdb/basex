@@ -67,7 +67,6 @@ public final class ExprTest extends SandboxTest {
     final Class<CmpIR> cmpir = CmpIR.class;
     check("(1, 2)[. = 1] = 1 to 2", true, exists(cmpir));
     check("(1, 2)[. = 3] = 1 to 2", false, exists(cmpir));
-    check("(1, 2)[. = 3] = 1 to 2", false, exists(cmpir));
 
     // do not rewrite equality comparisons against single integers
     check("(1, 2)[. = 1] = 1", true, empty(cmpir));
@@ -911,14 +910,12 @@ public final class ExprTest extends SandboxTest {
     check("<a/>[.]", "<a/>", exists(CElem.class), empty(ContextValue.class));
     check("<a/>[.][.]", "<a/>", exists(CElem.class), empty(ContextValue.class));
     check("<a/>/self::*[.][.]", "<a/>", empty(ContextValue.class));
-    check("<a/>/self::*[.][.]", "<a/>", empty(ContextValue.class));
     check("('a', 'b')[. ! position()]", "a", exists(Pipeline.class));
     check("(1, 0)[.]", 1, exists(ContextValue.class));
     error("true#0[.]", ARGTYPE_X_X_X);
     error("(true#0, false#0)[.]", ARGTYPE_X_X_X);
 
     // map expression
-    check("'s'['s' ! <a/>]", "s", root(Str.class));
     check("'s'['s' ! <a/>]", "s", root(Str.class));
     check("'s'['x' ! <a/> ! <b/>]", "s", root(Str.class));
     check("'s'['x' ! (<a/>, <b/>) ! <b/>]", "s", root(Str.class));

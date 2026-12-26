@@ -98,7 +98,7 @@ public abstract class XNode extends GNode {
   public final int compare(final Item item, final Collation coll, final boolean transitive,
       final QueryContext qc, final InputInfo ii) throws QueryException {
     return item.type.isStringOrUntyped() ?
-      Token.compare(string(), item.string(ii), coll) :
+      Collation.compare(string(), item.string(ii), coll) :
       -item.compare(this, coll, transitive, qc, ii);
   }
 
@@ -121,7 +121,7 @@ public abstract class XNode extends GNode {
     )) return false;
     // compare values
     if(kind1.oneOf(TEXT, COMMENT, PROCESSING_INSTRUCTION, ATTRIBUTE) &&
-        !Token.eq(node1.string(), node2.string(), deep)) return false;
+        !deep.equal(node1.string(), node2.string())) return false;
     // compare base URIs
     if(options.get(BASE_URI)) {
       if(deep.nested) return Token.eq(node1.baseURI(), node2.baseURI());
@@ -145,7 +145,7 @@ public abstract class XNode extends GNode {
             final Bln eq = deep.itemsEqual(attr1, attr2);
             if(eq == Bln.TRUE || eq == null &&
                 (!options.get(NAMESPACE_PREFIXES) || name1.eqPrefix(name2)) &&
-                Token.eq(attr1.string(), attr2.string(), deep)) break;
+                deep.equal(attr1.string(), attr2.string())) break;
             return false;
           }
         }

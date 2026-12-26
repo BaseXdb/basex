@@ -70,14 +70,14 @@ public final class Atm extends Item {
 
   @Override
   public boolean deepEqual(final Item item, final DeepEqual deep) throws QueryException {
-    return comparable(item) && Token.eq(string(deep.info), item.string(deep.info), deep);
+    return comparable(item) && deep.equal(string(deep.info), item.string(deep.info));
   }
 
   @Override
   public int compare(final Item item, final Collation coll, final boolean transitive,
       final QueryContext qc, final InputInfo ii) throws QueryException {
     return item.type.isStringOrUntyped() ?
-      Token.compare(value, item.string(ii), coll) :
+      Collation.compare(value, item.string(ii), coll) :
       -item.compare(this, coll, transitive, qc, ii);
   }
 

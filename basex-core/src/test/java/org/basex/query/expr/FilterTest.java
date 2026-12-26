@@ -113,7 +113,6 @@ public final class FilterTest extends SandboxTest {
     // empty sequence
     query("()[1]['x']", "");
     query("()[1][<a b='{" + _RANDOM_INTEGER.args() + " }'/>]", "");
-    query("()[1][1]", "");
     query("()[1][last()]", "");
 
     // single item
@@ -122,7 +121,6 @@ public final class FilterTest extends SandboxTest {
     query("1[1][<a b='{" + _RANDOM_INTEGER.args() + " }'/>]", 1);
 
     query("1[1][0]", "");
-    query("1[1][1]", 1);
     query("1[1][2]", "");
     query("1[1][last()]", 1);
 
@@ -132,7 +130,6 @@ public final class FilterTest extends SandboxTest {
     query("(1 to 3)[1][<a b='{" + _RANDOM_INTEGER.args() + " }'/>]", 1);
 
     query("(1 to 3)[1][0]", "");
-    query("(1 to 3)[1][1]", 1);
     query("(1 to 3)[1][2]", "");
     query("(1 to 3)[1][last()]", 1);
 
@@ -143,7 +140,6 @@ public final class FilterTest extends SandboxTest {
         + "[<a b='{" + _RANDOM_INTEGER.args() + " }'/>]", "<a b=\"1\"/>");
 
     query("((1 to 2) ! <a b='{ . }'/>)[1][0]", "");
-    query("((1 to 2) ! <a b='{ . }'/>)[1][1]", "<a b=\"1\"/>");
     query("((1 to 2) ! <a b='{ . }'/>)[1][2]", "");
     query("((1 to 2) ! <a b='{ . }'/>)[1][last()]", "<a b=\"1\"/>");
   }

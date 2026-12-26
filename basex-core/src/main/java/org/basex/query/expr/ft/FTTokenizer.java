@@ -5,10 +5,10 @@ import static org.basex.util.Token.*;
 import static org.basex.util.ft.FTFlag.*;
 
 import org.basex.query.*;
+import org.basex.query.expr.ft.FTBitapSearch.*;
 import org.basex.query.util.ft.*;
 import org.basex.util.*;
 import org.basex.util.ft.*;
-import org.basex.util.ft.FTBitapSearch.*;
 import org.basex.util.hash.*;
 import org.basex.util.list.*;
 import org.basex.util.similarity.*;

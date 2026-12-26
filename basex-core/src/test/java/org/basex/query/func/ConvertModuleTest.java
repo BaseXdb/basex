@@ -135,7 +135,6 @@ public final class ConvertModuleTest extends SandboxTest {
     query(func.args(65536, 10), 65536);
     error(func.args(1, 1), CONVERT_BASE_X);
     error(func.args(1, 100), CONVERT_BASE_X);
-    error(func.args(1, 100), CONVERT_BASE_X);
   }
 
   /** Test method. */

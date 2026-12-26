@@ -1,9 +1,8 @@
-package org.basex.util;
+package org.basex.util.ft;
 
 import static org.basex.util.Token.*;
 import static org.junit.jupiter.api.Assertions.*;
 
-import org.basex.util.ft.*;
 import org.junit.jupiter.api.*;
 
 /**

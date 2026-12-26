@@ -196,7 +196,7 @@ class ExprBuilder {
         if(removed != null) {
           hnt = Util.info("% (%)", hnt, removed);
         } else {
-          hnt = QueryError.similar(hnt, Annotation.similar(name),
+          hnt = Strings.similar(hnt, Annotation.similar(name),
             a -> ai.apply(name.withLocal(a.name.local())));
         }
         throw (NSGlobal.reserved(uri) ? ANNRESERVED_X : BASEX_ANN1_X).get(ii, ai.apply(hnt));
@@ -1761,7 +1761,7 @@ class ExprBuilder {
         if(ref == null || curr.get(var.name.unique()) != ref.var) {
           final Var similar = Levenshtein.similar(var.name.local(), curr.values(),
               v -> v.name.local());
-          throw GVARNOTDEFINED_X.get(var.info, QueryError.similar(var.name.varString(), similar,
+          throw GVARNOTDEFINED_X.get(var.info, Strings.similar(var.name.varString(), similar,
               v -> v.name.varString()));
         }
         by = ref;

@@ -495,7 +495,6 @@ public final class ArrayModuleTest extends SandboxTest {
 
     in = "array { 'a', 'b', 'c', 'd', 'e', 'f', 'g' } =>";
     query(in + func.args(+2, +4), "[\"b\",\"c\",\"d\"]");
-    query(in + func.args(+2, +4), "[\"b\",\"c\",\"d\"]");
     query(in + func.args(+2), "[\"b\",\"c\",\"d\",\"e\",\"f\",\"g\"]");
     query(in + func.args(" ()", +2), "[\"a\",\"b\"]");
     query(in + func.args(+3, +3), "[\"c\"]");

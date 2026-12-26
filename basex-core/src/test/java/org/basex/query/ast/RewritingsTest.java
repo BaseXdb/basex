@@ -433,7 +433,6 @@ public final class RewritingsTest extends SandboxTest {
     check("2[. * . = 4]", 2, root(Itr.class));
     check("2[number()]", "", empty());
     check("1[count(.)]", 1, root(Itr.class));
-    check("1[count(.)]", 1, root(Itr.class));
     check("1[.[.[.[.[.[.[.[.[. = 1]]]]]]]]]", 1, root(Itr.class));
     check("1[1[1[1[1[1[1[1[1[1 = .]]]]]]]]]", 1, root(Itr.class));
 
@@ -530,7 +529,6 @@ public final class RewritingsTest extends SandboxTest {
   /** Comparisons with simple map operands. */
   @Test public void gh1804() {
     // rewritings in comparisons
-    check("<_>A</_> ! text() = 'A'", true, exists(IterPath.class));
     check("<_>A</_> ! text() = 'A'", true, exists(IterPath.class));
     check("let $a :=" + opaque("<_>A</_>") + " return $a ! text() = $a ! text()", true,
         root(Pipeline.class), empty(IterPath.class), empty(IterMap.class));
@@ -632,8 +630,6 @@ public final class RewritingsTest extends SandboxTest {
     check("let $_ := void(1) return 1", 1, root(List.class), exists(VOID));
     check("for $_ in 1 to 2 return 3", "3\n3", root(SingletonSeq.class));
     check("for $_ in 1 to 2 return ()", "", empty());
-
-    check("let $_ := void(1) return 1", 1, root(List.class), exists(VOID));
 
     // rewrite to simple map
     check("for $_ in 1 to 2 return <a/>", "<a/>\n<a/>", root(REPLICATE));
@@ -1158,7 +1154,6 @@ public final class RewritingsTest extends SandboxTest {
     check("(if((1, 2)[. = 0]) then () else (1, 2)) = (1, 2)", true, empty(If.class), root(NOT));
 
     check("(0, 1)[. >= 0] ! ((if(.) then 'S' else 'P') = 'X')", "false\nfalse", empty(If.class));
-    check("(0, 1)[. >= 0] ! ((if(.) then 'S' else 'P') = 'X')", "false\nfalse", empty(If.class));
   }
 
   /** Simple map implementation for two operands. */
@@ -1217,7 +1212,6 @@ public final class RewritingsTest extends SandboxTest {
   /** Rewritings of positional tests. */
   @Test public void gh1898() {
     // argument of items-at can be a sequence of numbers
-    check("for $a in (1, 2) return $a[$a[.]]", 1, root(DualMap.class));
     check("for $a in (1, 2) return $a[$a[.]]", 1, root(DualMap.class));
     check("for $a in (2, 3) return $a[$a[.]]", "", root(DualMap.class));
   }
@@ -2002,7 +1996,6 @@ public final class RewritingsTest extends SandboxTest {
   @Test public void gh2070() {
     // rewrite to integer comparison
     check("<x a='1'/>/@a = 1 to 3", true, exists(CmpIR.class));
-    check("<x a='1'/>/@a = 1 to 3", true, exists(CmpIR.class));
 
     check("xs:integer(<x>1</x>/text()) >= (1 to 3)", true , exists(CmpIR.class));
     check("xs:integer(<x>1</x>/text()) >  (1 to 3)", false, exists(CmpIR.class));
@@ -2308,11 +2301,11 @@ public final class RewritingsTest extends SandboxTest {
     query("'C B A B C' contains text 'C B A' all words distance exactly 0 words", true);
 
     query("'C B A B C' contains text 'A' ftand 'B' ftand 'C' distance exactly 0 words", true);
-    query("'C B A B C' contains text 'A' ftand 'B' ftand 'C' distance exactly 0 words", true);
-    query("'C B A B C' contains text 'A' ftand 'B' ftand 'C' distance exactly 0 words", true);
-    query("'C B A B C' contains text 'A' ftand 'B' ftand 'C' distance exactly 0 words", true);
-    query("'C B A B C' contains text 'A' ftand 'B' ftand 'C' distance exactly 0 words", true);
-    query("'C B A B C' contains text 'A' ftand 'B' ftand 'C' distance exactly 0 words", true);
+    query("'C B A B C' contains text 'A' ftand 'C' ftand 'B' distance exactly 0 words", true);
+    query("'C B A B C' contains text 'B' ftand 'A' ftand 'C' distance exactly 0 words", true);
+    query("'C B A B C' contains text 'B' ftand 'C' ftand 'A' distance exactly 0 words", true);
+    query("'C B A B C' contains text 'C' ftand 'A' ftand 'B' distance exactly 0 words", true);
+    query("'C B A B C' contains text 'C' ftand 'B' ftand 'A' distance exactly 0 words", true);
 
     query("'A B C D' contains text 'A B' ftand 'C D' distance exactly 0 words", true);
     query("'A B C D' contains text 'C D' ftand 'A B' distance exactly 0 words", true);
@@ -2448,7 +2441,6 @@ public final class RewritingsTest extends SandboxTest {
     check("<_>X</_>[. <= 'W'][.  = 'X']", "", empty());
     check("<_>X</_>[. <  'X'][.  = 'X']", "", empty());
     check("<_>X</_>[.  = 'W'][. >= 'X']", "", empty());
-    check("<_>X</_>[. <  'X'][.  = 'X']", "", empty());
     check("<_>X</_>[. <= 'X'][.  = 'X']", "<_>X</_>", empty(CmpSR.class));
     check("<_>X</_>[.  = 'X'][. >= 'X']", "<_>X</_>", empty(CmpSR.class));
 
@@ -2456,7 +2448,6 @@ public final class RewritingsTest extends SandboxTest {
     check("<_>5</_>[. <= 4][.  = 5]", "", empty());
     check("<_>5</_>[. <  5][.  = 5]", "", empty());
     check("<_>5</_>[.  = 4][. >= 5]", "", empty());
-    check("<_>5</_>[. <  5][.  = 5]", "", empty());
     check("<_>5</_>[. <= 5][.  = 5]", "<_>5</_>", empty(CmpSimpleG.class));
     check("<_>5</_>[.  = 5][. >= 5]", "<_>5</_>", empty(CmpSimpleG.class));
 
@@ -2464,7 +2455,6 @@ public final class RewritingsTest extends SandboxTest {
     check("(1 to 9)[. <= 4][.  = 5]", "", empty());
     check("(1 to 9)[. <  5][.  = 5]", "", empty());
     check("(1 to 9)[.  = 4][. >= 5]", "", empty());
-    check("(1 to 9)[. <  5][.  = 5]", "", empty());
     check("(1 to 9)[. <= 5][.  = 5]", 5, empty(CmpSimpleG.class));
     check("(1 to 9)[.  = 5][. >= 5]", 5, empty(CmpSimpleG.class));
   }

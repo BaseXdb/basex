@@ -1,4 +1,4 @@
-package org.basex.util;
+package org.basex.data;
 
 import static org.basex.util.Token.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -9,6 +9,7 @@ import org.basex.*;
 import org.basex.query.*;
 import org.basex.query.iter.*;
 import org.basex.query.value.item.*;
+import org.basex.util.*;
 import org.basex.util.list.*;
 import org.junit.jupiter.api.*;
 

@@ -286,7 +286,7 @@ public final class Functions {
       if(n == -1) {
         final QNm similar = Levenshtein.similarOrPrefix(qnm.local(),
             Arrays.copyOf(names, visible), QNm::local);
-        throw PARAMUNKNOWN_X_X.get(fb.info, function, QueryError.similar(qnm.prefixString(),
+        throw PARAMUNKNOWN_X_X.get(fb.info, function, Strings.similar(qnm.prefixString(),
             similar, QNm::prefixString));
       }
       if(list.get(n) != null) throw PARAMTWICE_X_X.get(fb.info, function, qnm.prefixString());

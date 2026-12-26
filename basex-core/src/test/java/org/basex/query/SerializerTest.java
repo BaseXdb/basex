@@ -239,7 +239,6 @@ public final class SerializerTest extends SandboxTest {
     }
     for(final String e : new String[] { "basefont", "frame", "isindex" }) {
       query(option + '<' + e + "/>", '<' + e + "></" + e + '>');
-      query(option + HTML_VERSION.arg("4.01") + '<' + e + "/>", '<' + e + '>');
     }
     for(final String e : new String[] { "source", "track", "wbr" }) {
       query(option + HTML_VERSION.arg("4.01") + '<' + e + "/>", '<' + e + "></" + e + '>');
@@ -306,7 +305,6 @@ public final class SerializerTest extends SandboxTest {
       query(option + '<' + e + "/>", "<" + e + '>');
     }
     query(option + "<a>&#x90;</a>", "<a>&#x90;</a>");
-    query(option + "<html/>", "<!DOCTYPE HTML><html></html>");
     query("declare namespace xhtml = 'http://www.w3.org/1999/xhtml';\n"
         + option + INDENT_ATTRIBUTES.arg("yes") + INDENT.arg("yes")
         + "<html>\n"

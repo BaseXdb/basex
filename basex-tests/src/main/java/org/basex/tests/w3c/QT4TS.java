@@ -1337,7 +1337,7 @@ public final class QT4TS extends Main {
 
   @Override
   protected void parseArgs() throws IOException {
-    final MainParser arg = new MainParser(this);
+    final ArgsParser arg = new ArgsParser(this);
     while(arg.more()) {
       if(arg.dash()) {
         final char c = arg.next();

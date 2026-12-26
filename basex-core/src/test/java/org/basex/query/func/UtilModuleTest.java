@@ -32,7 +32,6 @@ public final class UtilModuleTest extends SandboxTest {
     check("[ <_>x</_> ]", "[<_>x</_>]", root(func));
     check("[ (<_>x</_>, <_>y</_>) ]", "[(<_>x</_>,<_>y</_>)]", root(func));
     check("array { <_>x</_>, <_>y</_> }", "[<_>x</_>,<_>y</_>]", empty(func));
-    check("array { <_>x</_>, <_>y</_> }", "[<_>x</_>,<_>y</_>]", empty(func));
   }
 
   /** Test method. */
@@ -90,12 +89,10 @@ public final class UtilModuleTest extends SandboxTest {
 
     query(func.args(9, 0, 0), false);
     query(func.args(9, 0, 1), true);
-    query(func.args(9, 0, 1), true);
     query(func.args(9, 1, 2), true);
     query(func.args(9, 2, 1), false);
 
     query(func.args(" <a/>", 0, 0), false);
-    query(func.args(" <a/>", 0, 1), true);
     query(func.args(" <a/>", 0, 1), true);
     query(func.args(" <a/>", 1, 2), true);
     query(func.args(" <a/>", 2, 1), false);

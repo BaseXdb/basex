@@ -138,6 +138,17 @@ public abstract class Collation {
   }
 
   /**
+   * Compares two strings, using a collation if available.
+   * @param string string
+   * @param compare string to be compared
+   * @param coll collation (can be {@code null})
+   * @return result of comparison (-1, 0, 1)
+   */
+  public static int compare(final byte[] string, final byte[] compare, final Collation coll) {
+    return coll != null ? coll.compare(string, compare) : Token.compare(string, compare);
+  }
+
+  /**
    * Compares two items, using their collation keys if both are available.
    * @param item1 first item
    * @param key1 collation key of the first item (can be {@code null})

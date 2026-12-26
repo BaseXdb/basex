@@ -418,7 +418,7 @@ public final class StaticFuncs extends ExprInfo implements Iterable<StaticFunc> 
       }
     }
     // suggestion in the same namespace: reuse the supplied prefix
-    return WHICHFUNC_X.get(info, similar(name, similar, qnm ->
+    return WHICHFUNC_X.get(info, Strings.similar(name, similar, qnm ->
       qname.hasPrefix() && Token.eq(qnm.uri(), uri) ? qname.withLocal(qnm.local()) :
       qnm.prefixString(FN_URI)));
   }

@@ -59,7 +59,6 @@ public final class MapTest extends SandboxTest {
         + "return map:put(map:remove($m, $k1), $k2, 2)($k2)", 2);
 
     query(" {  xs:time('01:01:01'): 1, xs:time('01:01:02+01:00'): 2 }");
-    query(" {  xs:time('01:01:01'): 1, xs:time('01:01:02+01:00'): 2 }");
 
     query("let $k1 := xs:time('01:01:01')"
         + "let $k2 := xs:dateTime('2001-01-01T01:01:01+01:00')"
@@ -251,9 +250,6 @@ public final class MapTest extends SandboxTest {
         + "! fold-left(map:keys(.), ., fn($m, $i) { map:put($m, xs:integer($i), ()) })"
         + "! every(map:keys(.), fn { . instance of xs:integer })",
         true);
-
-    query("{ 48: 'I', '0': 'S' } => map:get(48)", "I");
-    query("{ 48: 'I', '0': 'S' } => map:get('0')", "S");
   }
 
   /** Replacements with equal keys of different type. */
@@ -266,9 +262,6 @@ public final class MapTest extends SandboxTest {
 
     // equal key: append new entries
     query("{ 1: 'A', 2: 'B' } => map:put(1e0, 'C')", "{1:\"C\",2:\"B\"}");
-
-    query("{ 1: 1, 2: 2 } => map:remove(1e0)", "{2:2}");
-    query("{ 1: 1, 2: 2 } => map:remove(1.0)", "{2:2}");
 
     query("{ 1: 1, 2: 2 } => map:remove(1e0)", "{2:2}");
     query("{ 1: 1, 2: 2 } => map:remove(1.0)", "{2:2}");

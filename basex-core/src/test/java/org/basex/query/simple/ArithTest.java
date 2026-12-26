@@ -173,8 +173,6 @@ public final class ArithTest extends SandboxTest {
     query("9007199254740993 idiv 1e0", 9007199254740992L);
     check("for $i in (2, 4) return $i idiv 1", "2\n4",
         empty(Arith.class), empty(GFLWOR.class));
-    check("for $i in (2, 4) return $i idiv 1", "2\n4",
-        empty(Arith.class), empty(GFLWOR.class));
 
     // identical arguments
     error("for $i in (1, xs:double('NaN')) return $i idiv $i", INVIDIV_X);
@@ -510,7 +508,6 @@ public final class ArithTest extends SandboxTest {
   @Test public void gh2189() {
     check("<x _='1'/>/@* * 0  = 0", true, exists(Arith.class));
     check("<x _='1'/>/@* * 0  > 0", false, exists(Arith.class));
-    check("<x _='1'/>/@* * 0  = 0", true, exists(Arith.class));
     check("<x _='1'/>/@* * 0 != 0", false, exists(Arith.class));
   }
 

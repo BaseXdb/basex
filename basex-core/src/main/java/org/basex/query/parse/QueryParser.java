@@ -446,7 +446,7 @@ public final class QueryParser {
       tb.add(Token.cp(input, p));
       p += Token.cl(input, p);
     }
-    if(skipWs(p) < length) tb.add(QueryText.DOTS);
+    if(Token.skipWs(input, p) < length) tb.add(QueryText.DOTS);
     error(QUERYEND_X, tb);
   }
 
@@ -1829,25 +1829,25 @@ public final class QueryParser {
     while(token.kind == SyntaxKind.LPAREN && at(token.end) == '#') {
       int p = token.end + 1;
       // no whitespace: parenthesized QName literal, unless it follows a pragma
-      if(!found && p < length && !ws(p)) break;
+      if(!found && p < length && !Token.ws(at(p))) break;
       final int m = top, s = token.start;
       seek(p);
-      if(name() && token.start == skipWs(p)) {
+      if(name() && token.start == Token.skipWs(input, p)) {
         // the content is no XQuery code: do not request the next token
         if(token.kind == SyntaxKind.URI_NAME) checkUri();
         leaf(token.kind, token.start, token.end);
         lastEnd = token.end;
       } else {
-        missing(QNAME_X, found(skipWs(p)));
+        missing(QNAME_X, found(Token.skipWs(input, p)));
       }
       p = lastEnd;
-      if(at(p) != '#' && !ws(p)) raise(PRAGMAINV, p);
-      p = skipWs(p);
+      if(at(p) != '#' && !Token.ws(at(p))) raise(PRAGMAINV, p);
+      p = Token.skipWs(input, p);
       final int start = p;
       p = find("#)", p);
       if(p == length) raise(PRAGMAINV, p);
       int end = p;
-      while(end > start && ws(end - 1)) end--;
+      while(end > start && Token.ws(at(end - 1))) end--;
       leaf(SyntaxKind.PRAGMA_CONTENT, start, end);
       seek(Math.min(length, p + 2));
       node(SyntaxKind.PRAGMA, m, s);
@@ -2219,7 +2219,7 @@ public final class QueryParser {
       case NAME -> ncName(KEYSPEC_X);
       case COLON, COLONS, ASSIGN ->
         // Elvis operator
-        error(KEYSPEC_X, QueryError.similar(found(), "otherwise"));
+        error(KEYSPEC_X, Strings.similar(found(), "otherwise"));
       case DOT -> add(SyntaxKind.CONTEXT_VALUE);
       default -> {
         if(token.kind == SyntaxKind.MINUS || !constant()) missing(KEYSPEC_X, found());
@@ -2381,10 +2381,10 @@ public final class QueryParser {
       // element constructor: name, followed by '/', '>' or an attribute
       final int q = lexer.qName(p);
       if(q == p) return false;
-      p = skipWs(q);
+      p = Token.skipWs(input, q);
       if(at(p) != '/' && at(p) != '>') {
         final int a = lexer.qName(p);
-        if(a == p || at(skipWs(a)) != '=') return false;
+        if(a == p || at(Token.skipWs(input, a)) != '=') return false;
       }
     }
     seek(dirConstructor(s));
@@ -2431,7 +2431,7 @@ public final class QueryParser {
     if(Token.eq(Token.lc(name), Token.XML)) raise(PIXML_X, p, name);
     leaf(SyntaxKind.NAME, n, p);
 
-    final int c = skipWs(p);
+    final int c = Token.skipWs(input, p);
     if(c == p && !Token.startsWith(input, "?>", p)) raise(NOPI, p);
     p = find("?>", c);
     leaf(SyntaxKind.CHARS, c, p);
@@ -2456,7 +2456,7 @@ public final class QueryParser {
     boolean value = true;
     while(true) {
       // an attribute without value may directly be followed by the next one
-      final int w = skipWs(p);
+      final int w = Token.skipWs(input, p);
       if(w == p && value || !lexer.isStart(w)) {
         p = w;
         break;
@@ -2492,7 +2492,7 @@ public final class QueryParser {
             return c - 2;
           }
         }
-        p = expect(skipWs(p), '>');
+        p = expect(Token.skipWs(input, p), '>');
       }
     }
     lastEnd = p;
@@ -2522,7 +2522,7 @@ public final class QueryParser {
     final int m = top;
     int p = lexer.qName(offset);
     leaf(SyntaxKind.NAME, offset, p);
-    p = skipWs(expect(skipWs(p), '='));
+    p = Token.skipWs(input, expect(Token.skipWs(input, p), '='));
     final int quote = at(p);
     if(quote == '"' || quote == '\'') {
       p = attributeValue(p + 1, quote);
@@ -2639,26 +2639,6 @@ public final class QueryParser {
   private int find(final String string, final int offset) {
     int p = offset;
     while(p < length && !Token.startsWith(input, string, p)) p++;
-    return p;
-  }
-
-  /**
-   * Checks if a whitespace character is found at an offset.
-   * @param offset offset
-   * @return result of check
-   */
-  private boolean ws(final int offset) {
-    return offset < length && input[offset] >= 0 && input[offset] <= ' ';
-  }
-
-  /**
-   * Skips whitespace, but no comments.
-   * @param offset offset
-   * @return offset after the whitespace
-   */
-  private int skipWs(final int offset) {
-    int p = offset;
-    while(ws(p)) p++;
     return p;
   }
 

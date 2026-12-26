@@ -2110,29 +2110,6 @@ public enum QueryError {
   }
 
   /**
-   * Returns an info message for similar strings.
-   * @param string original string
-   * @param similar similar string (can be {@code null})
-   * @return info message
-   */
-  public static String similar(final Object string, final Object similar) {
-    return similar == null ? Util.info(string) : Util.info("% (maybe: %)", string, similar);
-  }
-
-  /**
-   * Returns an info message for similar entries.
-   * @param <T> entry type
-   * @param string original string
-   * @param similar similar entry (can be {@code null})
-   * @param display function for displaying the similar entry
-   * @return info message
-   */
-  public static <T> String similar(final Object string, final T similar,
-      final java.util.function.Function<? super T, ?> display) {
-    return similar(string, similar != null ? display.apply(similar) : null);
-  }
-
-  /**
    * Removes whitespace and chops the specified value to a maximum size.
    * @param value value
    * @param info input info (can be {@code null}; an empty token will be returned if

@@ -11,7 +11,7 @@ import java.util.function.*;
 import org.basex.util.*;
 
 /**
- * Decoder for input codepoints: UTF-8 is decoded by hand, all other encodings by Java's charset decoders.
+ * Decoder for input codepoints: UTF-8 is decoded by hand, all other encodings by Java.
  *
  * @author BaseX Team, BSD License
  * @author Christian Gruen

@@ -7,9 +7,6 @@ import java.text.*;
 import java.util.*;
 import java.util.function.*;
 
-import org.basex.io.out.*;
-import org.basex.query.util.*;
-import org.basex.query.util.collation.*;
 import org.basex.util.hash.*;
 import org.basex.util.list.*;
 
@@ -197,7 +194,6 @@ public final class Token {
     return switch(object) {
       case null -> token("null");
       case final byte[] bytes -> bytes;
-      case final ArrayOutput ao -> ao.toArray();
       case final TokenBuilder tb -> tb.toArray();
       case final Supplier<?> supplier -> token(supplier.get());
       case final Throwable th -> token(Util.message(th));
@@ -738,38 +734,6 @@ public final class Token {
 
   /**
    * Compares two tokens for equality.
-   * @param token1 first token
-   * @param token2 token to be compared
-   * @param coll collation (can be {@code null})
-   * @return true if the tokens are equal
-   */
-  public static boolean eq(final byte[] token1, final byte[] token2, final Collation coll) {
-    return coll != null ? coll.compare(token1, token2) == 0 : eq(token1, token2);
-  }
-
-  /**
-   * Compares two tokens for equality.
-   * @param token1 first token
-   * @param token2 token to be compared
-   * @param deep equality
-   * @return true if the tokens are equal
-   */
-  public static boolean eq(final byte[] token1, final byte[] token2, final DeepEqual deep) {
-    final NormalizationForm form = deep.normalization;
-    byte[] t1 = token1, t2 = token2;
-    if(form != null) {
-      t1 = form.normalize(t1);
-      t2 = form.normalize(t2);
-    }
-    if(deep.whitespace) {
-      t1 = normalize(t1);
-      t2 = normalize(t2);
-    }
-    return eq(t1, t2, deep.coll);
-  }
-
-  /**
-   * Compares two tokens for equality.
    * @param token1 first token (can be {@code null})
    * @param token2 token to be compared (can be {@code null})
    * @return true if the tokens are equal
@@ -814,17 +778,6 @@ public final class Token {
   public static int compare(final byte[] token, final int tFrom, final int tTo,
       final byte[] compare, final int cFrom, final int cTo)  {
     return Integer.signum(Arrays.compareUnsigned(token, tFrom, tTo, compare, cFrom, cTo));
-  }
-
-  /**
-   * Compares two tokens lexicographically.
-   * @param token first token
-   * @param compare token to be compared
-   * @param coll collation (can be {@code null})
-   * @return result of comparison (-1, 0, 1)
-   */
-  public static int compare(final byte[] token, final byte[] compare, final Collation coll) {
-    return coll != null ? coll.compare(token, compare) : compare(token, compare);
   }
 
   /**

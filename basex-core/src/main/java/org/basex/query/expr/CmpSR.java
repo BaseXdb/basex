@@ -89,8 +89,8 @@ public final class CmpSR extends CmpRange {
     if(!item.type.isStringOrUntyped()) throw compareError(item, Str.EMPTY, info);
     final byte[] s = item.string(info);
     final Collation coll = defaultCollation();
-    final int mn = min == null ?  1 : Token.compare(s, min, coll);
-    final int mx = max == null ? -1 : Token.compare(s, max, coll);
+    final int mn = min == null ?  1 : Collation.compare(s, min, coll);
+    final int mx = max == null ? -1 : Collation.compare(s, max, coll);
     return (mni ? mn >= 0 : mn > 0) && (mxi ? mx <= 0 : mx < 0);
   }
 

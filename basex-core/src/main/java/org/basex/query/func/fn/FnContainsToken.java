@@ -33,7 +33,7 @@ public final class FnContainsToken extends StandardFunc {
       final Iter iter = value.atomIter(qc, info);
       for(Item item; (item = qc.next(iter)) != null;) {
         for(final byte[] tok : split(normalize(toToken(item, value)), ' ')) {
-          if(eq(token, tok, collation)) return true;
+          if(Collation.compare(token, tok, collation) == 0) return true;
         }
       }
     }

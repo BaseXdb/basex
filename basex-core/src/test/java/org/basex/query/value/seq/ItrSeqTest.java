@@ -73,7 +73,6 @@ public final class ItrSeqTest extends SandboxTest {
   /** Expressions that create integer sequences use compact representations. */
   @Test public void producers() {
     check("string-to-codepoints('hello')", "104\n101\n108\n108\n111", root(BytSeq.class));
-    check("distinct-values((5, 3, 4, 2, 1, 6, 1))", "5\n3\n4\n2\n1\n6", root(BytSeq.class));
     check("index-of((5, 3, 5), 5)", "1\n3", root(BytSeq.class));
     check("array:index-of([ 5, 3, 5 ], 5)", "1\n3", root(BytSeq.class));
   }

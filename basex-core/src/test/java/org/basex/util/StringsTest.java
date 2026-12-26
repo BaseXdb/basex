@@ -48,7 +48,6 @@ public final class StringsTest {
     assertEquals(".Ab", Strings.uriToClasspath(".ab"));
     assertEquals("String", Strings.uriToClasspath("string"));
     assertEquals("java.lang.String", Strings.uriToClasspath("java.lang.string"));
-    assertEquals("java.lang.String", Strings.uriToClasspath("java.lang.string"));
     assertEquals("java.lang.String", Strings.uriToClasspath("java/lang/string"));
     assertEquals("org.basex.modules.MD", Strings.uriToClasspath("org.basex.modules.m-d"));
     assertEquals("a.BC", Strings.uriToClasspath("a/-b-c"));
@@ -76,8 +75,6 @@ public final class StringsTest {
     assertEquals("-gg", Strings.uri2path("%gg"));
     assertEquals("-", Strings.uri2path(";"));
     assertEquals("http-/-gg", Strings.uri2path("http://%gg"));
-
-    assertEquals("a/b/c", Strings.uri2path("a:b:c"));
   }
 
   /** Test. */

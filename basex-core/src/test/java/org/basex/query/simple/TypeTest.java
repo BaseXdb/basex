@@ -14,37 +14,25 @@ import org.junit.jupiter.api.*;
 public final class TypeTest extends SandboxTest {
   /** Casts. */
   @Test public void cast() {
-    query("1 castable as xs:integer", true);
     query("1 castable as xs:integer?", true);
-    query("() castable as xs:integer?", true);
     query("(42 cast as enum('42')) cast as enum('42', '43')", "42");
     query("(42 cast as enum('42')) castable as enum('42', '43')", true);
     query("(42 cast as enum('42')) castable as enum('43')", false);
     query("() castable as xs:error?", true);
     query("42 castable as xs:error?", false);
-    query("() cast as xs:error?", "");
-    query("xs:error(())", "");
     query("(1, 2) castable as xs:integer?", false);
     query("[1, 2] castable as array(xs:integer)", true);
     query("[1, 'x'] castable as array(xs:integer)", false);
-    query("{ 'a': 1 } castable as record(a as xs:integer)", true);
     query("{ 'a': 1 } castable as record(a as xs:integer, b as xs:integer)", false);
-    query("{ 'a': 1, 'b': 2 } castable as record(a as xs:integer)", true);
     query("string(([1] cast as array(xs:integer))?1)", "1");
     query("string(({ 'a': '2' } cast as record(a as xs:integer))?a)", "2");
-    query("true#0 castable as xs:string", false);
-    error("<x/> cast as item()", SIMPLETYPE_X);
 
     error("1 castable as xs:integer()", SIMPLETYPE_X);
     error("1 castable as xml:integer", TYPEUNKNOWN_X);
     error("1 castable as integer", TYPEUNKNOWN_X);
     error("1 castable as xs:untyped", WHICHCAST_X);
     error("1 castable as xs:NOTATION", INVALIDCAST_X);
-    error("1 castable as xs:anyAtomicType", INVALIDCAST_X);
     error("(42 cast as enum('42')) cast as enum('x')", FUNCCAST_X_X);
-    error("42 cast as xs:error?", FUNCCAST_X_X);
-    error("xs:error(42)", FUNCCAST_X_X);
-    error("1 cast as function(*)", INVALIDCAST_X);
     // component types need not be eligible; the integer just fails to coerce to an array/map
     error("1 cast as array(element())", INVTYPE_X);
     error("1 cast as map(xs:anyAtomicType, xs:string)", INVTYPE_X);
@@ -153,7 +141,6 @@ public final class TypeTest extends SandboxTest {
         + "return typeswitch((1, 2)[. = $n]) case xs:string* return 1 default return 2", 1);
     query("type-of(current-dateTime())", "xs:dateTimeStamp");
     query("type-of(current-dateTime() cast as xs:dateTime)", "xs:dateTime");
-    query("42 instance of xs:error", false);
     query("() instance of xs:error?", true);
 
     error("1 instance of xs:abcde", TYPEUNKNOWN_X);

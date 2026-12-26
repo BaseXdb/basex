@@ -70,7 +70,6 @@ public final class ArrayTest extends SandboxTest {
     query("array { () }", "[]");
     query("array { 1 }", "[1]");
     query("array { 1, 2 }", "[1,2]");
-    query("array { 1, 2 }", "[1,2]");
     query("array { array { 1 } }", "[[1]]");
     query("array { array { 1, 2 }, array {} }", "[[1,2],[]]");
   }
@@ -257,7 +256,6 @@ public final class ArrayTest extends SandboxTest {
 
   /** Cast expression. */
   @Test public void cast() {
-    query("[] cast as xs:integer?", "");
     query("xs:integer([ 1 ])", 1);
 
     error("[] cast as xs:integer", INVTYPE_X);

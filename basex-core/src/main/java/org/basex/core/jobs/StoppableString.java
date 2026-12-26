@@ -1,7 +1,6 @@
-package org.basex.util;
+package org.basex.core.jobs;
 
 import org.basex.core.*;
-import org.basex.core.jobs.*;
 
 /**
  * Stoppable string implementation.

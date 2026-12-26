@@ -2,7 +2,7 @@ package org.basex.gui.text;
 
 import java.util.regex.*;
 
-import org.basex.util.*;
+import org.basex.core.jobs.*;
 import org.basex.util.list.*;
 
 /**

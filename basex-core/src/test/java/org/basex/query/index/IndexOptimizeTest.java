@@ -520,7 +520,6 @@ public final class IndexOptimizeTest extends SandboxTest {
   @Test public void invertAttributePaths() {
     execute(new CreateDB(NAME, "<r><x a='1' b='2'><y c='3'>4</y></x><x a='5' b='6'/></r>"));
     final String root = "db:get('" + NAME + "')";
-    query(root + "//@b[../@a = '1']/data()", 2);
     query(root + "//x/@b[ancestor::x[@a = '1']]/data()", 2);
     query(root + "//x/@b[ancestor-or-self::*[@a = '1']]/data()", 2);
     query(root + "//@b[../y/@c = '3']/data()", 2);

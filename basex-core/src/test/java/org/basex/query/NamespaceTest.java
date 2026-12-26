@@ -76,7 +76,6 @@ public final class NamespaceTest extends SandboxTest {
     query("string(element { QName('U', 'p:e') } { in-scope-prefixes(<e/>) })", "xml");
     query("number(<e xmlns:p='u'>{count(in-scope-prefixes(<e p:x='a'/>))}</e>)", 2);
     query("declare default element namespace 'x'; count(in-scope-prefixes(<a/>))", 2);
-    query("declare default element namespace 'x'; count(in-scope-prefixes(<a/>))", 2);
     query("declare default element namespace 'x'; count(in-scope-prefixes(<a xmlns=''/>))", 1);
     query("declare default element namespace 'x'; count(in-scope-prefixes(<a xmlns=''/>))", 1);
     query("declare default element namespace 'x'; count(<a xmlns='y'/>/self::Q{y}a)", 1);
@@ -388,8 +387,8 @@ public final class NamespaceTest extends SandboxTest {
    * Detects duplicate default namespace in serializer.
    */
   @Test public void duplicateDefaultNamespace() {
-    query("<ns:x xmlns:ns='X'><y/></ns:x>",
-        "<ns:x xmlns:ns='X'><y/></ns:x>");
+    query("<x xmlns='X'>{ <y xmlns='X'/> }</x>",
+        "<x xmlns='X'><y/></x>");
   }
 
   /**

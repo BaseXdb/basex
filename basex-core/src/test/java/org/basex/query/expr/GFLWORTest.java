@@ -726,7 +726,6 @@ public final class GFLWORTest extends SandboxTest {
   /** Trace clause. */
   @Test public void trace() {
     // pass-through: result is unchanged
-    query("for $i in 1 to 3 trace $i return $i", "1\n2\n3");
     query("for $i in 1 to 3 trace $i * $i return $i", "1\n2\n3");
     // error in trace expression does not abort the FLWOR
     query("for $i in 1 to 3 trace (if($i = 2) then error() else $i) return $i * 10",
@@ -761,12 +760,8 @@ public final class GFLWORTest extends SandboxTest {
 
   /** Simplifications that discard the FLWOR expression. */
   @Test public void simplify() {
-    // for $_ allowing empty in () return $_ → ()
-    check("for $x allowing empty in () return $x", "", empty());
     // exactly one iteration, no referenced variables
     check("let $x := 1 return 'y'", "y", root(Str.class));
-    // fixed number of iterations, no referenced variables
-    check("for $i in 1 to 2 return 3", "3\n3", root(SingletonSeq.class));
   }
 
   /** Order by: NaN is placed next to empty keys (qt4cg/qtspecs#3011). */

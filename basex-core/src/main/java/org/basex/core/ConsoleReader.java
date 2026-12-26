@@ -1,4 +1,4 @@
-package org.basex.util;
+package org.basex.core;
 
 import static org.basex.core.Text.*;
 
@@ -8,13 +8,14 @@ import java.util.*;
 import org.basex.core.parse.*;
 import org.basex.core.parse.Commands.*;
 import org.basex.io.*;
+import org.basex.util.*;
 
 import jline.console.completer.*;
 import jline.console.history.*;
 
 /**
  * Console reader.
- * Refers to an optional external library (see {@link org.basex.util.ExternalLib}).
+ * Refers to an optional external library (see {@link ExternalLib}).
  *
  * @author BaseX Team, BSD License
  * @author Dimitar Popov
