@@ -757,6 +757,12 @@ public final class FnModuleTest extends SandboxTest {
         " " + func.args(dir, " { 'stable': false() }") + "[1]") + "))", 2);
     query("count(distinct-values(for $i in 1 to 2 return " + GENERATE_ID.args(
         " " + func.args(dir, " { 'stable': true() }") + "[1]") + "))", 1);
+    // stable collections: trailing slash is optional
+    query("count((" + func.args(dir + '/') + ", " + func.args(dir) + ") / .)", 2);
+    // directories are no documents
+    error(func.args(dir + "/sub") + "[2], " + Function.DOC.args(dir + "/sub"), RESDIR_X);
+    error(func.args(dir + "/sub") + "[2], " + Function.DOC.args(dir + "/sub/"), RESDIR_X);
+    error(func.args(dir + "/sub") + "[2], " + Function.DOC.args("sub"), WHICHRES_X);
 
     // parsing options, erroneous resources
     final String dir2 = new IOFile(sandbox(), "coll2").path();

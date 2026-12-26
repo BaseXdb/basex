@@ -1,6 +1,7 @@
 package org.basex.query.up.primitives;
 
 import org.basex.data.*;
+import org.basex.query.*;
 import org.basex.query.up.*;
 import org.basex.util.*;
 
@@ -38,4 +39,12 @@ public abstract class DataUpdate extends Update {
    * @param limits name limits
    */
   public void limits(@SuppressWarnings("unused") final NameLimits limits) { }
+
+  /**
+   * Registers the files that are created in the database.
+   * @param paths file paths
+   * @throws QueryException query exception
+   */
+  @SuppressWarnings("unused")
+  public void paths(final FilePaths paths) throws QueryException { }
 }

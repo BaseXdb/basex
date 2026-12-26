@@ -49,6 +49,8 @@ final class DataUpdates {
   private IntList nodes = new IntList(0);
   /** Atomic update cache. */
   private AtomicUpdateCache auc;
+  /** Files to be created. */
+  private FilePaths paths;
   /** Number of updates. */
   private int size;
 
@@ -155,9 +157,11 @@ final class DataUpdates {
   void prepare(final MemData memData, final QueryContext qc) throws QueryException {
     // Prepare/check database operations
     final NameLimits limits = new NameLimits(data);
+    paths = new FilePaths(data);
     for(final DBUpdate update : dbUpdates) {
       update.prepare();
       update.limits(limits);
+      update.paths(paths);
     }
 
     // Prepare/check XQUP primitives:
@@ -171,8 +175,11 @@ final class DataUpdates {
       for(final NodeUpdate update : updates.updates) {
         update.prepare(memData, qc);
         update.limits(limits);
+        update.paths(paths);
       }
     }
+    // check if files can be created
+    paths.check();
     // check if names and namespaces exceed the database limits
     limits.check();
 
@@ -224,6 +231,10 @@ final class DataUpdates {
     // apply initial database operations
     Collections.sort(dbUpdates);
     applyDbUpdates(true);
+
+    // add files of new resources (temporary databases are dropped by the node updates)
+    paths.move();
+    paths = null;
 
     // execute updates within databases
     auc.execute(true);

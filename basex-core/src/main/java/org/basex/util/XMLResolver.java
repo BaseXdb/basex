@@ -6,6 +6,7 @@ import java.util.*;
 
 import javax.xml.catalog.*;
 import javax.xml.transform.*;
+import javax.xml.transform.sax.*;
 
 import org.basex.core.*;
 import org.basex.io.*;
@@ -25,6 +26,8 @@ public final class XMLResolver {
   private final String catalog;
   /** Resolver data (can be {@code null}; catalog string or resolver instance). */
   private Object resolver;
+  /** Catalog lookup of the enhanced XML resolver (can be {@code null}). */
+  private CatalogLookup lookup;
 
   /**
    * Constructor.
@@ -100,6 +103,30 @@ public final class XMLResolver {
   }
 
   /**
+   * Resolves a URI.
+   * @param uri URI
+   * @param base base URI (can be {@code null})
+   * @return resolved URI (can be {@code null})
+   */
+  public String resolve(final String uri, final String base) {
+    if(standard()) return null;
+    final URIResolver ur = uriResolver();
+    if(lookup != null) return lookup.resolve(uri, base);
+    try {
+      if(ur != null && ur.resolve(uri, base) instanceof final SAXSource ss &&
+          ss.getInputSource() instanceof final InputSource is) {
+        // only the system ID is required: close resource that was opened by the resolver
+        try(InputStream stream = is.getByteStream()) {
+          return is.getSystemId();
+        }
+      }
+    } catch(final TransformerException | CatalogException | IOException ex) {
+      Util.debug(ex);
+    }
+    return null;
+  }
+
+  /**
    * Returns a resolver.
    * @return catalog resolver (can be {@code null})
    */
@@ -113,6 +140,8 @@ public final class XMLResolver {
             final Object cnf = cnfgrtn.getConstructor(String.class).newInstance(catalog);
             resolver = Reflect.forName(ExternalLib.XML_RESOLVER.clazz()).getConstructor(cnfgrtn).
                 newInstance(cnf);
+            // not supported by older versions
+            lookup = new CatalogLookup(cnf);
           } catch(final Throwable th) {
             // catch resolver errors (e.g. NoClassDefFoundError for missing dependencies)
             Util.debug(th);

@@ -329,9 +329,19 @@ public final class IndexTest extends SandboxTest {
     set(MainOptions.UPDINDEX, false);
     set(MainOptions.AUTOOPTIMIZE, true);
     execute(new CreateDB(NAME, "<a>A</a>"));
-    execute(new Add("b.xml", "<b>B</b>"));
+    execute(new Add("x/b.xml", "<b>B</b>"));
+    execute(new BinaryPut("x", "<x/>"));
 
-    // the document is deleted before the input is read
+    // the document is deleted, but the target is located below a file
+    assertThrows(BaseXException.class, () -> new BinaryPut("x/b.xml", "<b/>").execute(context));
+    query("count(" + _DB_GET.args(NAME) + ')', 1);
+    query(_DB_INFO.args(NAME) + "//textindex/text()", true);
+  }
+
+  /** Preserves a document if the input of its replacement cannot be read. */
+  @Test public void unreadable() {
+    execute(new CreateDB(NAME));
+    execute(new Add("b.xml", "<b>B</b>"));
     final BinaryPut put = new BinaryPut("b.xml");
     put.setInput(new InputStream() {
       @Override
@@ -341,8 +351,7 @@ public final class IndexTest extends SandboxTest {
     });
     final Exception ex = assertThrows(BaseXException.class, () -> put.execute(context));
     assertEquals("unreadable", ex.getMessage());
-    query("count(" + _DB_GET.args(NAME) + ')', 1);
-    query(_DB_INFO.args(NAME) + "//textindex/text()", true);
+    query(_DB_LIST_DETAILS.args(NAME) + "/@type/string()", "xml");
   }
 
   /** Applies the updates of all databases if automatic optimizations fail. */

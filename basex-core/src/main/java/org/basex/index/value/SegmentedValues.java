@@ -401,12 +401,11 @@ public final class SegmentedValues extends SegmentedIndex {
       finish();
       // small database: restore the layout that older versions can read
       if(compact && !pristine && data.nodes() <= threshold) rewrite();
+      buffer.flush();
+      updateMeta();
     } catch(final IOException ex) {
       invalidate(ex);
-      return;
     }
-    buffer.flush();
-    updateMeta();
   }
 
   /**

@@ -11,7 +11,9 @@ import org.basex.core.locks.*;
 import org.basex.core.parse.*;
 import org.basex.core.users.*;
 import org.basex.data.*;
+import org.basex.io.*;
 import org.basex.io.out.*;
+import org.basex.query.*;
 import org.basex.query.value.*;
 import org.basex.util.*;
 import org.xml.sax.*;
@@ -237,6 +239,16 @@ public abstract class Command extends Job {
   }
 
   /**
+   * Returns a new instance of this command that can be executed again.
+   * @param ctx database context
+   * @return command
+   * @throws QueryException query exception
+   */
+  public Command copy(final Context ctx) throws QueryException {
+    return CommandParser.get(toString(), ctx).parseSingle().baseURI(uri);
+  }
+
+  /**
    * Returns a string representation of the command.
    * @param password password flag
    * @return string representation
@@ -387,6 +399,7 @@ public abstract class Command extends Job {
    */
   protected static boolean close(final Context ctx, final String db) {
     final Data data = ctx.data();
-    return data != null && db.equals(data.meta.name) && ctx.datas.pins(db) == 1 && Close.close(ctx);
+    return data != null && IO.equals(db, data.meta.name) && ctx.datas.pins(db) == 1 &&
+        Close.close(ctx);
   }
 }

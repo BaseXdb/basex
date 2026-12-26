@@ -155,6 +155,11 @@ public final class Dec extends ANum {
   }
 
   @Override
+  public boolean predicate(final QueryContext qc, final InputInfo ii, final long pos) {
+    return value.compareTo(BigDecimal.valueOf(pos)) == 0;
+  }
+
+  @Override
   public Object toJava() {
     return value;
   }

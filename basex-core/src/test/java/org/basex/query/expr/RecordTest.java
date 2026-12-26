@@ -1304,6 +1304,14 @@ public final class RecordTest extends SandboxTest {
     query("declare record local:s(a) where ?a; local:s('x')?a", "x");
     error("declare record local:s(a) where ?a; local:s(())", RECORDCONSTRAINT_X_X);
     error("declare record local:s(a) where error(); local:s(1)", FUNERR1);
+    // constraints must not be updating, even if they are not evaluated
+    final String upd = "declare record local:s(a) where delete node <a/>; ";
+    error(upd + "local:s(1)?a", UPNOT_X);
+    error(upd + "1", UPNOT_X);
+    error(upd + "delete node <b/>", UPNOT_X);
+    error("declare record local:s(a) where local:d(); declare %updating function local:d() { "
+        + "delete node <a/> }; 1", UPNOT_X);
+    query("declare record local:s(a) where exists(fn() { delete node <a/> }); local:s(1)?a", 1);
 
     // the focus is the unlabeled candidate: coercing it to the record type recurses (qtspecs#3144)
     final String s = "declare record local:s(a as xs:integer*) where local:size(.) le 2; "

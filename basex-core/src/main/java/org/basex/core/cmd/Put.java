@@ -6,6 +6,7 @@ import java.io.*;
 
 import org.basex.build.*;
 import org.basex.core.*;
+import org.basex.core.MainOptions.MainParser;
 import org.basex.core.parse.*;
 import org.basex.core.users.*;
 import org.basex.data.*;
@@ -46,8 +47,20 @@ public final class Put extends ACreate {
   protected boolean run() {
     // check if the input source has already been initialized
     final IO io = in == null ? IO.get(args[1]) : null;
+    if(io != null && denied(io)) return error(PERM_REQUIRED_X, Perm.ADMIN);
+
+    final boolean tree = io != null && (io.isDir() || io.isArchive());
+    if(!tree && options.get(MainOptions.PARSER) == MainParser.RAW) {
+      // raw parser: store input as binary resource
+      final BinaryPut put = new BinaryPut(args[0], args[1]);
+      put.setInput(in);
+      try {
+        return pushJob(put).run(context, out) ? info(put.info()) : error(put.info());
+      } finally {
+        popJob();
+      }
+    }
     if(io != null) {
-      if(denied(io)) return error(PERM_REQUIRED_X, Perm.ADMIN);
       if(!io.exists()) return error(RES_NOT_FOUND_X, io);
       in = io.inputSource();
     }
@@ -56,7 +69,6 @@ public final class Put extends ACreate {
     if(path == null) return error(PATH_INVALID_X, args[0]);
 
     final Data data = context.data();
-    final boolean tree = io != null && (io.isDir() || io.isArchive());
     return update(data, () -> put(data, path, tree));
   }
 

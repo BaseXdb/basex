@@ -5,10 +5,13 @@ import static org.basex.util.Token.*;
 
 import java.io.*;
 
+import org.basex.core.*;
 import org.basex.core.users.*;
 import org.basex.data.*;
 import org.basex.index.resource.*;
 import org.basex.io.*;
+import org.basex.query.*;
+import org.basex.query.up.*;
 import org.basex.util.*;
 import org.basex.util.list.*;
 
@@ -69,10 +72,22 @@ public final class Rename extends ACreate {
         final IOFile src = data.meta.file(source, type);
         if(src != null && src.exists()) {
           try {
-            src.moveTo(new IOFile(data.meta.dir(type), target), false);
+            final IOFile trg = data.resources.target(src, target, type);
+            if(trg == null) throw new BaseXException(NAME_INVALID_X, target);
+            // reject conflicting paths
+            final FilePaths paths = new FilePaths(data);
+            if(src.isDir()) {
+              for(final String path : src.descendants()) {
+                paths.rename(new IOFile(src, path).path(), new IOFile(trg, path).path(), null);
+              }
+            } else {
+              paths.rename(src.path(), trg.path(), null);
+            }
+            paths.check();
+            src.mergeTo(trg);
             // discard directories that have been emptied
             src.parent().deleteEmpty(data.meta.dir(type));
-          } catch(final IOException ex) {
+          } catch(final IOException | QueryException ex) {
             Util.debug(ex);
             ok = !info(NAME_INVALID_X, target);
           }

@@ -87,22 +87,19 @@ public final class DataAccess implements Closeable {
 
   /**
    * Flushes the buffered data.
+   * @throws IOException I/O exception
    */
-  public void flush() {
+  public void flush() throws IOException {
     synchronized(master) {
-      try {
-        for(final Buffer buffer : master.buffers.all()) {
-          if(buffer.dirty) master.writeBlock(buffer);
-        }
-        if(changed) {
-          master.raf.setLength(length);
-          changed = false;
-        }
-        // all data has been written: readers can be assigned again
-        pooled = poolable;
-      } catch(final IOException ex) {
-        Util.stack(ex);
+      for(final Buffer buffer : master.buffers.all()) {
+        if(buffer.dirty) master.writeBlock(buffer);
       }
+      if(changed) {
+        master.raf.setLength(length);
+        changed = false;
+      }
+      // all data has been written: readers can be assigned again
+      pooled = poolable;
     }
   }
 
@@ -119,11 +116,14 @@ public final class DataAccess implements Closeable {
 
   @Override
   public void close() {
-    flush();
     try {
-      drain();
-      synchronized(master) {
-        master.raf.close();
+      try {
+        flush();
+      } finally {
+        drain();
+        synchronized(master) {
+          master.raf.close();
+        }
       }
     } catch(final IOException ex) {
       Util.stack(ex);
@@ -713,6 +713,8 @@ public final class DataAccess implements Closeable {
         // queries are compiled before database locks are acquired: a concurrent update may
         // have closed this reader in the meantime
         if(!closed) {
+          // changes must not get lost
+          if(buffer.dirty) throw Util.notExpected(ex);
           Util.stack(ex);
         } else {
           buffers.cursor(b);

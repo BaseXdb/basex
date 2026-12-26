@@ -20,8 +20,7 @@ public final class Locks {
   boolean slot;
 
   /**
-   * Finalizes locks. Replaces context references with current database, sorts entries,
-   * removes duplicates, assigns global read lock if global write lock exists.
+   * Replaces context references with the current database and drops redundant read locks.
    * @param ctx database context
    * @return self reference
    */
@@ -29,7 +28,7 @@ public final class Locks {
     // global write lock: no read locks required
     if(writes.global()) reads.reset();
 
-    // resolve context references, sort, remove duplicates
+    // resolve context references
     final Data data = ctx.data();
     final String name = data == null ? null : data.meta.name;
     writes.finish(name);

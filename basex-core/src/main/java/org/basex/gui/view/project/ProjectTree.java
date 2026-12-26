@@ -166,28 +166,27 @@ final class ProjectTree extends BaseXTree implements TreeWillExpandListener, Pro
   }
 
   /**
-   * Expands a node and its sub node that matches the specified path.
+   * Expands a node and its sub node that contains the specified file.
    * @param node node
-   * @param path file path
+   * @param file file
    * @return {@code true} if file was found
    */
-  boolean expand(final ProjectNode node, final String path) {
+  boolean expand(final ProjectNode node, final IOFile file) {
     final TreePath tp = node.path();
     if(!isExpanded(tp)) expandPath(tp);
 
     final int ns = node.getChildCount();
     for(int n = 0; n < ns; n++) {
       final ProjectNode ch = (ProjectNode) node.getChildAt(n);
-      final String np = ch.file.path();
-      // path found
-      if(path.equals(np)) {
+      // file found
+      if(ch.file.eq(file)) {
         final TreePath cp = ch.path();
         setSelectionPath(cp);
         scrollPathToVisible(cp);
         return true;
       }
       // expand child path
-      if(path.startsWith(np)) return expand(ch, path);
+      if(ch.file.contains(file)) return expand(ch, file);
     }
     return false;
   }

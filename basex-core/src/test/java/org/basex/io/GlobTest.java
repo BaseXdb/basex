@@ -2,6 +2,7 @@ package org.basex.io;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import org.basex.util.*;
 import org.junit.jupiter.api.*;
 
 /**
@@ -68,5 +69,14 @@ public final class GlobTest {
             "\nRegex: " + regex);
       }
     }
+  }
+
+  /**
+   * Upper and lower case, depending on the operating system.
+   */
+  @Test public void upperCase() {
+    assertEquals(!Prop.CASE, "Foo.xq".matches(IOFile.regex("a,*foo*")));
+    assertEquals(!Prop.CASE, "foo.xq".matches(IOFile.regex("a,*FOO*")));
+    assertEquals(!Prop.CASE, "\u00c4.xq".matches(IOFile.regex("\u00e4*")));
   }
 }

@@ -1,19 +1,20 @@
 package org.basex.core.locks;
 
 import java.util.*;
+import java.util.concurrent.*;
 
-import org.basex.util.*;
-import org.basex.util.list.*;
+import org.basex.io.*;
 
 /**
- * List with strings that serve as lock keys.
+ * Sorted list with strings that serve as lock keys. As the keys can be names of databases, they are
+ * compared like file names. The list can be read by other threads while it is being modified.
  *
  * @author BaseX Team, BSD License
  * @author Christian Gruen
  */
 public final class LockList implements Iterable<String> {
   /** Local locks. */
-  private final StringList list = new StringList(0);
+  private final Set<String> list = new ConcurrentSkipListSet<>(IO.COMPARATOR);
   /** Global locking flag. */
   private boolean global;
 
@@ -23,7 +24,7 @@ public final class LockList implements Iterable<String> {
    * @return self reference
    */
   public LockList add(final String lock) {
-    if(!global) list.addUnique(lock);
+    if(!global) list.add(lock);
     return this;
   }
 
@@ -40,7 +41,7 @@ public final class LockList implements Iterable<String> {
    */
   public void addGlobal() {
     global = true;
-    list.reset();
+    list.clear();
   }
 
   /**
@@ -48,7 +49,7 @@ public final class LockList implements Iterable<String> {
    */
   public void reset() {
     global = false;
-    list.reset();
+    list.clear();
   }
 
   /**
@@ -73,11 +74,8 @@ public final class LockList implements Iterable<String> {
    */
   public void add(final LockList locks) {
     if(!global) {
-      if(locks.global) {
-        addGlobal();
-      } else {
-        for(final String lock : locks.list) list.addUnique(lock);
-      }
+      if(locks.global) addGlobal();
+      else list.addAll(locks.list);
     }
   }
 
@@ -90,15 +88,6 @@ public final class LockList implements Iterable<String> {
   }
 
   /**
-   * Returns the element at the specified position.
-   * @param index element index
-   * @return element
-   */
-  public String get(final int index) {
-    return list.get(index);
-  }
-
-  /**
    * Checks if the specified lock is found in the list.
    * @param lock lock to be found
    * @return result of check
@@ -108,29 +97,13 @@ public final class LockList implements Iterable<String> {
   }
 
   /**
-   * Returns the number of local locks.
-   * @return number of local locks
-   */
-  public int size() {
-    return list.size();
-  }
-
-  /**
    * Finishes the lock list.
    * Locks of type {@link Locking#COLLECTION} and {@link Locking#CONTEXT} will be replaced with the
    * name of the current database, if it exists, or deleted otherwise.
-   * The resulting list will be sorted, and duplicates will be removed.
    * @param name name of currently opened database (can be {@code null})
    */
   public void finish(final String name) {
-    for(int l = 0; l < list.size(); l++) {
-      final String lock = list.get(l);
-      if(Strings.eq(lock, Locking.COLLECTION, Locking.CONTEXT)) {
-        if(name != null) list.set(l, name);
-        else list.remove(l--);
-      }
-    }
-    list.sort().unique();
+    if(list.removeAll(List.of(Locking.COLLECTION, Locking.CONTEXT)) && name != null) list.add(name);
   }
 
   @Override
@@ -140,6 +113,6 @@ public final class LockList implements Iterable<String> {
 
   @Override
   public String toString() {
-    return global ? "(global)" : list.isEmpty() ? "(none)" : String.join(",", list.toArray());
+    return global ? "(global)" : list.isEmpty() ? "(none)" : String.join(",", list);
   }
 }

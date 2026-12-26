@@ -373,6 +373,8 @@ public final class Types {
 
   /** Expansion of xs:numeric for comparison with choice item types. */
   public static final Type NUMERIC_EXPANSION = ChoiceItemType.get(DOUBLE, FLOAT, DECIMAL);
+  /** Decimal or double: numeric conversion of untyped values in general comparisons. */
+  public static final Type DECIMAL_OR_DOUBLE = ChoiceItemType.get(DECIMAL, DOUBLE);
   /** Expansion of xs:anyAtomicType for comparison with choice item types. */
   public static final Type ANY_ATOMIC_TYPE_EXPANSION = ChoiceItemType.get(ANY_URI, BASE64_BINARY,
       BOOLEAN, DATE, DATE_TIME, DECIMAL, DOUBLE, DURATION, FLOAT, G_DAY, G_MONTH, G_MONTH_DAY,

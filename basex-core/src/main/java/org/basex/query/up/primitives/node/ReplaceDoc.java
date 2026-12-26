@@ -20,8 +20,6 @@ import org.basex.util.options.*;
 public final class ReplaceDoc extends NodeUpdate {
   /** Container for new documents. */
   private final DBNew newDocs;
-  /** Data clip with generated input. */
-  private DataClip clip;
 
   /**
    * Constructor.
@@ -45,12 +43,17 @@ public final class ReplaceDoc extends NodeUpdate {
 
   @Override
   public void prepare(final MemData memData, final QueryContext qc) throws QueryException {
-    clip = newDocs.prepare(data.meta.name, data);
+    newDocs.prepare(data.meta.name, data);
   }
 
   @Override
   public void limits(final NameLimits limits) {
-    limits.add(clip);
+    limits.add(newDocs.clip);
+  }
+
+  @Override
+  public void paths(final FilePaths paths) throws QueryException {
+    newDocs.paths(data, paths, path -> true);
   }
 
   @Override
@@ -65,7 +68,7 @@ public final class ReplaceDoc extends NodeUpdate {
 
   @Override
   public void addAtomics(final AtomicUpdateCache auc) {
-    auc.addReplace(pre, clip);
+    auc.addReplace(pre, newDocs.clip);
   }
 
   @Override

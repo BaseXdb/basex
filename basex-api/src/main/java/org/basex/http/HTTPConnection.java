@@ -221,7 +221,9 @@ public final class HTTPConnection implements ClientInfo {
       throws IOException {
     discardBody();
     log(code, log);
-    if(!response.isCommitted()) status(code, body, type);
+    // response is already being sent: abort connection to reveal the error to the client
+    if(response.isCommitted()) throw new IOException(log);
+    status(code, body, type);
   }
 
   /**

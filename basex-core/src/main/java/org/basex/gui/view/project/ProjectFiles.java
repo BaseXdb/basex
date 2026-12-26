@@ -42,9 +42,9 @@ final class ProjectFiles {
   private final ProjectView view;
 
   /** Files with errors. */
-  private TreeMap<String, InputInfo> errors = new TreeMap<>();
+  private TreeMap<String, InputInfo> errors = new TreeMap<>(IO.COMPARATOR);
   /** Paths of the parsed XQuery files. */
-  private volatile TreeSet<String> parsed = new TreeSet<>();
+  private volatile TreeSet<String> parsed = new TreeSet<>(IO.COMPARATOR);
   /** Current file cache (can be {@code null}). */
   private volatile ProjectCache cache;
 
@@ -144,8 +144,8 @@ final class ProjectFiles {
    */
   void parse(final IOFile root, final Context ctx) throws InterruptedException {
     final long id = ++parseId;
-    final HashSet<String> skip = new HashSet<>();
-    final TreeMap<String, InputInfo> errs = new TreeMap<>();
+    final TreeSet<String> all = new TreeSet<>(IO.COMPARATOR), skip = new TreeSet<>(IO.COMPARATOR);
+    final TreeMap<String, InputInfo> errs = new TreeMap<>(IO.COMPARATOR);
 
     // collect files to be parsed (parse main modules first)
     final StringList paths = new StringList(), libs = new StringList();
@@ -161,8 +161,9 @@ final class ProjectFiles {
     for(final String path : paths) {
       if(id != parseId) throw new InterruptedException();
       ModuleCache.declarations(new IOFile(path));
+      all.add(path);
     }
-    parsed = new TreeSet<>(Arrays.asList(paths.toArray()));
+    parsed = all;
 
     // parse modules
     for(final String path : paths) {

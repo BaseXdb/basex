@@ -189,14 +189,16 @@ public abstract class Data {
   /**
    * Finishes an update operation: removes the update file and the exclusive lock.
    * @param opts main options
+   * @throws IOException I/O exception
    */
-  public abstract void finishUpdate(MainOptions opts);
+  public abstract void finishUpdate(MainOptions opts) throws IOException;
 
   /**
    * Flushes updated data.
    * @param all flush all data
+   * @throws IOException I/O exception
    */
-  public abstract void flush(boolean all);
+  public abstract void flush(boolean all) throws IOException;
 
   /**
    * Returns an index iterator for the specified token.

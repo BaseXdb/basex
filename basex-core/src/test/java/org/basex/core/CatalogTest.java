@@ -182,6 +182,23 @@ public final class CatalogTest extends SandboxTest {
     }
   }
 
+  /**
+   * Resources are not accessed if a URI is resolved.
+   * @throws Exception exception
+   */
+  @Test public void lookup() throws Exception {
+    final IOFile missing = new IOFile(sandbox(), "missing.xml");
+    final IOFile catalog = new IOFile(sandbox(), "lookup.xml");
+    catalog.write("<catalog xmlns='urn:oasis:names:tc:entity:xmlns:xml:catalog'>"
+        + "<uri name='http://missing.xml' uri='" + missing.url() + "'/></catalog>");
+    set(MainOptions.CATALOG, catalog.path());
+    try(QueryContext qc = new QueryContext(context)) {
+      final StaticContext sc = new StaticContext(qc);
+      assertEquals(missing.url(), sc.resolveDefault("http://missing.xml").url());
+      assertEquals("http://unknown.xml", sc.resolveDefault("http://unknown.xml").url());
+    }
+  }
+
   /** Test method.*/
   @Test public void parseXml() {
     final Function func = PARSE_XML;

@@ -216,6 +216,7 @@ public abstract class Builder extends Job implements XmlHandler {
     if(binariesDir == null) throw new BaseXException(NO_MAINMEM);
     final IOFile file = new IOFile(binariesDir, target);
     if(!binariesDir.contains(file)) throw new BaseXException(PATH_INVALID_X, target);
+    if(file.isDir()) throw new BaseXException(PATH_IS_DIR_X, target);
     BinaryPut.put(data.inputSource(), file);
   }
 

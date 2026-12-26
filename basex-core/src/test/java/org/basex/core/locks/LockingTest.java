@@ -158,6 +158,26 @@ public final class LockingTest extends SandboxTest {
   }
 
   /**
+   * Names that only differ in case refer to the same database, depending on the operating system.
+   * @throws InterruptedException interrupted exception
+   */
+  @RepeatedTest(REPEAT)
+  public void caseTest() throws InterruptedException {
+    final CountDownLatch sync = new CountDownLatch(1), test = new CountDownLatch(1);
+    final LockTester th1 = new LockTester(null, NONE, new String[] { "db" }, sync);
+    final LockTester th2 = new LockTester(sync, new String[] { "DB", "a" }, new String[] { "Db" },
+      test);
+
+    th1.start();
+    th2.start();
+    assertEquals(Prop.CASE, test.await(NO_LOCK, TimeUnit.MILLISECONDS));
+    th1.release();
+    assertTrue(test.await(WAIT, TimeUnit.MILLISECONDS),
+      "Thread 2 should be able to acquire lock now.");
+    th2.release();
+  }
+
+  /**
    * Fetch write lock, then read lock.
    * @throws InterruptedException interrupted exception
    */

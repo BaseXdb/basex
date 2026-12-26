@@ -14,6 +14,7 @@ import org.basex.core.cmd.*;
 import org.basex.core.cmd.Set;
 import org.basex.core.parse.Commands.*;
 import org.basex.io.*;
+import org.basex.query.*;
 import org.basex.query.value.item.*;
 import org.basex.util.*;
 import org.basex.util.http.MediaType;
@@ -1439,7 +1440,7 @@ public final class DbModuleTest extends SandboxTest {
     query(_DB_PUT_VALUE.args(NAME, 1, "val/x"));
     error(_DB_PUT_VALUE.args(NAME, 1, "val"), DB_PATH_DIR_X);
     error(_DB_PUT_BINARY.args(NAME, " xs:hexBinary('41')", "y/z") + ',' +
-        _DB_PUT_BINARY.args(NAME, " xs:hexBinary('41')", "y"), DB_PATH_DIR_X);
+        _DB_PUT_BINARY.args(NAME, " xs:hexBinary('41')", "y"), DB_PATH_X);
   }
 
   /**
@@ -1528,6 +1529,409 @@ public final class DbModuleTest extends SandboxTest {
     query(_DB_PUT_BINARY.args(NAME, " xs:hexBinary('')", "e1/e2/file6"));
     query(func.args(NAME, "e1/e2/file6", "file6"));
     query(_DB_DIR.args(NAME, "") + "/self::dir[. = 'e1']", "");
+  }
+
+  /**
+   * Renames binary resources with overlapping source and target paths.
+   * @throws Exception exception
+   */
+  @Test public void renameNested() throws Exception {
+    final Function func = _DB_RENAME;
+    final String paths = "sort(map:keys(" + _DB_GET_BINARY.args(NAME) + "))";
+
+    // target below source
+    query(_DB_PUT_BINARY.args(NAME, " xs:hexBinary('41')", "a/f"));
+    query(func.args(NAME, "a", "a/b"));
+    query(paths, "a/b/f");
+
+    // targets of resources are sources of other resources
+    query(_DB_PUT_BINARY.args(NAME, " xs:hexBinary('42')", "a/f"));
+    query(func.args(NAME, "a", "a/b"));
+    query(paths, "a/b/b/f\na/b/f");
+    query(_DB_GET_BINARY.args(NAME, "a/b/f"), "B");
+    query(_DB_GET_BINARY.args(NAME, "a/b/b/f"), "A");
+
+    // source below target
+    query(func.args(NAME, "a/b", "a"));
+    query(paths, "a/b/f\na/f");
+
+    // root directory
+    query(func.args(NAME, "", "x"));
+    query(paths, "x/a/b/f\nx/a/f");
+    query(_DB_DIR.args(NAME, "") + "/self::dir[. = 'a']", "");
+    query(func.args(NAME, "x/a", ""));
+    query(paths, "b/f\nf");
+
+    // swap resources
+    query(func.args(NAME, "f", "b/f") + ',' + func.args(NAME, "b/f", "f"));
+    query(paths, "b/f\nf");
+    query(_DB_GET_BINARY.args(NAME, "f"), "A");
+    query(_DB_GET_BINARY.args(NAME, "b/f"), "B");
+
+    // target below single resource
+    query(func.args(NAME, "f", "f/g/h"));
+    query(paths, "b/f\nf/g/h");
+
+    // targets below other resources
+    query(func.args(NAME, "f/g/h", "f/g/h/i") + ',' + func.args(NAME, "b/f", "f/g/h/j"));
+    query(paths, "f/g/h/i\nf/g/h/j");
+    query(func.args(NAME, "f/g/h/i", "f/g/h/j/k") + ',' + func.args(NAME, "f/g/h/j", "l"));
+    query(paths, "f/g/h/j/k\nl");
+
+    // renamed resources are counted once
+    try(QueryProcessor qp = new QueryProcessor(func.args(NAME, "l", "m"), context)) {
+      qp.value();
+      assertEquals(1, qp.updates());
+    }
+    query(paths, "f/g/h/j/k\nm");
+
+    // renamed paths are deleted after the rename
+    query(func.args(NAME, "m", "n") + ',' + _DB_DELETE.args(NAME, "m"));
+    query(paths, "f/g/h/j/k\nn");
+    query(func.args(NAME, "f", "f/x") + ',' + _DB_DELETE.args(NAME, "f"));
+    query(paths, "n");
+
+    // conflicting paths are rejected before the database is changed
+    final String[] names = { "a", "b", "c", "d", "n" };
+    for(final String name : names) {
+      query(_DB_PUT_BINARY.args(NAME, " xs:hexBinary(bin:encode-string('" + name + "'))", name));
+    }
+    final String swap = func.args(NAME, "a", "b") + ',' + func.args(NAME, "b", "a") + ',';
+    for(final String rename : new String[] {
+      func.args(NAME, "c", "n/x"), func.args(NAME, "c", "n/x/y"),
+      func.args(NAME, "c", "e") + ',' + func.args(NAME, "d", "e/f")
+    }) {
+      error(swap + func.args(NAME, "x/input.xml", "output.xml") + ',' + rename, DB_PATH_X);
+      query(paths, String.join("\n", names));
+      for(final String name : names) query(_DB_GET_BINARY.args(NAME, name), name);
+      query(_DB_LIST.args(NAME) + "[ends-with(., '.xml')]", "x/input.xml");
+    }
+
+    // files that cannot be moved: original paths are restored
+    if(Prop.WIN) {
+      final IOFile file = new IOFile(context.soptions.dbPath(NAME), "raw/b");
+      try(FileInputStream fis = new FileInputStream(file.file())) {
+        error(swap + func.args(NAME, "d", "e"), UPDBPUT_X);
+      }
+      query(paths, String.join("\n", names));
+      for(final String name : names) query(_DB_GET_BINARY.args(NAME, name), name);
+    }
+
+    // targets that cannot be replaced: remaining files are moved
+    if(Prop.WIN) {
+      final IOFile file = new IOFile(context.soptions.dbPath(NAME), "raw/d");
+      try(FileInputStream fis = new FileInputStream(file.file())) {
+        error(swap + func.args(NAME, "c", "d"), UPDBPUT_X);
+      }
+      query(paths, String.join("\n", names));
+      query(_DB_GET_BINARY.args(NAME, "a"), "b");
+      query(_DB_GET_BINARY.args(NAME, "b"), "a");
+      query(_DB_GET_BINARY.args(NAME, "c"), "c");
+      query(_DB_GET_BINARY.args(NAME, "d"), "d");
+    }
+  }
+
+  /** Renames value resources. */
+  @Test public void renameValue() {
+    final Function func = _DB_RENAME;
+    final String paths = "sort(" + _DB_LIST.args(NAME) + ")[not(ends-with(., '.xml'))]";
+    query(_DB_PUT_VALUE.args(NAME, 1, "v"));
+    query(func.args(NAME, "v", "w"));
+    query(paths, "w");
+    query(_DB_GET_VALUE.args(NAME, "w"), 1);
+    query(func.args(NAME, "w", "d/x"));
+    query(func.args(NAME, "d", "e"));
+    query(paths, "e/x");
+    query(_DB_GET_VALUE.args(NAME, "e/x"), 1);
+    // existing value is replaced
+    query(_DB_PUT_VALUE.args(NAME, 2, "v"));
+    query(func.args(NAME, "v", "e/x"));
+    query(paths, "e/x");
+    query(_DB_GET_VALUE.args(NAME, "e/x"), 2);
+    // target is a directory
+    query(_DB_PUT_VALUE.args(NAME, 3, "v"));
+    error(func.args(NAME, "v", "e"), DB_PATH_X);
+    error(func.args(NAME, "v", ""), DB_PATH_X);
+    error(func.args(NAME, "v", "x/"), DB_PATH_X);
+    query(paths, "e/x\nv");
+  }
+
+  /** Value resources that would be hidden by directories. */
+  @Test public void renameHidden() {
+    final Function func = _DB_RENAME, put = _DB_PUT_VALUE;
+    final String paths = "sort(" + _DB_LIST.args(NAME) + ")[not(ends-with(., '.xml'))]";
+    // existing value is renamed by the same query
+    query(put.args(NAME, 1, "d/x"));
+    error(func.args(NAME, "d", "e") + ',' + put.args(NAME, 2, "d/x/y"), DB_PATH_X);
+    query(func.args(NAME, "d", "e"));
+    query(put.args(NAME, 2, "d/x/y"));
+    query(paths, "d/x/y\ne/x");
+    // replaced value is still required
+    error(put.args(NAME, 3, "e/x") + ',' + put.args(NAME, 3, "e/x/y") + ',' +
+      func.args(NAME, "e/x", "f"), DB_PATH_X);
+    // value would be hidden by existing directory
+    error(func.args(NAME, "e", "d"), DB_PATH_DIR_X);
+    query(paths, "d/x/y\ne/x");
+    query(_DB_GET_VALUE.args(NAME, "e/x"), 1);
+    // directory with the same path is emptied, or gets a new file
+    query(put.args(NAME, 4, "a/b/b"));
+    error(func.args(NAME, "a/b", "a") + ',' + put.args(NAME, 5, "a/b/c"), DB_PATH_X);
+    query(func.args(NAME, "a/b", "a"));
+    query(paths, "a/b\nd/x/y\ne/x");
+    query(_DB_GET_VALUE.args(NAME, "a/b"), 4);
+    // conflicts within a single call
+    final String types = " ({ 'v': 'value' }, { 'v/w': 'value' })";
+    for(final String type : new String[] { types, " reverse(" + types + ')' }) {
+      error(_DB_CREATE.args(NAME + "new", " (1, 2)", type), DB_PATH_X);
+      error(_DB_ADD.args(NAME, " (1, 2)", type), DB_PATH_X);
+    }
+    query(_DB_EXISTS.args(NAME + "new"), false);
+  }
+
+  /**
+   * Errors that are raised before a database is changed.
+   * @throws IOException I/O exception
+   */
+  @Test public void updateConflicts() throws IOException {
+    query(_DB_PUT_BINARY.args(NAME, " xs:hexBinary('41')", "n") + ',' +
+      _DB_PUT_BINARY.args(NAME, " xs:hexBinary('42')", "d/e") + ',' +
+      _DB_PUT_VALUE.args(NAME, 1, "v"));
+
+    final String list = "string-join(sort(" + _DB_LIST.args(NAME) + "), ' ')";
+    final String insert = "insert node <NEW/> into " + _DB_GET.args(NAME) + "/*, " +
+      _DB_PUT_VALUE.args(NAME, 1, "new") + ',';
+    final Function put = _DB_PUT_BINARY, add = _DB_ADD, rename = _DB_RENAME;
+    final String bin = " xs:hexBinary('43')";
+    for(final String update : new String[] {
+      // files below existing files
+      put.args(NAME, bin, "n/x"),
+      put.args(NAME, bin, "n/x/y"),
+      add.args(NAME, bin, "n/x"),
+      _DB_PUT_VALUE.args(NAME, 1, "v.basex/w"),
+      _DB_PUT_VALUE.args(NAME, 1, "v/w"),
+      _DB_PUT_VALUE.args(NAME, 1, "o/x") + ',' + _DB_PUT_VALUE.args(NAME, 1, "o"),
+      _DB_PUT_VALUE.args(NAME, 1, "o") + ',' + _DB_PUT_VALUE.args(NAME, 1, "o/x"),
+      _DB_PUT_VALUE.args(NAME, 1, "o/x") + ',' + rename.args(NAME, "v", "o"),
+      // files below new files
+      put.args(NAME, bin, "o") + ',' + put.args(NAME, bin, "o/x"),
+      put.args(NAME, bin, "o") + ',' + add.args(NAME, bin, "o/x"),
+      put.args(NAME, bin, "o/x") + ',' + add.args(NAME, bin, "o"),
+      put.args(NAME, bin, "o") + ',' + rename.args(NAME, "n", "o/x"),
+      put.args(NAME, bin, "o/x") + ',' + rename.args(NAME, "n", "o"),
+      add.args(NAME, bin, "o") + ',' + rename.args(NAME, "n", "o/x"),
+      // renamed file is still required
+      put.args(NAME, bin, "n/x") + ',' + rename.args(NAME, "n", "o")
+    }) {
+      error(insert + update, DB_PATH_X);
+      query(list, "d/e input.xml n v");
+      query(_DB_GET.args(NAME) + "//NEW", "");
+    }
+
+    // new resources must not exist, and must only be stored once
+    query(put.args(NAME, " xs:hexBinary('44')", "m"));
+    for(final String update : new String[] {
+      rename.args(NAME, "m", "o") + ',' + rename.args(NAME, "n", "o"),
+      put.args(NAME, bin, "o") + ',' + rename.args(NAME, "n", "o")
+    }) {
+      error(insert + update, DB_CONFLICT5_X);
+      query(list, "d/e input.xml m n v");
+    }
+    query(_DB_DELETE.args(NAME, "m"));
+    for(final String update : new String[] {
+      add.args(NAME, bin, "n"), add.args(NAME, bin, "d"),
+      _DB_PUT.args(NAME, " <a/>", "a.xml") + ',' + add.args(NAME, bin, "n"),
+      put.args(NAME, bin, "o") + ',' + add.args(NAME, bin, "o")
+    }) {
+      error(insert + update, DB_CONFLICT5_X);
+      query(list, "d/e input.xml n v");
+      query(_DB_GET.args(NAME) + "//NEW", "");
+    }
+
+    // targets of fn:put
+    final IOFile file = new IOFile(sandbox(), "put-file");
+    file.write("A");
+    final String root = _DB_GET.args(NAME) + "/*", dir = sandbox().path() + "/put-new";
+    for(final String update : new String[] {
+      Function.PUT.args(root, sandbox().path()), Function.PUT.args(root, file.path() + "/x"),
+      Function.PUT.args(root, dir) + ',' + Function.PUT.args(root, dir + "/x/y"),
+      Function.PUT.args(root, dir) + ',' +
+        Function.PUT.args(root, (Prop.CASE ? dir : sandbox().path() + "/PUT-NEW") + "/x")
+    }) {
+      error(insert + update, UPPUTERR_X);
+      query(list, "d/e input.xml n v");
+      query(_DB_GET.args(NAME) + "//NEW", "");
+    }
+
+    // databases that are opened by others
+    final String other = NAME + "other";
+    query(_DB_CREATE.args(other, " <other/>", "o.xml"));
+    execute(new Open(other));
+    for(final String update : new String[] {
+      _DB_DROP.args(other), _DB_CREATE.args(other), _DB_COPY.args(NAME, other),
+      _DB_ALTER.args(NAME, other), _DB_ALTER.args(other, NAME + "new")
+    }) {
+      error(insert + update, DB_LOCK1_X);
+      query(list, "d/e input.xml n v");
+      query(_DB_GET.args(NAME) + "//NEW", "");
+    }
+    execute(new Close());
+
+    // valid combinations: the databases have been opened by the query itself
+    query(rename.args(NAME, "v", "v/w"));
+    query(_DB_GET_VALUE.args(NAME, "v/w"), 1);
+    query(rename.args(NAME, "v/w", "v.basex"));
+    query(rename.args(NAME, "v.basex", "v"));
+    error(_DB_DELETE.args(NAME, "v") + ',' + _DB_PUT_VALUE.args(NAME, 2, "v/w"), DB_PATH_X);
+    query(_DB_DELETE.args(NAME, "v"));
+    query(_DB_PUT_VALUE.args(NAME, 2, "v/w"));
+    query(_DB_GET_VALUE.args(NAME, "v/w"), 2);
+    query(rename.args(NAME, "v/w", "u"));
+    query(rename.args(NAME, "u", "v"));
+    query(put.args(NAME, " xs:hexBinary('44')", "k"));
+    query(put.args(NAME, bin, "n") + ',' + rename.args(NAME, "n", "m") + ',' +
+      rename.args(NAME, "k", "n"));
+    query(list, "d/e input.xml m n v");
+    query(_DB_GET_BINARY.args(NAME, "m") + ',' + _DB_GET_BINARY.args(NAME, "n"), "C\nD");
+    query(_DB_DELETE.args(NAME, "m"));
+    query(rename.args(NAME, "n", "n/x") + ',' + put.args(NAME, bin, "n"));
+    query(list, "d/e input.xml n/x v");
+    query(_DB_GET_BINARY.args(NAME, "n/x"), "C");
+    query("delete node " + _DB_GET.args(other) + "/*, " + _DB_DROP.args(other));
+    query(_DB_EXISTS.args(other), false);
+  }
+
+  /** Databases that are the targets of several updates. */
+  @Test public void targetConflicts() {
+    final String a = NAME + 'a', b = NAME + 'b', c = NAME + 'c';
+    final Function alter = _DB_ALTER, copy = _DB_COPY, create = _DB_CREATE, drop = _DB_DROP;
+    final String names = "string-join(" + _DB_LIST.args() + "[matches(., '^" + NAME +
+        "[abc]$')] ! `{ . }={ db:get(.)/* ! name() }`, ' ')";
+    query(create.args(a, " <a/>", "x") + ',' + create.args(b, " <b/>", "x"));
+    try {
+      for(final String update : new String[] {
+        // identical targets
+        alter.args(a, c) + ',' + alter.args(b, c),
+        copy.args(a, c) + ',' + copy.args(b, c),
+        alter.args(a, c) + ',' + copy.args(b, c),
+        copy.args(a, c) + ',' + create.args(c),
+        alter.args(a, c) + ',' + create.args(c),
+        // targets are sources of other updates
+        alter.args(a, b) + ',' + alter.args(b, a),
+        alter.args(a, b) + ',' + alter.args(b, c),
+        copy.args(a, b) + ',' + copy.args(b, c),
+        copy.args(a, b) + ',' + alter.args(b, c),
+        copy.args(a, b) + ',' + drop.args(b)
+      }) {
+        error(update, DB_CONFLICT6_X);
+        query(names, a + "=a " + b + "=b");
+      }
+
+      // backup is renamed before it is restored
+      query(_DB_CREATE_BACKUP.args(a));
+      error(_DB_ALTER_BACKUP.args(a, c) + ',' + _DB_RESTORE.args(a), DB_CONFLICT6_X);
+      query(_DB_RESTORE.args(a) + ',' + _DB_DROP_BACKUP.args(a));
+      query(names, a + "=a " + b + "=b");
+
+      // databases are copied, dropped, altered and created
+      query(alter.args(a, b) + ',' + drop.args(b) + ',' + create.args(a, " <c/>", "x"));
+      query(names, a + "=c " + b + "=a");
+      query(copy.args(a, c) + ',' + alter.args(b, a));
+      query(names, a + "=a " + c + "=c");
+      // change case
+      if(!Prop.CASE) {
+        query(alter.args(a, NAME + 'A'));
+        query(_DB_LIST.args() + "[. = '" + NAME + "A']", NAME + 'A');
+        query("delete node " + _DB_GET.args(NAME + 'A') + "/*, " + alter.args(NAME + 'A', a));
+        query(names, a + "= " + c + "=c");
+      }
+    } finally {
+      for(final String name : new String[] { a, b, c }) execute(new DropDB(name));
+    }
+  }
+
+  /** Paths that only differ in case. */
+  @Test public void pathCase() {
+    final String put = _DB_PUT.args(NAME, " <a/>", "p.xml") + ',' +
+        _DB_PUT.args(NAME, " <b/>", "P.xml");
+    if(Prop.CASE) query(put);
+    else error(put, UPMULTDOC_X_X);
+
+    // all documents are exported
+    query(_DB_ADD.args(NAME, " <a/>", "q.xml") + ',' + _DB_ADD.args(NAME, " <b/>", "Q.xml"));
+    final IOFile dir = new IOFile(sandbox(), "case");
+    query(_DB_EXPORT.args(NAME, dir));
+    query("count(" + _FILE_LIST.args(dir) + "[matches(., '^q', 'i')])", 2);
+
+    // conflicting sources are rejected before files are renamed
+    query(_DB_PUT_BINARY.args(NAME, " xs:hexBinary('41')", "r"));
+    if(!Prop.CASE) error(_DB_RENAME.args(NAME, "r", "s") + ',' + _DB_RENAME.args(NAME, "R", "t"),
+        UPPATHREN_X);
+    query(_DB_GET_BINARY.args(NAME, "r"), "A");
+  }
+
+  /**
+   * Raw files of directories.
+   * @throws IOException I/O exception
+   */
+  @Test public void addRaw() throws IOException {
+    final IOFile dir = new IOFile(sandbox(), "raw-dir"), txt = new IOFile(dir, "b.txt");
+    txt.write("B");
+    new IOFile(dir, "a.xml").write("<a/>");
+    query(_DB_PUT_BINARY.args(NAME, " xs:hexBinary('41')", "n"));
+
+    final Function add = _DB_ADD, put = _DB_PUT;
+    final String list = "string-join(sort(" + _DB_LIST.args(NAME) + "), ' ')";
+    final String raw = " { 'addraw': true() }", bin = " xs:hexBinary('43')";
+    // rejected updates
+    error(add.args(NAME, dir.path(), "", raw) + ',' + _DB_PUT_BINARY.args(NAME, bin, "n/x"),
+      DB_PATH_X);
+    error(add.args(NAME, dir.path(), "", raw) + ',' + _DB_PUT_BINARY.args(NAME, bin, "b.txt"),
+      DB_CONFLICT5_X);
+    error(add.args(NAME, dir.path(), "n", raw), DB_PATH_X);
+    // raw file and directory with the same path
+    final IOFile dir1 = new IOFile(sandbox(), "raw-dir1"), dir2 = new IOFile(sandbox(), "raw-dir2");
+    new IOFile(dir1, "m/f.txt").write("F");
+    new IOFile(dir2, "m").write("M");
+    for(final String dirs : new String[] {
+      " ('" + dir1.path() + "', '" + dir2.path() + "')",
+      " ('" + dir2.path() + "', '" + dir1.path() + "')"
+    }) {
+      error(add.args(NAME, dirs, " ('', '')", raw), UPDBERROR_X);
+    }
+    query(list, "input.xml n");
+
+    // existing files are replaced
+    query(add.args(NAME, dir.path(), "", raw));
+    query(list, "a.xml b.txt input.xml n");
+    txt.write("C");
+    error(add.args(NAME, dir.path(), "", raw), DB_CONFLICT5_X);
+    error(add.args(NAME, " ('" + dir.path() + "'," + bin + ')', " ('', 'x')", raw), DB_CONFLICT5_X);
+    final IOFile xml = new IOFile(sandbox(), "raw.xml");
+    xml.write("<c/>");
+    for(final String input : new String[] { " <c/>", xml.path() }) {
+      error(add.args(NAME, dir.path(), "", raw) + ',' + put.args(NAME, input, "c.xml"),
+        DB_CONFLICT5_X);
+      error(put.args(NAME, input, "c.xml") + ',' + add.args(NAME, dir.path(), "", raw),
+        DB_CONFLICT5_X);
+    }
+    query(_DB_GET_BINARY.args(NAME, "b.txt"), "B");
+    query(add.args(NAME, " <c/>", "c.xml") + ',' + put.args(NAME, dir.path(), "", raw));
+    query(_DB_DELETE.args(NAME, "c.xml"));
+    query(_DB_GET_BINARY.args(NAME, "b.txt"), "C");
+
+    // single files: replace binary, replace document
+    final String parser = " { 'parser': 'raw' }";
+    txt.write("D");
+    query(put.args(NAME, txt.path(), "b.txt", parser));
+    query(_DB_GET_BINARY.args(NAME, "b.txt"), "D");
+    query(put.args(NAME, txt.path(), "sub/", parser));
+    query(_DB_GET_BINARY.args(NAME, "sub/b.txt"), "D");
+    query(put.args(NAME, txt.path(), "", parser));
+    query(list, "a.xml b.txt n sub/b.txt");
+    query(_DB_PUT.args(NAME, " <a/>", "doc"));
+    query(put.args(NAME, txt.path(), "doc", parser));
+    query(_DB_GET_BINARY.args(NAME, "doc"), "D");
+    query(_DB_GET.args(NAME, "doc"), "");
   }
 
   /** Test method. */

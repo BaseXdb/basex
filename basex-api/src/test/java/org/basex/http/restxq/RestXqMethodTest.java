@@ -168,6 +168,7 @@ public final class RestXqMethodTest extends RestXqTest {
 
     // method-agnostic functions must not be triggered by OPTIONS requests (preflight, admin)
     options("declare %R:path('') function m:f() { 'secret' };", "");
+    assertEquals("DELETE, GET, HEAD, OPTIONS, PATCH, POST, PUT, QUERY", header("Allow"));
 
     // supported methods of the requested path
     register("declare %R:GET %R:path('a') function m:f() { 'x' }; "

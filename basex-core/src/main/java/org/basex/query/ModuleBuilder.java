@@ -102,6 +102,8 @@ final class ModuleBuilder extends ExprBuilder implements ModuleImporter {
     private final ArrayList<DeferredRef> deferred = new ArrayList<>();
     /** Data for type constructors. */
     private final ArrayList<TypeCnstr> typeCnstrs = new ArrayList<>();
+    /** Integrity constraints of record types. */
+    private final ArrayList<Closure> constraints = new ArrayList<>();
     /** Derived record types whose base types are declared in modules that are still processed. */
     private final QNmMap<RecordDecl> derived = new QNmMap<>();
   }
@@ -338,6 +340,9 @@ final class ModuleBuilder extends ExprBuilder implements ModuleImporter {
 
     if(qc.updating) {
       // check updating semantics if updating expressions exist
+      for(final Closure func : state.constraints) {
+        if(func.expr.has(Flag.UPD)) throw UPNOT_X.get(func.info(), "integrity constraint");
+      }
       qc.funcs.checkUp();
       qc.vars.checkUp();
       if(main != null) main.expr.checkUp();
@@ -892,6 +897,7 @@ final class ModuleBuilder extends ExprBuilder implements ModuleImporter {
       final SyntaxNode where = node.child(n);
       localVars.pushContext(false);
       final Closure func = focusFunction(AnnList.EMPTY, where);
+      state.constraints.add(func);
       final QNm vn = new QNm(concat(qn.string(), token("?where")), qn.uri());
       constraint = qc.vars.declareField(new Var(vn, null, qc, info(where)), func,
           localVars.popContext());

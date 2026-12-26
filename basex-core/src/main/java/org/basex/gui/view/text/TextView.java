@@ -10,7 +10,6 @@ import java.io.*;
 import javax.swing.*;
 
 import org.basex.core.*;
-import org.basex.core.parse.*;
 import org.basex.gui.*;
 import org.basex.gui.layout.*;
 import org.basex.gui.layout.BaseXFileChooser.*;
@@ -161,10 +160,7 @@ public final class TextView extends View {
     // otherwise, the displayed text and the cached result are equal
 
     // create new command instance
-    if(cacheCmd) {
-      cachedCmd = CommandParser.get(command.toString(), gui.context).parseSingle();
-      cachedCmd.baseURI(command.baseURI());
-    }
+    if(cacheCmd) cachedCmd = command.copy(gui.context);
   }
 
   /**

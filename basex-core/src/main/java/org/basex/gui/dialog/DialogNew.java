@@ -137,7 +137,7 @@ public final class DialogNew extends BaseXDialog {
         // database will be empty
         inf = EMPTY_DB;
         icon = Msg.WARN;
-      } else if(gui.context.databases.list().contains(nm)) {
+      } else if(gui.context.soptions.dbExists(nm)) {
         // old database will be overwritten
         inf = OVERWRITE_DB;
         icon = Msg.WARN;

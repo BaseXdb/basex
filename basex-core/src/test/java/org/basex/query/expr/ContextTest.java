@@ -1,6 +1,7 @@
 package org.basex.query.expr;
 
 import static org.basex.query.QueryError.*;
+import static org.basex.query.func.Function.*;
 
 import org.basex.*;
 import org.basex.core.cmd.*;
@@ -35,6 +36,16 @@ public final class ContextTest extends SandboxTest {
     query("declare function local:x() {1+<x/>};1[try { local:x() } catch *{.}]", 1);
     query("try { <a/>/(1+'') } catch * {.}", "<x>X</x>");
     query("('a', 'b') ! count(.)", "1\n1");
+  }
+
+  /** Checks that the opened database only replaces external declarations. */
+  @Test public void openedDatabase() {
+    final String value = _DB_GET.args(NAME) + "/x; name()";
+    // repeated queries are cached
+    for(int r = 0; r < 3; r++) {
+      query("declare context item :=" + value, "x");
+      query("declare context item external :=" + value, "");
+    }
   }
 
   /** Checks that function bodies have no context value. */

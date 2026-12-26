@@ -49,6 +49,8 @@ public final class Copy extends Command {
 
     // source database does not exist
     if(!soptions.dbExists(src)) return error(DB_NOT_FOUND_X, src);
+    // reject target that is the source
+    if(IO.equals(src, trg)) return error(DB_NOT_COPIED_X, src);
     // close target database if it's currently opened and not opened by others
     close(context, trg);
     if(context.pinned(trg)) return error(DB_PINNED_X, trg);
@@ -104,7 +106,7 @@ public final class Copy extends Command {
 
   @Override
   public boolean newData(final Context ctx) {
-    return close(ctx, args[1]);
+    return !IO.equals(args[0], args[1]) && close(ctx, args[1]);
   }
 
   @Override

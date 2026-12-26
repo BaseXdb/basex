@@ -130,6 +130,10 @@ public abstract class IO {
   /** Maximum number of attributes (see bit layout in {@link Data} class). */
   public static final int MAXATTS = 0x1F;
 
+  /** Comparator for file names (ignores the case, depending on the operating system). */
+  public static final Comparator<String> COMPARATOR = Prop.CASE ? Comparator.naturalOrder() :
+    String.CASE_INSENSITIVE_ORDER;
+
   /** Absolute file path. All paths have forward-slashes, no matter which OS is used. */
   protected String pth;
   /** Input size in bytes ({@code -1} if unknown). */

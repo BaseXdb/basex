@@ -206,9 +206,12 @@ public final class DiskData extends Data {
     super.close();
     try {
       // write pending data while the shared lock is held
-      flush(true);
-      compact();
-      closeFiles();
+      try {
+        flush(true);
+        compact();
+      } finally {
+        closeFiles();
+      }
     } catch(final IOException ex) {
       Util.stack(ex);
     }
@@ -347,37 +350,36 @@ public final class DiskData extends Data {
   }
 
   @Override
-  public synchronized void finishUpdate(final MainOptions opts) {
+  public synchronized void finishUpdate(final MainOptions opts) throws IOException {
     // OPTIMIZE ALL will close the database before this function is called
     if(closed) return;
 
     for(final ValueIndex index : valueIndexes()) index.finishUpdate();
     final boolean auto = opts.get(MainOptions.AUTOFLUSH);
-    flush(auto);
+    try {
+      flush(auto);
 
-    // remove updating file after all changes have been written
-    if(auto) {
-      final IOFile upd = meta.updateFile();
-      if(!upd.exists()) throw Util.notExpected("%: lock file does not exist.", meta.name);
-      if(!upd.delete()) throw Util.notExpected("%: could not delete lock file.", meta.name);
+      // remove updating file after all changes have been written
+      if(auto) {
+        final IOFile upd = meta.updateFile();
+        if(!upd.exists()) throw Util.notExpected("%: lock file does not exist.", meta.name);
+        if(!upd.delete()) throw Util.notExpected("%: could not delete lock file.", meta.name);
+      }
+      updating = false;
+    } finally {
+      if(!table.lock(false)) throw Util.notExpected("Database '%': could not unlock.", meta.name);
     }
-    if(!table.lock(false)) throw Util.notExpected("Database '%': could not unlock.", meta.name);
-    updating = false;
   }
 
   @Override
-  public synchronized void flush(final boolean all) {
-    try {
-      table.flush(all);
-      if(all) {
-        // flush the indexes first, as they may update the meta data
-        for(final ValueIndex index : valueIndexes()) index.flush(false);
-        write(false);
-        texts.flush();
-        values.flush();
-      }
-    } catch(final IOException ex) {
-      Util.stack(ex);
+  public synchronized void flush(final boolean all) throws IOException {
+    table.flush(all);
+    if(all) {
+      // flush the indexes first, as they may update the meta data
+      for(final ValueIndex index : valueIndexes()) index.flush(false);
+      write(false);
+      texts.flush();
+      values.flush();
     }
   }
 

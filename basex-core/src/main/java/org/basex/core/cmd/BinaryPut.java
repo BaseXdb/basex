@@ -62,7 +62,7 @@ public final class BinaryPut extends ACreate {
 
     final Data data = context.data();
     if(data.inMemory()) return error(NO_MAINMEM);
-    if(path.isEmpty()) return error(PATH_INVALID_X, args[0]);
+    if(path.isEmpty() || Strings.endsWith(path, '/')) return error(PATH_INVALID_X, args[0]);
 
     final String pth = path;
     return update(data, () -> put(data, pth));
@@ -81,13 +81,21 @@ public final class BinaryPut extends ACreate {
 
     final IntList docs = data.resources.docsAt(path);
     if(options.get(MainOptions.REPLACE) || docs.isEmpty() && data.resources.files(path) == 0) {
-      // delete XML documents
-      final AtomicUpdateCache auc = new AtomicUpdateCache(data);
-      final int ds = docs.size();
-      for(int d = 0; d < ds; d++) auc.addDelete(docs.get(d));
-      auc.execute(false);
+      // read input before existing resources are deleted
+      final IOFile tmp = data.meta.dir(ResourceType.BINARY).tmp();
+      try {
+        put(in, tmp);
 
-      put(in, bin);
+        // delete XML documents
+        final AtomicUpdateCache auc = new AtomicUpdateCache(data);
+        final int ds = docs.size();
+        for(int d = 0; d < ds; d++) auc.addDelete(docs.get(d));
+        auc.execute(false);
+
+        tmp.moveTo(bin, true);
+      } finally {
+        tmp.delete();
+      }
       data.resources.delete(path, ResourceType.VALUE);
     }
     return info(QUERY_EXECUTED_X_X, "", jc().performance);
@@ -100,9 +108,6 @@ public final class BinaryPut extends ACreate {
    * @throws IOException I/O exception
    */
   public static void put(final InputSource in, final IOFile file) throws IOException {
-    // replace directory with the same name
-    if(file.isDir()) file.delete();
-
     try(PrintOutput po = new PrintOutput(file)) {
       final Reader r = in.getCharacterStream();
       final InputStream is = in.getByteStream();

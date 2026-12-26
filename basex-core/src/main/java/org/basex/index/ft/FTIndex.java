@@ -434,9 +434,12 @@ public final class FTIndex extends SegmentedIndex {
     // PRE values shifted: adopt the unnumbered structure before the ID/PRE map is written
     if(data.meta.ftadopt && !data.idmap.isIdentity()) updatable();
     finishUpdate();
-    if(buffer != null) {
+    if(buffer == null) return;
+    try {
       buffer.flush();
       updateMeta();
+    } catch(final IOException ex) {
+      invalidate(ex);
     }
   }
 

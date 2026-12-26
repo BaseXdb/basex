@@ -247,6 +247,8 @@ public enum QueryError {
   /** Error code. */
   DB_CONFLICT5_X(DB, "conflict", "Resource '%' can only be stored once."),
   /** Error code. */
+  DB_CONFLICT6_X(DB, "conflict", "Database '%' is the target of conflicting updates."),
+  /** Error code. */
   DB_LOCK1_X(DB, "lock", "Database '%' cannot be updated, it is opened by another process."),
   /** Error code. */
   DB_LOCK2_X(DB, "lock", "%"),

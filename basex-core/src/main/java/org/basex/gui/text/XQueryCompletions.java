@@ -251,7 +251,8 @@ final class XQueryCompletions {
     }
     final ArrayList<Library> libraries = new ArrayList<>();
     for(final String path : modules.libraries()) {
-      final ModuleCache.Module module = path.equals(file.path()) ? null : ModuleCache.cached(path);
+      final ModuleCache.Module module = IO.equals(path, file.path()) ? null :
+        ModuleCache.cached(path);
       if(module != null && module.uri() != null && !prefixes.contains(module.prefix()) &&
         !uris.contains(module.uri())) {
         final IOFile target = new IOFile(path);

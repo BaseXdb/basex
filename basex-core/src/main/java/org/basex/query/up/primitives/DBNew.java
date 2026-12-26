@@ -6,17 +6,17 @@ import static org.basex.util.Token.*;
 import java.io.*;
 import java.util.*;
 import java.util.List;
+import java.util.function.*;
 
 import org.basex.build.*;
 import org.basex.core.*;
-import org.basex.core.MainOptions.MainParser;
 import org.basex.data.*;
 import org.basex.index.resource.*;
 import org.basex.io.*;
-import org.basex.io.out.DataOutput;
 import org.basex.io.serial.*;
 import org.basex.query.*;
-import org.basex.query.value.item.*;
+import org.basex.query.up.*;
+import org.basex.query.up.primitives.db.*;
 import org.basex.query.value.node.*;
 import org.basex.query.value.type.*;
 import org.basex.util.*;
@@ -30,6 +30,8 @@ import org.basex.util.*;
 public final class DBNew {
   /** Inputs to be added. */
   public final List<NewInput> inputs;
+  /** Data clip with the new documents (can be {@code null}). */
+  public DataClip clip;
 
   /** Query context. */
   private final QueryContext qc;
@@ -37,8 +39,6 @@ public final class DBNew {
   private final InputInfo info;
   /** Main options for all inputs to be added. */
   private final List<MainOptions> options;
-  /** Data clip with the new documents (can be {@code null}). */
-  private DataClip clip;
 
   /**
    * Constructor.
@@ -75,20 +75,29 @@ public final class DBNew {
    * Inserts all documents to be added to a temporary database.
    * @param name name of database
    * @param target target database (can be {@code null})
-   * @return resulting data clip (can be {@code null})
    * @throws QueryException query exception
    */
-  public DataClip prepare(final String name, final Data target) throws QueryException {
-    if(inputs.isEmpty()) return null;
+  public void prepare(final String name, final Data target) throws QueryException {
+    if(inputs.isEmpty()) return;
     try {
       // temporary instance will be dropped when the updates have been applied or have failed
       final Data data = build(name, target);
       clip = new DataClip(data).context(qc.context);
       qc.updates().register(clip);
+      // reject conflicting paths before files are written
+      final FilePaths paths = new FilePaths(data);
       for(final NewInput input : inputs) {
-        if(input.type != ResourceType.XML) writeFileResource(data, input);
+        if(input.type == ResourceType.XML) continue;
+        final IOFile file = data.meta.file(input.path, input.type);
+        paths.store(file, info);
+        if(file.exists() || target != null && target.meta.file(input.path, input.type).exists())
+          throw DB_CONFLICT5_X.get(info, input.path);
       }
-      return clip;
+      paths.check();
+      for(final NewInput input : inputs) {
+        if(input.type != ResourceType.XML) DBPut.write(data.meta.file(input.path, input.type),
+          input.type, input.value != null ? input.value : input.io, info);
+      }
     } catch(final IOException ex) {
       throw UPDBERROR_X.get(info, ex);
     } finally {
@@ -98,17 +107,21 @@ public final class DBNew {
   }
 
   /**
-   * Adds the contents of the temporary database to the target database.
-   * @param target database instance
-   * @param replace if {@code true}, existing binary or value resources at the target paths
-   *   are overwritten; if {@code false}, a conflict is raised
+   * Adds the binary and value resources of the temporary database to the files to be created.
+   * @param target target database
+   * @param paths file paths
+   * @param replace checks if an existing file with the specified database path can be replaced
    * @throws QueryException query exception
    */
-  public void addTo(final Data target, final boolean replace) throws QueryException {
-    try {
-      copy(clip.data, target, replace);
-    } catch(final IOException ex) {
-      throw UPDBERROR_X.get(info, ex);
+  public void paths(final Data target, final FilePaths paths, final Predicate<String> replace)
+      throws QueryException {
+    for(final ResourceType type : Resources.BINARIES) {
+      final IOFile dir = clip.data.meta.dir(type), root = target.meta.dir(type);
+      for(final String path : clip.data.resources.paths("", type)) {
+        final IOFile file = type.filePath(root, path);
+        paths.move(type.filePath(dir, path), file, info);
+        if(file.exists() && !replace.test(path)) throw DB_CONFLICT5_X.get(info, path);
+      }
     }
   }
 
@@ -120,31 +133,39 @@ public final class DBNew {
    * @throws IOException I/O exception
    */
   private Data build(final String name, final Data target) throws IOException {
-    final boolean create = target == null;
-    // binary and value resources, and raw files of new databases, require an on-disk instance
+    // binary and value resources, and raw files, require an on-disk instance
+    final boolean files = target == null || !target.inMemory();
     boolean disk = false;
     final List<Parser> parsers = new ArrayList<>();
     final int is = inputs.size();
     for(int i = 0; i < is; i++) {
       final NewInput input = inputs.get(i);
       final MainOptions mopts = options.get(i);
-      final boolean xml = input.type == ResourceType.XML;
-      if(xml) parsers.add(input.node != null ? new NodeParser(input, mopts) :
-        new DirParser(input.io, mopts).target(input.path));
-      disk |= !xml || create && (mopts.get(MainOptions.PARSER) == MainParser.RAW ||
-          mopts.get(MainOptions.ADDRAW) == Boolean.TRUE);
+      if(input.type != ResourceType.XML) {
+        disk = true;
+      } else if(input.node != null) {
+        parsers.add(new NodeParser(input, mopts));
+      } else {
+        final DirParser parser = new DirParser(input.io, mopts);
+        parsers.add(parser.target(input.path));
+        disk |= files && parser.raw();
+      }
     }
 
     final MainOptions mopts = options.getFirst();
     final Parser parser = parsers.isEmpty() ? Parser.emptyParser(mopts) :
       parsers.size() == 1 ? parsers.getFirst() : new MultiParser(parsers);
     final StaticOptions sopts = qc.context.soptions;
-    final String dbName = disk ? sopts.createTempDb(name) : name;
-    // main memory mode: never write to disk
-    final Builder builder = disk ? new DiskBuilder(dbName, parser, sopts, mopts) :
-      mopts.get(MainOptions.MAINMEM) ? new MemBuilder(name, parser) :
-      new SpillBuilder(name, parser, sopts);
-    if(create || !target.inMemory()) builder.binariesDir(sopts.dbPath(dbName));
+    final Builder builder;
+    if(disk) {
+      final String dbName = sopts.createTempDb(name);
+      builder = new DiskBuilder(dbName, parser, sopts, mopts);
+      builder.binariesDir(sopts.dbPath(dbName));
+    } else {
+      // main memory mode: never write to disk
+      builder = mopts.get(MainOptions.MAINMEM) ? new MemBuilder(name, parser) :
+        new SpillBuilder(name, parser, sopts);
+    }
     try {
       return qc.pushJob(builder).build();
     } finally {
@@ -161,61 +182,6 @@ public final class DBNew {
     final XNode node = input.node;
     return node.kind() == Kind.DOCUMENT ? node :
       FDoc.build(token(input.path)).node(node).finish();
-  }
-
-  /**
-   * Writes a binary or value resource to the binary directory of a temporary database.
-   * @param d temporary database
-   * @param input new input
-   * @throws IOException I/O exception
-   * @throws QueryException query exception
-   */
-  private void writeFileResource(final Data d, final NewInput input)
-      throws IOException, QueryException {
-    final IOFile file = d.meta.file(input.path, input.type);
-    if(file.exists()) throw DB_CONFLICT5_X.get(info, input.path);
-    if(input.type == ResourceType.BINARY) {
-      try(InputStream is = input.value instanceof final Bin bin ? bin.input(info) :
-        input.io.inputStream()) {
-        file.write(is);
-      }
-    } else {
-      try(DataOutput out = new DataOutput(file)) {
-        Stores.write(out, input.value, info);
-      }
-    }
-  }
-
-  /**
-   * Adds the contents of the source database to the target database.
-   * Binary and value resources never permit duplicates: if the target already contains a
-   * resource at the same path, the operation is rejected unless {@code replace} is set.
-   * @param source source database
-   * @param target target database
-   * @param replace overwrite existing binary or value resources instead of raising a conflict
-   * @throws IOException I/O exception
-   * @throws QueryException query exception
-   */
-  private void copy(final Data source, final Data target, final boolean replace)
-      throws IOException, QueryException {
-    // insert documents
-    target.insert(target.nodes(), -1, new DataClip(source));
-    // move file resources
-    for(final ResourceType type : Resources.BINARIES) {
-      final IOFile srcDir = source.meta.dir(type), trgDir = target.meta.dir(type);
-      if(srcDir != null && srcDir.exists()) {
-        trgDir.md();
-        for(final String path : srcDir.descendants()) {
-          final IOFile srcFile = new IOFile(srcDir, path), trgFile = new IOFile(trgDir, path);
-          // existing targets may be directories, which cannot be replaced by a move
-          if(trgFile.exists()) {
-            if(!replace) throw DB_CONFLICT5_X.get(info, path);
-            trgFile.delete();
-          }
-          srcFile.moveTo(trgFile, false);
-        }
-      }
-    }
   }
 
   /**

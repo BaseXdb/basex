@@ -51,4 +51,9 @@ public final class DBAlter extends NameUpdate {
     super.databases(db);
     db.add(newname);
   }
+
+  @Override
+  public StringList targets() {
+    return new StringList(newname);
+  }
 }

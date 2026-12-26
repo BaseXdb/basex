@@ -100,6 +100,9 @@ public final class RESTGetTest extends RESTTest {
   @Test public void errors() throws Exception {
     get(500, "", "query", "(");
     get(400, "", "query", "()", "method", "xxx");
+    // response has already been committed: connection is aborted
+    assertThrows(IOException.class, () -> get(200, "", "query",
+        "for $i in 1 to 100000 return if($i = 100000) then error() else $i"));
   }
 
   /**

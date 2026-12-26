@@ -16,7 +16,7 @@ import org.basex.util.*;
  * @author BaseX Team, BSD License
  * @author Lukas Kircher
  */
-public final class BackupCreate extends NameUpdate {
+public final class BackupCreate extends BackupUpdate {
   /** Comment string. */
   private final String comment;
   /** Compress flag. */
@@ -44,11 +44,6 @@ public final class BackupCreate extends NameUpdate {
     } catch(final IOException ex) {
       throw UPDBERROR_X.get(info, ex);
     }
-  }
-
-  @Override
-  public void merge(final Update update) throws QueryException {
-    throw DB_CONFLICT2_X_X.get(info, name, operation());
   }
 
   @Override

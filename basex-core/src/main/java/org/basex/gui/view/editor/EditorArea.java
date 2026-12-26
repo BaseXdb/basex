@@ -303,7 +303,7 @@ public final class EditorArea extends TextPanel {
     final ArrayList<Target> targets = new ArrayList<>();
     for(final Declaration decl : declarations()) targets.add(new Target(null, decl));
     for(final String path : view.project.modules()) {
-      if(path.equals(file.path())) continue;
+      if(IO.equals(path, file.path())) continue;
       final IOFile io = new IOFile(path);
       for(final Declaration decl : ModuleCache.declarations(io)) targets.add(new Target(io, decl));
     }

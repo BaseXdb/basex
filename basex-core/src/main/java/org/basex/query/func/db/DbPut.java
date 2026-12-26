@@ -1,5 +1,7 @@
 package org.basex.query.func.db;
 
+import org.basex.core.*;
+import org.basex.core.MainOptions.MainParser;
 import org.basex.data.*;
 import org.basex.index.resource.*;
 import org.basex.query.*;
@@ -28,12 +30,18 @@ public final class DbPut extends DbNew {
 
     if(input instanceof Bin) {
       // store binary resource
-      putFile(data, path, ResourceType.BINARY, new DBPutBinary(data, input, path, info), options,
-          qc);
+      putFile(data, path, ResourceType.BINARY, input, options, qc);
     } else {
       // directories and archives replace all documents at and below the path
       final NewInput ni = toNewInput(input, path, qc);
-      final boolean tree = ni.io != null && (ni.io.isDir() || ni.io.isArchive());
+      final boolean tree = ni.tree();
+      if(!tree && ni.io != null && new DBOptions(options, qc, info).mainOptions().
+          get(MainOptions.PARSER) == MainParser.RAW) {
+        // raw parser: store file as binary resource
+        final String target = (ni.path.isEmpty() ? "" : ni.path + '/') + ni.io.name();
+        putFile(data, target, ResourceType.BINARY, ni.io, options, qc);
+        return Empty.VALUE;
+      }
       final IntList docs = tree ? data.resources.docs(path) : data.resources.docsAt(path);
       if(put(docs, tree ? 0 : data.resources.files(path), options)) {
         // store XML documents: replace existing document or add new ones

@@ -67,6 +67,14 @@ public abstract class NameUpdate extends Update implements Comparable<NameUpdate
   }
 
   /**
+   * Returns the names of databases that are created or replaced.
+   * @return names
+   */
+  public StringList targets() {
+    return new StringList(0);
+  }
+
+  /**
    * Returns the name of the database.
    * @return name
    */
@@ -82,6 +90,18 @@ public abstract class NameUpdate extends Update implements Comparable<NameUpdate
   @Override
   public final int compareTo(final NameUpdate o) {
     return type.compareTo(o.type);
+  }
+
+  /**
+   * Checks if a database to be updated is pinned by another process.
+   * @throws QueryException query exception
+   */
+  public final void checkPinned() throws QueryException {
+    final StringList dbs = new StringList();
+    databases(dbs);
+    for(final String db : dbs) {
+      if(qc.resources.pinned(db, qc)) throw DB_LOCK1_X.get(info, db);
+    }
   }
 
   /**

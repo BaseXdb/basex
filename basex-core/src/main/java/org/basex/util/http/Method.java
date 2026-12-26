@@ -13,6 +13,8 @@ public enum Method {
   POST(true),
   /** PUT method. */
   PUT(true),
+  /** PATCH method. */
+  PATCH(true),
   /** DELETE method. */
   DELETE,
   /** HEAD method. */

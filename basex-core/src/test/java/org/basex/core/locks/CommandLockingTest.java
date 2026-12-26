@@ -319,6 +319,21 @@ public final class CommandLockingTest extends SandboxTest {
     }
   }
 
+  /** Tests that the copied nodes are the focus of an update clause. */
+  @Test public void updateFocus() {
+    execute(new CreateDB(NAME));
+    try {
+      final String path = _DB_GET.args(NAME2) + "/*";
+      ckDBs(new XQuery(path + " update { insert node <y/> into . }"), false, NAME2_LIST);
+      ckDBs(new XQuery("* update { insert node <y/> into . }"), false, NAME_LIST);
+      // the modify clause of a copy expression has the outer focus
+      ckDBs(new XQuery("copy $c := " + path + " modify insert node . into $c return $c"), false,
+          new LockList().add(NAME).add(NAME2));
+    } finally {
+      execute(new DropDB(NAME));
+    }
+  }
+
   /** Tests user-defined functions. */
   @Test public void userDefined() {
     ckDBs(new XQuery("declare function local:a($a) { " +

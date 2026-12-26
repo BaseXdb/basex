@@ -63,8 +63,8 @@ final class SimplePos extends Arr implements CmpPos {
     // pos: 2.0 → pos: 2
     final QueryFunction<Expr, Expr> simplify = expr -> {
       if(expr instanceof final ANum num && !(num instanceof Itr)) {
-        final long p = num.itr();
-        if(p == num.dbl()) return Itr.get(p);
+        final Itr itr = Itr.get(num.itr());
+        if(itr.atomicEqual(num)) return itr;
       }
       return expr;
     };
@@ -100,13 +100,8 @@ final class SimplePos extends Arr implements CmpPos {
     final Item min = exprs[0].atomItem(qc, info);
     if(min == Empty.VALUE) return false;
 
-    final long p = qc.focus.pos;
-    if(exact()) return p == toDouble(min);
-
-    final Item max = exprs[1].atomItem(qc, info);
-    if(max == Empty.VALUE) return false;
-
-    return p >= toDouble(min) && p <= toDouble(max);
+    final Item max = exact() ? min : exprs[1].atomItem(qc, info);
+    return max != Empty.VALUE && Pos.matches(min, max, qc, info);
   }
 
   @Override
@@ -117,10 +112,13 @@ final class SimplePos extends Arr implements CmpPos {
     final Item max = exact() ? min : exprs[1].atomItem(qc, info);
     if(max == Empty.VALUE) return Empty.VALUE;
 
+    // round before converting to double: decimals may be close to an integer
+    final double mn = ANum.decimal(min, info).ceiling().dbl();
+    if(Double.isNaN(mn)) return Empty.VALUE;
     // positions start at 1
-    final long mn = Math.max(1, (long) Math.ceil(toDouble(min)));
-    final long mx = (long) Math.floor(toDouble(max));
-    return RangeSeq.get(mn, mx - mn + 1, true);
+    final long start = Math.max(1, (long) mn);
+    final long end = (long) ANum.decimal(max, info).floor().dbl();
+    return RangeSeq.get(start, end - start + 1, true);
   }
 
   @Override

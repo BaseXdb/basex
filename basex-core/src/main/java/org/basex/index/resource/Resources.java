@@ -6,6 +6,7 @@ import org.basex.data.*;
 import org.basex.io.*;
 import org.basex.io.in.DataInput;
 import org.basex.io.out.DataOutput;
+import org.basex.util.*;
 import org.basex.util.hash.*;
 import org.basex.util.list.*;
 
@@ -141,6 +142,18 @@ public final class Resources {
   public IOFile file(final String path, final ResourceType type) {
     final IOFile file = data.meta.file(path, type);
     return file != null && file.exists() && !file.isDir() ? file : null;
+  }
+
+  /**
+   * Returns the target for renaming a file resource or a directory.
+   * @param source source file or directory
+   * @param path target path
+   * @param type resource type
+   * @return target file or directory, or {@code null} if the path is no valid file path
+   */
+  public IOFile target(final IOFile source, final String path, final ResourceType type) {
+    return source.isDir() ? new IOFile(data.meta.dir(type), path) :
+      path.isEmpty() || Strings.endsWith(path, '/') ? null : data.meta.file(path, type);
   }
 
   /**

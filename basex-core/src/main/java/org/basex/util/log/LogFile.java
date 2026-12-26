@@ -16,7 +16,7 @@ public final class LogFile {
   /** File reference. */
   private final IOFile file;
   /** Output stream (can be {@code null}). */
-  private volatile OutputStream out;
+  volatile OutputStream out;
 
   /**
    * Creates a new writable log file for the specified date.

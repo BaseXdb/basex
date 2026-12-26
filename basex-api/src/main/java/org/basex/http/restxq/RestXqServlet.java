@@ -75,8 +75,8 @@ public class RestXqServlet extends BaseXServlet {
         conn.log(SC_OK, "");
       }
     } catch(final QueryException ex) {
-      // run optional error function
-      func = modules.restxq(conn, ex.qname());
+      // run optional error function, unless the response is already being sent
+      func = conn.response.isCommitted() ? null : modules.restxq(conn, ex.qname());
       if(func == null) throw ex;
 
       new RestXqResponse(conn).create(func, ex, body);

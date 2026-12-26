@@ -14,7 +14,7 @@ import org.basex.util.*;
  * @author BaseX Team, BSD License
  * @author Christian Gruen
  */
-public final class BackupDrop extends NameUpdate {
+public final class BackupDrop extends BackupUpdate {
   /**
    * Constructor.
    * @param name name of backup file to be dropped
@@ -29,11 +29,6 @@ public final class BackupDrop extends NameUpdate {
   public void apply() throws QueryException {
     if(!DropBackup.drop(name, qc.context.soptions))
       throw UPDROPBACK_X_X.get(info, name, operation());
-  }
-
-  @Override
-  public void merge(final Update update) throws QueryException {
-    throw DB_CONFLICT2_X_X.get(info, name, operation());
   }
 
   @Override

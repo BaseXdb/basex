@@ -12,7 +12,6 @@ import org.basex.query.func.*;
 import org.basex.query.value.*;
 import org.basex.query.value.item.*;
 import org.basex.query.value.seq.*;
-import org.basex.util.*;
 import org.basex.util.list.*;
 
 /**
@@ -28,8 +27,7 @@ public class FileList extends FileFn {
     final boolean recursive = toBooleanOrFalse(arg(1), qc);
     final String glob = toStringOrNull(arg(2), qc);
 
-    final Pattern pattern = glob == null ? null :
-      Pattern.compile(IOFile.regex(glob, false), Prop.CASE ? 0 : Pattern.CASE_INSENSITIVE);
+    final Pattern pattern = glob == null ? null : Pattern.compile(IOFile.regex(glob, false));
     final TokenList tl = new TokenList();
     list(dir, null, new HofArgs(1), pattern, dir.getNameCount(),
         null, new HofArgs(1), tl, recursive ? Integer.MAX_VALUE : 0, true, qc);

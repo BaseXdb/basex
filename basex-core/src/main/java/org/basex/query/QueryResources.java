@@ -182,18 +182,15 @@ public final class QueryResources {
   public synchronized Data database(final String name, final QueryContext qc,
       final boolean updating, final InputInfo info) throws QueryException {
 
-    final boolean mainmem = qc.options().get(MainOptions.MAINMEM);
     final Perm perm = updating ? Perm.WRITE : Perm.READ;
     qc.checkPerm(perm, name, name, info);
 
     // check if a database with the same name has already been opened
-    for(final Data data : datas) {
-      // default mode: skip main-memory database instances (which may result from fn:doc calls)
-      if(data.inMemory() && !mainmem) continue;
-      if(IO.equals(data.meta.name, name)) {
-        checkTrusted(data, name, qc, info);
-        return data;
-      }
+    final int d = index(name, 0, qc);
+    if(d != -1) {
+      final Data data = datas.get(d);
+      checkTrusted(data, name, qc, info);
+      return data;
     }
 
     // open and register database
@@ -445,18 +442,42 @@ public final class QueryResources {
    * @param qc query context
    */
   public void remove(final String name, final QueryContext qc) {
+    final int d = index(name, globalData ? 1 : 0, qc);
+    if(d != -1) {
+      final Data data = datas.remove(d);
+      Close.close(data, context);
+      originals.remove(data);
+    }
+  }
+
+  /**
+   * Checks if a database will still be pinned after it has been removed from this query.
+   * @param name name of database
+   * @param qc query context
+   * @return result of check
+   */
+  public boolean pinned(final String name, final QueryContext qc) {
+    // databases opened by this query are locked by the current process
+    return index(name, globalData ? 1 : 0, qc) == -1 ? context.pinned(name) :
+      context.datas.pins(name) > 1;
+  }
+
+  /**
+   * Returns the position of an opened database.
+   * @param name name of database
+   * @param start position of the first database to be checked
+   * @param qc query context
+   * @return position, or {@code -1}
+   */
+  private int index(final String name, final int start, final QueryContext qc) {
     final boolean mainmem = qc.options().get(MainOptions.MAINMEM);
     final int ds = datas.size();
-    for(int d = globalData ? 1 : 0; d < ds; d++) {
+    for(int d = start; d < ds; d++) {
       final Data data = datas.get(d);
       // default mode: skip main-memory database instances (which may result from fn:doc calls)
-      if(data.meta.name.equals(name) && !(data.inMemory() && !mainmem)) {
-        Close.close(data, context);
-        datas.remove(d);
-        originals.remove(data);
-        break;
-      }
+      if(IO.equals(data.meta.name, name) && !(data.inMemory() && !mainmem)) return d;
     }
+    return -1;
   }
 
   // TEST APIS ====================================================================================
@@ -634,11 +655,16 @@ public final class QueryResources {
     for(final Data data : datas) {
       final boolean mainmem = data.inMemory();
       if(withdb || mainmem) {
-        // compare input path (skipped for existing databases, which take precedence)
         final String original = data.meta.original;
+        // documents: skip directories opened by fn:collection
+        if(collOpts == null && data.meta.docOpts != null && Strings.endsWith(original, '/') &&
+            original(data) instanceof final IOFile dir && dir.isDir()) continue;
+        // compare input path (skipped for existing databases, which take precedence);
+        // collections: the trailing slash of a directory is optional
         if(!original.isEmpty() && !(withdb && qi.dbExists(context.soptions)) &&
-            qi.io(info) instanceof final IO io && original(data).eq(io) &&
-            key.equals(data.meta.docOpts)) {
+            qi.io(info) instanceof final IO io && key.equals(data.meta.docOpts) &&
+            (original(data).eq(io) || collOpts != null && io instanceof IOFile &&
+            IO.equals(original, io.path() + '/'))) {
           checkTrusted(io, qi.original, qc, info);
           // reset database path: indicates that database includes all files of the original path
           qi.dbPath = "";

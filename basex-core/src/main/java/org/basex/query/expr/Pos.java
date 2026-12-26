@@ -50,6 +50,12 @@ public final class Pos extends Single {
     Expr pos = positions.optimizePos(op, cc);
     if(pos instanceof Bln) return pos;
 
+    // untyped positions: same conversion as in general comparisons
+    final SeqType pst = pos.seqType();
+    if(pst.type.mayBeUntyped()) {
+      pos = new Cast(info, pos, Types.DECIMAL_OR_DOUBLE.seqType(pst.atomOcc())).optimize(cc);
+    }
+
     if(op == CmpOp.EQ) {
       // normalize positions (sort, remove duplicates and illegal positions)
       if(cc.values(true, pos)) pos = ddo((Value) pos, cc.qc);
@@ -215,20 +221,39 @@ public final class Pos extends Single {
   protected boolean ebv(final QueryContext qc) throws QueryException {
     ctxValue(qc);
 
-    final long p = qc.focus.pos;
     // compare range bounds without creating the range: position() > last() - 1000000000000
     if(expr instanceof final Range range) {
       final long[] bounds = range.bounds(qc);
+      final long p = qc.focus.pos;
       return bounds != null && p >= bounds[0] && p <= bounds[1];
     }
 
     final Value value = expr.value(qc);
     if(value == Empty.VALUE) return false;
 
-    final long vs = value.size();
-    final double min = toDouble(value.itemAt(0));
-    final double max = vs == 1 ? min : toDouble(value.itemAt(vs - 1));
-    return p >= min && p <= max;
+    return matches(value.itemAt(0), value.itemAt(value.size() - 1), qc, info);
+  }
+
+  /**
+   * Checks if the context position is in the specified range.
+   * @param min minimum position
+   * @param max maximum position (inclusive)
+   * @param qc query context
+   * @param info input info (can be {@code null})
+   * @return result of check
+   * @throws QueryException query exception
+   */
+  static boolean matches(final Item min, final Item max, final QueryContext qc,
+      final InputInfo info) throws QueryException {
+    final long p = qc.focus.pos;
+    // fast path: integer bounds
+    if(min instanceof final Itr mn && max instanceof final Itr mx) {
+      return p >= mn.itr() && p <= mx.itr();
+    }
+    final Itr pos = Itr.get(p);
+    final int diff = pos.compare(min, null, false, qc, info);
+    return min == max ? CmpOp.EQ.eval(diff) : CmpOp.GE.eval(diff) &&
+      CmpOp.LE.eval(pos.compare(max, null, false, qc, info));
   }
 
   @Override

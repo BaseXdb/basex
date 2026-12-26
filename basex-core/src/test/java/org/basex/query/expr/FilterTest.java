@@ -332,6 +332,51 @@ public final class FilterTest extends SandboxTest {
         exists(HoistedFilter.class));
   }
 
+  /** Positions close to an integer. */
+  @Test public void fractionalPositions() {
+    final String one = "1.0000000000000000001", item = wrap(one), dec = "xs:decimal(" + item + ")";
+    final String items = "('a', 'b')", nodes = "<x><a/><b/></x>/*";
+
+    // static positions
+    query(items + "[" + one + "]", "");
+    query(items + "[if(. = 'z') then 2 else " + one + "]", "");
+    query(items + "[if(. = 'z') then 2 else 1.0]", "a");
+    query(items + "[position() >= " + one + "]", "b");
+    query(items + "[position() < " + one + "]", "a");
+    query(items + "[position() >= 1.0]", "a\nb");
+    query(items + "[position() < 1.0]", "");
+    // dynamic positions
+    for(final String pos : new String[] { item, dec }) {
+      query("let $p := " + pos + " return " + items + "[position() = $p]", "");
+      query("let $p := " + pos + " return " + items + "[position() >= $p]", "b");
+      query("let $p := " + pos + " return " + items + "[position() <= $p]", "a");
+      query("let $p := " + pos + " return " + items + "[position() < $p]", "a");
+      query("let $p := " + pos + " return " + items + "[position() > $p]", "b");
+      query("let $p := " + pos + " return " + items + "[position() = ($p, 2)]", "b");
+      query("let $p := " + pos + " return " + nodes + "[position() = $p]", "");
+      query("let $p := " + pos + " return " + nodes + "[position() >= $p]", "<b/>");
+      query("let $p := " + pos + " return " + nodes + "[position() <= $p]", "<a/>");
+    }
+    query("let $p := " + dec + " return " + items + "[. != 'z'][last() - 2 + $p]", "");
+    query("let $p := " + dec + " return " + nodes + "[last() - 2 + $p]", "");
+    // untyped positions: direct access, numeric order, no duplicates
+    check("let $p := " + wrap("2e0") + " return " + items + "[position() = $p]", "b",
+        exists(ITEMS_AT));
+    query("let $p := (" + wrap(10) + ", " + wrap(9) + ") return (1 to 20)[position() = $p]",
+        "9\n10");
+    query("let $p := (" + wrap("2") + ", " + wrap("2.0") + ") return " + items +
+        "[position() = $p]", "b");
+    // choice types with untyped items
+    final String func = "declare %basex:inline(0) function local:f(" +
+        "$p as (xs:untypedAtomic|xs:integer)*) { " + items + "[position() = $p] }; local:f(";
+    query(func + "xs:untypedAtomic('" + one + "'))", "");
+    query(func + "(xs:untypedAtomic('2'), 2, 1))", "a\nb");
+    query(func.replace(")*)", "))").replace("= $p", "< $p") + "xs:untypedAtomic('" + one + "'))",
+        "a");
+    // NaN
+    query("let $p := xs:double(" + wrap("NaN") + ") return " + nodes + "[position() >= $p]", "");
+  }
+
   /** Positional access, rewritings. */
   @Test public void posAccess() {
     query("(<a/>, <b/>)[position() > 1]", "<b/>");

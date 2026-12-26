@@ -86,6 +86,14 @@ public final class DirParser extends Parser {
   }
 
   /**
+   * Checks if files may be stored as binary resources.
+   * @return result of check
+   */
+  public boolean raw() {
+    return binaryParser || addBinary && filter != null;
+  }
+
+  /**
    * Assigns a filter for the resources to be parsed.
    * @param subdirs include resources in subdirectories
    * @param uris filter for resource URIs (can be {@code null})
@@ -137,8 +145,7 @@ public final class DirParser extends Parser {
    * @return result of check
    */
   private boolean include(final String name) {
-    return filter == null ||
-        filter.matcher(Prop.CASE ? name : name.toLowerCase(Locale.ENGLISH)).matches();
+    return filter == null || filter.matcher(name).matches();
   }
 
   /**

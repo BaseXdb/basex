@@ -77,11 +77,11 @@ public final class Restore extends ABackup {
   public static void restore(final String db, final String backup, final StaticOptions sopts,
       final Restore cmd) throws IOException {
 
-    // drop existing files
-    if(!DropDB.drop(db, sopts) && !db.isEmpty()) throw new BaseXException(DB_NOT_DROPPED_X, db);
-    // unzip backup
     final IOFile dbpath = sopts.dbPath(), file = new IOFile(dbpath, backup + IO.ZIPSUFFIX);
     try(ZipFile zip = new ZipFile(file.file())) {
+      // drop existing files if the backup can be opened
+      if(!DropDB.drop(db, sopts) && !db.isEmpty()) throw new BaseXException(DB_NOT_DROPPED_X, db);
+      // unzip backup
       if(cmd != null) cmd.total = zip.size();
       final Enumeration<? extends ZipEntry> enm = zip.entries();
       while(enm.hasMoreElements()) {

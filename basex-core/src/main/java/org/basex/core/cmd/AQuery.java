@@ -148,6 +148,14 @@ public abstract class AQuery extends Command {
     maxResults = max;
   }
 
+  @Override
+  public final Command copy(final Context ctx) {
+    // the limit for the number of results is not adopted
+    final AQuery copy = new XQuery(query);
+    copy.bindings.putAll(bindings);
+    return copy.baseURI(uri);
+  }
+
   /**
    * Returns the serialization parameters.
    * @param ctx context

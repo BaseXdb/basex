@@ -8,6 +8,7 @@ import java.util.*;
 import org.basex.core.*;
 import org.basex.core.cmd.Optimize;
 import org.basex.data.*;
+import org.basex.io.*;
 import org.basex.query.*;
 import org.basex.query.up.primitives.*;
 import org.basex.query.up.primitives.db.*;
@@ -26,14 +27,14 @@ import org.basex.util.list.*;
 abstract class ContextModifier {
   /** Update primitives, aggregated separately for each database. */
   private final Map<Data, DataUpdates> dbUpdates = new HashMap<>();
-  /** Update primitives, aggregated separately for each database name. */
-  private final Map<String, NameUpdates> nameUpdates = new HashMap<>();
+  /** Update primitives that reference databases by their names. */
+  private final NameUpdates nameUpdates = new NameUpdates();
   /** Update primitives, aggregated separately for each username. */
   private final Map<String, UserUpdates> userUpdates = new HashMap<>();
   /** Temporary data of the outermost modifier with fragments to insert (can be {@code null}). */
   private MemData memData;
   /** File paths targeted by fn:put, with the input info of the first call. */
-  private final Map<String, InputInfo> putPaths = new HashMap<>();
+  private final Map<String, InputInfo> putPaths = new TreeMap<>(IO.COMPARATOR);
   /** Cached outputs (can be {@code null}). */
   private ValueBuilder output;
   /** Outer context modifier of a nested modifier (can be {@code null}). */
@@ -70,7 +71,7 @@ abstract class ContextModifier {
       addPutPath(entry.getKey(), entry.getValue());
     }
     merge(dbUpdates, nested.dbUpdates, DataUpdates::add);
-    merge(nameUpdates, nested.nameUpdates, NameUpdates::add);
+    nameUpdates.add(nested.nameUpdates);
     merge(userUpdates, nested.userUpdates, UserUpdates::add);
     if(nested.output != null) {
       if(output == null) output = nested.output;
@@ -141,6 +142,27 @@ abstract class ContextModifier {
   }
 
   /**
+   * Checks if paths targeted by fn:put are directories, or located below other files.
+   * @throws QueryException query exception
+   */
+  private void checkPutPaths() throws QueryException {
+    // directories that have already been checked
+    final HashSet<IOFile> dirs = new HashSet<>();
+    for(final Map.Entry<String, InputInfo> entry : putPaths.entrySet()) {
+      final IOFile file = new IOFile(entry.getKey());
+      boolean ok = !file.isDir();
+      IOFile dir = file.parent();
+      while(ok && dir != null && dirs.add(dir) && !dir.isDir()) {
+        // directory paths end with a slash
+        final String path = dir.path();
+        ok = !dir.exists() && !putPaths.containsKey(path.substring(0, path.length() - 1));
+        dir = dir.parent();
+      }
+      if(!ok) throw UPPUTERR_X.get(entry.getValue(), file);
+    }
+  }
+
+  /**
    * Returns the temporary data instance of the outermost context modifier.
    * @param qc query context
    * @return data instance
@@ -166,8 +188,7 @@ abstract class ContextModifier {
         final MemData md = memData(qc);
         dbUpdates.computeIfAbsent(dataUp.data(), d -> new DataUpdates(d, qc)).add(dataUp, md);
       }
-      case final NameUpdate nameUp ->
-        nameUpdates.computeIfAbsent(nameUp.name(), n -> new NameUpdates()).add(nameUp);
+      case final NameUpdate nameUp -> nameUpdates.add(nameUp);
       case final UserUpdate userUp ->
         userUpdates.computeIfAbsent(userUp.name(), n -> new UserUpdates()).add(userUp);
       case null, default -> throw Util.notExpected("Unknown update type: " + update);
@@ -183,9 +204,7 @@ abstract class ContextModifier {
     for(final Data data : dbUpdates.keySet()) {
       if(!data.inMemory()) db.add(data.meta.name);
     }
-    for(final NameUpdates up : nameUpdates.values()) {
-      up.databases(db);
-    }
+    nameUpdates.databases(db);
   }
 
   /**
@@ -199,11 +218,12 @@ abstract class ContextModifier {
       throws QueryException {
 
     check();
+    checkPutPaths();
     for(final DataUpdates up : dbUpdates.values()) {
       up.prepare(memData(qc), qc);
       datas.add(up.data());
     }
-    for(final NameUpdates up : nameUpdates.values()) up.prepare();
+    nameUpdates.prepare();
   }
 
   /**
@@ -231,7 +251,7 @@ abstract class ContextModifier {
     if(!userUpdates.isEmpty()) ctx.users.write();
 
     // apply initial updates based on database names
-    for(final NameUpdates up : nameUpdates.values()) up.apply(true);
+    nameUpdates.apply(true);
 
     // try to acquire write locks and keep track of the number of acquired locks in order to
     // release them in case of error. write locks prevent other JVMs from accessing currently
@@ -243,7 +263,7 @@ abstract class ContextModifier {
         data.startUpdate(qc.options());
         datas.add(data);
       }
-      // apply node and database updates; the first optimization error is raised at the end
+      // apply node and database updates; the first I/O error is raised at the end
       for(final DataUpdates up : dbUpdates.values()) {
         up.apply(qc);
         try {
@@ -258,12 +278,17 @@ abstract class ContextModifier {
     } finally {
       // remove locks: in case of a crash, remove only already acquired write locks
       for(final Data data : datas) {
-        data.finishUpdate(qc.options());
+        try {
+          data.finishUpdate(qc.options());
+        } catch(final IOException ex) {
+          if(exc == null) exc = ex;
+          else Util.debug(ex);
+        }
       }
     }
 
     // apply remaining updates based on database names
-    for(final NameUpdates up : nameUpdates.values()) up.apply(false);
+    nameUpdates.apply(false);
     if(exc != null) throw UPDBERROR_X.get(null, exc);
   }
 
@@ -280,9 +305,8 @@ abstract class ContextModifier {
    * @return number of updates
    */
   final synchronized int size() {
-    int size = 0;
+    int size = nameUpdates.size();
     for(final DataUpdates up : dbUpdates.values()) size += up.size();
-    for(final NameUpdates up : nameUpdates.values()) size += up.size();
     for(final UserUpdates up : userUpdates.values()) size += up.size();
     return size;
   }

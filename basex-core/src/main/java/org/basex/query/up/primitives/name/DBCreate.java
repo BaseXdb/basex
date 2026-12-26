@@ -13,6 +13,7 @@ import org.basex.query.*;
 import org.basex.query.func.*;
 import org.basex.query.up.primitives.*;
 import org.basex.util.*;
+import org.basex.util.list.*;
 import org.basex.util.options.*;
 
 /**
@@ -26,8 +27,6 @@ public final class DBCreate extends NameUpdate {
   private final DBNew newDocs;
   /** Main options. */
   private final MainOptions options;
-  /** Data clip with input (can be {@code null}). */
-  private DataClip clip;
 
   /**
    * Constructor.
@@ -49,12 +48,13 @@ public final class DBCreate extends NameUpdate {
 
   @Override
   public void prepare() throws QueryException {
-    clip = newDocs.prepare(name, null);
+    newDocs.prepare(name, null);
   }
 
   @Override
   public void apply() throws QueryException {
     final Context ctx = qc.context;
+    final DataClip clip = newDocs.clip;
     Data data = null;
     try {
       // close existing database instance; raise error if it is still pinned or locked
@@ -85,7 +85,7 @@ public final class DBCreate extends NameUpdate {
         if(clip != null) {
           data.startUpdate(options);
           try {
-            newDocs.addTo(data, false);
+            data.insert(data.nodes(), -1, clip);
             // release temporary data before index structures are built
             clip.finish();
             Optimize.optimize(data, null);
@@ -101,6 +101,11 @@ public final class DBCreate extends NameUpdate {
       if(data != null) Close.close(data, ctx);
       if(clip != null) clip.finish();
     }
+  }
+
+  @Override
+  public StringList targets() {
+    return new StringList(name);
   }
 
   @Override

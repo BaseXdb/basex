@@ -66,6 +66,25 @@ public final class LogTest extends SandboxTest {
   }
 
   /**
+   * The log file is reopened after a failed write.
+   * @throws IOException I/O exception
+   */
+  @Test public void reopen() throws IOException {
+    final Log log = log("", "reopen");
+    write(log, LogType.INFO, "first", "A");
+    // invalidate the stream: the next entry is lost
+    log.file.out.close();
+    write(log, LogType.INFO, "lost", "A");
+    write(log, LogType.INFO, "second", "A");
+    log.close();
+
+    final String[] lines = lines(log);
+    assertEquals(2, lines.length);
+    assertTrue(lines[0].contains("\tfirst\t"));
+    assertTrue(lines[1].contains("\tsecond\t"));
+  }
+
+  /**
    * Creates a logger that writes to the log directory.
    * @param exclude pattern of excluded entries
    * @param name name of the database directory

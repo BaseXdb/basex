@@ -231,13 +231,13 @@ abstract class DbNew extends DbAccessFn {
    * @param data data reference
    * @param path target path
    * @param type resource type
-   * @param up update that stores the resource
+   * @param source source to be stored (value, or {@link IO} reference to a binary)
    * @param options options
    * @param qc query context
    * @throws QueryException query exception
    */
   final void putFile(final Data data, final String path, final ResourceType type,
-      final Update up, final DbOptions options, final QueryContext qc) throws QueryException {
+      final Object source, final DbOptions options, final QueryContext qc) throws QueryException {
     if(data.inMemory()) throw DB_MAINMEM_X.get(info, data.meta.name);
     if(path.isEmpty() || Strings.endsWith(path, '/')) throw DB_PATH_X.get(info, path);
     final IntList docs = data.resources.docsAt(path);
@@ -246,7 +246,7 @@ abstract class DbNew extends DbAccessFn {
     final Updates updates = qc.updates();
     final int ds = docs.size();
     for(int d = 0; d < ds; d++) updates.add(new DeleteNode(docs.get(d), data, info), qc);
-    updates.add(up, qc);
+    updates.add(new DBPut(data, type, source, path, info), qc);
     deleteFiles(data, path, type, qc);
   }
 }

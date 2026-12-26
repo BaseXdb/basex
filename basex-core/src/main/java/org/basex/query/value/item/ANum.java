@@ -239,8 +239,8 @@ public abstract class ANum extends Item {
   public final Expr simplifyFor(final Simplify mode, final CompileContext cc)
       throws QueryException {
     Expr expr = this;
-    final double d = dbl();
-    if(mode == Simplify.PREDICATE && (d != itr() || d < 1) || mode == Simplify.EBV && d == 0) {
+    if(mode == Simplify.PREDICATE && Pos.position(this) == 0 ||
+        mode == Simplify.EBV && !bool(null)) {
       // predicate: E[0] → E[false()]
       // EBV: if(0) → if(false())
       expr = Bln.FALSE;
@@ -253,14 +253,12 @@ public abstract class ANum extends Item {
     final double d = dbl();
     // exact position, or 0 if the number is fractional or out of range
     final long l = Pos.position(this);
-    // position() = 1.5 → false(), position() != 0 → true(), position() >= 1 → true()
+    // position() = 1.5 → false(), position() != 0 → true(), position() >= 0 → true()
     final Bln result = switch(op) {
       case EQ -> l <= 0 ? Bln.FALSE : null;
       case NE -> l <= 0 ? Bln.TRUE : null;
-      case LE -> d < 1 ? Bln.FALSE : null;
-      case GT -> d < 1 ? Bln.TRUE : null;
-      case LT -> d < Math.nextUp(1d) ? Bln.FALSE : null;
-      case GE -> d < Math.nextUp(1d) ? Bln.TRUE : null;
+      case LE, LT -> d < 1 ? Bln.FALSE : null;
+      case GE, GT -> d < 1 ? Bln.TRUE : null;
     };
     if(result != null) return result;
     // convert numbers without fractional part

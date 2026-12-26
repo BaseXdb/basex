@@ -35,8 +35,6 @@ public final class WebModules {
 
   /** RESTXQ path. */
   private final IOFile path;
-  /** Idle time in milliseconds after which modules are checked for changes. */
-  private final long idle;
 
   /** Module cache. */
   private HashMap<String, WebModule> modules = new HashMap<>();
@@ -52,11 +50,7 @@ public final class WebModules {
    * @param ctx database context
    */
   private WebModules(final Context ctx) {
-    final StaticOptions sopts = ctx.soptions;
-    path = sopts.restxqPath();
-    // speed up permission checks: keep cache for a minimum of time even if caching is disabled
-    final int sec = sopts.get(StaticOptions.PARSERESTXQ);
-    idle = sec < 0 ? Long.MAX_VALUE : sec == 0 ? 10 : sec * 1000L;
+    path = ctx.soptions.restxqPath();
   }
 
   /**
@@ -454,6 +448,9 @@ public final class WebModules {
    */
   private synchronized HashMap<String, WebModule> cache(final Context ctx, final boolean request)
       throws IOException {
+    // speed up permission checks: keep cache for a minimum of time even if caching is disabled
+    final int sec = ctx.soptions.get(StaticOptions.PARSERESTXQ);
+    final long idle = sec < 0 ? Long.MAX_VALUE : sec == 0 ? 10 : sec * 1000L;
     if(System.currentTimeMillis() - access >= idle) parsed = false;
 
     final HashMap<String, WebModule> cache;

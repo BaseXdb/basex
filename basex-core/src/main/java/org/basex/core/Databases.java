@@ -84,7 +84,7 @@ public final class Databases {
       final boolean all) {
     final Pattern pt = pattern == null ? null : regex(pattern);
     final StringList list = new StringList();
-    final HashSet<String> map = new HashSet<>();
+    final TreeSet<String> map = new TreeSet<>(IO.COMPARATOR);
     soptions.dbPath().children((name, attrs) -> {
       String entry = null;
       if(all && name.endsWith(IO.ZIPSUFFIX)) {

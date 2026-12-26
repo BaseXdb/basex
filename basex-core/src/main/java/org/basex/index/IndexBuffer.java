@@ -372,15 +372,10 @@ public class IndexBuffer {
 
   /**
    * Flushes the log.
+   * @throws IOException I/O exception
    */
-  public final void flush() {
-    if(log != null) {
-      try {
-        log.flush();
-      } catch(final IOException ex) {
-        Util.stack(ex);
-      }
-    }
+  public final void flush() throws IOException {
+    if(log != null) log.flush();
   }
 
   /**

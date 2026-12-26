@@ -712,6 +712,35 @@ public final class IOFile extends IO {
   }
 
   /**
+   * Moves a file or directory, merges directories, and rejects existing target files.
+   * @param target target
+   * @throws IOException I/O exception
+   */
+  public void mergeTo(final IOFile target) throws IOException {
+    // paths may overlap: move via an intermediate path, move back if this fails
+    final IOFile parent = parent(), tmp = new IOFile(parent, UUID.randomUUID().toString());
+    moveTo(tmp, false);
+    final Path src = tmp.toPath(), trg = target.toPath();
+    try {
+      // merge directories: skip those that do not exist in the target
+      if(tmp.isDir() && target.isDir() ? !tmp.descendants(
+          f -> Files.exists(trg.resolve(src.relativize(f.toPath())))).isEmpty() :
+          target.exists()) throw new FileAlreadyExistsException(target.path());
+      relocate(src, trg, false, null);
+    } catch(final IOException ex) {
+      // discard new directories that may block the source path
+      final IOFile dir = target.parent();
+      if(dir.isDir()) dir.deleteEmpty(parent);
+      try {
+        relocate(src, toPath(), false, null);
+      } catch(final IOException ex2) {
+        ex.addSuppressed(ex2);
+      }
+      throw ex;
+    }
+  }
+
+  /**
    * Moves a file or directory, handling case-only renames via an intermediate path.
    * @param src source path
    * @param trg target path
@@ -981,7 +1010,7 @@ public final class IOFile extends IO {
   /**
    * Converts a file filter (glob) to a regular expression. A filter may
    * contain asterisks (*) and question marks (?); commas (,) are used to
-   * separate multiple filters.
+   * separate multiple filters. The case is ignored, depending on the operating system.
    * @param glob filter
    * @param substring accept substring in the result
    * @return regular expression
@@ -1015,7 +1044,7 @@ public final class IOFile extends IO {
       }
       if(!suffix && substring) sb.append(".*");
     }
-    return Prop.CASE ? sb.toString() : sb.toString().toLowerCase(Locale.ENGLISH);
+    return (Prop.CASE ? "" : "(?iu)") + sb;
   }
 
   // PRIVATE METHODS ==============================================================================

@@ -9,6 +9,7 @@ import java.util.*;
 import java.util.regex.*;
 
 import org.basex.io.*;
+import org.basex.util.*;
 import org.junit.jupiter.api.*;
 
 /**
@@ -107,6 +108,17 @@ public final class ProjectFilesTest {
     assertEquals(2, ProjectFiles.count(io, pattern));
     assertEquals(-1, ProjectFiles.replace(io, pattern, "b", null));
     assertArrayEquals(contents, Files.readAllBytes(file));
+  }
+
+  /** Relative paths: the case is ignored, depending on the operating system. */
+  @Test public void relative() {
+    final IOFile root = new IOFile("/Project");
+    assertEquals("a/b.xq", ReplaceJob.relative(root, new IOFile("/Project/a/b.xq")));
+    assertEquals("a/b.xq", ReplaceJob.relative(new IOFile("/Project/"),
+      new IOFile("/Project/a/b.xq")));
+    assertEquals(Prop.CASE ? null : "a/b.xq",
+      ReplaceJob.relative(root, new IOFile("/project/a/b.xq")));
+    assertNull(ReplaceJob.relative(root, new IOFile("/Project2/a.xq")));
   }
 
   /**

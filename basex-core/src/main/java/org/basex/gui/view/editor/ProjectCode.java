@@ -57,7 +57,7 @@ public final class ProjectCode {
   void rename(final EditorArea editor) {
     // the names are replaced in the saved files
     if(!saved()) return;
-    final TreeSet<String> paths = new TreeSet<>();
+    final TreeSet<String> paths = new TreeSet<>(IO.COMPARATOR);
     for(final EditorArea edit : view.editors()) {
       if(edit.opened() && edit.hasDeclarations()) paths.add(edit.file().path());
     }
@@ -135,7 +135,7 @@ public final class ProjectCode {
     final EditorArea editor = view.getEditor();
     final String current = editor.file().path();
     final byte[] text = editor.getText();
-    final TreeSet<String> paths = new TreeSet<>();
+    final TreeSet<String> paths = new TreeSet<>(IO.COMPARATOR);
     if(editor.hasDeclarations() && editor.opened()) paths.add(current);
 
     run(() -> {
@@ -173,7 +173,7 @@ public final class ProjectCode {
   private void find(final EditorArea editor, final String title, final boolean global,
       final Function<byte[], ArrayList<Usage>> usages) {
     // the contents of opened files may not have been saved yet
-    final TreeMap<String, byte[]> texts = new TreeMap<>();
+    final TreeMap<String, byte[]> texts = new TreeMap<>(IO.COMPARATOR);
     if(global) {
       for(final EditorArea edit : view.editors()) {
         if(edit.hasDeclarations()) texts.put(edit.file().path(), edit.getText());

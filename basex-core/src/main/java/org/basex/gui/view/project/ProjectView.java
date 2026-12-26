@@ -212,7 +212,7 @@ public final class ProjectView extends BaseXPanel {
    * @return result of check
    */
   public boolean contains(final IOFile file) {
-    return ReplaceJob.relative(root.file, file) != null;
+    return root.file.contains(file);
   }
 
   /**
@@ -303,7 +303,7 @@ public final class ProjectView extends BaseXPanel {
     if(file != null) {
       // keep paths below links to the root unresolved
       final IOFile fl = root.file.contains(file) ? file : file.normalize();
-      if(root.file.contains(fl)) tree.expand(root, fl.path());
+      if(root.file.contains(fl)) tree.expand(root, fl);
     }
     if(focus) tree.requestFocusInWindow();
   }
@@ -314,7 +314,7 @@ public final class ProjectView extends BaseXPanel {
    * @param file file to be refreshed
    */
   private void refreshTree(final IOFile file) {
-    final ProjectNode node = find(file.path());
+    final ProjectNode node = find(file);
     if(node != null) node.refresh();
 
     final IOFile parent = file.parent();
@@ -323,13 +323,13 @@ public final class ProjectView extends BaseXPanel {
 
   /**
    * Returns the node for the specified file.
-   * @param path path of file to be found
+   * @param file file to be found
    * @return node or {@code null}
    */
-  private ProjectNode find(final String path) {
+  private ProjectNode find(final IOFile file) {
     for(final TreeNode tn : Collections.list(root.depthFirstEnumeration())) {
       final ProjectNode node = (ProjectNode) tn;
-      if(node.file != null && node.file.path().equals(path)) return node;
+      if(node.file != null && node.file.eq(file)) return node;
     }
     return null;
   }

@@ -102,7 +102,7 @@ public final class Export extends Command {
     }
 
     // export XML documents
-    final HashSet<String> target = new HashSet<>();
+    final TreeSet<String> target = new TreeSet<>(IO.COMPARATOR);
     final int is = docs.size();
     for(int i = 0; i < is; i++) {
       final int pre = docs.get(i);
@@ -165,14 +165,13 @@ public final class Export extends Command {
    * @param file file path
    * @return unique path
    */
-  private static IOFile unique(final HashSet<String> exp, final String file) {
+  private static IOFile unique(final TreeSet<String> exp, final String file) {
     int c = 1;
     String path = file;
-    while(exp.contains(path)) {
+    while(!exp.add(path)) {
       path = file.indexOf('.') == -1 ? file + '(' + ++c + ')' :
              file.replaceAll("(.*)\\.(.*)", "$1(" + ++c + ").$2");
     }
-    exp.add(path);
     return new IOFile(path);
   }
 }

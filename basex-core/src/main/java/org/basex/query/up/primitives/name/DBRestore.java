@@ -9,6 +9,7 @@ import org.basex.query.*;
 import org.basex.query.func.*;
 import org.basex.query.up.primitives.*;
 import org.basex.util.*;
+import org.basex.util.list.*;
 
 /**
  * Update primitive for the {@link Function#_DB_RESTORE} function.
@@ -34,6 +35,14 @@ public final class DBRestore extends NameUpdate {
     this.backup = backup;
   }
 
+  /**
+   * Returns the name of the backup.
+   * @return name
+   */
+  public String backup() {
+    return backup;
+  }
+
   @Override
   public void apply() throws QueryException {
     if(!name.isEmpty()) close();
@@ -43,6 +52,11 @@ public final class DBRestore extends NameUpdate {
     } catch(final IOException ex) {
       throw UPDBERROR_X.get(info, ex);
     }
+  }
+
+  @Override
+  public StringList targets() {
+    return new StringList(name);
   }
 
   @Override

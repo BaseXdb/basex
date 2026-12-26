@@ -24,6 +24,14 @@ public final class NewInput {
   /** XDM value to be stored (for binary or value resources). */
   public Value value;
 
+  /**
+   * Checks if the input is a directory or an archive.
+   * @return result of check
+   */
+  public boolean tree() {
+    return io != null && (io.isDir() || io.isArchive());
+  }
+
   @Override
   public String toString() {
     final StringBuilder sb = new StringBuilder(Util.className(this));

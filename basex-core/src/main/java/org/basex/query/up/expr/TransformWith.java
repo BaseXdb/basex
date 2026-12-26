@@ -93,6 +93,17 @@ public final class TransformWith extends Copy {
   }
 
   @Override
+  public boolean accept(final ASTVisitor visitor) {
+    // the copied nodes are the focus of the update clause
+    visitor.enterModify();
+    visitor.enterFocus();
+    final boolean more = arg(update()).accept(visitor);
+    visitor.exitFocus();
+    visitor.exitModify();
+    return more && arg(target()).accept(visitor);
+  }
+
+  @Override
   public boolean has(final Flag... flags) {
     // Context dependency, positional access: only check first expression.
     // Example: . update { delete node a }

@@ -1,5 +1,9 @@
 package org.basex.query.up.primitives.db;
 
+import static org.basex.query.QueryError.*;
+
+import java.io.*;
+
 import org.basex.core.*;
 import org.basex.data.*;
 import org.basex.query.*;
@@ -29,8 +33,12 @@ public final class DBFlush extends DBUpdate {
   }
 
   @Override
-  public void apply() {
-    if(!autoflush) data.flush(true);
+  public void apply() throws QueryException {
+    try {
+      if(!autoflush) data.flush(true);
+    } catch(final IOException ex) {
+      throw UPDBERROR_X.get(info, ex);
+    }
   }
 
   @Override

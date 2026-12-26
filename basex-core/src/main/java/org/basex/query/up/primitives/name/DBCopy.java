@@ -62,6 +62,11 @@ public final class DBCopy extends NameUpdate {
   }
 
   @Override
+  public StringList targets() {
+    return targets;
+  }
+
+  @Override
   public String operation() {
     return "copied";
   }

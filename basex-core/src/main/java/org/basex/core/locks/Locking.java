@@ -9,6 +9,7 @@ import java.util.concurrent.locks.*;
 
 import org.basex.core.*;
 import org.basex.core.jobs.*;
+import org.basex.io.*;
 import org.basex.util.*;
 import org.basex.util.list.*;
 
@@ -52,8 +53,8 @@ public final class Locking {
 
   /** Global lock: exclusive lock for global writes, shared lock otherwise. */
   private final ReentrantReadWriteLock globalLocks = new ReentrantReadWriteLock();
-  /** Stores one lock for each lock string. */
-  private final Map<String, LocalReadWriteLock> localLocks = new HashMap<>();
+  /** Stores one lock for each lock string (compared like file names). */
+  private final Map<String, LocalReadWriteLock> localLocks = new TreeMap<>(IO.COMPARATOR);
   /** Lock for queuing local writes and global reads. */
   private final ReentrantLock globalLock = new ReentrantLock();
   /** Condition for signaling completion of local writes and global reads. */
@@ -147,15 +148,13 @@ public final class Locking {
       throw ex;
     }
 
-    // assign locks in sorted order (to ensure that write locks will be assigned first)
-    int w = 0, r = 0;
-    final int rs = reads.size(), ws = writes.size();
-    while(r < rs || w < ws) {
-      if(w < ws && (r == rs || writes.get(w).compareTo(reads.get(r)) <= 0)) {
-        pin(writes.get(w++)).writeLock().lock();
-      } else {
-        shared(pin(reads.get(r++)).readLock(), inherited);
-      }
+    // assign locks in sorted order (no string occurs in both lists)
+    final TreeSet<String> strings = new TreeSet<>(IO.COMPARATOR);
+    reads.forEach(strings::add);
+    writes.forEach(strings::add);
+    for(final String string : strings) {
+      if(writes.contains(string)) pin(string).writeLock().lock();
+      else shared(pin(string).readLock(), inherited);
     }
   }
 

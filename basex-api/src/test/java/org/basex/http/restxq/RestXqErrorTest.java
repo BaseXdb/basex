@@ -2,6 +2,8 @@ package org.basex.http.restxq;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.io.*;
+
 import org.basex.core.cmd.Close;
 import org.basex.core.cmd.CreateDB;
 import org.basex.core.cmd.DropDB;
@@ -162,6 +164,25 @@ public final class RestXqErrorTest extends RestXqTest {
     get(404, "declare %R:path('') function m:a() { error(xs:QName('R:status404')) };", "");
     get(500, "declare %R:path('') function m:a() { error(xs:QName('R:status999')) };", "");
     get(500, "declare %R:path('') function m:a() { error(xs:QName('R:other')) };", "");
+  }
+
+  /**
+   * Connections are aborted if an error is raised after the response has been committed.
+   * @throws Exception exception
+   */
+  @Test public void errorCommitted() throws Exception {
+    // error during evaluation
+    final String f = "declare %R:path('') function m:a() { " +
+        "for $i in 1 to 100000 return if($i = 100000) then error() else $i };";
+    register(f);
+    assertThrows(IOException.class, () -> get(200, ""));
+    // error function cannot replace the response anymore
+    register(f + "declare %R:error('*') function m:b() { 'F' };");
+    assertThrows(IOException.class, () -> get(200, ""));
+    // error during serialization
+    register("declare %R:path('') %output:method('json') function m:a() { " +
+        "{ 'a': string-join((1 to 100000) ! 'x'), 'b': (1, 2) } };");
+    assertThrows(IOException.class, () -> get(200, ""));
   }
 
   /**

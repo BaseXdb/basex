@@ -3,7 +3,6 @@ package org.basex.query.func.db;
 import org.basex.data.*;
 import org.basex.index.resource.*;
 import org.basex.query.*;
-import org.basex.query.up.primitives.db.*;
 import org.basex.query.value.*;
 import org.basex.query.value.item.*;
 import org.basex.query.value.seq.*;
@@ -21,8 +20,7 @@ public final class DbPutBinary extends DbNew {
     final Item input = arg(1).unwrappedItem(qc, info);
     final String path = toDbPath(arg(2), qc);
     final Object source = toBinarySource(input, arg(1), qc);
-    putFile(data, path, ResourceType.BINARY, new DBPutBinary(data, source, path, info),
-        toOptions(qc), qc);
+    putFile(data, path, ResourceType.BINARY, source, toOptions(qc), qc);
     return Empty.VALUE;
   }
 }

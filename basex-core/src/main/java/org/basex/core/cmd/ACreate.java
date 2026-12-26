@@ -100,13 +100,13 @@ public abstract class ACreate extends Command {
       return error(ex);
     }
 
+    boolean ok = false;
     try {
-      // perform update, return success flag
-      boolean ok;
+      // perform update
       try {
         ok = update.run();
       } catch(final IOException ex) {
-        ok = error(ex);
+        error(ex);
       }
       // optimize database, preserve the error of a failed update
       try {
@@ -115,11 +115,16 @@ public abstract class ACreate extends Command {
         if(ok) ok = error(ex);
         else Util.debug(ex);
       }
-      return ok;
     } finally {
       // finish update, remove locks
-      data.finishUpdate(options);
+      try {
+        data.finishUpdate(options);
+      } catch(final IOException ex) {
+        if(ok) ok = error(ex);
+        else Util.debug(ex);
+      }
     }
+    return ok;
   }
 
   @Override

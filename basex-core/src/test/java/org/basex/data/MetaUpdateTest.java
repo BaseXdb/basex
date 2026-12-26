@@ -10,6 +10,7 @@ import org.basex.*;
 import org.basex.core.*;
 import org.basex.core.cmd.*;
 import org.basex.core.parse.Commands.*;
+import org.basex.io.*;
 import org.basex.query.value.item.*;
 import org.basex.query.value.seq.*;
 import org.junit.jupiter.api.*;
@@ -258,6 +259,34 @@ public final class MetaUpdateTest extends SandboxTest {
     execute(new OptimizeAll());
     execute(new Close());
     assertEquals(0, context.datas.pins(NAME));
+  }
+
+  /** An update fails, and the database stays marked as updated, if data cannot be written. */
+  @Test public void flushError() {
+    unwritable(() -> error("insert node <b/> into " + DOC + "/x", UPDBERROR_X));
+  }
+
+  /** A command fails, and the database stays marked as updated, if data cannot be written. */
+  @Test public void flushErrorCommand() {
+    unwritable(() -> assertThrows(BaseXException.class,
+        () -> new Add("b.xml", "<b/>").execute(context)));
+  }
+
+  /**
+   * Runs an update while the metadata cannot be written.
+   * @param update update
+   */
+  private static void unwritable(final Runnable update) {
+    final MetaData meta = context.data().meta;
+    final IOFile file = meta.dbFile(DataText.DATAINF);
+    // replace file by a directory
+    assertTrue(file.delete() && file.md());
+    try {
+      update.run();
+      assertTrue(meta.updateFile().exists());
+    } finally {
+      file.delete();
+    }
   }
 
   /** Deletions keep the path and name indexes complete. */

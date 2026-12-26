@@ -64,7 +64,8 @@ public final class TypeCheck extends Single {
         st.occ.instanceOf(expr.seqType().occ) &&
         expr.arg(0).seqType().coercedOcc(type) == Occ.EXACTLY_ONE) {
       // exactly-one(ITEM) coerce as item() → ITEM coerce as item()
-      expr = cc.replaceWith(expr, expr.arg(0));
+      // the argument must not adopt the cardinality, which is still to be checked
+      expr = cc.replaceWith(expr, expr.arg(0), false);
     }
     // coerced closure: adopt the target signature, or refine the parameter types
     //   fn($a) { $a + 1 } coerce as fn(xs:int) as item()* → $a is typed as xs:int in the body

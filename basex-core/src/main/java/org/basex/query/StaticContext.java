@@ -3,10 +3,6 @@ package org.basex.query;
 import static org.basex.query.QueryError.*;
 import static org.basex.util.Token.*;
 
-import javax.xml.catalog.*;
-import javax.xml.transform.*;
-import javax.xml.transform.sax.*;
-
 import org.basex.core.users.*;
 import org.basex.io.*;
 import org.basex.query.func.*;
@@ -18,10 +14,8 @@ import org.basex.query.util.parse.*;
 import org.basex.query.value.item.*;
 import org.basex.query.value.type.*;
 import org.basex.util.*;
-import org.basex.util.Util;
 import org.basex.util.ft.*;
 import org.basex.util.hash.*;
-import org.xml.sax.*;
 
 /**
  * This class contains the static context of an expression.
@@ -79,8 +73,8 @@ public final class StaticContext {
   public SeqType ctxType;
   /** Custom URI resolver (can be {@code null}). */
   private UriResolver resolver;
-  /** Sets an XML catalog URI resolver. */
-  private final URIResolver uriResolver;
+  /** XML catalog resolver. */
+  private final XMLResolver xmlResolver;
 
   /** Base URI of the working directory. */
   private static final Uri WORKDIR = Uri.get(Prop.WORKDIR.url());
@@ -98,7 +92,7 @@ public final class StaticContext {
     maxPerm = qc.maxPerm;
     publics = qc.modules.publicTypes();
     resolver = qc.modules.resolver;
-    uriResolver = qc.options().resolver().uriResolver();
+    xmlResolver = qc.options().resolver();
   }
 
   /**
@@ -306,16 +300,8 @@ public final class StaticContext {
   public IO resolveDefault(final String path) {
     final IO base = baseIO();
     // try to resolve the path against the XML catalog resolver
-    if(uriResolver != null) {
-      try {
-        final Source s = uriResolver.resolve(path, base != null ? base.path() : null);
-        final InputSource is = s instanceof final SAXSource ss ? ss.getInputSource() : null;
-        final String id = is != null ? is.getSystemId() : null;
-        if(id != null) return IO.get(id);
-      } catch(final TransformerException | CatalogException ex) {
-        Util.debug(ex);
-      }
-    }
+    final String uri = xmlResolver.resolve(path, base != null ? base.path() : null);
+    if(uri != null) return IO.get(uri);
     return base != null ? base.merge(path) : IO.get(path);
   }
 

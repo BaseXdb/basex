@@ -249,12 +249,11 @@ public final class Log implements QueryTracer {
    */
   public synchronized void close() {
     try {
-      if(file != null) {
-        file.close();
-        file = null;
-      }
+      if(file != null) file.close();
     } catch(final IOException ex) {
       Util.stack(ex);
+    } finally {
+      file = null;
     }
   }
 
@@ -279,7 +278,13 @@ public final class Log implements QueryTracer {
     final String name = DateTime.DATE.format(entry.date);
     if(file != null && !file.valid(name)) close();
     if(file == null) file = LogFile.create(name, sopts.logPath());
-    file.write(Token.token(entry + Prop.NL));
+    try {
+      file.write(Token.token(entry + Prop.NL));
+    } catch(final IOException ex) {
+      // stream may be invalid (e.g. after a drive was disconnected): reopen file with next entry
+      close();
+      throw ex;
+    }
   }
 
   @Override

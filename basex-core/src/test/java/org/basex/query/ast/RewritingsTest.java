@@ -1773,6 +1773,13 @@ public final class RewritingsTest extends SandboxTest {
     check("zero-or-one((1 to 2)[. = 2]) cast as xs:decimal", 2, empty(ZERO_OR_ONE));
     check("one-or-more((1 to 2)[. = 2]) cast as xs:decimal", 2, empty(ONE_OR_MORE));
 
+    // the cardinality must still be checked if the item type is known
+    final String func = "declare %basex:inline(0) function local:f($x as xs:double*) ";
+    final String call = "; local:f((1e0, 2e0)[. != 0])";
+    error(func + "{ exactly-one($x) cast as xs:double }" + call, INVTYPE_X);
+    error(func + "{ zero-or-one($x) cast as xs:double? }" + call, INVTYPE_X);
+    error(func + "as xs:double { exactly-one($x) }" + call, INVTYPE_X);
+
     check("xs:decimal(exactly-one((1 to 2)[. = 2]))", 2, exists(EXACTLY_ONE));
     check("xs:decimal(one-or-more((1 to 2)[. = 2]))", 2, exists(ONE_OR_MORE));
 

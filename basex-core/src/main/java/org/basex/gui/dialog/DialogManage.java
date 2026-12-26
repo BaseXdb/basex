@@ -69,7 +69,11 @@ public final class DialogManage extends BaseXDialog {
     choice.setSize(240, 600);
     final Data data = gui.context.data();
     if(data != null) {
-      data.flush(true);
+      try {
+        data.flush(true);
+      } catch(final IOException ex) {
+        Util.stack(ex);
+      }
       choice.setValue(data.meta.name);
     }
 

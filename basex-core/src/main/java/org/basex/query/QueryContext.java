@@ -344,8 +344,8 @@ public final class QueryContext extends Job implements Closeable {
 
     try {
       run(info.optimizing, () -> {
-        // bind opened database if it is locked by the query
-        if(parent == null && bindings.context() == null) {
+        // bind opened database if it is locked by the query, and if the context value is not final
+        if(parent == null && !code.finalCtx) {
           final DBNodes nodes = context.current();
           if(nodes != null && QueryLocking.locked(this, nodes.data())) {
             bind(null, resources.compile(nodes), null, code.main.sc);

@@ -2,6 +2,8 @@ package org.basex.core.cmd;
 
 import static org.basex.core.Text.*;
 
+import java.io.*;
+
 import org.basex.core.*;
 import org.basex.core.locks.*;
 import org.basex.core.users.*;
@@ -22,7 +24,7 @@ public final class Flush extends Command {
   }
 
   @Override
-  protected boolean run() {
+  protected boolean run() throws IOException {
     final Data data = context.data();
     if(!options.get(MainOptions.AUTOFLUSH)) data.flush(true);
     return info(DB_FLUSHED_X, data.meta.name, jc().performance);

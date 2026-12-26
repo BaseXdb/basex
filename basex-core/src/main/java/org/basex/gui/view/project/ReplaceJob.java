@@ -84,9 +84,8 @@ final class ReplaceJob extends Job implements Runnable {
    * @return relative path, or {@code null} if the file is not inside the root
    */
   static String relative(final IOFile root, final IOFile file) {
-    final String base = Strings.endsWith(root.path(), '/') ? root.path() : root.path() + '/';
-    final String path = file.path();
-    return path.startsWith(base) ? path.substring(base.length()) : null;
+    final int rl = root.path().length() + (Strings.endsWith(root.path(), '/') ? 0 : 1);
+    return root.contains(file) ? file.path().substring(rl) : null;
   }
 
   /**

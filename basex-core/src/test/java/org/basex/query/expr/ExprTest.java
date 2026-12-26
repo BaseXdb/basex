@@ -656,6 +656,9 @@ public final class ExprTest extends SandboxTest {
     check("for $a in" + a + " where $a[text()] return $a", null, "//@axis = 'child'");
 
     check("empty(" + a + "/.[text()])", null, "//@axis = 'child'");
+
+    // decimal that is 0 if converted to a double
+    query("if(0." + "0".repeat(400) + "1) then 1 else 2", 1);
   }
 
   /** Checks that operands behind a compile-time error are discarded. */

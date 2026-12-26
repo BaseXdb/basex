@@ -16,7 +16,7 @@ import org.basex.util.*;
  * @author BaseX Team, BSD License
  * @author Christian Gruen
  */
-public final class BackupAlter extends NameUpdate {
+public final class BackupAlter extends BackupUpdate {
   /** Name of the new backup. */
   private final String newname;
 
@@ -40,11 +40,6 @@ public final class BackupAlter extends NameUpdate {
     } catch(final IOException ex) {
       throw UPDROPBACK_X_X.get(info, name, operation()).cause(ex);
     }
-  }
-
-  @Override
-  public void merge(final Update update) throws QueryException {
-    throw DB_CONFLICT2_X_X.get(info, name, operation());
   }
 
   @Override

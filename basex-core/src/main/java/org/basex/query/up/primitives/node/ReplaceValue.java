@@ -69,8 +69,7 @@ public final class ReplaceValue extends NodeUpdate {
 
   @Override
   public String toString() {
-    return new TokenBuilder().add(this).add('[').add(node()).add(", ").add(value).add(']').
-        toString();
+    return Util.className(this) + '[' + node() + ", " + Token.string(value) + ']';
   }
 
   /**

@@ -43,9 +43,9 @@ public final class DbRename extends DbAccessFn {
       for(final ResourceType type : Resources.BINARIES) {
         final IOFile src = data.meta.file(source, type);
         if(src != null && src.exists()) {
-          final IOFile trg = new IOFile(data.meta.dir(type), target);
+          final IOFile trg = data.resources.target(src, target, type);
+          if(trg == null) throw DB_PATH_X.get(info, target);
           rename(data, src, trg, qc);
-          updates.add(new DBDelete(data, src, type, info), qc);
         }
       }
     }
@@ -68,7 +68,7 @@ public final class DbRename extends DbAccessFn {
       if(trg.exists() && !trg.isDir()) throw DB_PATH_X.get(info, src);
       // rename children
       for(final IOFile f : src.children()) rename(data, f, new IOFile(trg, f.name()), qc);
-    } else if(src.exists()) {
+    } else {
       // file → dir? error
       if(trg.isDir()) throw DB_PATH_X.get(info, src);
       qc.updates().add(new DBRename(data, src.path(), trg.path(), info), qc);

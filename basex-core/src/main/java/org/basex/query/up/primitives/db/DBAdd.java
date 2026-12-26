@@ -7,6 +7,7 @@ import java.util.*;
 import org.basex.core.*;
 import org.basex.data.*;
 import org.basex.index.resource.*;
+import org.basex.io.*;
 import org.basex.query.*;
 import org.basex.query.up.*;
 import org.basex.query.up.primitives.*;
@@ -24,14 +25,10 @@ public final class DBAdd extends DBUpdate {
   private final DBNew newDocs;
   /** Replace flag. */
   private final boolean replace;
-  /** Recorded XML target paths (path + '/' + io-name when applicable). */
-  private final HashSet<String> xmlPaths = new HashSet<>();
-  /** Recorded binary target paths. */
-  private final HashSet<String> binaryPaths = new HashSet<>();
-  /** Recorded value target paths. */
-  private final HashSet<String> valuePaths = new HashSet<>();
-  /** Data clip with generated input. */
-  private DataClip clip;
+  /** Target paths at which existing files can be replaced. */
+  private final HashSet<String> replaced = new HashSet<>();
+  /** Recorded resource types and target paths (XML: path + '/' + io-name when applicable). */
+  private final TreeSet<String> targets = new TreeSet<>(IO.COMPARATOR);
   /** Size. */
   private int size;
 
@@ -59,25 +56,13 @@ public final class DBAdd extends DBUpdate {
       if(input.type != ResourceType.XML && data.inMemory()) {
         throw DB_MAINMEM_X.get(info, data.meta.name);
       }
-      paths(input.type).add(pathKey(input));
+      targets.add(input.type + ":" + pathKey(input));
+      if(replace && input.tree()) replaced.add(input.path);
     }
   }
 
   /**
-   * Returns the path set for the specified resource type.
-   * @param rt resource type
-   * @return path set
-   */
-  private HashSet<String> paths(final ResourceType rt) {
-    return switch(rt) {
-      case XML    -> xmlPaths;
-      case BINARY -> binaryPaths;
-      case VALUE  -> valuePaths;
-    };
-  }
-
-  /**
-   * Returns the path key recorded in the path set for the specified input.
+   * Returns the path key recorded for the specified input.
    * For XML inputs originating from an IO reference, the file name is appended,
    * matching the behavior of the legacy nested-loop conflict check.
    * @param input new input
@@ -91,20 +76,26 @@ public final class DBAdd extends DBUpdate {
   @Override
   public void prepare() throws QueryException {
     size = newDocs.inputs.size();
-    clip = newDocs.prepare(data.meta.name, data);
+    newDocs.prepare(data.meta.name, data);
   }
 
   @Override
   public void limits(final NameLimits limits) {
-    if(clip != null) limits.add(clip);
+    if(newDocs.clip != null) limits.add(newDocs.clip);
   }
 
   @Override
-  public void apply() throws QueryException {
+  public void paths(final FilePaths paths) throws QueryException {
+    newDocs.paths(data, paths, path -> Checks.any(replaced, target -> target.isEmpty() ||
+      (path + '/').startsWith(Strings.endsWith(target, '/') ? target : target + '/')));
+  }
+
+  @Override
+  public void apply() {
     try {
-      newDocs.addTo(data, replace);
+      data.insert(data.nodes(), -1, newDocs.clip);
     } finally {
-      clip.finish();
+      newDocs.clip.finish();
     }
   }
 
@@ -113,17 +104,13 @@ public final class DBAdd extends DBUpdate {
     final DBAdd add = (DBAdd) update;
     for(final NewInput input : add.newDocs.inputs) {
       final String key = pathKey(input);
-      final HashSet<String> set = paths(input.type);
-      if(input.type == ResourceType.XML) {
-        if((replace || add.replace) && set.contains(key)) {
-          throw UPMULTDOC_X_X.get(info, data.meta.name, key);
-        }
-      } else if(set.contains(key)) {
-        throw DB_CONFLICT5_X.get(info, key);
+      final boolean xml = input.type == ResourceType.XML;
+      if(!targets.add(input.type + ":" + key) && (!xml || replace || add.replace)) {
+        throw xml ? UPMULTDOC_X_X.get(info, data.meta.name, key) : DB_CONFLICT5_X.get(info, key);
       }
-      set.add(key);
     }
     newDocs.merge(add.newDocs);
+    replaced.addAll(add.replaced);
   }
 
   @Override
