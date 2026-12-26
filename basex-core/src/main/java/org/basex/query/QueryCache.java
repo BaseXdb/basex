@@ -117,10 +117,11 @@ public final class QueryCache {
   QueryTemplate get(final QueryContext qc, final String query, final StaticContext ctx)
       throws QueryException {
 
-    // a query plan of the parsed code cannot be created from a template, which is compiled
+    // a query plan of the parsed code cannot be created from a template, which is compiled;
+    // templates have no checkpoints
     final MainOptions options = qc.options();
-    if(!enabled() || query.length() > MAX_LENGTH || options.planStage() == PlanStage.PARSED)
-      return null;
+    if(!enabled() || query.length() > MAX_LENGTH || options.planStage() == PlanStage.PARSED ||
+        qc.debug() != null) return null;
     // external declarations are not part of the key
     if(ctx.hasDecls() || qc.modules.hasDecls()) return null;
     final String uri = Token.string(ctx.baseURI().string()), path = ctx.modulePath;

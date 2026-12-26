@@ -788,6 +788,8 @@ public final class CompileContext {
    * @return result of check
    */
   public boolean inlineable(final AnnList anns, final Expr expr, final boolean unlimited) {
+    // the calls of debugged functions must be preserved
+    if(qc.debug() != null) return false;
     final Ann inline = anns.get(Annotation._BASEX_INLINE);
     final long limit;
     if(inline != null) {

@@ -40,6 +40,8 @@ public final class EditorArea extends TextPanel {
   boolean marked;
   /** Last input. */
   byte[] last;
+  /** Contents of the assigned file (can be {@code null}). */
+  private byte[] saved;
 
   /** View reference. */
   private final EditorView view;
@@ -96,6 +98,14 @@ public final class EditorArea extends TextPanel {
    */
   public IOFile file() {
     return file;
+  }
+
+  /**
+   * Returns the contents of the assigned file, or the current text if no file is assigned.
+   * @return text
+   */
+  byte[] saved() {
+    return saved != null ? saved : getText();
   }
 
   /**
@@ -365,7 +375,7 @@ public final class EditorArea extends TextPanel {
    * Jumps to a position of the current text.
    * @param pos position
    */
-  private void jump(final int pos) {
+  void jump(final int pos) {
     setCaret(Math.min(pos, getText().length));
     view.posCode.invokeLater();
   }
@@ -410,6 +420,7 @@ public final class EditorArea extends TextPanel {
    */
   void file(final IOFile io, final boolean save) {
     hist.save();
+    saved = getText();
     assign(io, save);
   }
 
@@ -430,6 +441,7 @@ public final class EditorArea extends TextPanel {
     checked = timeStamp;
     view.refreshHistory(this);
     view.refreshControls(this, true);
+    view.breakpoints();
     if(save) gui.saveOptions();
   }
 }

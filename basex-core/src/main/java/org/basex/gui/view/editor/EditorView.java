@@ -36,6 +36,7 @@ import org.basex.io.parse.json.*;
 import org.basex.io.parse.xml.*;
 import org.basex.query.*;
 import org.basex.query.QueryInfo.*;
+import org.basex.query.debug.*;
 import org.basex.query.func.*;
 import org.basex.query.func.fn.*;
 import org.basex.query.parse.*;
@@ -44,6 +45,7 @@ import org.basex.query.value.item.*;
 import org.basex.query.value.node.*;
 import org.basex.util.*;
 import org.basex.util.list.*;
+import org.basex.util.options.*;
 import org.xml.sax.*;
 
 /**
@@ -73,6 +75,8 @@ public final class EditorView extends View {
   final ProjectView project;
   /** Code of the project. */
   public final ProjectCode code = new ProjectCode(this);
+  /** Debug button. */
+  private final AbstractButton bug;
   /** Test button. */
   private final AbstractButton test;
   /** Declaration button. */
@@ -90,6 +94,10 @@ public final class EditorView extends View {
   private final BaseXLabel pos;
   /** Splitter. */
   private final BaseXSplit split;
+  /** Splitter for the debug panel. */
+  private final BaseXSplit debugSplit;
+  /** Debug panel. */
+  public final DebugPanel debug;
   /** Tabs. */
   private final BaseXTabs tabs;
   /** Context. */
@@ -99,6 +107,9 @@ public final class EditorView extends View {
 
   /** Query file that has last been evaluated (can be {@code null}). */
   private IOFile execFile;
+  /** Lines and breakpoints, grouped by path. */
+  private final TreeMap<String, Map<Integer, Breakpoint>> breakpoints =
+      new TreeMap<>(IO.COMPARATOR);
   /** Main-memory document (can be {@code null}). */
   private DBNode doc;
 
@@ -150,6 +161,7 @@ public final class EditorView extends View {
         BaseXKeys.HISTORY.toString()), false, gui);
     stop = BaseXButton.command(GUIMenuCmd.C_STOP, gui);
     stop.setEnabled(false);
+    bug = BaseXButton.command(GUIMenuCmd.C_DEBUG, gui);
     test = BaseXButton.command(GUIMenuCmd.C_TEST, gui);
 
     final BaseXToolBar buttons = new BaseXToolBar();
@@ -160,6 +172,7 @@ public final class EditorView extends View {
     buttons.addSeparator();
     buttons.add(go);
     buttons.add(stop);
+    buttons.add(bug);
     buttons.add(vars);
     buttons.add(test);
     buttons.addSeparator();
@@ -173,6 +186,26 @@ public final class EditorView extends View {
     north.add(buttons, BorderLayout.WEST);
     north.add(context, BorderLayout.CENTER);
     north.add(new BaseXHeader(EDITOR), BorderLayout.EAST);
+
+    debug = new DebugPanel(this);
+    debugSplit = new BaseXSplit(false);
+    debugSplit.setOpaque(false);
+    debugSplit.add(center);
+    debugSplit.add(debug);
+    debugSplit.init(new double[] { 0.7, 0.3 }, new double[] { 1, 0 });
+    debugSplit.resized(sizes -> gui.gopts.set(debugSize(), debugSplit.anchorSize()));
+    debugSplit.visible(false);
+    arrangeDebug();
+    // entries: line number and path, optionally followed by condition, hits and message
+    for(final String entry : gui.gopts.get(GUIOptions.BREAKPOINTS)) {
+      // missing properties are empty
+      final String[] parts = Strings.split(entry + "\t\t\t\t", '\t', 6);
+      final int line = Strings.toInt(parts[0]);
+      if(!parts[1].isEmpty()) breakpoints.computeIfAbsent(parts[1], path -> new TreeMap<>()).put(
+        Math.abs(line), new Breakpoint(parts[2], Math.max(1, Strings.toInt(parts[3])), parts[4],
+        line > 0));
+    }
+    breakpoints.keySet().removeIf(path -> !new IOFile(path).exists());
 
     // status and query pane
     search.editor(addTab(), false);
@@ -190,7 +223,7 @@ public final class EditorView extends View {
     main.setOpaque(false);
     main.layout(new BorderLayout());
     main.add(north, BorderLayout.NORTH);
-    main.add(center, BorderLayout.CENTER);
+    main.add(debugSplit, BorderLayout.CENTER);
     main.add(south, BorderLayout.SOUTH);
 
     project = new ProjectView(this);
@@ -257,6 +290,7 @@ public final class EditorView extends View {
   @Override
   public void refreshMark() {
     final EditorArea edit = getEditor();
+    bug.setEnabled(GUIMenuCmd.C_DEBUG.enabled(gui));
     test.setEnabled(GUIMenuCmd.C_TEST.enabled(gui));
     declaration.setEnabled(edit.hasDeclarations());
   }
@@ -265,6 +299,7 @@ public final class EditorView extends View {
   public void refreshLayout() {
     for(final EditorArea edit : editors()) edit.refreshLayout(mfont);
     project.refreshLayout();
+    debug.refreshLayout();
     search.refreshLayout();
   }
 
@@ -286,16 +321,13 @@ public final class EditorView extends View {
    */
   public void historyPopup(final int start) {
     // create list of paths; show opened files first
-    final HashSet<String> opened = new HashSet<>();
+    final TreeSet<String> opened = new TreeSet<>(IO.COMPARATOR);
     for(final EditorArea edit : editors()) opened.add(edit.file().path());
+    final TreeSet<String> closed = new TreeSet<>(IO.COMPARATOR);
+    Collections.addAll(closed, gui.gopts.get(GUIOptions.EDITOR));
+    closed.removeAll(opened);
     final List<String> paths = new ArrayList<>(opened);
-    for(final String path : gui.gopts.get(GUIOptions.EDITOR)) {
-      if(!paths.contains(path)) paths.add(path);
-    }
-    paths.sort((path1, path2) -> {
-      final boolean c1 = opened.contains(path1), c2 = opened.contains(path2);
-      return c1 == c2 ? path1.compareTo(path2) : c1 ? -1 : 1;
-    });
+    paths.addAll(closed);
 
     final JPopupMenu menu = new JPopupMenu();
     int p = start - 1;
@@ -305,7 +337,7 @@ public final class EditorView extends View {
     while(++p < max) {
       final String path = paths.get(p);
       final IOFile file = new IOFile(path);
-      final String label = file.name() + " \u00b7 " + BaseXLayout.reversePath(file);
+      final String label = file.name() + MIDDOT + BaseXLayout.reversePath(file);
       final JMenuItem item = new JMenuItem(label);
       item.setToolTipText(BaseXLayout.info(file, true));
       if(opened.contains(path)) BaseXLayout.boldFont(item);
@@ -330,6 +362,7 @@ public final class EditorView extends View {
    * @param file file
    */
   public void setContext(final IOFile file) {
+    if(!gui.stopDebugging()) return;
     try {
       // close database
       if(Close.close(gui.context)) gui.notify.init();
@@ -574,6 +607,8 @@ public final class EditorView extends View {
         // create new tab if text in current tab is stored on disk or has been modified
         if(edit.opened() || edit.modified()) edit = addTab();
         edit.initText(text);
+        // breakpoints of an empty tab must not be adopted
+        edit.breakpoints(breakpoints.getOrDefault(file.path(), Map.of()));
         edit.file(file, error);
         run(edit, Action.PARSE);
       } catch(final IOException ex) {
@@ -596,6 +631,15 @@ public final class EditorView extends View {
   }
 
   /**
+   * Indicates if the currently opened file can be debugged.
+   * @return result of check
+   */
+  public boolean debuggable() {
+    final EditorArea edit = getEditor();
+    return edit != null && !edit.file().hasSuffix(IO.BXSSUFFIX);
+  }
+
+  /**
    * Indicates if the currently opened file can be tested.
    * @return result of check
    */
@@ -612,16 +656,17 @@ public final class EditorView extends View {
   void run(final EditorArea editor, final Action action) {
     refreshControls(editor, false);
 
+    // save modified files before executing queries: the texts may be tidied
+    final boolean debugged = action == Action.DEBUG || action == Action.DEBUG_CURSOR;
+    final boolean execute = debugged || action == Action.EXECUTE;
+    if(gui.gopts.get(GUIOptions.SAVERUN) && (execute || action == Action.TEST)) {
+      saveAll();
+    }
+
     // skip checks if input has not changed
     final byte[] text = editor.getText();
     if(eq(text, editor.last) && action == Action.CHECK) return;
     editor.last = text;
-
-    // save modified files before executing queries
-    final boolean execute = action == Action.EXECUTE;
-    if(gui.gopts.get(GUIOptions.SAVERUN) && (execute || action == Action.TEST)) {
-      saveAll();
-    }
 
     IOFile file = editor.file();
     final boolean xquery = file.hasSuffix(IO.XQSUFFIXES) || !file.name().contains(".");
@@ -636,7 +681,7 @@ public final class EditorView extends View {
     } else if(execute || xquery) {
       // execute or parse query
       String input = string(text);
-      if(execute || gui.gopts.get(GUIOptions.EXECRT)) {
+      if(execute || gui.gopts.get(GUIOptions.EXECRT) && !debug.active()) {
         // find main module if current file cannot be evaluated; return early if no module is found
         if(!xquery || QueryParser.isLibrary(text)) {
           final EditorArea ea = execEditor();
@@ -647,6 +692,11 @@ public final class EditorView extends View {
         // execute query
         final XQuery cmd = new XQuery(input);
         if(doc != null) cmd.bind(null, doc);
+        if(debugged) debug(cmd, file, token(input));
+        else if(execute && debug.failed()) debugged(null);
+        if(action == Action.DEBUG_CURSOR) {
+          cmd.jc().debug.target(editor.file().path(), editor.editor.trackedLine(editor.getCaret()));
+        }
         gui.execute(true, cmd.baseURI(file.path()));
         execFile = file;
       } else {
@@ -744,7 +794,8 @@ public final class EditorView extends View {
       tabs.setToolTipTextAt(tabs.indexOfComponent(edit), BaseXLayout.info(file, true));
     }
     for(final String old : gui.gopts.get(GUIOptions.EDITOR)) {
-      if(paths.size() < BaseXHistory.MAX) paths.addUnique(old);
+      if(paths.size() < BaseXHistory.MAX && (edit == null || !edit.file().eq(new IOFile(old))))
+        paths.add(old);
     }
 
     // store sorted history
@@ -780,7 +831,9 @@ public final class EditorView extends View {
     final EditorArea ea = edit != null ? edit : getEditor();
     if(ea.modified() && !confirm(ea)) return false;
 
-    // remove reference to last executed file
+    // remember breakpoints, remove reference to last executed file
+    breakpoints();
+    if(!ea.opened()) breakpoints.remove(ea.file().path());
     if(execFile != null && ea.file().path().equals(execFile.path())) execFile = null;
     tabs.remove(ea);
     for(int v = visits.size() - 1; v >= 0; v--) {
@@ -805,12 +858,216 @@ public final class EditorView extends View {
   public void pleaseWait(final int id) {
     final Timer timer = new Timer(WAIT_DELAY, e -> {
       if(gui.running(id)) {
-        status(PLEASE_WAIT_D);
+        if(!debug.paused()) status(PLEASE_WAIT_D);
         stop.setEnabled(true);
       }
     });
     timer.setRepeats(false);
     timer.start();
+  }
+
+  // DEBUGGING ====================================================================================
+
+  /**
+   * Debugs the current query, or continues or pauses a debugged query.
+   */
+  public void debug() {
+    if(debug.active()) debug.resume();
+    else if(!gui.updating) run(Action.DEBUG);
+  }
+
+  /**
+   * Prepares a command for being debugged.
+   * @param cmd command
+   * @param file debugged file
+   * @param text text of the file
+   */
+  private void debug(final Command cmd, final IOFile file, final byte[] text) {
+    cmd.jc().debug = debug.start();
+    cmd.jc().debug.source(file.path(), text);
+    breakpoints();
+    gui.refreshControls(false);
+  }
+
+  /**
+   * Shows the debug panel on the right or at the bottom.
+   */
+  void arrangeDebug() {
+    final boolean right = gui.gopts.get(GUIOptions.DEBUGRIGHT);
+    debugSplit.anchor(1, gui.gopts.get(debugSize()), 100);
+    debugSplit.horizontal(right);
+    debug.arrange(right);
+  }
+
+  /**
+   * Returns the option for the size of the debug panel.
+   * @return option
+   */
+  private NumberOption debugSize() {
+    return gui.gopts.get(GUIOptions.DEBUGRIGHT) ? GUIOptions.DEBUGWIDTH : GUIOptions.DEBUGSIZE;
+  }
+
+  /**
+   * Finishes debugging. The panel stays visible if it shows the state at the error of the query.
+   * @param ex exception of the query (can be {@code null})
+   */
+  public void debugged(final Exception ex) {
+    if(!debug.finish(ex)) debugSplit.visible(false);
+    gui.refreshControls(false);
+  }
+
+  /**
+   * Debugs the current query, or continues a debugged query, until the line with the caret is
+   * reached.
+   */
+  public void runToCursor() {
+    final EditorArea edit = getEditor();
+    if(!debug.active()) {
+      if(!gui.updating) run(Action.DEBUG_CURSOR);
+    } else {
+      track(edit);
+      if(source(edit) != null)
+        debug.resume(edit.file().path(), edit.editor.trackedLine(edit.getCaret()));
+    }
+  }
+
+  /**
+   * Returns the debugged text of an editor.
+   * @param edit editor
+   * @return text (can be {@code null})
+   */
+  private byte[] source(final EditorArea edit) {
+    return debug.source(edit.file().path());
+  }
+
+  /**
+   * Tracks the lines of an editor if a query is debugged.
+   * @param edit editor
+   */
+  private void track(final EditorArea edit) {
+    final byte[] source = source(edit);
+    // modules that have not been parsed yet will be read from disk
+    edit.editor.track(source != null || !debug.active() ? source : edit.saved());
+  }
+
+  /**
+   * Adopts, moves and saves the breakpoints of all editors, and passes them on to the debugger.
+   */
+  public void breakpoints() {
+    for(final EditorArea edit : editors()) {
+      final String path = edit.file().path();
+      track(edit);
+      // the lines are incomplete while a file is being parsed
+      if(debug.paused()) edit.editor.moveBreakpoints(debug.lines(path));
+      // stored breakpoints refer to the saved texts
+      breakpoints.put(path, edit.editor.breakpoints(edit.saved()));
+    }
+    // files without breakpoints are passed on as well, as breakpoints may have been removed
+    debugBreakpoints();
+    breakpoints.values().removeIf(Map::isEmpty);
+    saveBreakpoints();
+  }
+
+  /**
+   * Passes on the breakpoints of all files to the debugger.
+   */
+  private void debugBreakpoints() {
+    final TreeMap<String, Map<Integer, Breakpoint>> map = new TreeMap<>(breakpoints);
+    // debugged files that have been closed: keep the breakpoints of the session
+    map.keySet().removeIf(path -> debug.source(path) != null);
+    for(final EditorArea edit : editors()) {
+      // breakpoints of debugged files refer to the debugged texts
+      if(source(edit) != null) map.put(edit.file().path(), edit.editor.trackedBreakpoints());
+    }
+    debug.breakpoints(map);
+  }
+
+  /**
+   * Saves the breakpoints of all files in the options.
+   */
+  private void saveBreakpoints() {
+    final StringList list = new StringList();
+    breakpoints.forEach((path, lines) -> lines.forEach((line, bp) ->
+      list.add((bp.enabled() ? line : -line) + "\t" + path + '\t' + bp.condition() + '\t' +
+      bp.hits() + '\t' + bp.message())));
+    gui.gopts.set(GUIOptions.BREAKPOINTS, list.finish());
+  }
+
+  /**
+   * Returns the breakpoints of all files.
+   * @return lines of the current texts and breakpoints, grouped by path
+   */
+  public Map<String, Map<Integer, Breakpoint>> allBreakpoints() {
+    final TreeMap<String, Map<Integer, Breakpoint>> map = new TreeMap<>(IO.COMPARATOR);
+    breakpoints.forEach((path, lines) -> map.put(path, new TreeMap<>(lines)));
+    for(final EditorArea edit : editors()) {
+      map.put(edit.file().path(), edit.editor.breakpoints(edit.getText()));
+    }
+    return map;
+  }
+
+  /**
+   * Assigns the breakpoints of a file.
+   * @param file file
+   * @param lines lines of the current text and breakpoints
+   */
+  public void breakpoints(final IOFile file, final Map<Integer, Breakpoint> lines) {
+    final EditorArea edit = editor(file);
+    if(edit != null) {
+      edit.breakpoints(lines);
+    } else {
+      breakpoints.put(file.path(), lines);
+      debug.breakpoints(Map.of(file.path(), lines));
+    }
+    breakpoints();
+  }
+
+  /**
+   * Shows the status of a debugged query.
+   * @param st stop (can be {@code null})
+   */
+  void paused(final QueryDebugger.Stop st) {
+    if(!debug.paused()) {
+      // the query may have finished, but its result is still being displayed
+      if(debug.active() && stop.isEnabled()) status(PLEASE_WAIT_D);
+      return;
+    }
+    breakpoints();
+    stop.setEnabled(true);
+    debugSplit.visible(true);
+    final boolean breakpoint = st.reason() == QueryDebugger.Reason.BREAKPOINT;
+    status((breakpoint ? BREAKPOINT : PAUSED) + COLS + st.frames().getFirst() +
+      (st.locks().locking() ? MIDDOT + st.locks() : ""));
+    info.setIcon(null);
+    if(st.error() != null) info.setText((breakpoint ? BREAKPOINT_CONDITION + COLS : "") +
+      st.error().getLocalizedMessage(), Msg.ERROR);
+    gui.refreshControls(false);
+  }
+
+  /**
+   * Highlights and jumps to the position at which a query is stopped.
+   * @param position position (can be {@code null})
+   * @param caller position belongs to a caller of the current function
+   */
+  void position(final DebugPosition position, final boolean caller) {
+    for(final EditorArea edit : editors()) {
+      edit.stop(null, false);
+      // edits of all debugged files are tracked as soon as the query is stopped
+      track(edit);
+    }
+    final IOFile file = position != null ? position.file() : null;
+    if(file == null) return;
+
+    EditorArea edit = editor(file);
+    if(edit != null) tabs.setSelectedComponent(edit);
+    else if(file.exists()) edit = open(file);
+    if(edit == null) return;
+    // the offsets refer to the debugged text
+    track(edit);
+    final byte[] source = source(edit);
+    if(source == null || position.end > source.length) return;
+    final int start = edit.stop(new int[] { position.start, position.end }, caller);
+    if(start != -1) edit.jump(start);
   }
 
   /**
@@ -916,7 +1173,7 @@ public final class EditorView extends View {
    * @param remarks remarks
    */
   public void remarks(final List<Remark> remarks) {
-    final HashMap<String, TreeMap<Integer, Mark>> files = new HashMap<>();
+    final TreeMap<String, TreeMap<Integer, Mark>> files = new TreeMap<>(IO.COMPARATOR);
     for(final Remark remark : remarks) {
       final InputInfo ii = remark.info();
       if(ii.path() != null) files.computeIfAbsent(new IOFile(ii.path()).path(),
@@ -992,7 +1249,7 @@ public final class EditorView extends View {
    */
   private InputInfo nextError(final IOFile file) {
     // errors of a file can be located in an imported module
-    final TreeMap<String, InputInfo> errors = new TreeMap<>();
+    final TreeMap<String, InputInfo> errors = new TreeMap<>(IO.COMPARATOR);
     for(final InputInfo ii : project.errors().values()) {
       if(ii != null && ii.path() != null) errors.putIfAbsent(new IOFile(ii.path()).path(), ii);
     }
@@ -1088,29 +1345,19 @@ public final class EditorView extends View {
    * @param renamed updated file reference
    */
   public void rename(final IOFile old, final IOFile renamed) {
-    try {
-      // use canonical representation and add slash to the directory names
-      final boolean dir = renamed.isDir();
-      final String oldPath = old.file().getCanonicalPath() + (dir ? File.separator : "");
-      // iterate through all tabs
-      for(final Component c : tabs.getComponents()) {
-        if(!(c instanceof final EditorArea ea) || !ea.opened()) continue;
-
-        final String editPath = ea.file().file().getCanonicalPath();
-        if(dir) {
-          // change path to files in a renamed directory
-          if(editPath.startsWith(oldPath)) {
-            ea.assign(new IOFile(renamed, editPath.substring(oldPath.length())), true);
-          }
-        } else if(oldPath.equals(editPath)) {
-          // update file reference and label of editor tab
-          ea.assign(renamed, true);
-          break;
-        }
-      }
-    } catch(final IOException ex) {
-      Util.errln(ex);
+    // a directory contains its descendants, a file only contains itself
+    final int ol = old.path().length();
+    for(final EditorArea edit : editors()) {
+      final IOFile file = edit.file();
+      if(edit.opened() && old.contains(file))
+        edit.assign(new IOFile(renamed.path() + file.path().substring(ol)), true);
     }
+    // move stored breakpoints
+    for(final String path : breakpoints.keySet().toArray(String[]::new)) {
+      if(old.contains(new IOFile(path)))
+        breakpoints.put(renamed.path() + path.substring(ol), breakpoints.remove(path));
+    }
+    breakpoints();
   }
 
   /**

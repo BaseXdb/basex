@@ -358,6 +358,16 @@ public final class XQueryCode {
     return keyword + string(normalize(subtoken(text, variable.start, end)));
   }
 
+  /**
+   * Checks if a name refers to the local variable that is visible at a position.
+   * @param name name of a local variable
+   * @param pos position
+   * @return result of check
+   */
+  public boolean visible(final SyntaxName name, final int pos) {
+    return tree.names().local(name, new SyntaxScope(tree, pos).variables()) == name.decl();
+  }
+
   // USAGES =======================================================================================
 
   /**

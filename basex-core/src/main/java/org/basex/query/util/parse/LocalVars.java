@@ -122,6 +122,24 @@ public final class LocalVars {
   }
 
   /**
+   * Returns the visible variables of the current context, including those that are captured so far.
+   * @return variables
+   */
+  public Var[] visible() {
+    final VarStack list = new VarStack();
+    final VarContext vc = vars.getLast();
+    final int vs = vc.size();
+    for(int v = 0; v < vs; v++) {
+      final Var var = vc.get(v);
+      // skip shadowed variables and values that are bound to a pattern: $( $a, $b )
+      if(vc.get(var.name) == var && XMLToken.isNCName(var.name.local())) {
+        list.add(var);
+      }
+    }
+    return list.finish();
+  }
+
+  /**
    * Pushes a new variable context onto the stack.
    * @param global create global mapping for non-local variables
    * @return global map or {@code null}

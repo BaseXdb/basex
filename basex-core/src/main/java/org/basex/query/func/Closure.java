@@ -162,6 +162,10 @@ public final class Closure extends Single implements Scope, XQFunctionExpr {
     pushScope(cc);
     try {
       expr = cc.compileOrError(expr, false);
+      // debugger: errors of the type check are raised in the function
+      if(declType != null && expr instanceof Checkpoint) {
+        expr = TypeCheck.get(info, expr, declType, name, cc);
+      }
     } finally {
       removeScope(cc);
     }

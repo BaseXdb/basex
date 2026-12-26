@@ -11,7 +11,9 @@ import org.basex.io.out.*;
 import org.basex.io.serial.*;
 import org.basex.query.*;
 import org.basex.query.up.primitives.*;
+import org.basex.query.value.*;
 import org.basex.query.value.node.*;
+import org.basex.query.value.seq.*;
 import org.basex.util.*;
 import org.basex.util.list.*;
 
@@ -85,6 +87,11 @@ public final class Put extends DBUpdate {
   @Override
   public int size() {
     return paths.size();
+  }
+
+  @Override
+  public Value target() {
+    return StrSeq.get(Token.tokens(paths.toArray()));
   }
 
   @Override

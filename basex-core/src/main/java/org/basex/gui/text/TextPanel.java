@@ -20,8 +20,10 @@ import org.basex.gui.listener.*;
 import org.basex.gui.text.SearchBar.*;
 import org.basex.gui.text.TextEditor.*;
 import org.basex.io.*;
+import org.basex.query.debug.*;
 import org.basex.query.edit.*;
 import org.basex.query.parse.*;
+import org.basex.query.value.item.*;
 import org.basex.util.*;
 import org.basex.util.list.*;
 
@@ -228,7 +230,10 @@ public class TextPanel extends BaseXPanel {
     } else {
       Collections.addAll(cmds, new AllCmd(), new CopyCmd());
     }
-    new BaseXPopup(this, cmds.toArray(GUICommand[]::new));
+    final BaseXPopup popup = new BaseXPopup(this, cmds.toArray(GUICommand[]::new));
+    if(editable) popup.area(p -> rend.gutter(p) && xquery() != null,
+      GUIMenuCmd.C_TOGGLE_BREAKPOINT, GUIMenuCmd.C_BREAKPOINT_CONDITION,
+      GUIMenuCmd.C_DISABLE_BREAKPOINT, null, GUIMenuCmd.C_RUN_TO_CURSOR);
 
     caretTimer = new Timer(500, e -> rend.blink());
     // names with a definition are indicated while the shortcut key is pressed
@@ -533,6 +538,72 @@ public class TextPanel extends BaseXPanel {
   }
 
   /**
+   * Adds or removes the breakpoint of the line with the caret.
+   */
+  public final void toggleBreakpoint() {
+    toggleBreakpoint(editor.pos());
+  }
+
+  /**
+   * Adds or removes the breakpoint of a line.
+   * @param pos position
+   */
+  private void toggleBreakpoint(final int pos) {
+    editor.toggleBreakpoint(pos);
+    rend.repaint();
+    gui.editor.breakpoints();
+  }
+
+  /**
+   * Enables or disables the breakpoint of the line with the caret.
+   */
+  public final void disableBreakpoint() {
+    editor.disableBreakpoint(editor.bol(editor.pos()));
+    rend.repaint();
+    gui.editor.breakpoints();
+  }
+
+  /**
+   * Edits the properties of the breakpoint of the line with the caret.
+   */
+  public final void breakpointCondition() {
+    final byte[] text = editor.text();
+    final int pos = editor.bol(editor.pos());
+    final DialogBreakpoint dialog = new DialogBreakpoint(gui, caretPos()[0],
+      editor.breakpoint(pos));
+    // the text may have been reloaded while the dialog was open
+    if(!dialog.ok() || editor.text() != text) return;
+    editor.breakpoint(pos, dialog.breakpoint());
+    rend.repaint();
+    gui.editor.breakpoints();
+  }
+
+  /**
+   * Assigns breakpoints.
+   * @param lines line numbers and breakpoints
+   */
+  public final void breakpoints(final Map<Integer, Breakpoint> lines) {
+    editor.breakpoints(lines);
+    rend.repaint();
+  }
+
+  /**
+   * Assigns the expression at which a query is stopped.
+   * @param range start and end in the debugged text (can be {@code null})
+   * @param caller range belongs to a caller of the current function
+   * @return position of the expression or its line, or {@code -1} if the line does not exist
+   */
+  public final int stop(final int[] range, final boolean caller) {
+    // values of variables may have changed
+    if(pointed != null) {
+      pointed = null;
+      outline.hide();
+    }
+    rend.repaint();
+    return editor.stop(range, caller);
+  }
+
+  /**
    * Jumps to the next or previous line with a bookmark or a remark, and shows the remark.
    * @param next next/previous flag
    */
@@ -583,11 +654,11 @@ public class TextPanel extends BaseXPanel {
       return;
     }
     final int[] first = names.getFirst();
-    final DialogRename dr = new DialogRename(gui, string(code.text, first[0], first[1] - first[0]),
-      name -> rename.rename(names, name) != null);
+    final DialogText dialog = DialogText.rename(gui,
+      string(code.text, first[0], first[1] - first[0]), name -> rename.rename(names, name) != null);
     // the text may have been reloaded while the dialog was open
-    if(dr.ok() && editor.text() == code.text)
-      finish(caret, editor.apply(rename.rename(names, dr.name())));
+    if(dialog.ok() && editor.text() == code.text)
+      finish(caret, editor.apply(rename.rename(names, token(dialog.text()))));
   }
 
   /**
@@ -761,23 +832,17 @@ public class TextPanel extends BaseXPanel {
    * @return {@code true} if a remark is available
    */
   private boolean remark() {
-    int start = -1;
-    Mark remark = null;
-    if(editor.hasRemarks() && rend.gutter(mouse)) {
-      start = TextEditor.bol(editor.text(), rend.jump(mouse).pos());
-      remark = editor.remark(start);
-    }
-    if(remark == null) {
-      remarked = -1;
-      return false;
-    }
-    if(remarked != start) {
-      remarked = start;
+    final int start = editor.hasRemarks() && rend.gutter(mouse) ?
+      editor.bol(rend.jump(mouse).pos()) : -1;
+    final Mark remark = editor.remark(start);
+    final boolean show = remark != null && remarked != start;
+    remarked = remark != null ? start : -1;
+    if(show) {
       // discard the outline and underline of a name
       pointer(false);
       remark(remark, start, rend.rowTop());
     }
-    return true;
+    return remark != null;
   }
 
   /**
@@ -790,15 +855,18 @@ public class TextPanel extends BaseXPanel {
   }
 
   /**
-   * Shows a hand cursor if the mouse points to a link, or to a name with a definition.
+   * Shows a hand cursor if the mouse points to a link or to a name with a definition, and the value
+   * of a variable if a query is stopped.
    * @param definition check for a definition
    */
   private void pointer(final boolean definition) {
     final boolean link = linkListener != null, def = definition && hist.active();
+    final boolean paused = editable && mouse != null && gui.editor.debug.paused() &&
+      !rend.gutter(mouse);
     boolean hand = false;
     int[] reference = null;
     boolean outlined = false;
-    if(mouse != null && (link || def)) {
+    if(mouse != null && (link || def || paused)) {
       final TextIterator iter = rend.jump(mouse);
       final byte[] text = editor.text();
       final int pos = iter.pos();
@@ -807,22 +875,29 @@ public class TextPanel extends BaseXPanel {
       pointed = new Pointer(text, pos, pos, def);
       if(link && iter.link() != null) {
         hand = true;
-      } else if(def) {
+      } else if(def || paused) {
         // the name of the reference is underlined
         // a checked name is not checked again
         final XQueryCode code = xquery();
         final SyntaxName name = code != null ? code.name(pos) : null;
-        if(name != null) {
+        // values are not shown if the mouse points to the space after a line
+        if(name != null && (def || pos < name.node.end)) {
           final int start = name.start, end = name.node.end;
-          pointed = new Pointer(text, start, end, true);
-          if(!name.declares() && (name.decl() != null || !code.files(name, modules()).isEmpty())) {
+          pointed = new Pointer(text, start, def ? end : end - 1, def);
+          if(def && !name.declares() &&
+              (name.decl() != null || !code.files(name, modules()).isEmpty())) {
             reference = new int[] { start, end };
             hand = true;
           }
           // the outline is aligned with the name, above the pointed row
-          final String string = code.outline(name, modules());
+          String string = paused ? value(code, name) : null;
+          int max = 200;
+          if(string == null && def) {
+            string = code.outline(name, modules());
+            max = 100;
+          }
           if(string != null) {
-            outline.show(string(chop(token(string), 100)), new Point(rend.x(start), rend.rowTop()));
+            outline.show(string(chop(token(string), max)), new Point(rend.x(start), rend.rowTop()));
             outlined = true;
           }
         }
@@ -834,6 +909,22 @@ public class TextPanel extends BaseXPanel {
     rend.underline(reference);
     final Cursor cursor = hand ? CURSORHAND : CURSORTEXT;
     if(mouse != null && getCursor() != cursor) setCursor(cursor);
+  }
+
+  /**
+   * Returns the value of a variable if a query is stopped.
+   * @param code code
+   * @param name name
+   * @return name and value (can be {@code null})
+   */
+  private String value(final XQueryCode code, final SyntaxName name) {
+    if(!name.variable()) return null;
+    final boolean global = name.global();
+    if(!global) {
+      final int[] stop = editor.stop();
+      if(stop == null || !code.visible(name, stop[0])) return null;
+    }
+    return gui.editor.debug.value(new QNm(name.local, name.uri), global);
   }
 
   @Override
@@ -887,7 +978,14 @@ public class TextPanel extends BaseXPanel {
     caret(true);
 
     final boolean shift = e.isShiftDown(), selected = editor.isSelected();
+    final boolean gutter = rend.gutter(e.getPoint()) && xquery() != null;
     if(SwingUtilities.isLeftMouseButton(e)) {
+      if(gutter) {
+        // the selection must not be changed if the mouse is dragged
+        clicks = 0;
+        toggleBreakpoint(rend.jump(e.getPoint()).pos());
+        return;
+      }
       clicks = e.getClickCount();
       if(clicks == 1) {
         if(sc(e) && !shift && hist.active()) {
@@ -911,8 +1009,9 @@ public class TextPanel extends BaseXPanel {
       } else {
         editor.selectLine();
       }
-    } else if(!selected && !editor.multiple()) {
-      // multiple carets are kept for the popup commands
+    } else if(!selected && !editor.multiple() || gutter) {
+      // selections and multiple carets are kept for the popup commands
+      editor.singleCaret();
       select(e.getPoint(), true);
     }
   }
@@ -1267,8 +1366,8 @@ public class TextPanel extends BaseXPanel {
       e.consume();
       return;
     }
-    if(!hist.active() || control(e) || DELNEXT.is(e) || DELPREV.is(e) || ESCAPE.is(e) || CUT.is(e))
-      return;
+    if(!hist.active() || control(e) || DELNEXT.is(e) || DELPREV.is(e) || ESCAPE.is(e) ||
+        CUT.is(e)) return;
 
     final int caret = editor.pos();
     final char ch = e.getKeyChar();
@@ -1580,13 +1679,21 @@ public class TextPanel extends BaseXPanel {
    * Jumps to a specific line.
    */
   public final void gotoLine() {
-    final DialogLine dl = new DialogLine(gui, caretPos()[0]);
-    if(!dl.ok()) return;
+    final DialogText dialog = new DialogText(gui, Text.GO_TO_LINE, Text.LINE_NUMBER,
+      Integer.toString(caretPos()[0]), string -> Strings.toInt(string) >= 0 ? null :
+      Util.info(Text.INVALID_X, Text.LINE_NUMBER), null);
+    if(dialog.ok()) gotoLine(Strings.toInt(dialog.text()));
+  }
 
+  /**
+   * Jumps to a line.
+   * @param number line number
+   */
+  public final void gotoLine(final int number) {
     final byte[] text = editor.text();
-    final int tl = text.length, el = dl.line();
+    final int tl = text.length;
     int line = 1, pos = 0;
-    for(int t = 0; t < tl && line < el; t++) {
+    for(int t = 0; t < tl && line < number; t++) {
       if(text[t] != '\n') continue;
       pos = t + 1;
       ++line;

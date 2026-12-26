@@ -6,6 +6,7 @@ import java.util.regex.*;
 import org.basex.core.*;
 import org.basex.core.locks.*;
 import org.basex.query.*;
+import org.basex.query.debug.*;
 import org.basex.util.*;
 
 /**
@@ -42,6 +43,8 @@ public final class JobContext {
 
   /** Performance measurements. */
   public Performance performance;
+  /** Debug session (can be {@code null}). */
+  public DebugSession debug;
   /** Database context (can be {@code null}). */
   public Context context;
   /** Indicates if the root job is listed for a while after it has finished. */

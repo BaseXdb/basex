@@ -1,9 +1,7 @@
 package org.basex.gui.view.project;
 
-import java.awt.*;
 import java.awt.event.*;
 import java.util.*;
-import java.util.List;
 
 import javax.swing.*;
 
@@ -19,9 +17,6 @@ import org.basex.io.*;
  * @author Christian Gruen
  */
 final class ProjectList extends JList<String> implements ProjectCommands {
-  /** Font metrics (can be {@code null}). */
-  private static FontMetrics fm;
-
   /** Project view. */
   private final ProjectView view;
   /** Popup menu commands. */
@@ -131,64 +126,21 @@ final class ProjectList extends JList<String> implements ProjectCommands {
     return hits;
   }
 
-  /** List cell renderer. */
-  private class CellRenderer extends DefaultListCellRenderer {
-    /** Label. */
-    private final BaseXLabel label;
-    /** Current file. */
-    private IOFile file = new IOFile(".");
-    /** Content hits of the current file ({@code null} if not counted yet). */
-    private Integer count;
+  @Override
+  public boolean getScrollableTracksViewportWidth() {
+    // long entries are clipped
+    return true;
+  }
 
-    /**
-     * Constructor.
-     */
-    CellRenderer() {
-      label = new BaseXLabel() {
-        @Override
-        public void paintComponent(final Graphics g) {
-          super.paintComponent(g);
-          BaseXLayout.hints(g);
-
-          if(fm == null) fm = g.getFontMetrics(label.getFont());
-          final int y = Math.min(fm.getHeight(), (int) label.getPreferredSize().getHeight()) - 2;
-          int x = (int) label.getPreferredSize().getWidth() + 2;
-
-          final String s = file.name();
-          g.setColor(GUIConstants.textColor);
-          g.drawString(s, x, y);
-          x += fm.stringWidth(s);
-          g.setColor(GUIConstants.gray);
-          // files that have not been counted yet have no marker at all
-          if(count != null) {
-            final String c = " \u00b7 " + (count < 0 ? "?" : BaseXLayout.format(count));
-            g.drawString(c, x, y);
-            x += fm.stringWidth(c);
-          }
-          g.drawString(" \u00b7 " + BaseXLayout.reversePath(file), x, y);
-        }
-      };
-      label.setOpaque(true);
-    }
-
+  /** Renderer for files: name, number of content hits and path. */
+  private final class CellRenderer extends BaseXFileRenderer<String> {
     @Override
-    public Component getListCellRendererComponent(final JList<?> list, final Object value,
-        final int index, final boolean selected, final boolean expanded) {
-
-      file = new IOFile(value.toString());
-      count = counts.get(file.path());
-      label.setIcon(BaseXImages.file(file));
-      label.setText("");
-      label.setToolTipText(BaseXLayout.info(file, true));
-
-      if(selected) {
-        label.setBackground(getSelectionBackground());
-        label.setForeground(getSelectionForeground());
-      } else {
-        label.setBackground(GUIConstants.backColor);
-        label.setForeground(GUIConstants.textColor);
-      }
-      return label;
+    protected void render(final String value) {
+      final IOFile file = new IOFile(value);
+      // files that have not been counted yet have no marker at all
+      final Integer count = counts.get(file.path());
+      title.setIcon(BaseXImages.file(file));
+      set(file, file.name(), "", count == null ? "" : count < 0 ? "?" : BaseXLayout.format(count));
     }
   }
 

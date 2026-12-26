@@ -2,6 +2,7 @@ package org.basex.core.locks;
 
 import org.basex.core.*;
 import org.basex.data.*;
+import org.basex.util.*;
 
 /**
  * Read and write locks of a single job.
@@ -80,6 +81,25 @@ public final class Locks {
       if(!held.global() && !held.contains(lock) || written.contains(lock)) return true;
     }
     return false;
+  }
+
+  /**
+   * Checks if all databases of the specified locks can be read with these locks.
+   * @param locks locks to check
+   * @return result of check
+   */
+  public boolean covers(final Locks locks) {
+    return reads.global() || writes.global() || !locks.reads.global() && !locks.writes.global() &&
+      Checks.all(locks.reads, this::covers) && Checks.all(locks.writes, this::covers);
+  }
+
+  /**
+   * Checks if a database can be read with these locks.
+   * @param lock name of database
+   * @return result of check
+   */
+  public boolean covers(final String lock) {
+    return reads.global() || writes.global() || reads.contains(lock) || writes.contains(lock);
   }
 
   @Override

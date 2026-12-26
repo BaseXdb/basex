@@ -83,7 +83,7 @@ public final class GUIMenu extends JMenuBar {
       }
     };
     item.addActionListener(e -> {
-      if(!gui.updating || cmd == GUIMenuCmd.C_STOP) cmd.execute(gui);
+      if(!gui.blocked() || cmd == GUIMenuCmd.C_STOP) cmd.execute(gui);
     });
     BaseXLayout.setMnemonic(item, mnem);
     return item;

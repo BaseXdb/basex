@@ -14,6 +14,7 @@ import org.basex.io.*;
 import org.basex.io.serial.*;
 import org.basex.query.ann.*;
 import org.basex.query.expr.*;
+import org.basex.query.expr.gflwor.*;
 import org.basex.query.func.*;
 import org.basex.query.parse.*;
 import org.basex.query.scope.*;
@@ -23,6 +24,7 @@ import org.basex.query.util.hash.*;
 import org.basex.query.util.list.*;
 import org.basex.query.util.parse.*;
 import org.basex.query.util.pkg.*;
+import org.basex.query.value.*;
 import org.basex.query.value.item.*;
 import org.basex.query.value.type.*;
 import org.basex.query.var.*;
@@ -55,12 +57,8 @@ final class ModuleBuilder extends ExprBuilder implements ModuleImporter {
   /** Declarations of derived record types (declared after the module has been processed). */
   private final QNmMap<RecordDecl> derived = new QNmMap<>();
   /** Kinds of unique declarations that have been processed. */
-  private final EnumSet<SyntaxKind> declared = EnumSet.noneOf(SyntaxKind.class);
+  private final HashSet<Enum<?>> declared = new HashSet<>();
 
-  /** Default element namespace has been declared. */
-  private boolean elemNsDecl;
-  /** Default function namespace has been declared. */
-  private boolean funcNsDecl;
   /** XQDoc string of module. */
   private String moduleDoc = "";
   /** XQDoc string of the current declaration. */
@@ -156,12 +154,45 @@ final class ModuleBuilder extends ExprBuilder implements ModuleImporter {
     comments(root.size() > 1 ? root.child(root.size() - 2).end : 0, body);
 
     localVars.pushContext(false);
-    final Expr expr = expr(body);
+    final Expr expr = checkpoint(body, Checkpoint.Kind.MAIN, "");
     final VarScope vs = localVars.popContext();
     final MainModule mm = new MainModule(expr, vs, sc);
     mm.set(funcs, vars, sc.imports, namespaces, options, moduleDoc);
     finish();
     check(mm);
+    return mm;
+  }
+
+  /**
+   * Creates a main module for an expression with local variables.
+   * @param values names and values of the variables
+   * @param ctx context value (can be {@code null})
+   * @return module
+   * @throws QueryException query exception
+   */
+  MainModule mainModule(final QNmMap<Value> values, final Value ctx) throws QueryException {
+    final SyntaxNode root = parse(false), body = root.last();
+    // declarations would change the static context of the calling code
+    if(root.size() > 1) throw error(QUERYEND_X, root.child(0), text(root.child(0)));
+
+    localVars.pushContext(false);
+    final InputInfo ii = info(body);
+    final ArrayList<Clause> clauses = new ArrayList<>();
+    for(final QNm name : values) {
+      clauses.add(new Let(localVars.add(new Var(name, null, qc, ii)), values.get(name)));
+    }
+    final Expr ex = expr(body);
+    Expr expr = ctx != null ? new Pipeline(ii, ctx, ex) : ex;
+    if(!clauses.isEmpty()) expr = new GFLWOR(ii, clauses, expr);
+
+    final MainModule mm = new MainModule(expr, localVars.popContext(), sc);
+    mm.set(funcs, vars, sc.imports, namespaces, options, moduleDoc);
+    finish();
+    check(mm);
+    // the position is only known if it is requested by the debugged code
+    if(ctx != null && ex.has(Flag.POS)) {
+      throw BASEX_ERROR_X.get(ii, "position() and last() are not available.");
+    }
     return mm;
   }
 
@@ -236,6 +267,7 @@ final class ModuleBuilder extends ExprBuilder implements ModuleImporter {
    */
   private void finish() throws QueryException {
     if(sc.elemNS != null) sc.ns.add(EMPTY, sc.elemNS, null);
+    if(debug != null) debug.assign(info(0).path());
     declareDerived(derived, true);
     // reject item type declarations of this module that depend on themselves
     checkTypes(sc.types.values());
@@ -332,8 +364,8 @@ final class ModuleBuilder extends ExprBuilder implements ModuleImporter {
     qc.funcs.resolve();
     // resolve variable references
     qc.vars.resolve();
-    // check memoized functions
-    qc.funcs.checkMemo();
+    // check memoized functions (checkpoints are nondeterministic)
+    if(debug == null) qc.funcs.checkMemo();
 
     final ContextScope cs = qc.code.ctxValue;
     if(cs != null && cs.expr.has(Flag.UPD)) throw UPCTX.get(qc.code.ctxInfo);
@@ -545,15 +577,12 @@ final class ModuleBuilder extends ExprBuilder implements ModuleImporter {
     if(eq(XML_URI, uri)) throw error(BINDXMLURI_X_X, literal, uri, XML);
     if(eq(XMLNS_URI, uri)) throw error(BINDXMLURI_X_X, literal, uri, XMLNS);
 
+    if(!declared.add(elem ? Keyword.ELEMENT : Keyword.FUNCTION)) throw error(DUPLNS, node);
     if(elem) {
-      if(elemNsDecl) throw error(DUPLNS, node);
-      elemNsDecl = true;
       sc.elemNsFixed = node.has(Keyword.FIXED);
       sc.elemNsAny = any;
       sc.elemNS = any || uri.length == 0 ? null : uri;
     } else {
-      if(funcNsDecl) throw error(DUPLNS, node);
-      funcNsDecl = true;
       sc.funcNS = uri;
     }
   }
@@ -773,7 +802,7 @@ final class ModuleBuilder extends ExprBuilder implements ModuleImporter {
     Expr expr = null;
     if(value.kind != SyntaxKind.EXTERNAL) {
       declaration = string(var.name.varString());
-      expr = expr(value);
+      expr = checkpoint(value, Checkpoint.Kind.VARIABLE, declaration);
       declaration = null;
     }
     final VarScope vs = localVars.popContext();
@@ -799,7 +828,10 @@ final class ModuleBuilder extends ExprBuilder implements ModuleImporter {
     final Params params = paramList(node, n + 1);
     // input info of the body will refer to this, even after inlining
     declaration = Strings.concat(name.prefixString(), '#', params.size());
-    final Expr expr = body.kind == SyntaxKind.EXTERNAL ? null : enclosed(body);
+    final Expr expr = body.kind == SyntaxKind.EXTERNAL ? null :
+      checkpoint(body, Checkpoint.Kind.FUNCTION, declaration);
+    if(expr instanceof final Checkpoint cp)
+      cp.position.function = debug.position(ii, nm.start, nm.end, true, true);
     declaration = null;
     final VarScope vs = localVars.popContext();
     final byte[] uri = name.uri();
@@ -818,12 +850,8 @@ final class ModuleBuilder extends ExprBuilder implements ModuleImporter {
     final AnnList anns = annotations(node);
     final int n = anns.size();
     final SyntaxNode nm = node.child(n);
-    // types cannot be updating
-    if(anns.contains(Annotation.UPDATING)) throw error(UPDATINGTYPE, nm);
-    anns.check(false, true);
-
     final InputInfo ii = info(nm);
-    final QNm qn = checkTypeName(nm);
+    final QNm qn = checkTypeName(nm, anns);
     // collect referenced type names to detect cyclic or self-referential declarations
     final QNmSet refs = new QNmSet();
     currentTypeDeps = refs;
@@ -833,12 +861,17 @@ final class ModuleBuilder extends ExprBuilder implements ModuleImporter {
   }
 
   /**
-   * Checks the name of a type declaration.
+   * Checks the name and the annotations of a type declaration.
    * @param node name
+   * @param anns annotations
    * @return type name
    * @throws QueryException query exception
    */
-  private QNm checkTypeName(final SyntaxNode node) throws QueryException {
+  private QNm checkTypeName(final SyntaxNode node, final AnnList anns) throws QueryException {
+    // types cannot be updating
+    if(anns.contains(Annotation.UPDATING)) throw error(UPDATINGTYPE, node);
+    anns.check(false, true);
+
     final QNm qn = qName(node, nsScope.typeNS());
     if(sc.types.contains(qn) || derived.contains(qn)) {
       throw error(DUPLTYPE_X, node, qn.string());
@@ -856,13 +889,9 @@ final class ModuleBuilder extends ExprBuilder implements ModuleImporter {
     final AnnList anns = annotations(node);
     int n = anns.size();
     final SyntaxNode nm = node.child(n++);
-    // types cannot be updating
-    if(anns.contains(Annotation.UPDATING)) throw error(UPDATINGTYPE, nm);
-    anns.check(false, true);
-
     final int ns = node.size();
     final InputInfo ii = info(nm);
-    final QNm qn = checkTypeName(nm);
+    final QNm qn = checkTypeName(nm, anns);
     final QNm base = n < ns && node.child(n).kind == SyntaxKind.RECORD_EXTENDS ?
       qName(node.child(n++).child(0), nsScope.typeNS()) : null;
 

@@ -13,6 +13,10 @@ public enum Action {
   PARSE,
   /** Enforce execution of input. */
   EXECUTE,
+  /** Enforce debugging of input. */
+  DEBUG,
+  /** Enforce debugging of input, and run to the line with the caret. */
+  DEBUG_CURSOR,
   /** Enforce testing of input. */
   TEST
 }

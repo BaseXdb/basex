@@ -14,7 +14,6 @@ import org.basex.core.*;
 import org.basex.core.cmd.*;
 import org.basex.data.*;
 import org.basex.gui.*;
-import org.basex.gui.dialog.DialogInput.Action;
 import org.basex.gui.layout.*;
 import org.basex.index.resource.*;
 import org.basex.util.*;
@@ -284,10 +283,12 @@ final class DialogResources extends BaseXBack {
       final ResourceNode n = selection();
       if(n == null) return;
 
-      final DialogInput input = new DialogInput(n.path(), dialog, Action.RENAME_DOCUMENT);
+      final DialogText input = new DialogText(dialog, RENAME, TARGET_PATH, n.path(),
+        path -> !path.isEmpty() && MetaData.normPath(path) != null ? null :
+        Util.info(INVALID_X, PATH), null);
       if(!input.ok()) return;
 
-      final String p = string(ResourceNode.preparePath(token(input.input())));
+      final String p = string(ResourceNode.preparePath(token(input.text())));
       final Runnable run = () -> refreshNewFolder(p);
       DialogProgress.execute(dialog, run, new Rename(n.path(), p));
     }

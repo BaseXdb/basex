@@ -790,6 +790,35 @@ public final class SyntaxXQueryTest extends SyntaxTest {
     assertEquals(expected, code(query).outline(code(query).name(query.indexOf(name) + 1)), query);
   }
 
+  /** Visibility of variables. */
+  @Test public void visible() {
+    // positions: variable (_), expression (|)
+    visible("let $_x := 1 return |$x", true);
+    visible("let $x := 1 return |$_x", true);
+    visible("let $_x := |1 return $x", false);
+    // hidden variables
+    visible("let $_x := 1 let $x := $x + 1 return |$x", false);
+    visible("let $x := 1 let $_x := $x + 1 return |$x", true);
+    visible("let $x := 1 let $x := |$_x + 1 return $x", true);
+    visible("let $x := 1 let $_x := |$x + 1 return $x", false);
+    // functions
+    visible("declare function local:f($_n) { |$n }; let $n := 1 return $n", true);
+    visible("declare function local:f($n) { |$n }; let $_n := 1 return $n", false);
+    visible("let $_x := 1 return fn($y) { |$x + $y }", true);
+    visible("let $x := 1 return |(fn($y) { $x + $_y })", false);
+  }
+
+  /**
+   * Checks if a variable is visible at the position of an expression.
+   * @param query query string with markers for the variable (_) and the expression (|)
+   * @param expected expected result
+   */
+  private static void visible(final String query, final boolean expected) {
+    final XQueryCode code = code(query.replaceAll("[_|]", ""));
+    assertEquals(expected, code.visible(code.name(query.replace("|", "").indexOf('_')),
+      query.replace("_", "").indexOf('|')), query);
+  }
+
   /**
    * Checks the definition of the name at the specified position.
    * @param query query string

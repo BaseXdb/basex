@@ -45,6 +45,9 @@ import org.basex.util.options.Options.*;
  * @author Christian Gruen
  */
 public final class GUI extends JFrame implements BaseXWindow {
+  /** Stack size for debugging queries. */
+  private static final long DEBUG_STACK = 1L << 28;
+
   /** Database context. */
   public final Context context;
   /** GUI options. */
@@ -232,6 +235,7 @@ public final class GUI extends JFrame implements BaseXWindow {
    */
   public boolean quit() {
     if(editor.confirm(null)) {
+      if(editor.debug.active()) stop();
       saveOptions();
       context.close();
       super.dispose();
@@ -273,6 +277,39 @@ public final class GUI extends JFrame implements BaseXWindow {
     if(!tb.isEmpty()) tb.add(" - ");
     tb.add(TITLE);
     setTitle(tb.toString());
+  }
+
+  /**
+   * Focuses the input bar, and shows it if it is hidden.
+   */
+  public void focusInput() {
+    if(!gopts.get(GUIOptions.SHOWINPUT)) GUIMenuCmd.C_SHOW_INPUT_BAR.execute(this);
+    input.requestFocusInWindow();
+  }
+
+  /**
+   * Focuses the editor, and shows it if it is hidden.
+   */
+  public void focusEditor() {
+    if(!editor.visible()) GUIMenuCmd.C_SHOW_EDITOR.execute(this);
+    editor.focusEditor();
+  }
+
+  /**
+   * Focuses the text view, and shows it if it is hidden.
+   */
+  public void focusText() {
+    if(!text.visible()) GUIMenuCmd.C_SHOW_RESULT.execute(this);
+    text.focusText();
+  }
+
+  /**
+   * Focuses the debug panel if it has contents, and shows the editor if it is hidden.
+   */
+  public void focusDebug() {
+    if(!editor.debug.paused() && !editor.debug.failed()) return;
+    if(!editor.visible()) GUIMenuCmd.C_SHOW_EDITOR.execute(this);
+    editor.debug.focusPanel();
   }
 
   /**
@@ -334,15 +371,22 @@ public final class GUI extends JFrame implements BaseXWindow {
    * @param cmds commands to be executed
    */
   public void execute(final boolean editing, final Command... cmds) {
-    // ignore command if updates take place
-    if(updating) return;
+    // ignore command if updates take place, unless they are debugged
+    final boolean debug = cmds.length != 0 && cmds[0].jc().debug != null;
+    if(blocked() || !debug && !stopDebugging()) return;
 
-    new Thread(() -> {
-      if(cmds.length == 0) info.setInfo("", null, true, true);
-      for(final Command cmd : cmds) {
-        if(!execute(cmd, editing)) break;
+    final Runnable code = () -> {
+      try {
+        if(cmds.length == 0) info.setInfo("", null, true, true);
+        for(final Command cmd : cmds) {
+          if(!execute(cmd, editing)) break;
+        }
+      } finally {
+        if(debug) SwingUtilities.invokeLater(() -> editor.debugged(cmds[0].exception));
       }
-    }).start();
+    };
+    // checkpoints prevent the elimination of tail calls: provide a larger stack
+    new Thread(null, code, "basex-gui", debug ? DEBUG_STACK : 0).start();
   }
 
   /**
@@ -491,6 +535,26 @@ public final class GUI extends JFrame implements BaseXWindow {
   public void stop() {
     final Command c = command;
     if(c != null) c.stop();
+  }
+
+  /**
+   * Indicates if commands are blocked by an update that is not debugged.
+   * @return result of check
+   */
+  public boolean blocked() {
+    return updating && !editor.debug.active();
+  }
+
+  /**
+   * Stops a debugged query, which may have locked databases, if this is confirmed.
+   * @return {@code false} if the query is still debugged
+   */
+  public boolean stopDebugging() {
+    if(editor.debug.active()) {
+      if(!BaseXDialog.confirm(this, STOP_DEBUGGING)) return false;
+      stop();
+    }
+    return true;
   }
 
   /**

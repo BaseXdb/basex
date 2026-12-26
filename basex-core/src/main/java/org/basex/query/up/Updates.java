@@ -226,6 +226,16 @@ public final class Updates {
   }
 
   /**
+   * Returns the update primitives of the pending update list. Called during query evaluation.
+   * @return update primitives
+   */
+  public synchronized List<Update> pending() {
+    final List<Update> list = new ArrayList<>();
+    mod.pending(list);
+    return list;
+  }
+
+  /**
    * Indicates if the pending update list is empty.
    * @return result of check
    */

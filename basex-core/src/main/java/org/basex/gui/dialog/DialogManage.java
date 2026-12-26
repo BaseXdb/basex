@@ -10,7 +10,6 @@ import org.basex.core.*;
 import org.basex.core.cmd.*;
 import org.basex.data.*;
 import org.basex.gui.*;
-import org.basex.gui.dialog.DialogInput.*;
 import org.basex.gui.layout.*;
 import org.basex.gui.text.*;
 import org.basex.util.*;
@@ -160,20 +159,20 @@ public final class DialogManage extends BaseXDialog {
       final String count = BaseXLayout.format(cmds.size());
       if(!BaseXDialog.confirmDestructive(gui, Util.info(DROPPING_DB_X, count))) return;
       refresh = true;
-    } else if(cmp == rename) {
-      final DialogInput input = new DialogInput(db, this, Action.ALTER_DATABASE);
-      if(!input.ok() || input.input().equals(db)) return;
-      cmds.add(new AlterDB(db, input.input()));
-      refresh = true;
-    } else if(cmp == copy) {
-      final DialogInput input = new DialogInput(db, this, Action.COPY_DATABASE);
-      if(!input.ok() || input.input().equals(db)) return;
-      cmds.add(new Copy(db, input.input()));
+    } else if(cmp == rename || cmp == copy) {
+      final boolean alter = cmp == rename;
+      final DialogText dialog = new DialogText(this, alter ? RENAME_DB : COPY_DB,
+        alter ? NAME_OF_DB : NAME_OF_DB_COPY, db,
+        string -> Databases.validName(string) ? null : Util.info(INVALID_X, NAME),
+        string -> ctx.soptions.dbExists(string) ? Util.info(DB_EXISTS_X, string) : null);
+      final String name = dialog.text();
+      if(!dialog.ok() || name.equals(db)) return;
+      cmds.add(alter ? new AlterDB(db, name) : new Copy(db, name));
       refresh = true;
     } else if(cmp == backup) {
-      final DialogInput input = new DialogInput("", this, Action.CREATE_BACK);
-      if(!input.ok()) return;
-      for(final String name : dbs) cmds.add(new CreateBackup(name, input.input()));
+      final DialogText dialog = new DialogText(this, BACKUP, COMMENT, null, string -> null, null);
+      if(!dialog.ok()) return;
+      for(final String name : dbs) cmds.add(new CreateBackup(name, dialog.text()));
     } else if(cmp == restore) {
       // show warning if existing database would be overwritten
       if(!gui.context.soptions.dbExists(db) ||

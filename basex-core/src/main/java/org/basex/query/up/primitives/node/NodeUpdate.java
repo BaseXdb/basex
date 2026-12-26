@@ -5,6 +5,7 @@ import org.basex.query.*;
 import org.basex.query.up.*;
 import org.basex.query.up.atomic.*;
 import org.basex.query.up.primitives.*;
+import org.basex.query.value.*;
 import org.basex.query.value.node.*;
 import org.basex.util.*;
 
@@ -36,6 +37,11 @@ public abstract class NodeUpdate extends DataUpdate {
    */
   public final DBNode node() {
     return new DBNode(data, pre);
+  }
+
+  @Override
+  public final Value target() {
+    return node();
   }
 
   /**

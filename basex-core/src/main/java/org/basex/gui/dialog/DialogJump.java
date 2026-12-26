@@ -13,10 +13,10 @@ import org.basex.core.*;
 import org.basex.gui.*;
 import org.basex.gui.layout.*;
 import org.basex.gui.listener.*;
-import org.basex.gui.text.*;
 import org.basex.gui.view.editor.*;
 import org.basex.io.*;
 import org.basex.query.edit.*;
+import org.basex.util.*;
 
 /**
  * Dialog window for jumping to a position of the current file or another file of the project.
@@ -58,8 +58,11 @@ public final class DialogJump extends BaseXDialog {
     filter.addKeyListener((KeyPressedListener) e -> {
       // cursor keys scroll through the list instead of moving the caret
       if(BaseXLayout.scroll(list, e)) e.consume();
+      else if(KeyStroke.getKeyStrokeForEvent(e).equals(BaseXLayout.keyStroke(
+        GUIMenuCmd.C_TOGGLE_BREAKPOINT))) close(true);
     });
 
+    list.setCellRenderer(new Renderer());
     list.setFocusable(false);
     list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
     list.addMouseListener((MouseClickedListener) e -> {
@@ -117,16 +120,26 @@ public final class DialogJump extends BaseXDialog {
 
   @Override
   public void close() {
+    close(false);
+  }
+
+  /**
+   * Closes the dialog and jumps to the selected target.
+   * @param breakpoint add or remove the breakpoint of the line
+   */
+  private void close(final boolean breakpoint) {
     // the selection does not change if the list has a single entry: jump explicitly
     final Target target = list.getSelectedValue();
     jump(target);
     super.close();
+    if(target == null) return;
 
     // other files are opened after the dialog has been closed
-    if(target != null && target.file != null) {
-      final EditorArea edit = gui.editor.open(target.file);
-      if(edit != null) edit.jump(target);
-    }
+    final boolean other = target.file != null;
+    final EditorArea edit = other ? gui.editor.open(target.file) : gui.editor.getEditor();
+    if(edit == null) return;
+    if(other) edit.jump(target);
+    if(breakpoint) edit.toggleBreakpoint();
   }
 
   @Override
@@ -193,7 +206,7 @@ public final class DialogJump extends BaseXDialog {
       // declarations of other files are only considered if a string has been entered
       if(target.file != null && (filtered.size() >= max ||
         target.declaration != null && text.isEmpty())) break;
-      if(target.name.toLowerCase(Locale.ENGLISH).contains(text)) filtered.add(target);
+      if(target.toString().toLowerCase(Locale.ENGLISH).contains(text)) filtered.add(target);
     }
     list.setListData(filtered.toArray(Target[]::new));
   }
@@ -210,35 +223,71 @@ public final class DialogJump extends BaseXDialog {
   }
 
   /**
+   * Renderer for targets: name or position, contents and path.
+   */
+  private final class Renderer extends BaseXFileRenderer<Target> {
+    @Override
+    protected void render(final Target target) {
+      final IOFile file = target.file != null ? target.file : gui.editor.getEditor().file();
+      if(target.declaration != null) set(file, target.name, "", file.name());
+      else set(file, file.location(target.line), target.name, "");
+    }
+  }
+
+  /**
    * Target.
    * @param file file ({@code null}: current text)
-   * @param name name that is compared with the filter string
+   * @param name name of the declaration, or contents of the line
+   * @param line line number ({@code 0}: declaration)
    * @param pos position in the text
    * @param declaration declaration ({@code null}: usage)
    */
-  public record Target(IOFile file, String name, int pos, Declaration declaration) {
+  public record Target(IOFile file, String name, int line, int pos, Declaration declaration) {
+    /** Maximum length of a name that shows the contents of a line. */
+    private static final int MAX = 100;
+
     /**
      * Constructor for a declaration.
      * @param file file ({@code null}: current text)
      * @param declaration declaration
      */
     public Target(final IOFile file, final Declaration declaration) {
-      this(file, declaration.name(), declaration.pos(), declaration);
+      this(file, declaration.name(), 0, declaration.pos(), declaration);
     }
 
     /**
-     * Constructor for a usage.
+     * Returns targets for ranges of a text, named by the contents of their lines.
      * @param file file ({@code null}: current text)
-     * @param usage usage
+     * @param text text
+     * @param ranges start and end positions in ascending order
+     * @return targets
      */
-    public Target(final IOFile file, final Usage usage) {
-      this(file, usage.toString(), usage.pos(), null);
+    public static ArrayList<Target> get(final IOFile file, final byte[] text,
+        final ArrayList<int[]> ranges) {
+      final ArrayList<Target> targets = new ArrayList<>();
+      int line = 1, start = 0, p = 0;
+      String name = null;
+      for(final int[] range : ranges) {
+        for(; p < range[0]; p++) {
+          if(text[p] != '\n') continue;
+          line++;
+          start = p + 1;
+          name = null;
+        }
+        if(name == null) {
+          final int end = Token.indexOf(text, '\n', p);
+          name = Token.string(Token.normalize(
+            Token.subtoken(text, start, end == -1 ? text.length : end)));
+          if(name.length() > MAX) name = name.substring(0, MAX) + ELLIPSIS;
+        }
+        targets.add(new Target(file, name, line, range[0], null));
+      }
+      return targets;
     }
 
     @Override
     public String toString() {
-      return file == null ? name : declaration == null ? file.name() + ", " + name :
-        name + " (" + file.name() + ')';
+      return declaration != null ? name : line + COLS + name;
     }
   }
 }

@@ -6,6 +6,7 @@ import static org.basex.util.Token.*;
 import java.util.*;
 import java.util.regex.*;
 
+import org.basex.core.*;
 import org.basex.data.*;
 import org.basex.gui.layout.*;
 import org.basex.io.*;
@@ -267,7 +268,7 @@ final class XQueryCompletions {
       final ModuleCache.Module module = library.module;
       final String prefix = module.prefix();
       final String imprt = XQueryImports.declaration(prefix, module.uri(), library.location);
-      final String info = " · " + library.file.name() + " · " +
+      final String info = Text.MIDDOT + library.file.name() + Text.MIDDOT +
         BaseXLayout.reversePath(library.file);
       final ArrayList<Declaration> declarations = new ArrayList<>();
       for(final Declaration decl : module.declarations()) {

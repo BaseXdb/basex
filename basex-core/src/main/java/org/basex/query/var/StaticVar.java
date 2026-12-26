@@ -80,6 +80,10 @@ public final class StaticVar extends StaticDecl {
       cc.pushScope(vs);
       try {
         expr = expr.compile(cc);
+        // debugger: errors of the type check are raised in the variable
+        if(declType != null && expr instanceof Checkpoint) {
+          expr = TypeCheck.get(info, expr, declType, name, cc);
+        }
       } finally {
         cc.removeScope(this);
         cc.qc.focus = focus;

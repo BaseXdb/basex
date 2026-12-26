@@ -52,6 +52,9 @@ public final class TypeCheck extends Single {
 
   @Override
   public Expr optimize(final CompileContext cc) throws QueryException {
+    // debugger: static errors are raised by the checkpoint as well
+    if(expr instanceof Checkpoint) return expr.inlineTypeCheck(this, cc);
+
     SeqType st = seqType();
     final Type type = st.type;
     final boolean atomic = type.instanceOf(BasicType.ANY_ATOMIC_TYPE);

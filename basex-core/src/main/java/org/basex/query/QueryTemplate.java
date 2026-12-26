@@ -64,7 +64,8 @@ public final class QueryTemplate implements Closeable {
    */
   private static QueryTemplate build(final QueryContext parsed, final Job job,
       final List<Scope> roots) {
-    if(!parsed.context.queryCache.enabled()) return null;
+    if(!parsed.context.queryCache.enabled() || parsed.debug() != null || job.jc().debug != null)
+      return null;
 
     // compile messages are collected if they are adopted by the queries
     final QueryContext qc = job.pushJob(parsed.parseContext(parsed.info.verbose));

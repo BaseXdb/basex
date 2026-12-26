@@ -1232,6 +1232,7 @@ public final class GFLWOR extends ParseExpr {
     VarUsage uses = VarUsage.NEVER;
     for(final Clause clause : clauses.subList(index, clauses.size())) {
       uses = uses.plus(clause.count(var).times(minMax[1]));
+      if(uses == VarUsage.MORE_THAN_ONCE) return uses;
       clause.calcSize(minMax);
     }
     return uses.plus(rtrn.count(var).times(minMax[1]));

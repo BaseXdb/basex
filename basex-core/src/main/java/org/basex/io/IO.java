@@ -385,6 +385,15 @@ public abstract class IO {
   }
 
   /**
+   * Returns the name of the resource and a line.
+   * @param line line number
+   * @return location string
+   */
+  public final String location(final int line) {
+    return name() + ", " + line;
+  }
+
+  /**
    * Returns the directory path (all characters up to the last slash).
    * No check will be performed if the directory exists.
    * @return directory path

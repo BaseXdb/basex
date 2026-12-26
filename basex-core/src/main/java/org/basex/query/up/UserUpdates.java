@@ -44,6 +44,14 @@ final class UserUpdates {
   }
 
   /**
+   * Adds all update primitives to the specified list.
+   * @param list list
+   */
+  void pending(final List<Update> list) {
+    list.addAll(userUpdates);
+  }
+
+  /**
    * Applies all updates.
    */
   void apply() {

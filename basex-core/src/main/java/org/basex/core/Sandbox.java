@@ -21,6 +21,7 @@ import org.basex.io.*;
 import org.basex.io.out.*;
 import org.basex.io.serial.*;
 import org.basex.query.*;
+import org.basex.query.debug.*;
 import org.basex.query.func.*;
 import org.basex.query.func.prof.ProfType.*;
 import org.basex.query.value.item.*;
@@ -49,6 +50,8 @@ public abstract class Sandbox {
   protected static final int HTTP_PORT = 9865;
   /** Flag for running all queries with cached code. */
   private static final boolean CACHED = Boolean.getBoolean(Prop.DBPREFIX + "test.cached");
+  /** Flag for debugging all queries (stops at all checkpoints, continues immediately). */
+  private static final boolean DEBUG = Boolean.getBoolean(Prop.DBPREFIX + "test.debug");
   /** Concurrent client logins (the server limits the pending logins per address). */
   private static final Semaphore LOGINS = new Semaphore(BaseXServer.PENDING / 2);
 
@@ -309,8 +312,8 @@ public abstract class Sandbox {
       if(expected != null) {
         compare(query, qp.value().serialize().toString(), expected, plan);
       }
-      // check syntax tree
-      for(final String test : tests) {
+      // check syntax tree (checkpoints prevent optimizations)
+      for(final String test : DEBUG ? new String[0] : tests) {
         final FNode doc = FDoc.build().node(plan).finish();
         try(QueryProcessor qp2 = new QueryProcessor(test, context).context(doc)) {
           if(qp2.value() != Bln.TRUE) fail(Prop.NL + "QUERY: " + query + Prop.NL +
@@ -622,6 +625,7 @@ public abstract class Sandbox {
     Prop.put(StaticOptions.SERVERPORT, Integer.toString(DB_PORT));
     context = new Context();
     context.queryCache.forced = CACHED;
+    if(DEBUG) context.setExternal((QueryDebugger) stop -> QueryDebugger.Command.INTO);
 
     // disable loop unrolling and function inlining
     context.options.set(MainOptions.UNROLLLIMIT, 0);

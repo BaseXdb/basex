@@ -3,7 +3,7 @@ package org.basex.gui;
 import static org.basex.core.Text.*;
 
 import java.awt.*;
-import java.util.function.Supplier;
+import java.util.function.*;
 
 import org.basex.core.*;
 import org.basex.core.cmd.*;
@@ -15,6 +15,7 @@ import org.basex.gui.view.*;
 import org.basex.gui.view.editor.*;
 import org.basex.io.*;
 import org.basex.io.serial.*;
+import org.basex.query.debug.*;
 import org.basex.query.value.seq.*;
 import org.basex.util.*;
 import org.basex.util.list.*;
@@ -54,12 +55,7 @@ public enum GUIMenuCmd implements GUICommand {
   },
 
   /** Shows database info. */
-  C_PROPERTIES(PROPERTIES + ELLIPSIS, "% shift M", Requires.DATA) {
-    @Override
-    public void execute(final GUI gui) {
-      new DialogProps(gui);
-    }
-  },
+  C_PROPERTIES(PROPERTIES + ELLIPSIS, "% shift M", Requires.DATA, gui -> new DialogProps(gui)),
 
   /** Exports a database. */
   C_EXPORT(EXPORT + ELLIPSIS, null, Requires.DATA) {
@@ -101,36 +97,17 @@ public enum GUIMenuCmd implements GUICommand {
   },
 
   /** Closes the database. */
-  C_CLOSE(CLOSE, Prop.MAC ? null : "% Q", Requires.DATA) {
-    @Override
-    public void execute(final GUI gui) {
-      gui.execute(new Close());
-    }
-  },
+  C_CLOSE(CLOSE, Prop.MAC ? null : "% Q", Requires.DATA, gui -> gui.execute(new Close())),
 
   /** Creates a new file in the editor. */
-  C_EDIT_NEW(NEW, "% T", Requires.NOTHING) {
-    @Override
-    public void execute(final GUI gui) {
-      gui.editor.newFile();
-    }
-  },
+  C_EDIT_NEW(NEW, "% T", Requires.NOTHING, gui -> gui.editor.newFile()),
 
   /** Opens a new file in the editor. */
-  C_EDIT_OPEN(OPEN + ELLIPSIS, "% O", Requires.NOTHING) {
-    @Override
-    public void execute(final GUI gui) {
-      gui.editor.open();
-    }
-  },
+  C_EDIT_OPEN(OPEN + ELLIPSIS, "% O", Requires.NOTHING, gui -> gui.editor.open()),
 
   /** Reverts the current editor file. */
-  C_EDIT_REVERT(REVERT + ELLIPSIS, null, Requires.VISIBLE_EDITOR) {
-    @Override
-    public void execute(final GUI gui) {
-      gui.editor.getEditor().reopen(true);
-    }
-
+  C_EDIT_REVERT(REVERT + ELLIPSIS, null, Requires.VISIBLE_EDITOR,
+      gui -> gui.editor.getEditor().reopen(true)) {
     @Override
     boolean available(final GUI gui) {
       final EditorArea ea = gui.editor.getEditor();
@@ -139,12 +116,7 @@ public enum GUIMenuCmd implements GUICommand {
   },
 
   /** Saves the current file in the editor. */
-  C_EDIT_SAVE(SAVE, "% S", Requires.VISIBLE_EDITOR) {
-    @Override
-    public void execute(final GUI gui) {
-      gui.editor.save();
-    }
-
+  C_EDIT_SAVE(SAVE, "% S", Requires.VISIBLE_EDITOR, gui -> gui.editor.save()) {
     @Override
     boolean available(final GUI gui) {
       final EditorArea ea = gui.editor.getEditor();
@@ -153,86 +125,109 @@ public enum GUIMenuCmd implements GUICommand {
   },
 
   /** Saves the current editor file under a new name. */
-  C_EDIT_SAVE_AS(SAVE_AS + ELLIPSIS, "% shift S", Requires.VISIBLE_EDITOR) {
-    @Override
-    public void execute(final GUI gui) {
-      gui.editor.saveAs();
-    }
-  },
+  C_EDIT_SAVE_AS(SAVE_AS + ELLIPSIS, "% shift S", Requires.VISIBLE_EDITOR,
+      gui -> gui.editor.saveAs()),
 
   /** Saves a copy of the current editor file. */
-  C_EDIT_SAVE_COPY_AS(SAVE_COPY_AS + ELLIPSIS, null, Requires.VISIBLE_EDITOR) {
-    @Override
-    public void execute(final GUI gui) {
-      gui.editor.saveCopyAs();
-    }
-  },
+  C_EDIT_SAVE_COPY_AS(SAVE_COPY_AS + ELLIPSIS, null, Requires.VISIBLE_EDITOR,
+      gui -> gui.editor.saveCopyAs()),
 
   /** Closes the current editor file. */
-  C_EDIT_CLOSE(CLOSE, "% W", Requires.VISIBLE_EDITOR) {
-    @Override
-    public void execute(final GUI gui) {
-      gui.editor.close(null);
-    }
-  },
+  C_EDIT_CLOSE(CLOSE, "% W", Requires.VISIBLE_EDITOR, gui -> gui.editor.close(null)),
 
   /** Closes all editor files. */
-  C_EDIT_CLOSE_ALL(CLOSE_ALL, "% shift W", Requires.VISIBLE_EDITOR) {
-    @Override
-    public void execute(final GUI gui) {
-      gui.editor.closeAll();
-    }
-  },
+  C_EDIT_CLOSE_ALL(CLOSE_ALL, "% shift W", Requires.VISIBLE_EDITOR, gui -> gui.editor.closeAll()),
 
   /** Runs the currently opened query. */
-  C_GO(RUN_QUERY, "% ENTER", Requires.VISIBLE_EDITOR) {
-    @Override
-    public void execute(final GUI gui) {
-      gui.editor.run(Action.EXECUTE);
-    }
-  },
+  C_GO(RUN_QUERY, "% ENTER", Requires.VISIBLE_EDITOR, gui -> gui.editor.run(Action.EXECUTE)),
 
   /** Runs the tests of the currently opened file. */
-  C_TEST(RUN_TESTS, "% shift ENTER", Requires.VISIBLE_EDITOR) {
-    @Override
-    public void execute(final GUI gui) {
-      gui.editor.run(Action.TEST);
-    }
-
+  C_TEST(RUN_TESTS, "% shift ENTER", Requires.VISIBLE_EDITOR, gui -> gui.editor.run(Action.TEST)) {
     @Override
     boolean available(final GUI gui) {
       return gui.editor.testable();
     }
   },
 
-  /** Checks the XQuery files of the project. */
-  C_CHECK(CHECK_PROJECT + ELLIPSIS, "% shift PERIOD", Requires.VISIBLE_EDITOR) {
+  /** Debugs the currently opened query, or continues or pauses a debugged query. */
+  C_DEBUG(DEBUG_QUERY, "% alt ENTER", Requires.VISIBLE_EDITOR, gui -> gui.editor.debug()) {
     @Override
-    public void execute(final GUI gui) {
-      gui.editor.code.check();
+    boolean available(final GUI gui) {
+      return gui.editor.debug.active() || gui.editor.debuggable();
     }
   },
 
-  /** Stops the currently opened query. */
-  C_STOP(STOP, "shift ESCAPE", Requires.NOTHING) {
-    @Override
-    public void execute(final GUI gui) {
-      gui.stop();
-    }
-
+  /** Continues or pauses a debugged query. */
+  C_RESUME(RESUME + '/' + PAUSE, "F8", Requires.VISIBLE_EDITOR, gui -> gui.editor.debug.resume()) {
     @Override
     boolean available(final GUI gui) {
-      return gui.stoppable();
+      return gui.editor.debug.active();
+    }
+  },
+
+  /** Steps over the current expression. */
+  C_STEP_OVER(STEP_OVER, "F6", Requires.PAUSED_QUERY,
+      gui -> gui.editor.debug.command(QueryDebugger.Command.OVER)),
+
+  /** Steps into the current expression. */
+  C_STEP_INTO(STEP_INTO, "F5", Requires.PAUSED_QUERY,
+      gui -> gui.editor.debug.command(QueryDebugger.Command.INTO)),
+
+  /** Steps out of the current function. */
+  C_STEP_OUT(STEP_OUT, "F7", Requires.PAUSED_QUERY,
+      gui -> gui.editor.debug.command(QueryDebugger.Command.OUT)),
+
+  /** Debugs the current query, or continues it, until the line with the caret is reached. */
+  C_RUN_TO_CURSOR(RUN_TO_CURSOR, "shift F8", Requires.VISIBLE_EDITOR,
+      gui -> gui.editor.runToCursor()) {
+    @Override
+    boolean available(final GUI gui) {
+      return gui.editor.debug.active() ? gui.editor.debug.paused() : gui.editor.debuggable();
+    }
+  },
+
+  /** Selects the previous call of a debugged query. */
+  C_PREVIOUS_CALL(PREVIOUS_CALL, "% alt UP", Requires.PAUSED_QUERY,
+      gui -> gui.editor.debug.selectCall(false)),
+
+  /** Selects the next call of a debugged query. */
+  C_NEXT_CALL(NEXT_CALL, "% alt DOWN", Requires.PAUSED_QUERY,
+      gui -> gui.editor.debug.selectCall(true)),
+
+  /** Adds or removes a breakpoint. */
+  C_TOGGLE_BREAKPOINT(TOGGLE_BREAKPOINT, "% F8", Requires.XQUERY_EDITOR,
+      gui -> gui.editor.getEditor().toggleBreakpoint()),
+
+  /** Enables or disables a breakpoint. */
+  C_DISABLE_BREAKPOINT(DISABLE_BREAKPOINT, null, Requires.XQUERY_EDITOR,
+      gui -> gui.editor.getEditor().disableBreakpoint()),
+
+  /** Edits the condition of a breakpoint. */
+  C_BREAKPOINT_CONDITION(BREAKPOINT_CONDITION + ELLIPSIS, "% shift F8", Requires.XQUERY_EDITOR,
+      gui -> gui.editor.getEditor().breakpointCondition()),
+
+  /** Shows the breakpoints of all files. */
+  C_BREAKPOINTS(BREAKPOINTS + ELLIPSIS, "% alt F8", Requires.VISIBLE_EDITOR,
+      gui -> new DialogBreakpoints(gui)),
+
+  /** Checks the XQuery files of the project. */
+  C_CHECK(CHECK_PROJECT + ELLIPSIS, "% shift PERIOD", Requires.VISIBLE_EDITOR,
+      gui -> gui.editor.code.check()),
+
+  /** Stops the current command, or closes the debug panel after a query has failed. */
+  C_STOP(STOP, "shift ESCAPE", Requires.NOTHING, gui -> {
+    if(gui.stoppable()) gui.stop();
+    else if(gui.editor.debug.failed()) gui.editor.debugged(null);
+  }) {
+    @Override
+    boolean available(final GUI gui) {
+      return gui.stoppable() || visible(gui) && gui.editor.debug.failed();
     }
   },
 
   /** Edits external variables. */
-  C_EXTERNAL_VARIABLES(EXTERNAL_VARIABLES + ELLIPSIS, "% shift E", Requires.VISIBLE_EDITOR) {
-    @Override
-    public void execute(final GUI gui) {
-      new DialogBindings(gui);
-    }
-  },
+  C_EXTERNAL_VARIABLES(EXTERNAL_VARIABLES + ELLIPSIS, "% shift E", Requires.VISIBLE_EDITOR,
+      gui -> new DialogBindings(gui)),
 
   /** Indent result. */
   C_INDENT_RESULT(INDENT_RESULT, "% shift I", Requires.NOTHING, GUIOptions.INDENTRESULT) {
@@ -246,12 +241,7 @@ public enum GUIMenuCmd implements GUICommand {
   },
 
   /** Jumps to the next error. */
-  C_NEXT_ERROR(NEXT_ERROR, "% PERIOD", Requires.VISIBLE_EDITOR) {
-    @Override
-    public void execute(final GUI gui) {
-      gui.editor.nextError();
-    }
-  },
+  C_NEXT_ERROR(NEXT_ERROR, "% PERIOD", Requires.VISIBLE_EDITOR, gui -> gui.editor.nextError()),
 
   /** Wraps long lines. */
   C_WORD_WRAP(WORD_WRAP, null, Requires.VISIBLE_EDITOR, GUIOptions.WORDWRAP) {
@@ -262,175 +252,84 @@ public enum GUIMenuCmd implements GUICommand {
   },
 
   /** Adds or removes a comment. */
-  C_COMMENT(COMMENT, "% K", Requires.VISIBLE_EDITOR) {
-    @Override
-    public void execute(final GUI gui) {
-      gui.editor.getEditor().comment();
-    }
-  },
+  C_COMMENT(COMMENT, "% K", Requires.VISIBLE_EDITOR, gui -> gui.editor.getEditor().comment()),
 
   /** Formats text in the editor. */
-  C_FORMAT(FORMAT, "% shift F", Requires.VISIBLE_EDITOR) {
-    @Override
-    public void execute(final GUI gui) {
-      gui.editor.getEditor().format();
-    }
-  },
+  C_FORMAT(FORMAT, "% shift F", Requires.VISIBLE_EDITOR, gui -> gui.editor.getEditor().format()),
 
   /** Renames a function, type or variable. */
-  C_RENAME(RENAME + ELLIPSIS, "% shift R", Requires.XQUERY_EDITOR) {
-    @Override
-    public void execute(final GUI gui) {
-      gui.editor.getEditor().rename();
-    }
-  },
+  C_RENAME(RENAME + ELLIPSIS, "% shift R", Requires.XQUERY_EDITOR,
+      gui -> gui.editor.getEditor().rename()),
 
   /** Sorts text. */
-  C_SORT(SORT + ELLIPSIS, "% U", Requires.VISIBLE_EDITOR) {
-    @Override
-    public void execute(final GUI gui) {
-      gui.editor.getEditor().sort();
-    }
-  },
+  C_SORT(SORT + ELLIPSIS, "% U", Requires.VISIBLE_EDITOR, gui -> gui.editor.getEditor().sort()),
 
   /** Lower case. */
-  C_LOWER_CASE(LOWER_CASE, "% shift L", Requires.VISIBLE_EDITOR) {
-    @Override
-    public void execute(final GUI gui) {
-      gui.editor.getEditor().toCase(Case.LOWER);
-    }
-  },
+  C_LOWER_CASE(LOWER_CASE, "% shift L", Requires.VISIBLE_EDITOR,
+      gui -> gui.editor.getEditor().toCase(Case.LOWER)),
 
   /** Upper case. */
-  C_UPPER_CASE(UPPER_CASE, "% shift U", Requires.VISIBLE_EDITOR) {
-    @Override
-    public void execute(final GUI gui) {
-      gui.editor.getEditor().toCase(Case.UPPER);
-    }
-  },
+  C_UPPER_CASE(UPPER_CASE, "% shift U", Requires.VISIBLE_EDITOR,
+      gui -> gui.editor.getEditor().toCase(Case.UPPER)),
 
   /** Title case. */
-  C_TITLE_CASE(TITLE_CASE, "% shift T", Requires.VISIBLE_EDITOR) {
-    @Override
-    public void execute(final GUI gui) {
-      gui.editor.getEditor().toCase(Case.TITLE);
-    }
-  },
+  C_TITLE_CASE(TITLE_CASE, "% shift T", Requires.VISIBLE_EDITOR,
+      gui -> gui.editor.getEditor().toCase(Case.TITLE)),
 
   /** Jump to matching bracket. */
-  C_JUMP_TO_BRACKET(JUMP_TO_BRACKET, "% shift B", Requires.VISIBLE_EDITOR) {
-    @Override
-    public void execute(final GUI gui) {
-      gui.editor.getEditor().bracket();
-    }
-  },
+  C_JUMP_TO_BRACKET(JUMP_TO_BRACKET, "% shift B", Requires.VISIBLE_EDITOR,
+      gui -> gui.editor.getEditor().bracket()),
 
   /** Joins lines. */
-  C_JOIN_LINES(JOIN_LINES, null, Requires.VISIBLE_EDITOR) {
-    @Override
-    public void execute(final GUI gui) {
-      gui.editor.getEditor().joinLines();
-    }
-  },
+  C_JOIN_LINES(JOIN_LINES, null, Requires.VISIBLE_EDITOR,
+      gui -> gui.editor.getEditor().joinLines()),
 
   /** Splits lines that exceed the line margin. */
-  C_SPLIT_LINES(SPLIT_LINES, null, Requires.VISIBLE_EDITOR) {
-    @Override
-    public void execute(final GUI gui) {
-      gui.editor.getEditor().splitLines();
-    }
-  },
+  C_SPLIT_LINES(SPLIT_LINES, null, Requires.VISIBLE_EDITOR,
+      gui -> gui.editor.getEditor().splitLines()),
 
   /** Expands the selection. */
   C_EXPAND_SELECTION(EXPAND_SELECTION, Prop.MAC ? "ctrl shift % RIGHT" : "alt shift RIGHT",
-      Requires.VISIBLE_EDITOR) {
-    @Override
-    public void execute(final GUI gui) {
-      gui.editor.getEditor().expandSelection();
-    }
-  },
+      Requires.VISIBLE_EDITOR, gui -> gui.editor.getEditor().expandSelection()),
 
   /** Shrinks the selection. */
   C_SHRINK_SELECTION(SHRINK_SELECTION, Prop.MAC ? "ctrl shift % LEFT" : "alt shift LEFT",
-      Requires.VISIBLE_EDITOR) {
-    @Override
-    public void execute(final GUI gui) {
-      gui.editor.getEditor().shrinkSelection();
-    }
-  },
+      Requires.VISIBLE_EDITOR, gui -> gui.editor.getEditor().shrinkSelection()),
 
   /** Jumps to the definition of a function or variable. */
-  C_GO_TO_DEFINITION(GO_TO_DEFINITION, "% shift J", Requires.XQUERY_EDITOR) {
-    @Override
-    public void execute(final GUI gui) {
-      gui.editor.getEditor().gotoDefinition();
-    }
-  },
+  C_GO_TO_DEFINITION(GO_TO_DEFINITION, "% shift J", Requires.XQUERY_EDITOR,
+      gui -> gui.editor.getEditor().gotoDefinition()),
 
   /** Finds and replaces code in the current text and all files of the project. */
   C_FIND_CODE(FIND_CODE + ELLIPSIS, Prop.MAC ? "% alt F" : "% shift H",
-      Requires.VISIBLE_EDITOR) {
-    @Override
-    public void execute(final GUI gui) {
-      gui.editor.code.find();
-    }
-  },
+      Requires.VISIBLE_EDITOR, gui -> gui.editor.code.find()),
 
   /** Finds the usages of a function, type, variable or annotation. */
-  C_FIND_USAGES(FIND_USAGES + ELLIPSIS, "% shift K", Requires.XQUERY_EDITOR) {
-    @Override
-    public void execute(final GUI gui) {
-      gui.editor.code.usages();
-    }
-  },
+  C_FIND_USAGES(FIND_USAGES + ELLIPSIS, "% shift K", Requires.XQUERY_EDITOR,
+      gui -> gui.editor.code.usages()),
 
   /** Returns to the previously visited position. */
-  C_VISIT_BACK(GO_BACK, Prop.MAC ? "ctrl % LEFT" : "alt LEFT", Requires.VISIBLE_EDITOR) {
-    @Override
-    public void execute(final GUI gui) {
-      gui.editor.visit(false);
-    }
-  },
+  C_VISIT_BACK(GO_BACK, Prop.MAC ? "ctrl % LEFT" : "alt LEFT", Requires.VISIBLE_EDITOR,
+      gui -> gui.editor.visit(false)),
 
   /** Returns to the next visited position. */
-  C_VISIT_FORWARD(GO_FORWARD, Prop.MAC ? "ctrl % RIGHT" : "alt RIGHT", Requires.VISIBLE_EDITOR) {
-    @Override
-    public void execute(final GUI gui) {
-      gui.editor.visit(true);
-    }
-  },
+  C_VISIT_FORWARD(GO_FORWARD, Prop.MAC ? "ctrl % RIGHT" : "alt RIGHT", Requires.VISIBLE_EDITOR,
+      gui -> gui.editor.visit(true)),
 
   /** Adds or removes a bookmark. */
-  C_TOGGLE_BOOKMARK(TOGGLE_BOOKMARK, "% F2", Requires.VISIBLE_EDITOR) {
-    @Override
-    public void execute(final GUI gui) {
-      gui.editor.getEditor().toggleBookmark();
-    }
-  },
+  C_TOGGLE_BOOKMARK(TOGGLE_BOOKMARK, "% F2", Requires.VISIBLE_EDITOR,
+      gui -> gui.editor.getEditor().toggleBookmark()),
 
   /** Jumps to the next bookmark. */
-  C_NEXT_BOOKMARK(NEXT_BOOKMARK, "F2", Requires.VISIBLE_EDITOR) {
-    @Override
-    public void execute(final GUI gui) {
-      gui.editor.getEditor().bookmark(true);
-    }
-  },
+  C_NEXT_BOOKMARK(NEXT_BOOKMARK, "F2", Requires.VISIBLE_EDITOR,
+      gui -> gui.editor.getEditor().bookmark(true)),
 
   /** Jumps to the previous bookmark. */
-  C_PREVIOUS_BOOKMARK(PREVIOUS_BOOKMARK, "shift F2", Requires.VISIBLE_EDITOR) {
-    @Override
-    public void execute(final GUI gui) {
-      gui.editor.getEditor().bookmark(false);
-    }
-  },
+  C_PREVIOUS_BOOKMARK(PREVIOUS_BOOKMARK, "shift F2", Requires.VISIBLE_EDITOR,
+      gui -> gui.editor.getEditor().bookmark(false)),
 
   /** Undoes the last modification. */
-  C_UNDO(UNDO, () -> BaseXKeys.UNDOSTEP) {
-    @Override
-    public void execute(final GUI gui) {
-      gui.editor.getEditor().history(true);
-    }
-
+  C_UNDO(UNDO, () -> BaseXKeys.UNDOSTEP, gui -> gui.editor.getEditor().history(true)) {
     @Override
     boolean available(final GUI gui) {
       return gui.editor.getEditor().hasHistory(true);
@@ -438,12 +337,7 @@ public enum GUIMenuCmd implements GUICommand {
   },
 
   /** Redoes the last modification. */
-  C_REDO(REDO, () -> BaseXKeys.REDOSTEP) {
-    @Override
-    public void execute(final GUI gui) {
-      gui.editor.getEditor().history(false);
-    }
-
+  C_REDO(REDO, () -> BaseXKeys.REDOSTEP, gui -> gui.editor.getEditor().history(false)) {
     @Override
     boolean available(final GUI gui) {
       return gui.editor.getEditor().hasHistory(false);
@@ -451,72 +345,25 @@ public enum GUIMenuCmd implements GUICommand {
   },
 
   /** Opens the search bar. */
-  C_FIND(FIND + ELLIPSIS, () -> BaseXKeys.FIND) {
-    @Override
-    public void execute(final GUI gui) {
-      gui.editor.getEditor().find();
-    }
-
-    @Override
-    boolean available(final GUI gui) {
-      return gui.editor.getEditor().searchable();
-    }
-  },
+  C_FIND(FIND + ELLIPSIS, () -> BaseXKeys.FIND, gui -> gui.editor.getEditor().find()),
 
   /** Jumps to the next search hit. */
-  C_FIND_NEXT(FIND_NEXT, () -> BaseXKeys.FINDNEXT) {
-    @Override
-    public void execute(final GUI gui) {
-      gui.editor.getEditor().search(true);
-    }
-
-    @Override
-    boolean available(final GUI gui) {
-      return gui.editor.getEditor().searchable();
-    }
-  },
+  C_FIND_NEXT(FIND_NEXT, () -> BaseXKeys.FINDNEXT, gui -> gui.editor.getEditor().search(true)),
 
   /** Jumps to the previous search hit. */
-  C_FIND_PREVIOUS(FIND_PREVIOUS, () -> BaseXKeys.FINDPREV) {
-    @Override
-    public void execute(final GUI gui) {
-      gui.editor.getEditor().search(false);
-    }
-
-    @Override
-    boolean available(final GUI gui) {
-      return gui.editor.getEditor().searchable();
-    }
-  },
+  C_FIND_PREVIOUS(FIND_PREVIOUS, () -> BaseXKeys.FINDPREV,
+      gui -> gui.editor.getEditor().search(false)),
 
   /** Jumps to a specific line. */
-  C_GO_TO_LINE(GO_TO_LINE + ELLIPSIS, "% L", Requires.VISIBLE_EDITOR) {
-    @Override
-    public void execute(final GUI gui) {
-      gui.editor.getEditor().gotoLine();
-    }
-
-    @Override
-    boolean available(final GUI gui) {
-      return gui.editor.getEditor().searchable();
-    }
-  },
+  C_GO_TO_LINE(GO_TO_LINE + ELLIPSIS, "% L", Requires.VISIBLE_EDITOR,
+      gui -> gui.editor.getEditor().gotoLine()),
 
   /** Jumps to a declaration. */
-  C_DECLARATIONS(DECLARATIONS + ELLIPSIS, "% shift O", Requires.XQUERY_EDITOR) {
-    @Override
-    public void execute(final GUI gui) {
-      gui.editor.getEditor().gotoDeclaration();
-    }
-  },
+  C_DECLARATIONS(DECLARATIONS + ELLIPSIS, "% shift O", Requires.XQUERY_EDITOR,
+      gui -> gui.editor.getEditor().gotoDeclaration()),
 
   /** Exits the application. */
-  C_EXIT(EXIT, null, Requires.NOTHING) {
-    @Override
-    public void execute(final GUI gui) {
-      gui.quit();
-    }
-  },
+  C_EXIT(EXIT, null, Requires.NOTHING, gui -> gui.quit()),
 
   /* EDIT COMMANDS */
 
@@ -588,12 +435,7 @@ public enum GUIMenuCmd implements GUICommand {
   C_SHOW_INFO(INFO, "% I", Requires.NOTHING, GUIOptions.SHOWINFO),
 
   /** Repository manager. */
-  C_PACKAGES(PACKAGES + ELLIPSIS, null, Requires.NOTHING) {
-    @Override
-    public void execute(final GUI gui) {
-      new DialogPackages(gui);
-    }
-  },
+  C_PACKAGES(PACKAGES + ELLIPSIS, null, Requires.NOTHING, gui -> new DialogPackages(gui)),
 
   /* VIEW MENU */
 
@@ -635,12 +477,7 @@ public enum GUIMenuCmd implements GUICommand {
   C_SHOW_EXPLORE(EXPLORER, "% 6", Requires.DATA, GUIOptions.SHOWEXPLORE),
 
   /** Shows used memory. */
-  C_SHOW_MEM(USED_MEM + ELLIPSIS, null, Requires.NOTHING) {
-    @Override
-    public void execute(final GUI gui) {
-      DialogMem.show(gui);
-    }
-  },
+  C_SHOW_MEM(USED_MEM + ELLIPSIS, null, Requires.NOTHING, gui -> DialogMem.show(gui)),
 
   /* OPTION MENU */
 
@@ -683,56 +520,28 @@ public enum GUIMenuCmd implements GUICommand {
   },
 
   /** Shows a preference dialog. */
-  C_PREFERENCES(PREFERENCES + ELLIPSIS, Prop.MAC ? null : "% shift P", Requires.NOTHING) {
-    @Override
-    public void execute(final GUI gui) {
-      DialogPrefs.show(gui);
-    }
-  },
+  C_PREFERENCES(PREFERENCES + ELLIPSIS, Prop.MAC ? null : "% shift P", Requires.NOTHING,
+      gui -> DialogPrefs.show(gui)),
 
   /* HELP MENU */
 
   /** Shows the documentation web page. */
-  C_HELP(HELP, "F1", Requires.NOTHING) {
-    @Override
-    public void execute(final GUI gui) {
-      BaseXDialog.browse(gui, DOCS_URL);
-    }
-  },
+  C_HELP(HELP, "F1", Requires.NOTHING, gui -> BaseXDialog.browse(gui, DOCS_URL)),
 
   /** Opens the community web page. */
-  C_COMMUNITY(COMMUNITY, null, Requires.NOTHING) {
-    @Override
-    public void execute(final GUI gui) {
-      BaseXDialog.browse(gui, COMMUNITY_URL);
-    }
-  },
+  C_COMMUNITY(COMMUNITY, null, Requires.NOTHING, gui -> BaseXDialog.browse(gui, COMMUNITY_URL)),
 
   /** Opens the update web page. */
-  C_CHECK_FOR_UPDATES(CHECK_FOR_UPDATES + ELLIPSIS, null, Requires.NOTHING) {
-    @Override
-    public void execute(final GUI gui) {
-      gui.checkVersion(true);
-    }
-  },
+  C_CHECK_FOR_UPDATES(CHECK_FOR_UPDATES + ELLIPSIS, null, Requires.NOTHING,
+      gui -> gui.checkVersion(true)),
 
   /** Shows the "about" information. */
-  C_ABOUT(ABOUT + ELLIPSIS, null, Requires.NOTHING) {
-    @Override
-    public void execute(final GUI gui) {
-      DialogAbout.show(gui);
-    }
-  },
+  C_ABOUT(ABOUT + ELLIPSIS, null, Requires.NOTHING, gui -> DialogAbout.show(gui)),
 
   /* BROWSE COMMANDS */
 
   /** Goes one step back. */
-  C_GO_BACK(GO_BACK, null, Requires.DATA) {
-    @Override
-    public void execute(final GUI gui) {
-      gui.notify.hist(false);
-    }
-
+  C_GO_BACK(GO_BACK, null, Requires.DATA, gui -> gui.notify.hist(false)) {
     @Override
     boolean available(final GUI gui) {
       return gui.notify.query(true) != null;
@@ -740,12 +549,7 @@ public enum GUIMenuCmd implements GUICommand {
   },
 
   /** Goes one step forward. */
-  C_GO_FORWARD(GO_FORWARD, null, Requires.DATA) {
-    @Override
-    public void execute(final GUI gui) {
-      gui.notify.hist(true);
-    }
-
+  C_GO_FORWARD(GO_FORWARD, null, Requires.DATA, gui -> gui.notify.hist(true)) {
     @Override
     boolean available(final GUI gui) {
       return gui.notify.query(false) != null;
@@ -806,13 +610,13 @@ public enum GUIMenuCmd implements GUICommand {
   /** Menu label. */
   private final String label;
   /** Key shortcut (can be {@code null}). */
-  private final Object key;
+  private final String key;
   /** Requirement for enabling the command. */
   private final Requires requires;
   /** Option that is toggled by the command (can be {@code null}). */
   private final BooleanOption option;
-  /** Shortcut (can be {@code null}). */
-  private final String shortcut;
+  /** Action (can be {@code null}). */
+  private final Consumer<GUI> action;
   /** Supplier of a shortcut, resolved after class initialization (can be {@code null}). */
   private final Supplier<BaseXKeys> textKey;
 
@@ -823,7 +627,41 @@ public enum GUIMenuCmd implements GUICommand {
    * @param requires requirement for enabling the command
    */
   GUIMenuCmd(final String label, final String key, final Requires requires) {
-    this(label, key, requires, null);
+    this(label, key, requires, null, null, null);
+  }
+
+  /**
+   * Constructor.
+   * @param label    label of the menu item
+   * @param key      shortcut (can be {@code null})
+   * @param requires requirement for enabling the command
+   * @param action   action
+   */
+  GUIMenuCmd(final String label, final String key, final Requires requires,
+      final Consumer<GUI> action) {
+    this(label, key, requires, null, action, null);
+  }
+
+  /**
+   * Constructor.
+   * @param label    label of the menu item
+   * @param key      shortcut (can be {@code null})
+   * @param requires requirement for enabling the command
+   * @param option   option that is toggled by the command
+   */
+  GUIMenuCmd(final String label, final String key, final Requires requires,
+      final BooleanOption option) {
+    this(label, key, requires, option, null, null);
+  }
+
+  /**
+   * Constructor for commands that share their shortcut with the text panel.
+   * @param label   label of the menu item
+   * @param textKey supplier of the shortcut
+   * @param action  action
+   */
+  GUIMenuCmd(final String label, final Supplier<BaseXKeys> textKey, final Consumer<GUI> action) {
+    this(label, null, Requires.VISIBLE_EDITOR, null, action, textKey);
   }
 
   /**
@@ -832,38 +670,27 @@ public enum GUIMenuCmd implements GUICommand {
    * @param key      shortcut (can be {@code null})
    * @param requires requirement for enabling the command
    * @param option   option that is toggled by the command (can be {@code null})
+   * @param action   action (can be {@code null})
+   * @param textKey  supplier of the shortcut (can be {@code null})
    */
   GUIMenuCmd(final String label, final String key, final Requires requires,
-      final BooleanOption option) {
+      final BooleanOption option, final Consumer<GUI> action, final Supplier<BaseXKeys> textKey) {
     this.label = label;
     this.key = key;
     this.requires = requires;
     this.option = option;
-    shortcut = BaseXLayout.addShortcut(label, key);
-    textKey = null;
+    this.action = action;
+    this.textKey = textKey;
   }
 
   /**
-   * Constructor for commands that share their shortcut with the text panel.
-   * @param label label of the menu item
-   * @param key   supplier of the shortcut
-   */
-  GUIMenuCmd(final String label, final Supplier<BaseXKeys> key) {
-    this.label = label;
-    textKey = key;
-    this.key = null;
-    requires = Requires.VISIBLE_EDITOR;
-    option = null;
-    shortcut = null;
-  }
-
-  /**
-   * Inverts the option of a toggle command.
+   * Runs the action, or inverts the option of a toggle command.
    * @param gui reference to the main window
    */
   @Override
   public void execute(final GUI gui) {
-    toggled(gui, gui.gopts.invert(option));
+    if(action != null) action.accept(gui);
+    else toggled(gui, gui.gopts.invert(option));
   }
 
   /**
@@ -881,6 +708,7 @@ public enum GUIMenuCmd implements GUICommand {
       case DATA -> gui.context.data() != null;
       case VISIBLE_EDITOR -> visible(gui);
       case XQUERY_EDITOR -> visible(gui) && gui.editor.getEditor().hasDeclarations();
+      case PAUSED_QUERY -> visible(gui) && gui.editor.debug.paused();
       case NOTHING -> true;
     } && available(gui);
   }
@@ -907,7 +735,8 @@ public enum GUIMenuCmd implements GUICommand {
 
   @Override
   public final String shortCut() {
-    return textKey == null ? shortcut : BaseXLayout.addShortcut(label, textKey.get());
+    return textKey == null ? BaseXLayout.addShortcut(label, key) :
+      BaseXLayout.addShortcut(label, textKey.get());
   }
 
   @Override
@@ -940,6 +769,7 @@ public enum GUIMenuCmd implements GUICommand {
     /** No requirement. */ NOTHING,
     /** Opened database. */ DATA,
     /** Visible editor. */ VISIBLE_EDITOR,
-    /** Visible editor with XQuery code. */ XQUERY_EDITOR
+    /** Visible editor with XQuery code. */ XQUERY_EDITOR,
+    /** Debugged query that has been stopped. */ PAUSED_QUERY
   }
 }

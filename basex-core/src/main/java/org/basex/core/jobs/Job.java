@@ -190,10 +190,10 @@ public abstract class Job {
   }
 
   /**
-   * Stops a job because of a timeout.
+   * Stops a job because of a timeout, unless it is debugged.
    */
   public final void timeout() {
-    state(JobState.TIMEOUT);
+    if(jc.debug == null) state(JobState.TIMEOUT);
   }
 
   /**
@@ -354,7 +354,8 @@ public abstract class Job {
    */
   final <T> T runStoppable(final Stoppable<T> op) throws IOException, InterruptedException {
     final Thread thread = Thread.currentThread();
-    threads.add(thread);
+    // nested operations: the thread stays registered until the outermost one is finished
+    final boolean added = threads.add(thread);
     try {
       checkStop();
       return op.run();
@@ -366,8 +367,10 @@ public abstract class Job {
       }
       throw ex;
     } finally {
-      threads.remove(thread);
-      Thread.interrupted();
+      if(added) {
+        threads.remove(thread);
+        Thread.interrupted();
+      }
     }
   }
 

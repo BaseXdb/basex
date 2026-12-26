@@ -115,6 +115,16 @@ final class DataUpdates {
   }
 
   /**
+   * Adds all update primitives to the specified list. Called before the preparation.
+   * @param list list
+   */
+  void pending(final List<Update> list) {
+    for(final NodeUpdates updates : nodeUpdates.values()) list.addAll(updates.updates);
+    list.addAll(dbUpdates);
+    for(final Put put : puts.values()) list.add(put);
+  }
+
+  /**
    * Checks if the node updates create conflicting namespace bindings for the same element.
    * @throws QueryException query exception
    */

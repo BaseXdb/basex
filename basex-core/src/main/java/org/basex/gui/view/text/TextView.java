@@ -109,25 +109,27 @@ public final class TextView extends View {
   }
 
   /**
-   * Serializes the specified nodes.
-   * @param nodes nodes to display (can be {@code null})
+   * Serializes the specified value.
+   * @param value value to display (can be {@code null})
    */
-  private void setText(final DBNodes nodes) {
+  public void setText(final Value value) {
     final Context context = gui.context;
     if(visible()) {
+      cachedNodes = null;
+      cachedCmd = null;
       try {
         final ArrayOutput ao = new ArrayOutput();
         long size = 0;
-        if(nodes != null) {
+        if(value != null) {
           ao.setLimit(gui.gopts.get(GUIOptions.MAXTEXT));
-          nodes.serialize(Serializer.unencoded(ao, context.options.get(MainOptions.SERIALIZER)));
-          size = nodes.size();
+          value.serialize(Serializer.unencoded(ao, context.options.get(MainOptions.SERIALIZER)));
+          size = value.size();
         }
         setText(ao, size, null);
-        cachedNodes = ao.finished() ? nodes : null;
-        cachedCmd = null;
+        if(ao.finished() && value instanceof final DBNodes nodes) cachedNodes = nodes;
       } catch(final IOException ex) {
         Util.debug(ex);
+        setText(new ArrayOutput(), 0, ex);
       }
     }
   }
@@ -195,7 +197,8 @@ public final class TextView extends View {
         SAVE_AS, gui.gopts.get(GUIOptions.WORKPATH)).suffix(IO.XMLSUFFIX);
 
     final IOFile file = fc.select(Mode.FSAVE);
-    if(file == null) return;
+    // a paused query may have locked the database
+    if(file == null || cachedCmd != null && !gui.stopDebugging()) return;
     gui.gopts.setFile(GUIOptions.WORKPATH, file.parent());
 
     BaseXLayout.busy(text, () -> {

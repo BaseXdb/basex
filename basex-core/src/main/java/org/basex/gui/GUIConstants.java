@@ -99,8 +99,8 @@ public final class GUIConstants {
 
   /** Top menu entries. */
   static final String[] MENUBAR = {
-    Text.DATABASE, Text.FILE, Text.EDIT, Text.SEARCH, Text.QUERY, Text.VIEW,
-    Text.VISUALIZATION, Text.HELP
+    Text.DATABASE, Text.FILE, Text.EDIT, Text.SEARCH, Text.QUERY, Text.DEBUG,
+    Text.VIEW, Text.VISUALIZATION, Text.HELP
   };
 
   /**
@@ -124,10 +124,16 @@ public final class GUIConstants {
     C_GO_TO_LINE, C_DECLARATIONS, C_GO_TO_DEFINITION, C_FIND_USAGES, C_VISIT_BACK, C_VISIT_FORWARD,
     SEPARATOR,
     C_TOGGLE_BOOKMARK, C_NEXT_BOOKMARK, C_PREVIOUS_BOOKMARK, SEPARATOR,
-    C_NEXT_ERROR, C_JUMP_TO_BRACKET, C_JUMP_TO_FILE
+    C_JUMP_TO_BRACKET, C_JUMP_TO_FILE
   }, {
-    C_GO, C_TEST, C_CHECK, C_STOP, C_EXTERNAL_VARIABLES, SEPARATOR,
-    C_PROFILE, C_RT_COMPILATION, C_RT_EXECUTION, C_RT_FILTERING
+    C_GO, C_STOP, C_EXTERNAL_VARIABLES, SEPARATOR,
+    C_TEST, C_NEXT_ERROR, C_CHECK, SEPARATOR,
+    C_RT_COMPILATION, C_RT_EXECUTION, C_RT_FILTERING, C_PROFILE
+  }, {
+    C_DEBUG, SEPARATOR,
+    C_STEP_INTO, C_STEP_OVER, C_STEP_OUT, C_RESUME, C_RUN_TO_CURSOR, SEPARATOR,
+    C_PREVIOUS_CALL, C_NEXT_CALL, SEPARATOR,
+    C_TOGGLE_BREAKPOINT, C_BREAKPOINT_CONDITION, C_DISABLE_BREAKPOINT, C_BREAKPOINTS
   }, {
     C_SHOW_EDITOR, C_WORD_WRAP, C_SHOW_PROJECT, SEPARATOR,
     C_SHOW_RESULT, C_INDENT_RESULT, C_SHOW_INFO, SEPARATOR,
@@ -231,6 +237,10 @@ public final class GUIConstants {
   public static Color grayA;
   /** Transparent background color. */
   public static Color middleGrayA;
+  /** Transparent green. */
+  public static Color greenA;
+  /** Pale transparent green. */
+  public static Color paleGreenA;
 
   /** Cached color gradient. */
   private static final Color[] COLORS = new Color[100];
@@ -377,6 +387,8 @@ public final class GUIConstants {
 
     grayA = color(160, 160, 160, 128);
     middleGrayA = color(112, 112, 112, 128);
+    greenA = alpha(green, 80);
+    paleGreenA = alpha(green, 32);
 
     // create color array
     final int r = opts.get(GUIOptions.COLORRED);

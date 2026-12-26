@@ -8,6 +8,7 @@ import java.util.function.*;
 
 import org.basex.gui.*;
 import org.basex.gui.text.SearchBar.*;
+import org.basex.query.debug.*;
 import org.basex.query.edit.*;
 import org.basex.util.*;
 import org.basex.util.list.*;
@@ -51,8 +52,22 @@ public final class TextEditor {
   private static final Caret[] NO_CARETS = {};
   /** Secondary carets, in the order in which they were added. */
   private final ArrayList<Caret> carets = new ArrayList<>();
-  /** Start positions of the bookmarked lines. */
-  private final TreeSet<Integer> bookmarks = new TreeSet<>();
+  /** Bookmarks, indexed by the start positions of their lines (values are empty). */
+  private final TreeMap<Integer, String> bookmarks = new TreeMap<>();
+  /** Breakpoints, indexed by the start positions of their lines. */
+  private final TreeMap<Integer, Breakpoint> breakpoints = new TreeMap<>();
+  /** Debugged text (can be {@code null}). */
+  private byte[] source;
+  /** Line numbers of the debugged text, indexed by the start positions of the current lines. */
+  private final TreeMap<Integer, Integer> sourceLines = new TreeMap<>();
+  /** Lines of the debugged text at which the query can be stopped (can be {@code null}). */
+  private TreeSet<Integer> stopLines;
+  /** Range of the stopped expression in the debugged text (can be {@code null}). */
+  private int[] stop;
+  /** Start position of the stopped line ({@code -1} if it does not exist). */
+  private int stopStart = -1;
+  /** Indicates if the stop belongs to a caller of the current function. */
+  private boolean caller;
   /** Remarks, indexed by the start positions of their lines. */
   private Map<Integer, Mark> remarks = Map.of();
   /** Text to which the remarks refer (can be {@code null}). */
@@ -142,7 +157,10 @@ public final class TextEditor {
   boolean text(final byte[] txt) {
     if(eq(txt, text)) return false;
     final int tl = txt.length;
-    if(!bookmarks.isEmpty()) bookmarks(text, txt);
+    adjust(bookmarks, text, txt);
+    adjust(breakpoints, text, txt);
+    trackLines(text, txt);
+    stopStart = stopStart();
     text = txt;
     lines = -1;
     resetSelection();
@@ -222,13 +240,7 @@ public final class TextEditor {
    * @return number of lines in the text
    */
   int lines() {
-    if(lines == -1) {
-      int c = 1;
-      for(final byte ch : text) {
-        if(ch == '\n') ++c;
-      }
-      lines = c;
-    }
+    if(lines == -1) lines = newlines(text, 0, text.length) + 1;
     return lines;
   }
 
@@ -376,12 +388,7 @@ public final class TextEditor {
    * @return number of characters up to and including the one at the caret
    */
   private int column() {
-    int p = pos;
-    while(p > 0 && text[p - 1] != '\n') p--;
-    final int ind = opts.indent();
-    int c = pos < size() && text[pos] == '\t' ? ind : 1;
-    for(; p < pos; p += cl(text, p)) c += text[p] == '\t' ? ind : 1;
-    return c;
+    return columns(bol(pos), pos) + (pos < size() && text[pos] == '\t' ? opts.indent() : 1);
   }
 
   /**
@@ -568,10 +575,8 @@ public final class TextEditor {
 
     if(!sel) {
       // no selection: select line
-      start = pos;
-      end = pos;
-      while(start > 0 && text[start - 1] != '\n') --start;
-      while(end < size() && text[end] != '\n') ++end;
+      start = bol(pos);
+      end = eol(pos);
     } else if(start > end) {
       // selection: start < end
       final int s = start;
@@ -636,16 +641,11 @@ public final class TextEditor {
    */
   boolean toCase(final Case cs) {
     if(!isSelected()) return false;
-    final int s = selMin(), e = selMax(), d = size() - e;
+    final int s = selMin(), e = selMax();
     final byte[] tmp = substring(text, s, e);
-
-    final TokenBuilder tb = new TokenBuilder(size());
-    tb.add(text, 0, s);
-    tb.add(cs == Case.LOWER ? lc(tmp) : cs == Case.UPPER ? uc(tmp) : tc(tmp));
-    tb.add(text, e, size());
-    final boolean changed = text(tb.finish());
-
-    select(s, size() - d);
+    final byte[] cased = cs == Case.LOWER ? lc(tmp) : cs == Case.UPPER ? uc(tmp) : tc(tmp);
+    final boolean changed = insert(cased, s, e);
+    select(s, s + cased.length);
     return changed;
   }
 
@@ -857,17 +857,7 @@ public final class TextEditor {
     if(!bl.isEmpty()) tl.add(bl.finish());
 
     // line with the caret, and column in this line
-    int cl = 0, cc = 0;
-    if(!sel) {
-      for(int i = s; i < caret; i++) {
-        if(tmp[i] == '\n') {
-          cl++;
-          cc = 0;
-        } else {
-          cc++;
-        }
-      }
-    }
+    final int cl = newlines(text, s, caret), cc = caret - bol(caret);
     final byte[] caretLine = sel || cl >= tl.size() ? null : tl.get(cl);
     sort(tl);
 
@@ -1302,12 +1292,9 @@ public final class TextEditor {
       if(!isSelected()) return false;
     }
 
-    int s = selMin(), e = selMax();
-    final int ts = size();
-    while(s > 0 && text[s - 1] != '\n') s--;
-    if(e > 0) while(e < ts && text[e - 1] != '\n') e++;
-    start = s;
-    end = e;
+    final int s = selMin(), e = selMax();
+    start = bol(s);
+    end = Math.min(eol(e - 1) + 1, size());
     return true;
   }
 
@@ -1845,7 +1832,7 @@ public final class TextEditor {
    * @param p position
    * @return line start
    */
-  private int bol(final int p) {
+  int bol(final int p) {
     return bol(text, p);
   }
 
@@ -2178,7 +2165,7 @@ public final class TextEditor {
   void toggleBookmark() {
     final int b = bol(pos);
     final boolean remark = hasRemarks() && remarks.remove(b) != null;
-    if(!bookmarks.remove(b) && !remark) bookmarks.add(b);
+    if(bookmarks.remove(b) == null && !remark) bookmarks.put(b, "");
   }
 
   /**
@@ -2187,7 +2174,7 @@ public final class TextEditor {
    * @return position, or {@code -1} if no such line exists
    */
   int bookmark(final boolean next) {
-    final TreeSet<Integer> starts = new TreeSet<>(bookmarks);
+    final TreeSet<Integer> starts = new TreeSet<>(bookmarks.keySet());
     if(hasRemarks()) starts.addAll(remarks.keySet());
     if(starts.isEmpty()) return -1;
     final int b = bol(pos);
@@ -2201,28 +2188,296 @@ public final class TextEditor {
    * @return result of check
    */
   boolean bookmarked(final int p) {
-    return bookmarks.contains(p);
+    return bookmarks.containsKey(p);
   }
 
   /**
-   * Adjusts the bookmarks to a text change; the bookmarks of replaced lines are dropped.
+   * Adjusts marked lines to a text change; the marks of replaced lines are dropped if the number of
+   * lines changes.
+   * @param <T> type of marks
+   * @param marks marks, indexed by the start positions of their lines
    * @param old old text
    * @param txt new text
    */
-  private void bookmarks(final byte[] old, final byte[] txt) {
-    final int ol = old.length, tl = txt.length, pre = Arrays.mismatch(old, txt);
+  private static <T> void adjust(final TreeMap<Integer, T> marks, final byte[] old,
+      final byte[] txt) {
+    if(marks.isEmpty() || eq(old, txt)) return;
+    final int ol = old.length, tl = txt.length, mis = Arrays.mismatch(old, txt);
     int suf = 0;
-    while(suf < ol - pre && suf < tl - pre && old[ol - 1 - suf] == txt[tl - 1 - suf]) suf++;
-    final int tail = ol - suf, d = tl - ol;
+    while(suf < ol - mis && suf < tl - mis && old[ol - 1 - suf] == txt[tl - 1 - suf]) suf++;
+
+    // inserted or deleted text starts with the preceding characters of the line: include them
+    final int bol = bol(old, mis), d = tl - ol, l = Math.abs(d);
+    final byte[] longer = d > 0 ? txt : old;
+    final boolean line = mis < Math.min(ol, tl) && suf == Math.min(ol, tl) - mis &&
+        Arrays.equals(longer, bol, mis, longer, bol + l, mis + l);
+    final int pre = line ? bol : mis, tail = ol - suf - (mis - pre);
     // a line break that is inserted at the start of a line moves the line down
     final boolean down = tail == pre && d > 0 && txt[pre + d - 1] == '\n';
 
-    final Integer[] list = bookmarks.toArray(Integer[]::new);
-    bookmarks.clear();
-    for(final int b : list) {
-      if(b > pre && b < tail) continue;
-      bookmarks.add(bol(txt, b >= tail && (b > pre || down) ? b + d : b));
+    // number of lines is the same: several lines may have been edited at once
+    final boolean same = newlines(old, pre, tail) == newlines(txt, pre, tail + d);
+
+    final TreeMap<Integer, T> map = new TreeMap<>(marks);
+    marks.clear();
+    int op = pre, tp = pre;
+    for(final Map.Entry<Integer, T> entry : map.entrySet()) {
+      final int b = entry.getKey();
+      final T mark = entry.getValue();
+      if(b <= pre || b >= tail) {
+        final int p = b >= tail && (b > pre || down) ? b + d : b, s = bol(txt, p);
+        // joined lines: the first mark is kept
+        if(p == s) marks.put(s, mark);
+        else marks.putIfAbsent(s, mark);
+      } else if(same) {
+        while(op < b) {
+          if(old[op++] == '\n') while(txt[tp++] != '\n');
+        }
+        marks.put(tp, mark);
+      }
     }
+  }
+
+  /**
+   * Counts newlines.
+   * @param text text
+   * @param s start offset
+   * @param e end offset
+   * @return number of newlines
+   */
+  private static int newlines(final byte[] text, final int s, final int e) {
+    int n = 0;
+    for(int p = s; p < e; p++) {
+      if(text[p] == '\n') n++;
+    }
+    return n;
+  }
+
+  // BREAKPOINTS ==================================================================================
+
+  /**
+   * Adds or removes the breakpoint of a line.
+   * @param p position
+   */
+  void toggleBreakpoint(final int p) {
+    final int b = bol(p);
+    if(breakpoints.remove(b) == null) breakpoints.put(b, new Breakpoint(""));
+  }
+
+  /**
+   * Enables or disables the breakpoint of a line.
+   * @param p start of the line
+   */
+  void disableBreakpoint(final int p) {
+    breakpoints.computeIfPresent(p, (k, bp) -> bp.enable(!bp.enabled()));
+  }
+
+  /**
+   * Returns the breakpoint of a line.
+   * @param p start of the line
+   * @return breakpoint (can be {@code null})
+   */
+  Breakpoint breakpoint(final int p) {
+    return breakpoints.get(p);
+  }
+
+  /**
+   * Assigns the breakpoint of a line, or removes it if it has no properties.
+   * @param p start of the line
+   * @param breakpoint breakpoint
+   */
+  void breakpoint(final int p, final Breakpoint breakpoint) {
+    if(breakpoint.plain()) breakpoints.remove(p);
+    else breakpoints.put(p, breakpoint);
+  }
+
+  /**
+   * Indicates if a debugged query can be stopped at the breakpoint of a line.
+   * @param p start of the line
+   * @return result of check
+   */
+  boolean reachable(final int p) {
+    return stopLines == null || stopLines.ceiling(trackedLine(p)) != null;
+  }
+
+  /**
+   * Moves enabled breakpoints to the next lines at which a debugged query can be stopped.
+   * @param list line numbers of the debugged text (can be {@code null})
+   */
+  public void moveBreakpoints(final TreeSet<Integer> list) {
+    stopLines = list;
+    if(list != null) new TreeMap<>(breakpoints).forEach((b, breakpoint) -> {
+      // lines that do not exist in the debugged text are skipped
+      final Integer line = breakpoint.enabled() && sourceLines.containsKey(b) ?
+        list.ceiling(sourceLines.get(b)) : null;
+      final int p = line != null ? lineStart(line) : -1;
+      // different breakpoints of the same line are both kept
+      if(p != -1 && breakpoint.equals(breakpoints.getOrDefault(p, breakpoint)))
+        breakpoints.put(p, breakpoints.remove(b));
+    });
+  }
+
+  /**
+   * Returns the breakpoints in another version of the text.
+   * @param txt text
+   * @return line numbers in ascending order and breakpoints
+   */
+  public Map<Integer, Breakpoint> breakpoints(final byte[] txt) {
+    final TreeMap<Integer, Breakpoint> marks = new TreeMap<>(breakpoints), map = new TreeMap<>();
+    adjust(marks, text, txt);
+    marks.forEach((m, breakpoint) -> map.put(newlines(txt, 0, m) + 1, breakpoint));
+    return map;
+  }
+
+  /**
+   * Assigns breakpoints.
+   * @param map line numbers and breakpoints
+   */
+  void breakpoints(final Map<Integer, Breakpoint> map) {
+    breakpoints.clear();
+    final int tl = text.length;
+    for(int p = 0, line = 1; p <= tl; line++) {
+      final Breakpoint breakpoint = map.get(line);
+      if(breakpoint != null) breakpoints.put(p, breakpoint);
+      p = eol(p) + 1;
+    }
+  }
+
+  /**
+   * Tracks the lines of a debugged text.
+   * @param txt debugged text (can be {@code null})
+   */
+  public void track(final byte[] txt) {
+    if(eq(txt, source)) return;
+    source = txt;
+    stopLines = null;
+    stop = null;
+    stopStart = -1;
+    trackLines(source, text);
+  }
+
+  /**
+   * Adjusts the lines of the debugged text to a text change.
+   * @param old old text
+   * @param txt new text
+   */
+  private void trackLines(final byte[] old, final byte[] txt) {
+    if(old == source || eq(txt, source)) {
+      sourceLines.clear();
+      for(int p = 0, line = 1; source != null && p <= source.length; line++) {
+        sourceLines.put(p, line);
+        p = eol(source, p) + 1;
+      }
+      adjust(sourceLines, source, txt);
+    } else {
+      adjust(sourceLines, old, txt);
+    }
+  }
+
+  /**
+   * Returns the line of the debugged text that corresponds to a line of the current text.
+   * @param p position
+   * @return line number
+   */
+  public int trackedLine(final int p) {
+    final int b = bol(p);
+    final Integer line = sourceLines.get(b);
+    if(line != null) return line;
+    // new line: choose the one that follows the previous line
+    final Map.Entry<Integer, Integer> previous = sourceLines.lowerEntry(b);
+    return previous != null ? previous.getValue() + 1 : 1;
+  }
+
+  /**
+   * Returns the breakpoints in the debugged text.
+   * @return line numbers in ascending order and breakpoints
+   */
+  public Map<Integer, Breakpoint> trackedBreakpoints() {
+    final TreeMap<Integer, Breakpoint> map = new TreeMap<>();
+    breakpoints.forEach((b, breakpoint) -> map.merge(trackedLine(b), breakpoint,
+        Breakpoint::merge));
+    return map;
+  }
+
+  /**
+   * Assigns the expression at which a query is stopped.
+   * @param range start and end in the debugged text (can be {@code null})
+   * @param call range belongs to a caller of the current function
+   * @return position of the expression or its line, or {@code -1} if the line does not exist
+   */
+  int stop(final int[] range, final boolean call) {
+    stop = range;
+    stopStart = stopStart();
+    caller = call;
+    final int[] current = stop();
+    return current != null ? current[0] : stopStart;
+  }
+
+  /**
+   * Returns the start position of the line in which a query is stopped.
+   * @return position, or {@code -1} if the line does not exist
+   */
+  private int stopStart() {
+    return stop != null ? lineStart(newlines(source, 0, stop[0]) + 1) : -1;
+  }
+
+  /**
+   * Returns the start position of a line of the debugged text.
+   * @param line line number
+   * @return position, or {@code -1} if the line does not exist
+   */
+  private int lineStart(final int line) {
+    for(final Map.Entry<Integer, Integer> entry : sourceLines.entrySet()) {
+      if(entry.getValue() == line) return entry.getKey();
+    }
+    return -1;
+  }
+
+  /**
+   * Returns the current range of the expression at which a query is stopped.
+   * @return start and end, or {@code null} if the expression was changed
+   */
+  int[] stop() {
+    if(stopStart == -1) return null;
+    final int bol = stopStart, eol = eol(bol), s = stop[0], e = stop[1], l = e - s;
+    // the line may have been indented, or edited before or after the expression
+    for(final int p : new int[] {
+      skipWs(text, bol) + s - skipWs(source, bol(source, s)),
+      eol + s - eol(source, s)
+    }) {
+      if(p >= bol && p < eol && p + l <= text.length &&
+          Arrays.equals(source, s, e, text, p, p + l) &&
+          inName(source, s) == inName(text, p) && inName(source, e) == inName(text, p + l))
+        return new int[] { p, p + l };
+    }
+    return null;
+  }
+
+  /**
+   * Indicates if a position is located inside a name or number.
+   * @param text text
+   * @param p position
+   * @return result of check
+   */
+  private static boolean inName(final byte[] text, final int p) {
+    return p > 0 && p < text.length && nameChar(text[p - 1]) && nameChar(text[p]);
+  }
+
+  /**
+   * Indicates if the stop belongs to a caller of the current function.
+   * @return result of check
+   */
+  boolean caller() {
+    return caller;
+  }
+
+  /**
+   * Indicates if a query is stopped in the specified line.
+   * @param p start position of the line
+   * @return result of check
+   */
+  boolean stopped(final int p) {
+    return !caller && stopStart == p;
   }
 
   // REMARKS ======================================================================================

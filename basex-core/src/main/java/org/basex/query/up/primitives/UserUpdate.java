@@ -4,6 +4,9 @@ import static org.basex.query.QueryError.*;
 
 import org.basex.core.users.*;
 import org.basex.query.*;
+import org.basex.query.value.*;
+import org.basex.query.value.item.*;
+import org.basex.query.value.seq.*;
 import org.basex.util.*;
 
 /**
@@ -54,6 +57,11 @@ public abstract class UserUpdate extends Update {
   @Override
   public final int size() {
     return 1;
+  }
+
+  @Override
+  public final Value target() {
+    return user != null ? Str.get(user.name()) : Empty.VALUE;
   }
 
   @Override

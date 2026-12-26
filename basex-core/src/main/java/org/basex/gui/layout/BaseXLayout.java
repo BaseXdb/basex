@@ -434,11 +434,13 @@ public final class BaseXLayout {
   private static KeyListener globalShortcuts(final GUI gui) {
     if(keys == null) keys = (KeyPressedListener) e -> {
       // focus input bar
-      if(FOCUSINPUT.is(e)) gui.input.requestFocusInWindow();
+      if(FOCUSINPUT.is(e)) gui.focusInput();
       // focus editor
-      else if(FOCUSEDITOR.is(e)) gui.editor.focusEditor();
+      else if(FOCUSEDITOR.is(e)) gui.focusEditor();
       // focus text
-      else if(FOCUSTEXT.is(e)) gui.text.focusText();
+      else if(FOCUSTEXT.is(e)) gui.focusText();
+      // focus debug panel
+      else if(FOCUSDEBUG.is(e)) gui.focusDebug();
 
       // change font size
       final int fs = gui.gopts.get(GUIOptions.FONTSIZE);

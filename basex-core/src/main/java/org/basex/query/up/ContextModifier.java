@@ -26,7 +26,7 @@ import org.basex.util.list.*;
  */
 abstract class ContextModifier {
   /** Update primitives, aggregated separately for each database. */
-  private final Map<Data, DataUpdates> dbUpdates = new HashMap<>();
+  private final Map<Data, DataUpdates> dbUpdates = new LinkedHashMap<>();
   /** Update primitives that reference databases by their names. */
   private final NameUpdates nameUpdates = new NameUpdates();
   /** Update primitives, aggregated separately for each username. */
@@ -193,6 +193,17 @@ abstract class ContextModifier {
         userUpdates.computeIfAbsent(userUp.name(), n -> new UserUpdates()).add(userUp);
       case null, default -> throw Util.notExpected("Unknown update type: " + update);
     }
+  }
+
+  /**
+   * Adds the update primitives of this and all outer context modifiers to the specified list.
+   * @param list list
+   */
+  final synchronized void pending(final List<Update> list) {
+    if(outer != null) outer.pending(list);
+    for(final DataUpdates up : dbUpdates.values()) up.pending(list);
+    nameUpdates.pending(list);
+    for(final UserUpdates up : userUpdates.values()) up.pending(list);
   }
 
   /**

@@ -166,6 +166,19 @@ public final class JobTest {
     }
   }
 
+  /** A blocking operation can be stopped after a nested one has finished. */
+  @Test public void stopNested() {
+    final Job job = job();
+    try(Job.Binding binding = job.bind()) {
+      assertThrows(JobException.class, () -> Job.run(() -> {
+        Job.run(() -> null);
+        new Thread(job::stop).start();
+        Thread.sleep(3000);
+        return null;
+      }));
+    }
+  }
+
   /** Unregistering a job that was never registered must do nothing. */
   @Test public void unregisterWithoutRegister() {
     final Context ctx = new Context();

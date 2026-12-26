@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import java.util.*;
 
 import org.basex.query.*;
+import org.basex.query.debug.*;
 import org.basex.query.edit.*;
 import org.basex.util.*;
 import org.basex.util.list.*;
@@ -153,6 +154,186 @@ public final class TextEditorTest {
     // the bookmarked line is deleted
     editor.text(Token.token("a\nc"));
     assertEquals(-1, editor.bookmark(true));
+  }
+
+  /** Breakpoints are assigned to lines and follow the edited text. */
+  @Test public void breakpoints() {
+    final TextEditor editor = editor("");
+    editor.text(Token.token("a\nb\nc\nd"));
+    editor.breakpoints(Map.of(2, bp(""), 4, bp("$a")));
+    assertEquals(Map.of(2, bp(""), 4, bp("$a")), editor.breakpoints(editor.text()));
+    // line that does not exist (anymore)
+    editor.breakpoints(Map.of(2, bp(""), 5, bp("")));
+    assertEquals(Map.of(2, bp("")), editor.breakpoints(editor.text()));
+    // several lines are changed at once
+    editor.breakpoints(Map.of(2, bp("$b"), 3, bp("")));
+    editor.text(Token.token("aa\nbb\ncc\ndd"));
+    assertEquals(Map.of(2, bp("$b"), 3, bp("")), editor.breakpoints(editor.text()));
+    // a line is inserted, a line is removed
+    editor.text(Token.token("x\naa\nbb\ncc\ndd"));
+    assertEquals(Map.of(3, bp("$b"), 4, bp("")), editor.breakpoints(editor.text()));
+    editor.text(Token.token("x\naa\ncc\ndd"));
+    assertEquals(1, editor.breakpoints(editor.text()).size());
+    // lines in another version of the text
+    editor.breakpoints(Map.of(3, bp("$c")));
+    assertEquals(Map.of(5, bp("$c")), editor.breakpoints(Token.token("1\n2\nx\naa\ncc\ndd")));
+    assertEquals(Map.of(3, bp("$c")), editor.breakpoints(editor.text()));
+    // properties are assigned; a breakpoint is removed if it has none
+    editor.breakpoint(0, bp("$d"));
+    assertEquals(Map.of(1, bp("$d"), 3, bp("$c")), editor.breakpoints(editor.text()));
+    editor.breakpoint(0, bp(""));
+    assertEquals(Map.of(3, bp("$c")), editor.breakpoints(editor.text()));
+    // a disabled breakpoint keeps its properties
+    final Breakpoint breakpoint = new Breakpoint("$d", 2, "$e", true);
+    editor.breakpoint(0, breakpoint);
+    editor.disableBreakpoint(0);
+    assertEquals(new Breakpoint("$d", 2, "$e", false), editor.breakpoint(0));
+    editor.disableBreakpoint(0);
+    assertEquals(breakpoint, editor.breakpoint(0));
+    // no breakpoint: nothing changes
+    editor.breakpoint(0, bp(""));
+    editor.disableBreakpoint(0);
+    assertNull(editor.breakpoint(0));
+  }
+
+  /** Breakpoints are moved to the lines at which a debugged query can be stopped. */
+  @Test public void moveBreakpoints() {
+    final TextEditor editor = editor("a\nb\nc\nd\ne");
+    editor.track(editor.text());
+    final TreeSet<Integer> lines = new TreeSet<>(Set.of(2, 4));
+    final Breakpoint disabled = bp("").enable(false);
+    // unknown lines
+    editor.breakpoints(Map.of(1, bp("$a")));
+    editor.moveBreakpoints(null);
+    assertEquals(Map.of(1, bp("$a")), editor.breakpoints(editor.text()));
+    assertTrue(editor.reachable(8));
+    // next line; disabled breakpoints and those after the last line are not moved
+    editor.breakpoints(Map.of(1, bp("$a"), 3, disabled, 4, bp(""), 5, bp("")));
+    editor.moveBreakpoints(lines);
+    assertEquals(Map.of(2, bp("$a"), 3, disabled, 4, bp(""), 5, bp("")),
+        editor.breakpoints(editor.text()));
+    assertTrue(editor.reachable(6));
+    assertFalse(editor.reachable(8));
+    // identical breakpoints are merged, different ones are kept
+    editor.breakpoints(Map.of(1, bp("$a"), 2, bp("$a"), 3, bp("$b"), 4, bp("")));
+    editor.moveBreakpoints(lines);
+    assertEquals(Map.of(2, bp("$a"), 3, bp("$b"), 4, bp("")), editor.breakpoints(editor.text()));
+    // the edited text has additional lines
+    editor.breakpoints(Map.of(1, bp("")));
+    editor.text(Token.token("a\nx\ny\nb\nc\nd\ne"));
+    editor.moveBreakpoints(lines);
+    assertEquals(Map.of(4, bp("")), editor.breakpoints(editor.text()));
+    // breakpoints in additional lines are not moved
+    editor.breakpoints(Map.of(2, bp("")));
+    editor.moveBreakpoints(lines);
+    assertEquals(Map.of(2, bp("")), editor.breakpoints(editor.text()));
+    // another text is debugged
+    editor.track(null);
+    assertTrue(editor.reachable(12));
+  }
+
+  /**
+   * Creates an enabled breakpoint.
+   * @param condition condition (can be empty)
+   * @return breakpoint
+   */
+  private static Breakpoint bp(final String condition) {
+    return new Breakpoint(condition);
+  }
+
+  /** The expression at which a query is stopped follows the edited text. */
+  @Test public void stop() {
+    final TextEditor editor = editor("a\nbcd\ne");
+    editor.breakpoints(Map.of(2, bp("$b")));
+    editor.track(editor.text());
+    editor.stop(new int[] { 2, 5 }, false);
+    // line breaks before, at the start, inside, at the end and after the expression
+    editor.text(Token.token("\na\nbcd\ne"));
+    assertArrayEquals(new int[] { 3, 6 }, editor.stop());
+    editor.text(Token.token("\na\n\nbcd\ne"));
+    assertArrayEquals(new int[] { 4, 7 }, editor.stop());
+    editor.text(Token.token("\na\n\nb\ncd\ne"));
+    assertNull(editor.stop());
+    assertTrue(editor.stopped(4));
+    editor.text(Token.token("\na\n\nbcd\ne"));
+    assertArrayEquals(new int[] { 4, 7 }, editor.stop());
+    editor.text(Token.token("\na\n\nbcd\n\ne"));
+    editor.text(Token.token("\na\n\nbcd\n\ne\n"));
+    assertArrayEquals(new int[] { 4, 7 }, editor.stop());
+    // the query is stopped again
+    assertEquals(4, editor.stop(new int[] { 2, 5 }, false));
+    // lines of the debugged text: a new line refers to the next one
+    assertEquals(Map.of(2, bp("$b")), editor.trackedBreakpoints());
+    assertEquals(1, editor.trackedLine(1));
+    assertEquals(2, editor.trackedLine(3));
+    assertEquals(2, editor.trackedLine(6));
+    assertEquals(3, editor.trackedLine(9));
+    // the line does not exist anymore
+    editor.text(Token.token("\na\n\n\ne\n"));
+    assertNull(editor.stop());
+    editor.track(null);
+    assertFalse(editor.stopped(4));
+  }
+
+  /** The stopped line moves like a breakpoint; the expression is marked if it is unchanged. */
+  @Test public void track() {
+    final TextEditor editor = editor("$a\n$a+f($b)+$a\n$a");
+    editor.breakpoints(Map.of(2, bp("$b")));
+    editor.track(editor.text());
+    editor.stop(new int[] { 6, 11 }, false);
+    // lines are indented, text is added before and after the expression
+    editor.text(Token.token("  $a\n  $a+f($b)+$a\n  $a"));
+    assertArrayEquals(new int[] { 10, 15 }, editor.stop());
+    editor.text(Token.token("  $a\n  $a+f($b)+$a+1\n  $a"));
+    assertArrayEquals(new int[] { 10, 15 }, editor.stop());
+    editor.text(Token.token("  $a\n  $a+f($b)+$a\n  $a"));
+    editor.text(Token.token("  $a\n  1+$a+f($b)+$a\n  $a"));
+    assertArrayEquals(new int[] { 12, 17 }, editor.stop());
+    // a similar line is inserted before the stopped one, and removed again
+    editor.text(Token.token("  $a\n  1+$c\n  1+$a+f($b)+$a\n  $a"));
+    assertArrayEquals(new int[] { 19, 24 }, editor.stop());
+    assertTrue(editor.stopped(12));
+    assertEquals(Map.of(2, bp("$b")), editor.trackedBreakpoints());
+    editor.text(Token.token("  $a\n  1+$a+f($b)+$a\n  $a"));
+    assertArrayEquals(new int[] { 12, 17 }, editor.stop());
+    // the expression is changed: the line is still marked
+    editor.text(Token.token("  $x\n  1+$x+f($c)+$x\n  $x"));
+    assertNull(editor.stop());
+    assertTrue(editor.stopped(5));
+    // the stopped line is deleted; all changes are reverted
+    editor.text(Token.token("  $x\n  $x"));
+    assertFalse(editor.stopped(5));
+    editor.text(Token.token("$a\n$a+f($b)+$a\n$a"));
+    assertArrayEquals(new int[] { 6, 11 }, editor.stop());
+    // the name continues after the expression
+    editor.stop(new int[] { 3, 5 }, false);
+    editor.text(Token.token("$a\n$ab+f($b)+$a\n$a"));
+    assertNull(editor.stop());
+    // a last line is duplicated: the mark is kept
+    editor.breakpoints(Map.of(3, bp("")));
+    editor.text(Token.token("$a\n$ab+f($b)+$a\n$a\n$a"));
+    assertEquals(Map.of(3, bp("")), editor.breakpoints(editor.text()));
+    // the duplicate is deleted: its mark is dropped
+    editor.breakpoints(Map.of(3, bp("$a"), 4, bp("$b")));
+    editor.text(Token.token("$a\n$ab+f($b)+$a\n$a"));
+    assertEquals(Map.of(3, bp("$a")), editor.breakpoints(editor.text()));
+    // breakpoints of the same line: the one without condition is preferred
+    editor.text(Token.token("$a\n$a+f($b)+$a\n$a"));
+    editor.text(Token.token("  $x\n\n  1+$x+f($c)+$x\n  $x"));
+    editor.breakpoints(Map.of(2, bp(""), 3, bp("$b")));
+    assertEquals(Map.of(2, bp("")), editor.trackedBreakpoints());
+    // disabled breakpoints do not replace enabled ones
+    editor.breakpoints(Map.of(2, bp("").enable(false), 3, bp("$b")));
+    assertEquals(Map.of(2, bp("$b")), editor.trackedBreakpoints());
+    // another text is tracked
+    editor.track(Token.token("$b"));
+    assertNull(editor.stop());
+    // several lines are replaced by a single one
+    editor.text(Token.token("f(\n  1\n)\n2"));
+    editor.track(editor.text());
+    editor.text(Token.token("g()\n2"));
+    assertEquals(1, editor.trackedLine(0));
+    assertEquals(4, editor.trackedLine(4));
   }
 
   /** Remarks are visited and removed like bookmarks. */

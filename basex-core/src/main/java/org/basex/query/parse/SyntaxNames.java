@@ -108,7 +108,7 @@ public final class SyntaxNames {
       list.size(), scope.path, variable || decl);
     list.add(sn);
     nodes.put(node, sn);
-    if(kind == Kind.VARIABLE && !variable) sn.decl = local(sn);
+    if(kind == Kind.VARIABLE && !variable) sn.decl = local(sn, variables);
     if(decl || variable && sn.global())
       decls.computeIfAbsent(sn.toString(), k -> new ArrayList<>(1)).add(sn);
   }
@@ -116,11 +116,12 @@ public final class SyntaxNames {
   /**
    * Returns the closest preceding binding of a local variable.
    * @param ref variable reference
+   * @param vars visible variables (innermost ones last)
    * @return binding (can be {@code null})
    */
-  private SyntaxName local(final SyntaxName ref) {
-    for(int v = variables.size() - 1; v >= 0; v--) {
-      final SyntaxName name = nodes.get(variables.get(v).name());
+  public SyntaxName local(final SyntaxName ref, final List<SyntaxNode> vars) {
+    for(int v = vars.size() - 1; v >= 0; v--) {
+      final SyntaxName name = nodes.get(vars.get(v).name());
       if(name != null && name.local.equals(ref.local) && name.uri.equals(ref.uri)) return name;
     }
     return null;

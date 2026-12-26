@@ -12,7 +12,6 @@ import org.basex.gui.*;
 import org.basex.gui.dialog.*;
 import org.basex.gui.dialog.DialogJump.*;
 import org.basex.gui.layout.*;
-import org.basex.gui.text.*;
 import org.basex.io.*;
 import org.basex.io.in.*;
 import org.basex.query.edit.*;
@@ -47,7 +46,7 @@ public final class ProjectCode {
   public void usages() {
     final EditorArea editor = view.getEditor();
     final Declaration decl = editor.symbol();
-    if(decl != null) find(editor, FIND_USAGES, decl.global(), text -> Usage.find(text, decl));
+    if(decl != null) find(editor, FIND_USAGES, decl.global(), decl::usages);
   }
 
   /**
@@ -85,12 +84,12 @@ public final class ProjectCode {
           return;
         }
       }
-      final DialogRename dialog = new DialogRename(gui, renaming.name(), renaming::valid);
-      if(!dialog.ok() || editor.getText() != text ||
-        eq(dialog.name(), token(renaming.name()))) return;
+      final DialogText dialog = DialogText.rename(gui, renaming.name(), renaming::valid);
+      if(!dialog.ok() || editor.getText() != text || dialog.text().equals(renaming.name())) return;
+      final byte[] name = token(dialog.text());
       // changes of a single file can be undone in the editor
-      if(single) editor.rename(renaming, dialog.name());
-      else view.project.change(renaming.apply(dialog.name()), 0);
+      if(single) editor.rename(renaming, name);
+      else view.project.change(renaming.apply(name), 0);
     });
   }
 
@@ -103,24 +102,27 @@ public final class ProjectCode {
     if(!dialog.ok()) return;
     final CodePattern pattern = dialog.pattern(), replacement = dialog.replacement();
     if(replacement == null) {
-      find(editor, FIND_CODE, true, text -> Usage.find(text, pattern));
+      find(editor, FIND_CODE, true, pattern::find);
     } else if(editor.hasDeclarations() && !(editor.opened() &&
-        view.project.contains(editor.file())) &&
-        !Usage.find(editor.getText(), pattern).isEmpty()) {
+        view.project.contains(editor.file())) && !pattern.find(editor.getText()).isEmpty()) {
       // code of the current text would be found, but not replaced
       BaseXDialog.error(gui, Util.info(NOT_IN_PROJECT_X, editor.file().name()));
     } else if(saved()) {
-      final Changes changes = new Changes(pattern, replacement);
+      final TreeMap<String, FileChange> changes = new TreeMap<>();
       run(() -> {
-        for(final String path : view.project.scan(true)) changes.add(new IOFile(path));
-        return changes;
-      }, result -> {
-        final int skipped = result.skipped();
-        if(result.files().isEmpty()) {
+        int skipped = 0;
+        for(final String path : view.project.scan(true)) {
+          final FileChange change = pattern.replace(new IOFile(path), replacement);
+          if(change == null) skipped++;
+          else if(change.count() != 0) changes.put(path, change);
+        }
+        return skipped;
+      }, skipped -> {
+        if(changes.isEmpty()) {
           gui.status.setText(FIND_CODE + COLS + Util.info(STRINGS_REPLACED_X, 0) + (skipped == 0 ?
             "" : ", " + Util.info(FILES_SKIPPED_X, BaseXLayout.format(skipped))), true);
         } else {
-          view.project.change(result.files(), skipped);
+          view.project.change(changes, skipped);
         }
       });
     }
@@ -152,8 +154,8 @@ public final class ProjectCode {
         final String path = problem.path();
         final IOFile file = new IOFile(path);
         final byte[] contents = texts.computeIfAbsent(path, p -> contents(file));
-        targets.add(new Target(path.equals(current) ? null : file, problem.line() + ": [" +
-          problem.level() + "] " + problem.message(),
+        targets.add(new Target(path.equals(current) ? null : file, '[' + problem.level() + "] " +
+          problem.message(), problem.line(),
           EditorView.pos(contents, problem.line(), problem.column()), null));
       }
       return targets;
@@ -168,10 +170,10 @@ public final class ProjectCode {
    * @param editor editor
    * @param title title of the dialog with the result
    * @param global search other texts
-   * @param usages returns the hits of a text
+   * @param hits returns the start and end positions of the hits in a text
    */
   private void find(final EditorArea editor, final String title, final boolean global,
-      final Function<byte[], ArrayList<Usage>> usages) {
+      final Function<byte[], ArrayList<int[]>> hits) {
     // the contents of opened files may not have been saved yet
     final TreeMap<String, byte[]> texts = new TreeMap<>(IO.COMPARATOR);
     if(global) {
@@ -188,13 +190,12 @@ public final class ProjectCode {
         for(final String path : view.project.scan(false)) texts.putIfAbsent(path, null);
       }
       texts.remove(current);
-      final ArrayList<Target> targets = new ArrayList<>();
-      for(final Usage usage : usages.apply(text)) targets.add(new Target(null, usage));
+      final ArrayList<Target> targets = Target.get(null, text, hits.apply(text));
       texts.forEach((path, contents) -> {
         if(targets.size() >= max) return;
         final IOFile file = new IOFile(path);
-        for(final Usage usage : usages.apply(contents != null ? contents : contents(file)))
-          targets.add(new Target(file, usage));
+        final byte[] txt = contents != null ? contents : contents(file);
+        targets.addAll(Target.get(file, txt, hits.apply(txt)));
       });
       return targets;
     }, targets -> show(editor, text, title, targets));
@@ -262,7 +263,7 @@ public final class ProjectCode {
    * @param file file
    * @return contents (empty if the file cannot be read)
    */
-  private static byte[] contents(final IOFile file) {
+  public static byte[] contents(final IOFile file) {
     try {
       return new NewlineInput(file).content();
     } catch(final IOException ex) {

@@ -35,30 +35,11 @@ public final class DialogProgress extends BaseXDialog implements ActionListener 
 
   /**
    * Default constructor.
-   * @param gui main window
+   * @param win calling window
    * @param jb progress reference
    */
-  private DialogProgress(final GUI gui, final Job jb) {
-    super(gui, "");
-    init(gui, jb);
-  }
-
-  /**
-   * Default constructor.
-   * @param dialog dialog window
-   * @param cmd progress reference
-   */
-  private DialogProgress(final BaseXDialog dialog, final Command cmd) {
-    super(dialog, "");
-    init(dialog, cmd);
-  }
-
-  /**
-   * Initializes all components.
-   * @param win window
-   * @param jb progress reference
-   */
-  private void init(final BaseXWindow win, final Job jb) {
+  private DialogProgress(final BaseXWindow win, final Job jb) {
+    super(win, "");
     info = new BaseXLabel(" ", true, true);
     set(info, BorderLayout.NORTH);
 
@@ -140,53 +121,31 @@ public final class DialogProgress extends BaseXDialog implements ActionListener 
   /**
    * Runs the specified commands, decorated by a progress dialog, and
    * calls {@link BaseXDialog#action} if the dialog is closed.
-   * @param dialog reference to the dialog window
+   * @param win calling window
    * @param cmds commands to be run
    */
-  static void execute(final BaseXDialog dialog, final Command... cmds) {
-    execute(dialog, null, cmds);
+  public static void execute(final BaseXWindow win, final Command... cmds) {
+    execute(win, null, cmds);
   }
 
   /**
    * Runs the specified commands, decorated by a progress dialog, and
    * calls {@link BaseXDialog#action} if the dialog is closed.
-   * @param gui reference to the main window
-   * @param cmds commands to be run
-   */
-  public static void execute(final GUI gui, final Command... cmds) {
-    execute(gui, null, null, cmds);
-  }
-
-  /**
-   * Runs the specified commands, decorated by a progress dialog, and
-   * calls {@link BaseXDialog#action} if the dialog is closed.
-   * @param dialog reference to the calling dialog window
-   * @param post post-processing step
-   * @param cmds commands to be run
-   */
-  static void execute(final BaseXDialog dialog, final Runnable post, final Command... cmds) {
-    execute(dialog.gui(), dialog, post, cmds);
-  }
-
-  /**
-   * Runs the specified commands, decorated by a progress dialog, and calls
-   * {@link BaseXDialog#action} if the dialog is closed.
-   * @param gui reference to the main window
-   * @param dialog reference to the dialog window (can be {@code null})
+   * @param win calling window
    * @param post post-processing step (can be {@code null})
    * @param cmds commands to be run
    */
-  private static void execute(final GUI gui, final BaseXDialog dialog, final Runnable post,
-      final Command... cmds) {
-
+  static void execute(final BaseXWindow win, final Runnable post, final Command... cmds) {
+    final GUI gui = win.gui();
+    final BaseXDialog dialog = win.dialog();
+    if(!gui.stopDebugging()) return;
     for(final Command cmd : cmds) {
       // reset views
       final boolean newData = cmd.newData(gui.context);
       if(newData) gui.notify.init();
 
       // create wait dialog
-      final DialogProgress wait = dialog != null ? new DialogProgress(dialog, cmd) :
-        new DialogProgress(gui, cmd);
+      final DialogProgress wait = new DialogProgress(win, cmd);
 
       // start command thread
       new Thread(() -> {

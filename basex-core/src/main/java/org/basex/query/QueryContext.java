@@ -12,11 +12,13 @@ import java.util.function.*;
 import org.basex.core.*;
 import org.basex.core.cmd.*;
 import org.basex.core.jobs.*;
+import org.basex.core.locks.*;
 import org.basex.core.users.*;
 import org.basex.data.*;
 import org.basex.io.parse.json.*;
 import org.basex.io.serial.*;
 import org.basex.query.ann.*;
+import org.basex.query.debug.*;
 import org.basex.query.expr.*;
 import org.basex.query.func.*;
 import org.basex.query.iter.*;
@@ -25,6 +27,7 @@ import org.basex.query.up.*;
 import org.basex.query.util.*;
 import org.basex.query.util.collation.*;
 import org.basex.query.util.ft.*;
+import org.basex.query.util.hash.*;
 import org.basex.query.util.list.*;
 import org.basex.query.util.parse.*;
 import org.basex.query.value.*;
@@ -213,6 +216,19 @@ public final class QueryContext extends Job implements Closeable {
   }
 
   /**
+   * Parses an expression with local variables and assigns it as root expression.
+   * @param query expression
+   * @param sc static context
+   * @param values names and values of the variables
+   * @param ctx context value (can be {@code null})
+   * @throws QueryException query exception
+   */
+  public void parseExpr(final String query, final StaticContext sc, final QNmMap<Value> values,
+      final Value ctx) throws QueryException {
+    run(info.parsing, () -> code.main = builder(query, null, sc).mainModule(values, ctx));
+  }
+
+  /**
    * Creates a module builder.
    * @param query query string
    * @param uri base URI (can be {@code null})
@@ -355,7 +371,7 @@ public final class QueryContext extends Job implements Closeable {
         // bind opened database if it is locked by the query, and if the context value is not final
         if(parent == null && !code.finalCtx) {
           final DBNodes nodes = context.current();
-          if(nodes != null && QueryLocking.locked(this, nodes.data())) {
+          if(nodes != null && locks().covers(nodes.data().meta.name)) {
             bind(null, resources.compile(nodes), null, code.main.sc);
             bindContext();
           }
@@ -420,7 +436,10 @@ public final class QueryContext extends Job implements Closeable {
       }
       // initializing expressions of record fields may be evaluated by coercions
       vars.compileFields(cc);
-      if(dynamic && info.explain && parent == null && code.main != null) code.explain(cc);
+      // the operands of debugged queries are wrapped, which prevents index access
+      if(dynamic && info.explain && parent == null && code.main != null && debug() == null) {
+        code.explain(cc);
+      }
     } catch(final StackOverflowError | ArraySizeException | UncheckedIOException ex) {
       throw limitError(ex, null);
     } finally {
@@ -460,6 +479,19 @@ public final class QueryContext extends Job implements Closeable {
   }
 
   /**
+   * Returns the debug session of the job, or creates one if a debugger has been registered.
+   * @return debug session (can be {@code null})
+   */
+  public DebugSession debug() {
+    final JobContext jc = jc();
+    if(jc.debug == null && context.getExternal(QueryDebugger.class) instanceof
+        final QueryDebugger debugger) {
+      jc.debug = new DebugSession(debugger, QueryDebugger.Command.INTO);
+    }
+    return jc.debug != null && !jc.debug.evaluating() ? jc.debug : null;
+  }
+
+  /**
    * Returns the updates container.
    * @return updates container
    */
@@ -471,6 +503,14 @@ public final class QueryContext extends Job implements Closeable {
   @Override
   public void addLocks() {
     QueryLocking.add(this, jc().locks);
+  }
+
+  /**
+   * Returns the locks that are required by this query.
+   * @return locks
+   */
+  public Locks locks() {
+    return QueryLocking.get(this);
   }
 
   /**

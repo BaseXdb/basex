@@ -12,7 +12,7 @@ import java.util.function.*;
  */
 public final class BaseXSplit extends BaseXBack implements LayoutManager {
   /** Layout: horizontal = true, vertical = false. */
-  private final boolean horizontal;
+  private boolean horizontal;
 
   /** Proportional panel sizes (can be {@code null}). */
   private double[] propSize;
@@ -58,6 +58,21 @@ public final class BaseXSplit extends BaseXBack implements LayoutManager {
   public void removeAll() {
     super.removeAll();
     propSize = null;
+  }
+
+  /**
+   * Changes the orientation.
+   * @param horiz horizontal/vertical layout
+   */
+  public void horizontal(final boolean horiz) {
+    horizontal = horiz;
+    for(final Component comp : getComponents()) {
+      if(comp instanceof final BaseXSplitSep sep) sep.horizontal(horiz);
+    }
+    dragSize = null;
+    dragged = false;
+    revalidate();
+    repaint();
   }
 
   /**
@@ -121,8 +136,11 @@ public final class BaseXSplit extends BaseXBack implements LayoutManager {
         propSize = cachedSize;
       } else {
         cachedSize = propSize;
-        propSize = hiddenSize;
+        propSize = hiddenSize.clone();
       }
+      // panels may be hidden while a splitter is dragged
+      dragSize = null;
+      dragged = false;
       revalidate();
     }
   }
@@ -150,7 +168,7 @@ public final class BaseXSplit extends BaseXBack implements LayoutManager {
       if(m[n * 2 + 1] == sep) q = n + 1;
     }
     final int size = splitSize();
-    if(size <= 0) return;
+    if(size <= 0 || dragSize == null) return;
 
     final double v = (dragPos - p) / (horizontal ? getWidth() : getHeight());
     // keep a visible strip of every panel, so it can be enlarged again
@@ -264,8 +282,8 @@ public final class BaseXSplit extends BaseXBack implements LayoutManager {
         size = (int) (propSize[c / 2] * sz);
         invisible = propSize[c / 2] == 0;
       } else {
-        // splitter: hide when last panel was invisible
-        size = invisible ? 0 : SEPARATOR_SIZE;
+        // splitter: hide if the previous panel, or the last one, is invisible
+        size = invisible || c + 2 == cl && propSize[c / 2 + 1] == 0 ? 0 : SEPARATOR_SIZE;
       }
       final int pos = (int) posD;
       if(horizontal) {

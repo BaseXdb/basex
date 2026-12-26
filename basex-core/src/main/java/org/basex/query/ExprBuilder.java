@@ -13,6 +13,7 @@ import org.basex.core.*;
 import org.basex.core.locks.*;
 import org.basex.io.*;
 import org.basex.query.ann.*;
+import org.basex.query.debug.*;
 import org.basex.query.expr.*;
 import org.basex.query.expr.List;
 import org.basex.query.expr.constr.*;
@@ -50,6 +51,10 @@ import org.basex.util.similarity.*;
 class ExprBuilder {
   /** Name that is no type. */
   private static final byte[] ENUMERATION = token(ENUM);
+  /** Constant function call. */
+  private static final byte[] TRUE_CALL = token("true()");
+  /** Constant function call. */
+  private static final byte[] FALSE_CALL = token("false()");
 
   /** Query context. */
   final QueryContext qc;
@@ -61,6 +66,8 @@ class ExprBuilder {
   private final InputPositions positions;
   /** Local variables. */
   final LocalVars localVars;
+  /** Debug session (can be {@code null}). */
+  final DebugSession debug;
 
   /** Options. */
   final QNmMap<String> options = new QNmMap<>();
@@ -79,6 +86,8 @@ class ExprBuilder {
   String declaration;
   /** Range error for literal 2^63, which is valid if negated (can be {@code null}). */
   private Expr minError;
+  /** Line of a predicate at whose operands and parts the debugger does not stop. */
+  private int predLine;
 
   /**
    * Type reference that is checked after all modules have been processed.
@@ -87,6 +96,18 @@ class ExprBuilder {
    * @param cast cast target or map key type
    */
   record DeferredRef(TypeRef ref, InputInfo info, boolean cast) { }
+
+  /** Roles of expressions at which the debugger can stop. */
+  private enum Role {
+    /** Condition of a branch, or cleanup code: always stop. */
+    CONDITION,
+    /** Operand of a clause: skip literals. */
+    OPERAND,
+    /** Result of a body, clause or branch, or member of such a sequence: always stop. */
+    RESULT,
+    /** Operand or part of an expression: only step into, skip constants and references. */
+    PART
+  }
 
   /**
    * Constructor.
@@ -103,11 +124,13 @@ class ExprBuilder {
     if(uri != null) this.sc.baseURI(uri, true);
     nsScope = new NSScope(this.sc);
     localVars = new LocalVars(qc, this.sc);
+    debug = qc.debug();
     input = SyntaxTree.input(query);
     final IO baseIO = this.sc.baseIO();
     final String path = this.sc.modulePath != null ? this.sc.modulePath :
       baseIO == null ? null : baseIO.path();
     positions = new InputPositions(input, path);
+    if(debug != null) debug.source(path, input);
   }
 
   /**
@@ -271,7 +294,7 @@ class ExprBuilder {
       case VAR_REF -> varRef(node);
       case CONTEXT_VALUE -> new ContextValue(info(node));
       case PARENTHESIZED, ENCLOSED, ORDERED -> enclosed(node);
-      case SEQUENCE -> new List(info(node), exprs(node));
+      case SEQUENCE -> new List(info(node), exprs(node, n -> expr(n, Role.PART)));
       case FUNCTION_CALL -> functionCall(node);
       case FUNCTION_REF -> functionRef(node);
       case INLINE_FUNCTION -> inlineFunction(node);
@@ -281,16 +304,16 @@ class ExprBuilder {
       case NAME, URI_NAME, WILDCARD, LOCAL_WILDCARD, PREFIX_WILDCARD, URI_WILDCARD, KIND_TEST,
         STEP -> Path.get(info(node), null, axisStep(node));
       case PATH -> path(node);
-      case SIMPLE_MAP -> new CachedMap(info(node), exprs(node));
+      case SIMPLE_MAP -> new CachedMap(info(node), mapping(node));
 
-      case OR -> new Or(info(node), exprs(node));
-      case AND -> new And(info(node), exprs(node));
+      case OR -> new Or(info(node), exprs(node, n -> expr(n, Role.PART)));
+      case AND -> new And(info(node), exprs(node, n -> expr(n, Role.PART)));
       case COMPARISON -> comparison(node);
-      case OTHERWISE -> new Otherwise(info(node), exprs(node));
-      case CONCAT -> new Concat(info(node), exprs(node));
+      case OTHERWISE -> new Otherwise(info(node), exprs(node, n -> expr(n, Role.PART)));
+      case CONCAT -> new Concat(info(node), exprs(node, n -> part(n, node)));
       case RANGE -> new Range(info(node), expr(node.child(0)), expr(node.child(1)));
       case ADDITIVE, MULTIPLICATIVE -> arithmetic(node);
-      case UNION -> new Union(info(node), exprs(node));
+      case UNION -> new Union(info(node), exprs(node, this::expr));
       case INTERSECT_EXCEPT -> intersectExcept(node);
       case BUT_WITH -> butWith(node);
       case INSTANCE -> new Instance(info(node), expr(node.child(0)), sequenceType(node.child(1)));
@@ -299,7 +322,7 @@ class ExprBuilder {
       case CASTABLE -> new Castable(info(node), expr(node.child(0)), castTarget(node.child(1)));
       case CAST -> new Cast(info(node), expr(node.child(0)), castTarget(node.child(1)));
       case TRANSFORM_WITH -> transformWith(node);
-      case PIPELINE -> new Pipeline(info(node), exprs(node));
+      case PIPELINE -> new Pipeline(info(node), mapping(node));
       case UNARY -> unary(node);
       case VALIDATE -> throw error(IMPLVAL, node);
       case EXTENSION -> extension(node);
@@ -312,7 +335,8 @@ class ExprBuilder {
       case TRY -> tryCatch(node);
 
       case MAP -> map(node);
-      case ARRAY -> node.size() == 0 ? XQArray.empty() : new CArray(info(node), exprs(node));
+      case ARRAY -> node.size() == 0 ? XQArray.empty() :
+        new CArray(info(node), exprs(node, n -> expr(n, Role.PART)));
       case CURLY_ARRAY -> curlyArray(node);
       case STRING_TEMPLATE, STRING_CONSTRUCTOR -> stringTemplate(node);
       case DIR_ELEMENT -> dirElement(node);
@@ -320,21 +344,21 @@ class ExprBuilder {
           Str.get(Arrays.copyOfRange(input, node.start + 4, node.end - 3)));
       case DIR_PI -> new CPI(info(node), false, Str.get(text(node.child(0))),
           Str.get(text(node.child(1))));
-      case COMP_DOCUMENT -> new CDoc(info(node), false, enclosed(node.child(0)));
+      case COMP_DOCUMENT -> new CDoc(info(node), false, expr(node.child(0), Role.PART));
       case COMP_ELEMENT -> {
         final Expr name = compName(node.child(0), nsScope.elemNS());
         final Atts inherited = nsScope.inherited();
         yield new CElem(info(node), true, name, new Atts(), inherited, inherited,
-            enclosed(node.child(1)));
+            expr(node.child(1), Role.PART));
       }
       case COMP_ATTRIBUTE -> new CAttr(info(node), true, compName(node.child(0), null),
-          enclosed(node.child(1)));
+          expr(node.child(1), Role.PART));
       case COMP_NAMESPACE -> new CNSpace(info(node), true, compNCName(node.child(0)),
           enclosed(node.child(1)));
-      case COMP_TEXT -> new CTxt(info(node), enclosed(node.child(0)));
-      case COMP_COMMENT -> new CComm(info(node), true, enclosed(node.child(0)));
+      case COMP_TEXT -> new CTxt(info(node), expr(node.child(0), Role.PART));
+      case COMP_COMMENT -> new CComm(info(node), true, expr(node.child(0), Role.PART));
       case COMP_PI -> new CPI(info(node), true, compNCName(node.child(0)),
-          enclosed(node.child(1)));
+          expr(node.child(1), Role.PART));
 
       case INSERT, DELETE, RENAME, REPLACE -> update(node);
       case COPY_MODIFY -> copyModify(node);
@@ -347,13 +371,32 @@ class ExprBuilder {
   /**
    * Creates expressions for all children.
    * @param node node
+   * @param func function for creating the expression of a child
    * @return expressions
    * @throws QueryException query exception
    */
-  private Expr[] exprs(final SyntaxNode node) throws QueryException {
+  private static Expr[] exprs(final SyntaxNode node, final QueryFunction<SyntaxNode, Expr> func)
+      throws QueryException {
     final int ns = node.size();
     final Expr[] exprs = new Expr[ns];
-    for(int n = 0; n < ns; n++) exprs[n] = expr(node.child(n));
+    for(int n = 0; n < ns; n++) exprs[n] = func.apply(node.child(n));
+    return exprs;
+  }
+
+  /**
+   * Creates the operands of a mapping or pipeline.
+   * @param node node
+   * @return expressions
+   * @throws QueryException query exception
+   */
+  private Expr[] mapping(final SyntaxNode node) throws QueryException {
+    final int ns = node.size();
+    final Expr[] exprs = new Expr[ns];
+    for(int n = 0; n < ns; n++) {
+      final SyntaxNode child = node.child(n);
+      // no checkpoint after a literal: preserve static database names and index rewritings
+      exprs[n] = n == 0 || literalNode(node.child(n - 1)) ? expr(child) : expr(child, Role.PART);
+    }
     return exprs;
   }
 
@@ -365,6 +408,163 @@ class ExprBuilder {
    */
   final Expr enclosed(final SyntaxNode node) throws QueryException {
     return node.size() == 0 ? Empty.VALUE : expr(node.child(0));
+  }
+
+  /**
+   * Creates an expression at which the debugger can stop.
+   * @param node node, possibly enclosed by braces
+   * @param role role
+   * @return expression
+   * @throws QueryException query exception
+   */
+  private Expr expr(final SyntaxNode node, final Role role) throws QueryException {
+    return checkpoint(node, Checkpoint.Kind.EXPR, "", role);
+  }
+
+  /**
+   * Creates a body or the value of a variable at which the debugger can stop.
+   * @param node node, possibly enclosed by braces
+   * @param kind kind of checkpoint
+   * @param label function or variable (can be empty)
+   * @return expression
+   * @throws QueryException query exception
+   */
+  final Expr checkpoint(final SyntaxNode node, final Checkpoint.Kind kind, final String label)
+      throws QueryException {
+    return checkpoint(node, kind, label,
+        kind == Checkpoint.Kind.VARIABLE ? Role.OPERAND : Role.RESULT);
+  }
+
+  /**
+   * Creates an expression at which the debugger can stop.
+   * @param node node, possibly enclosed by braces
+   * @param kind kind of checkpoint
+   * @param label function or variable (can be empty)
+   * @param role role
+   * @return expression
+   * @throws QueryException query exception
+   */
+  private Expr checkpoint(final SyntaxNode node, final Checkpoint.Kind kind, final String label,
+      final Role role) throws QueryException {
+    if(node.kind == SyntaxKind.ENCLOSED || node.kind == SyntaxKind.RECORD_WHERE) {
+      return node.size() == 0 ? Empty.VALUE :
+        checkpoint(node.child(0), kind, label, role);
+    }
+    if(debug == null) return expr(node);
+
+    if(!stops(node, role)) return expr(node);
+
+    SyntaxNode seq = node;
+    while(seq.kind == SyntaxKind.PARENTHESIZED && seq.size() == 1) seq = seq.child(0);
+    final boolean members = seq.kind == SyntaxKind.SEQUENCE && role == Role.RESULT;
+    final Expr expr = members ?
+      new List(info(seq), exprs(seq, n -> expr(n, Role.RESULT))) : expr(node);
+    final boolean nested = members || nested(seq), operand = switch(seq.kind) {
+      case SEQUENCE, AND, OR, OTHERWISE -> stops(seq.child(0), Role.PART);
+      default -> false;
+    };
+    final boolean into = !nested && !operand;
+    final boolean over = !nested && role != Role.PART;
+    return checkpoint(node, expr, kind, label, into, over);
+  }
+
+  /**
+   * Creates a checkpoint for an expression.
+   * @param node node
+   * @param expr expression
+   * @param kind kind of checkpoint
+   * @param label function or variable (can be empty)
+   * @param into indicates if stepping into expressions stops
+   * @param over indicates if the other steps stop
+   * @return checkpoint
+   */
+  private Checkpoint checkpoint(final SyntaxNode node, final Expr expr, final Checkpoint.Kind kind,
+      final String label, final boolean into, final boolean over) {
+    final InputInfo ii = info(node);
+    final Var[] vars = localVars.visible();
+    final int vl = vars.length;
+    final Expr[] refs = new Expr[vl];
+    for(int v = 0; v < vl; v++) refs[v] = new VarRef(ii, vars[v]);
+    return new Checkpoint(expr.info(ii), expr, kind, label,
+        debug.position(ii, node.start, node.end, into, over), vars, refs);
+  }
+
+  /**
+   * Creates a part of an expression at which the debugger can stop if it has its own line.
+   * @param node node
+   * @param parent node of the enclosing expression
+   * @return expression
+   * @throws QueryException query exception
+   */
+  private Expr part(final SyntaxNode node, final SyntaxNode parent) throws QueryException {
+    return ownLine(node, parent) ? expr(node, Role.PART) : expr(node);
+  }
+
+  /**
+   * Indicates if a debugged expression does not start on the line of the enclosing expression.
+   * @param node node
+   * @param parent node of the enclosing expression
+   * @return result of check
+   */
+  private boolean ownLine(final SyntaxNode node, final SyntaxNode parent) {
+    // no checkpoints on the line of the parent: preserve optimizations
+    return debug != null && info(node).line() != info(parent).line();
+  }
+
+  /**
+   * Indicates if an expression gets a checkpoint.
+   * @param node node
+   * @param role role
+   * @return result of check
+   */
+  private boolean stops(final SyntaxNode node, final Role role) {
+    return switch(role) {
+      case OPERAND -> !literalNode(node);
+      case PART -> !trivial(node) && info(node).line() != predLine;
+      default -> true;
+    };
+  }
+
+  /**
+   * Indicates if an expression starts with a clause, condition or body with its own checkpoint.
+   * @param node node without parentheses
+   * @return result of check
+   */
+  private boolean nested(final SyntaxNode node) {
+    return switch(node.kind) {
+      case IF, SWITCH, TYPESWITCH, TRY -> true;
+      case QUANTIFIED -> stops(node.child(1).last(), Role.OPERAND);
+      case COPY_MODIFY -> stops(node.child(0).last(), Role.OPERAND);
+      case FLWOR -> {
+        final SyntaxNode clause = node.child(0);
+        yield stops(clause.kind == SyntaxKind.WINDOW_CLAUSE ? clause.child(2) :
+          clause.child(0).last(), Role.OPERAND);
+      }
+      default -> false;
+    };
+  }
+
+  /**
+   * Indicates if a node is a constant, a variable reference, a context value or empty.
+   * @param node node
+   * @return result of check
+   */
+  private boolean trivial(final SyntaxNode node) {
+    return switch(node.kind) {
+      case VAR_REF, CONTEXT_VALUE, BOOLEAN_LITERAL, NEGATIVE_LITERAL, QNAME_LITERAL -> true;
+      case PARENTHESIZED, ENCLOSED -> node.size() == 0 || trivial(node.child(0));
+      case FUNCTION_CALL -> eq(text(node), TRUE_CALL, FALSE_CALL);
+      default -> literalNode(node);
+    };
+  }
+
+  /**
+   * Indicates if a node is a string or numeric literal.
+   * @param node node
+   * @return result of check
+   */
+  private static boolean literalNode(final SyntaxNode node) {
+    return node.kind == SyntaxKind.STRING || QueryParser.isNumber(node.kind);
   }
 
   // OPERATORS ====================================================================================
@@ -421,7 +621,7 @@ class ExprBuilder {
         default -> op.is(Keyword.DIV) ? Calc.DIVIDE : op.is(Keyword.IDIV) ? Calc.DIVIDEINT :
           Calc.MODULO;
       };
-      expr = new Arith(info(op), expr, expr(node.child(n + 1)), calc);
+      expr = new Arith(info(op), expr, part(node.child(n + 1), node), calc);
     }
     return expr;
   }
@@ -474,7 +674,7 @@ class ExprBuilder {
     final int ns = node.size();
     for(int n = 1; n < ns; n++) {
       qc.updating();
-      expr = new TransformWith(info(node.child(n)), expr, enclosed(node.child(n)));
+      expr = new TransformWith(info(node.child(n)), expr, expr(node.child(n), Role.RESULT));
     }
     return expr;
   }
@@ -519,7 +719,12 @@ class ExprBuilder {
       final FuncBuilder fb = argumentList(arrow, 1, arg, ii);
       expr = named ? qc.funcs.newRef(() -> Functions.get(name, fb, qc)) :
         Functions.dynamic(func, fb);
-      if(mapping) expr = new GFLWOR(ii, fr, expr);
+      if(mapping) {
+        if(ownLine(arrow, node)) {
+          expr = checkpoint(arrow, expr, Checkpoint.Kind.EXPR, "", true, false);
+        }
+        expr = new GFLWOR(ii, fr, expr);
+      }
     }
     return expr;
   }
@@ -672,12 +877,31 @@ class ExprBuilder {
     }
 
     final Expr[] preds = new Expr[Math.max(0, ns - n)];
-    for(int p = 0; p < preds.length; p++) preds[p] = expr(node.child(n + p).child(0));
+    for(int p = 0; p < preds.length; p++) preds[p] = predicate(node.child(n + p), node);
 
     // step with node test, or with selector
     final InputInfo ii = info(node);
     return test instanceof final Test t ? new CachedStep(ii, axis, t, preds) :
       new SelectorStep(ii, axis, (Expr) test, preds);
+  }
+
+  /**
+   * Processes the "Predicate" rule.
+   * @param node node
+   * @param parent step or filter expression
+   * @return expression
+   * @throws QueryException query exception
+   */
+  private Expr predicate(final SyntaxNode node, final SyntaxNode parent) throws QueryException {
+    final SyntaxNode child = node.child(0);
+    if(debug == null) return expr(child);
+
+    // no checkpoints on the line of the parent: preserve index rewritings
+    final int line = info(child).line(), old = predLine;
+    if(line == info(parent).line()) predLine = line;
+    final Expr expr = expr(child, Role.PART);
+    predLine = old;
+    return expr;
   }
 
   /**
@@ -763,9 +987,9 @@ class ExprBuilder {
       final SyntaxNode child = node.child(n);
       expr = switch(child.kind) {
         case PREDICATE -> {
-          final ExprList el = new ExprList().add(expr(child.child(0)));
+          final ExprList el = new ExprList().add(predicate(child, node));
           while(n + 1 < ns && node.child(n + 1).kind == SyntaxKind.PREDICATE) {
-            el.add(expr(node.child(++n).child(0)));
+            el.add(predicate(node.child(++n), node));
           }
           yield new CachedFilter(info(child), expr, el.finish());
         }
@@ -871,7 +1095,7 @@ class ExprBuilder {
         name = qName(arg.child(0), null);
         arg = arg.child(1);
       }
-      if(fb.add(arg.kind == SyntaxKind.PLACEHOLDER ? Empty.UNDEFINED : expr(arg), name)) {
+      if(fb.add(arg.kind == SyntaxKind.PLACEHOLDER ? Empty.UNDEFINED : part(arg, node), name)) {
         throw error(PARAMTWICE_X, node.child(n), name.prefixString());
       }
     }
@@ -891,7 +1115,8 @@ class ExprBuilder {
     if(node.child(n).kind == SyntaxKind.PARAMETERS) {
       final HashMap<Var, Expr> global = localVars.pushContext(true);
       final Params params = paramList(node, n);
-      final Expr expr = enclosed(node.last());
+      final Expr expr = checkpoint(node.last(), Checkpoint.Kind.FUNCTION,
+          "fn#" + params.size());
       closure = new Closure(info(node), expr, params, anns, localVars.popContext(), global);
     } else {
       closure = focusFunction(anns, node.last());
@@ -917,7 +1142,8 @@ class ExprBuilder {
     final Params params = new Params().add(new QNm("arg"), Types.ITEM_ZM, null, ii).
         finish(qc, localVars);
     localVars.closeScope(s);
-    final Expr expr = new Pipeline(ii, new VarRef(ii, params.vars()[0]), enclosed(node));
+    final Expr expr = new Pipeline(ii, new VarRef(ii, params.vars()[0]),
+        checkpoint(node, Checkpoint.Kind.FUNCTION, "fn#1"));
     return new Closure(ii, expr, params, anns, localVars.popContext(), global);
   }
 
@@ -939,7 +1165,7 @@ class ExprBuilder {
         if(set != null && key instanceof final Item item && !item.isEmpty() && !set.add(item)) {
           throw error(MAPDUPLKEY_X, entry, key);
         }
-        el.add(expr(entry.child(1)));
+        el.add(expr(entry.child(1), Role.PART));
       } else {
         el.add(Empty.UNDEFINED);
       }
@@ -956,7 +1182,7 @@ class ExprBuilder {
   private Expr curlyArray(final SyntaxNode node) throws QueryException {
     final SyntaxNode enclosed = node.child(0);
     return enclosed.size() == 0 ? XQArray.empty() :
-      new CItemArray(info(node), expr(enclosed.child(0)));
+      new CItemArray(info(node), expr(enclosed, Role.PART));
   }
 
   /**
@@ -970,7 +1196,7 @@ class ExprBuilder {
     for(final SyntaxNode child : node.children) {
       if(child.kind == SyntaxKind.ENCLOSED) {
         if(child.size() != 0) {
-          el.add(Function.STRING_JOIN.get(info(child), expr(child.child(0)), Str.get(' ')));
+          el.add(Function.STRING_JOIN.get(info(child), part(child.child(0), node), Str.get(' ')));
         }
       } else if(node.kind == SyntaxKind.STRING_CONSTRUCTOR) {
         el.add(Str.get(text(child)));
@@ -1262,9 +1488,12 @@ class ExprBuilder {
         case FOR_CLAUSE -> forClause(clause, clauses);
         case LET_CLAUSE -> letClause(clause, clauses);
         case WINDOW_CLAUSE -> clauses.add(windowClause(clause));
-        case WHERE_CLAUSE -> clauses.add(new Where(expr(clause.child(0)), info(clause)));
-        case WHILE_CLAUSE -> clauses.add(new While(expr(clause.child(0)), info(clause)));
-        case TRACE_CLAUSE -> clauses.add(new Trace(expr(clause.child(0)), info(clause)));
+        case WHERE_CLAUSE -> clauses.add(
+            new Where(expr(clause.child(0), Role.OPERAND), info(clause)));
+        case WHILE_CLAUSE -> clauses.add(
+            new While(expr(clause.child(0), Role.OPERAND), info(clause)));
+        case TRACE_CLAUSE -> clauses.add(
+            new Trace(expr(clause.child(0), Role.OPERAND), info(clause)));
         case GROUP_CLAUSE -> clauses.add(groupClause(clause, curr));
         case ORDER_CLAUSE -> clauses.add(orderClause(clause, curr));
         default -> clauses.add(new Count(localVars.add(newVar(clause.child(0),
@@ -1275,7 +1504,7 @@ class ExprBuilder {
         for(final Var var : clauses.get(size).vars()) curr.put(var.name.unique(), var);
       }
     }
-    final Expr rtrn = expr(node.last());
+    final Expr rtrn = expr(node.last(), Role.RESULT);
     localVars.closeScope(s);
     return new GFLWOR(clauses.getFirst().info(), clauses, rtrn);
   }
@@ -1309,7 +1538,7 @@ class ExprBuilder {
         }
       }
       final InputInfo ii = info(binding);
-      final Expr expr = expr(binding.last());
+      final Expr expr = expr(binding.last(), Role.OPERAND);
 
       // declare variables after the expression, check for duplicates
       final QNmSet names = new QNmSet();
@@ -1371,7 +1600,7 @@ class ExprBuilder {
         final boolean score = binding.child(0).kind != SyntaxKind.VARIABLE;
         final Var var = score ? newVar(binding.child(1), Types.DOUBLE_O) :
           newVar(binding.child(0));
-        final Expr expr = expr(binding.last());
+        final Expr expr = expr(binding.last(), Role.OPERAND);
         clauses.add(new Let(localVars.add(var), expr, score));
       }
     }
@@ -1405,7 +1634,7 @@ class ExprBuilder {
     name.add(' ').add(array ? ']' : map ? '}' : ')');
     final Var struct = new Var(new QNm(name.finish()), st, qc, ii);
 
-    clauses.add(new Let(localVars.add(struct), expr(node.last())));
+    clauses.add(new Let(localVars.add(struct), expr(node.last(), Role.OPERAND)));
     final VarRef ref = new VarRef(ii, struct);
     int i = 0;
     for(final Var var : vrs) {
@@ -1426,7 +1655,7 @@ class ExprBuilder {
   private Window windowClause(final SyntaxNode node) throws QueryException {
     final boolean sliding = node.child(0).is(Keyword.SLIDING);
     final Var var = newVar(node.child(1));
-    final Expr expr = expr(node.child(2));
+    final Expr expr = expr(node.child(2), Role.OPERAND);
 
     final SyntaxNode first = node.child(SyntaxKind.WINDOW_START);
     final SyntaxNode last = node.child(SyntaxKind.WINDOW_END);
@@ -1453,7 +1682,7 @@ class ExprBuilder {
       if(child.kind == SyntaxKind.VARIABLE) {
         var = localVars.add(newVar(child, Types.ITEM_O));
       } else if(n + 1 == ns) {
-        expr = expr(child);
+        expr = expr(child, Role.OPERAND);
       } else {
         final SyntaxNode vr = node.child(++n);
         switch(child.keyword) {
@@ -1480,7 +1709,7 @@ class ExprBuilder {
     final OrderKey[] keys = new OrderKey[ns];
     for(int n = 0; n < ns; n++) {
       final SyntaxNode spec = node.child(n);
-      final Expr expr = expr(spec.child(0));
+      final Expr expr = expr(spec.child(0), Role.OPERAND);
       boolean desc = false, least = !sc.orderGreatest;
       Collation coll = sc.collation;
       final int ss = spec.size();
@@ -1525,7 +1754,7 @@ class ExprBuilder {
       final Var var = newVar(group.child(0));
       final Expr by;
       if(group.child(0).kind == SyntaxKind.VARIABLE) {
-        by = expr(group.child(1));
+        by = expr(group.child(1), Role.OPERAND);
       } else {
         final VarRef ref = localVars.resolveLocal(var.name, var.info);
         // the grouping variable has to be declared by the same FLWOR expression
@@ -1585,10 +1814,10 @@ class ExprBuilder {
     for(int n = 1; n < ns; n++) {
       final SyntaxNode binding = node.child(n);
       final Var var = newVar(binding.child(0));
-      final Expr expr = expr(binding.last());
+      final Expr expr = expr(binding.last(), Role.OPERAND);
       clauses.add(new For(localVars.add(var), expr));
     }
-    final Expr rtrn = Function.BOOLEAN.get(info(node.last()), expr(node.last()));
+    final Expr rtrn = Function.BOOLEAN.get(info(node.last()), expr(node.last(), Role.OPERAND));
     localVars.closeScope(s);
 
     final InputInfo ii = info(node);
@@ -1605,7 +1834,8 @@ class ExprBuilder {
    */
   private Expr switchh(final SyntaxNode node) throws QueryException {
     final SyntaxNode operand = node.child(0);
-    final Expr cond = operand.size() == 0 ? Bln.TRUE : expr(operand.child(0));
+    final boolean bool = operand.size() == 0;
+    final Expr cond = bool ? Bln.TRUE : expr(operand.child(0), Role.CONDITION);
 
     final ArrayList<SwitchGroup> groups = new ArrayList<>();
     final int ns = node.size();
@@ -1614,8 +1844,11 @@ class ExprBuilder {
       final int gs = group.size() - 1;
       // the first expression is the result
       final Expr[] exprs = new Expr[gs + 1];
-      for(int g = 0; g < gs; g++) exprs[g + 1] = expr(group.child(g));
-      exprs[0] = expr(group.child(gs));
+      for(int g = 0; g < gs; g++) {
+        // the cases of a switch without operand are conditions
+        exprs[g + 1] = bool ? expr(group.child(g), Role.CONDITION) : expr(group.child(g));
+      }
+      exprs[0] = expr(group.child(gs), Role.RESULT);
       groups.add(new SwitchGroup(info(group), exprs));
     }
     // braced switch without default case: return empty sequence if no case matches
@@ -1632,7 +1865,7 @@ class ExprBuilder {
    * @throws QueryException query exception
    */
   private Expr typeswitch(final SyntaxNode node) throws QueryException {
-    final Expr ts = expr(node.child(0));
+    final Expr ts = expr(node.child(0), Role.CONDITION);
     final ArrayList<TypeswitchGroup> groups = new ArrayList<>();
     final int s = localVars.openScope(), ns = node.size();
     for(int n = 1; n < ns; n++) {
@@ -1643,7 +1876,7 @@ class ExprBuilder {
         localVars.add(newVar(group.child(g++), Types.ITEM_ZM)) : null;
       final SeqType[] types = new SeqType[gs - g];
       for(int t = 0; t < types.length; t++) types[t] = sequenceType(group.child(g++));
-      groups.add(new TypeswitchGroup(info(group), var, types, expr(group.child(gs))));
+      groups.add(new TypeswitchGroup(info(group), var, types, expr(group.child(gs), Role.RESULT)));
       localVars.closeScope(s);
     }
     // braced typeswitch without default case: return empty sequence if no case matches
@@ -1665,9 +1898,9 @@ class ExprBuilder {
     int n = 0;
     for(; n < ns && node.child(n).kind == SyntaxKind.IF_BRANCH; n++) {
       final SyntaxNode branch = node.child(n);
-      el.add(expr(branch.child(0))).add(expr(branch.child(1)));
+      el.add(expr(branch.child(0), Role.CONDITION)).add(expr(branch.child(1), Role.RESULT));
     }
-    Expr expr = n < ns ? expr(node.child(n)) : Empty.VALUE;
+    Expr expr = n < ns ? expr(node.child(n), Role.RESULT) : Empty.VALUE;
     while(--n >= 0) {
       final Expr thn = el.pop(), cond = el.pop();
       expr = new If(info(node.child(n)), cond, thn, expr);
@@ -1682,25 +1915,27 @@ class ExprBuilder {
    * @throws QueryException query exception
    */
   private Expr tryCatch(final SyntaxNode node) throws QueryException {
-    final Expr expr = enclosed(node.child(0));
+    final Expr expr = checkpoint(node.child(0), Checkpoint.Kind.TRY, "");
     final ArrayList<Catch> catches = new ArrayList<>();
     Expr fnlly = Empty.VALUE;
     final int ns = node.size();
     for(int n = 1; n < ns; n++) {
       final SyntaxNode child = node.child(n);
       if(child.kind == SyntaxKind.FINALLY) {
-        fnlly = enclosed(child.child(0));
+        fnlly = expr(child.child(0), Role.CONDITION);
       } else {
         final ArrayList<Test> tests = nameTestUnion(child, 0, child.size() - 1, null);
         final int s = localVars.openScope();
         final InputInfo ii = info(child);
         final Var[] vrs = QueryException.variables(qc, ii);
         localVars.add(vrs);
-        catches.add(new Catch(ii, enclosed(child.last()), vrs, tests));
+        catches.add(new Catch(ii, expr(child.last(), Role.RESULT), vrs, tests));
         localVars.closeScope(s);
       }
     }
-    return new Try(info(node), expr, fnlly, catches.toArray(Catch[]::new));
+    final Catch[] ctchs = catches.toArray(Catch[]::new);
+    if(expr instanceof final Checkpoint cp) cp.catches = ctchs;
+    return new Try(info(node), expr, fnlly, ctchs);
   }
 
   // CONSTRUCTORS =================================================================================
@@ -1805,7 +2040,7 @@ class ExprBuilder {
     for(int n = 1; n < ns; n++) {
       final SyntaxNode child = node.child(n);
       if(child.kind == SyntaxKind.ENCLOSED) {
-        exprs[n - 1] = enclosed(child);
+        exprs[n - 1] = expr(child, Role.PART);
       } else {
         final TokenBuilder tb = new TokenBuilder(child.end - child.start);
         for(int p = child.start; p < child.end;) {
@@ -1855,7 +2090,7 @@ class ExprBuilder {
         if(text.length != 0 && !(strip && Token.ws(text))) cont.add(Str.get(text));
       } else {
         n++;
-        if(child.kind == SyntaxKind.ENCLOSED) cont.add(enclosed(child));
+        if(child.kind == SyntaxKind.ENCLOSED) cont.add(expr(child, Role.PART));
         else cont.add(((CNode) expr(child)).nested());
       }
     }
@@ -2225,25 +2460,20 @@ class ExprBuilder {
     final InputInfo ii = info(node);
     switch(node.kind) {
       case INSERT -> {
-        final Expr source = expr(node.child(0));
-        final Mode mode = switch(node.child(1).keyword) {
-          case FIRST -> Mode.FIRST;
-          case LAST -> Mode.LAST;
-          case AFTER -> Mode.AFTER;
-          case BEFORE -> Mode.BEFORE;
-          default -> Mode.INTO;
-        };
-        return new Insert(ii, source, mode, expr(node.child(2)));
+        final Expr source = expr(node.child(0), Role.PART);
+        final Mode mode = Mode.valueOf(node.child(1).keyword.name());
+        return new Insert(ii, source, mode, expr(node.child(2), Role.PART));
       }
       case DELETE -> {
-        return new Delete(ii, expr(node.child(0)));
+        return new Delete(ii, expr(node.child(0), Role.PART));
       }
       case RENAME -> {
-        return new Rename(ii, expr(node.child(0)), expr(node.child(1)));
+        return new Rename(ii, expr(node.child(0), Role.PART), expr(node.child(1), Role.PART));
       }
       default -> {
         final boolean value = node.has(Keyword.VALUE);
-        final Expr target = expr(node.child(value ? 1 : 0)), source = expr(node.last());
+        final Expr target = expr(node.child(value ? 1 : 0), Role.PART);
+        final Expr source = expr(node.last(), Role.PART);
         // replace value of: the source is processed like the content of a text constructor
         return new Replace(ii, target, value ? new CTxt(info(node.last()), source) : source, value);
       }
@@ -2262,10 +2492,11 @@ class ExprBuilder {
     for(int n = 0; n < ns; n++) {
       final SyntaxNode binding = node.child(n);
       final Var var = newVar(binding.child(0), Types.XNODE_O);
-      final Expr expr = expr(binding.last());
+      final Expr expr = expr(binding.last(), Role.OPERAND);
       lets[n] = new Let(localVars.add(var), expr);
     }
-    final Expr modify = expr(node.child(ns)), rtrn = expr(node.child(ns + 1));
+    final Expr modify = expr(node.child(ns), Role.RESULT);
+    final Expr rtrn = expr(node.child(ns + 1), Role.RESULT);
     localVars.closeScope(s);
     qc.updating();
     return new Transform(info(node), lets, modify, rtrn);
@@ -2473,11 +2704,13 @@ class ExprBuilder {
     final boolean using = !node.child(0).is(Keyword.NO);
     int n = using ? 0 : 1;
     final int ns = node.size();
-    switch(node.child(n++).keyword) {
-      case LOWERCASE -> ftCase(node, opt, FTCase.LOWER);
-      case UPPERCASE -> ftCase(node, opt, FTCase.UPPER);
-      case CASE -> ftCase(node, opt, node.child(n).is(Keyword.SENSITIVE) ? FTCase.SENSITIVE :
-        FTCase.INSENSITIVE);
+    final Keyword kw = node.child(n++).keyword;
+    switch(kw) {
+      case LOWERCASE, UPPERCASE, CASE -> {
+        if(opt.cs != null) throw error(FTDUP_X, node, CASE);
+        opt.cs = kw == Keyword.LOWERCASE ? FTCase.LOWER : kw == Keyword.UPPERCASE ? FTCase.UPPER :
+          node.child(n).is(Keyword.SENSITIVE) ? FTCase.SENSITIVE : FTCase.INSENSITIVE;
+      }
       case DIACRITICS -> {
         if(opt.isSet(DC)) throw error(FTDUP_X, node, DIACRITICS);
         opt.set(DC, node.child(n).is(Keyword.SENSITIVE));
@@ -2526,19 +2759,6 @@ class ExprBuilder {
         if(n < ns) opt.errors = Math.clamp(ftInteger(node.child(n)), 0, Integer.MAX_VALUE);
       }
     }
-  }
-
-  /**
-   * Assigns a case option.
-   * @param node node
-   * @param opt options
-   * @param cs case
-   * @throws QueryException query exception
-   */
-  private void ftCase(final SyntaxNode node, final FTOpt opt, final FTCase cs)
-      throws QueryException {
-    if(opt.cs != null) throw error(FTDUP_X, node, CASE);
-    opt.cs = cs;
   }
 
   /**

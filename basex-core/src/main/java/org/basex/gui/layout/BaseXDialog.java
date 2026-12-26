@@ -40,41 +40,23 @@ public abstract class BaseXDialog extends JDialog implements BaseXWindow {
   };
 
   /**
-   * Constructor, called from a dialog window.
-   * @param dialog calling dialog
+   * Constructor for modal dialogs.
+   * @param win calling window
    * @param title dialog title
    */
-  protected BaseXDialog(final BaseXDialog dialog, final String title) {
-    super(dialog, title, true);
-    gui = dialog.gui;
-    init();
+  protected BaseXDialog(final BaseXWindow win, final String title) {
+    this(win, title, true);
   }
 
   /**
-   * Constructor, called from the main window.
-   * @param gui reference to the main window
-   * @param title dialog title
-   */
-  protected BaseXDialog(final GUI gui, final String title) {
-    this(gui, title, true);
-  }
-
-  /**
-   * Constructor, called from the main window.
-   * @param gui reference to the main window
+   * Constructor.
+   * @param win calling window
    * @param title dialog title
    * @param modal modal flag
    */
-  protected BaseXDialog(final GUI gui, final String title, final boolean modal) {
-    super(gui, title, modal);
-    this.gui = gui;
-    init();
-  }
-
-  /**
-   * Initializes the dialog.
-   */
-  private void init() {
+  protected BaseXDialog(final BaseXWindow win, final String title, final boolean modal) {
+    super(win.component(), title, modal ? DEFAULT_MODALITY_TYPE : ModalityType.MODELESS);
+    gui = win.gui();
     panel = new BaseXBack(new BorderLayout()).border(10, 10, 10, 10);
     add(panel, BorderLayout.CENTER);
     setResizable(false);

@@ -613,7 +613,7 @@ public final class QueryParser {
    * @param kind kind of the token
    * @return result of check
    */
-  private static boolean isNumber(final SyntaxKind kind) {
+  public static boolean isNumber(final SyntaxKind kind) {
     return switch(kind) {
       case INTEGER, HEX_INTEGER, BINARY_INTEGER, DECIMAL, DOUBLE -> true;
       default -> false;

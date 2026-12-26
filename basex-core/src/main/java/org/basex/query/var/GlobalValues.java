@@ -60,6 +60,17 @@ public final class GlobalValues {
   }
 
   /**
+   * Returns the value of a static variable if it has already been evaluated.
+   * @param var static variable
+   * @return value (can be {@code null})
+   */
+  public Value evaluated(final StaticVar var) {
+    if(var.value != null) return var.value;
+    final Global global = globals.get(var);
+    return global != null && global.result instanceof final Value value ? value : null;
+  }
+
+  /**
    * Acquires the right to evaluate a variable, or returns its value.
    * @param var static variable
    * @param qc query context

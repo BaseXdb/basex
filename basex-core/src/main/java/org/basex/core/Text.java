@@ -57,6 +57,8 @@ public interface Text {
   String DOTS = "...";
   /** Ellipsis (GUI). */
   String ELLIPSIS = "\u2026";
+  /** Middle dot, surrounded by spaces (GUI). */
+  String MIDDOT = " \u00b7 ";
   /** List. */
   String LI = "- ";
 
@@ -599,6 +601,56 @@ public interface Text {
   String RUN_QUERY = lang("run_query");
   /** Command info. */
   String RUN_TESTS = lang("run_tests");
+  /** Command info. */
+  String DEBUG_QUERY = lang("debug_query");
+  /** Command info. */
+  String STEP_OVER = lang("step_over");
+  /** Command info. */
+  String STEP_INTO = lang("step_into");
+  /** Command info. */
+  String STEP_OUT = lang("step_out");
+  /** Command info. */
+  String RUN_TO_CURSOR = lang("run_to_cursor");
+  /** Command info. */
+  String TOGGLE_BREAKPOINT = lang("toggle_breakpoint");
+  /** Command info. */
+  String DISABLE_BREAKPOINT = lang("disable_breakpoint");
+  /** Command info. */
+  String STOP_DEBUGGING = lang("stop_debugging");
+  /** Command info. */
+  String RESUME = lang("resume");
+  /** Command info. */
+  String NEXT_CALL = lang("next_call");
+  /** Command info. */
+  String PREVIOUS_CALL = lang("previous_call");
+  /** Command info. */
+  String PAUSED = lang("paused");
+  /** Command info. */
+  String PAUSE = lang("pause");
+  /** Command info. */
+  String BREAKPOINT = lang("breakpoint");
+  /** Command info. */
+  String BREAKPOINTS = lang("breakpoints");
+  /** Command info. */
+  String BREAKPOINT_CONDITION = lang("breakpoint_condition");
+  /** Command info. */
+  String STOP_IN_LINE_X = lang("stop_in_line_%");
+  /** Command info. */
+  String STOP_AT_HIT = lang("stop_at_hit");
+  /** Command info. */
+  String SHOW_INSTEAD = lang("show_instead");
+  /** Command info. */
+  String NO_CONDITION = lang("no_condition");
+  /** Command info. */
+  String SHOW_RIGHT = lang("show_right");
+  /** Command info. */
+  String GLOBAL_VARIABLES = lang("global_variables");
+  /** Command info. */
+  String PENDING_UPDATES = lang("pending_updates");
+  /** Command info. */
+  String SHOW_VALUE = lang("show_value");
+  /** Command info. */
+  String EVALUATE_EXPR = lang("evaluate_expr");
 
   /** Command info. */
   String FIND_REPLACE = lang("find_replace");
@@ -695,6 +747,8 @@ public interface Text {
   String SEARCH = lang("search");
   /** Editor. */
   String EDITOR = lang("editor");
+  /** Debug. */
+  String DEBUG = lang("debug");
   /** View. */
   String VIEW = lang("view");
   /** Options. */

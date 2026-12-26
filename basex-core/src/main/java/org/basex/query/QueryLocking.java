@@ -1,7 +1,6 @@
 package org.basex.query;
 
 import org.basex.core.locks.*;
-import org.basex.data.*;
 import org.basex.query.scope.*;
 
 /**
@@ -48,16 +47,13 @@ final class QueryLocking {
   }
 
   /**
-   * Checks if a query locks the specified database.
+   * Returns the locks of a query.
    * @param qc query context
-   * @param data database
-   * @return result of check
+   * @return locks
    */
-  static boolean locked(final QueryContext qc, final Data data) {
+  static Locks get(final QueryContext qc) {
     final Locks locks = new Locks();
     add(qc, locks);
-    final String name = data.meta.name;
-    final LockList reads = locks.finish(qc.context).reads, writes = locks.writes;
-    return reads.global() || writes.global() || reads.contains(name) || writes.contains(name);
+    return locks.finish(qc.context);
   }
 }

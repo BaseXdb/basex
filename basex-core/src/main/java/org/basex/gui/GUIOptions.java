@@ -56,6 +56,10 @@ public final class GUIOptions extends Options {
   public static final StringOption LAYOUT = new StringOption("LAYOUT", GUIConstants.VIEWS);
   /** Width of the project view (pixels). */
   public static final NumberOption PROJECTSIZE = new NumberOption("PROJECTSIZE", 250);
+  /** Height of the debug panel (pixels). */
+  public static final NumberOption DEBUGSIZE = new NumberOption("DEBUGSIZE", 200);
+  /** Width of the debug panel (pixels). */
+  public static final NumberOption DEBUGWIDTH = new NumberOption("DEBUGWIDTH", 400);
   /** Height of the project list (percentage). */
   public static final NumberOption PROJECTLIST = new NumberOption("PROJECTLIST", 30);
 
@@ -177,6 +181,8 @@ public final class GUIOptions extends Options {
   public static final BooleanOption EXECRT = new BooleanOption("EXECRT", false);
   /** Flag for real-time query compilation. */
   public static final BooleanOption COMPILERT = new BooleanOption("COMPILERT", false);
+  /** Flag for showing the debug panel on the right of the editor. */
+  public static final BooleanOption DEBUGRIGHT = new BooleanOption("DEBUGRIGHT", true);
   /** Flag for profiling function calls. */
   public static final BooleanOption PROFILE = new BooleanOption("PROFILE", false);
 
@@ -231,6 +237,10 @@ public final class GUIOptions extends Options {
 
   /** History of editor files. */
   public static final StringsOption EDITOR = new StringsOption("EDITOR");
+  /** Breakpoints (line, negative if disabled; path; condition; hits; message; tab-separated). */
+  public static final StringsOption BREAKPOINTS = new StringsOption("BREAKPOINTS");
+  /** Expressions that are evaluated by the debugger. */
+  public static final StringsOption WATCHES = new StringsOption("WATCHES");
   /** Input/output paths. */
   public static final StringsOption INPUTS = new StringsOption("INPUTS");
   /** Files opened in the editor. */

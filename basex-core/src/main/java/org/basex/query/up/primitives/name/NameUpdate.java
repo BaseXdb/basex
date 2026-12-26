@@ -4,6 +4,8 @@ import static org.basex.query.QueryError.*;
 
 import org.basex.query.*;
 import org.basex.query.up.primitives.*;
+import org.basex.query.value.*;
+import org.basex.query.value.item.*;
 import org.basex.util.*;
 import org.basex.util.list.*;
 
@@ -85,6 +87,11 @@ public abstract class NameUpdate extends Update implements Comparable<NameUpdate
   @Override
   public final int size() {
     return 1;
+  }
+
+  @Override
+  public final Value target() {
+    return Str.get(name);
   }
 
   @Override

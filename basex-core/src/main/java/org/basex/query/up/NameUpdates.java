@@ -56,6 +56,14 @@ final class NameUpdates {
   }
 
   /**
+   * Adds all update primitives to the specified list.
+   * @param list list
+   */
+  void pending(final List<Update> list) {
+    for(final ArrayList<NameUpdate> updates : names.values()) list.addAll(updates);
+  }
+
+  /**
    * Prepares updates for execution.
    * @throws QueryException query exception
    */

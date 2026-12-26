@@ -4,6 +4,7 @@ import static org.basex.gui.layout.BaseXKeys.*;
 
 import java.awt.*;
 import java.awt.event.*;
+import java.util.function.*;
 
 import javax.swing.*;
 
@@ -22,6 +23,10 @@ public final class BaseXPopup extends JPopupMenu {
   private final GUI gui;
   /** Popup commands. */
   private final GUICommand[] commands;
+  /** Area of the component with its own popup menu (can be {@code null}). */
+  private Predicate<Point> area;
+  /** Popup menu of the area (can be {@code null}). */
+  private BaseXPopup areaPopup;
 
   /**
    * Constructor.
@@ -39,15 +44,17 @@ public final class BaseXPopup extends JPopupMenu {
    * @param commands associated commands
    */
   public BaseXPopup(final JComponent comp, final GUI gui, final GUICommand... commands) {
-    this.gui = gui;
-    this.commands = commands;
+    this(gui, commands);
 
     // both listeners must be implemented to support different platforms
     comp.addMouseListener(new MouseAdapter() {
       @Override
       public void mousePressed(final MouseEvent e) {
-        if(!gui.updating && e.isPopupTrigger())
-          show(e.getComponent(), e.getX() - 10, e.getY() - 15);
+        if(!gui.blocked() && e.isPopupTrigger()) {
+          final boolean inside = area != null && area.test(e.getPoint());
+          (inside ? areaPopup : BaseXPopup.this).show(e.getComponent(), e.getX() - 10,
+            e.getY() - 15);
+        }
       }
       @Override
       public void mouseReleased(final MouseEvent e) {
@@ -55,7 +62,7 @@ public final class BaseXPopup extends JPopupMenu {
       }
     });
     comp.addKeyListener((KeyPressedListener) e -> {
-      if(!gui.updating && CONTEXT.is(e)) {
+      if(!gui.blocked() && CONTEXT.is(e)) {
         show(e.getComponent(), 10, 10);
       } else {
         for(final GUICommand cmd : commands) {
@@ -73,6 +80,16 @@ public final class BaseXPopup extends JPopupMenu {
         }
       }
     });
+  }
+
+  /**
+   * Constructor for a popup menu without listeners.
+   * @param gui gui reference
+   * @param commands associated commands
+   */
+  private BaseXPopup(final GUI gui, final GUICommand... commands) {
+    this.gui = gui;
+    this.commands = commands;
 
     final StringBuilder mnemCache = new StringBuilder();
     for(final GUICommand cmd : commands) {
@@ -81,9 +98,21 @@ public final class BaseXPopup extends JPopupMenu {
       } else {
         final JMenuItem item = GUIMenu.newItem(cmd, gui, mnemCache);
         item.setAccelerator(BaseXLayout.keyStroke(cmd));
+        // Enter chooses the highlighted item, even if it is the shortcut of another one
+        item.getInputMap(WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke("ENTER"), "none");
         add(item);
       }
     }
+  }
+
+  /**
+   * Assigns a popup menu to an area of the component.
+   * @param test checks if a point is located in the area
+   * @param cmds associated commands
+   */
+  public void area(final Predicate<Point> test, final GUICommand... cmds) {
+    area = test;
+    areaPopup = new BaseXPopup(gui, cmds);
   }
 
   @Override

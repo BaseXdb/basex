@@ -1,6 +1,7 @@
 package org.basex.query.up.primitives;
 
 import org.basex.query.*;
+import org.basex.query.value.*;
 import org.basex.util.*;
 
 /**
@@ -37,6 +38,12 @@ public abstract class Update {
    * @return number of updates
    */
   public abstract int size();
+
+  /**
+   * Returns the target of this operation.
+   * @return node, file paths, or name of a database or user
+   */
+  public abstract Value target();
 
   /**
    * Input info.

@@ -15,14 +15,14 @@ import org.basex.gui.*;
  */
 final class BaseXSplitSep extends BaseXBack {
   /** Layout: horizontal = true, vertical = false. */
-  private final boolean horizontal;
+  private boolean horizontal;
 
   /**
    * Constructor.
    * @param horizontal horizontal/vertical layout
    */
   BaseXSplitSep(final boolean horizontal) {
-    setCursor(horizontal ? GUIConstants.CURSORMOVEH : GUIConstants.CURSORMOVEV);
+    horizontal(horizontal);
     final MouseInputAdapter mouse = new MouseInputAdapter() {
       @Override
       public void mousePressed(final MouseEvent e) {
@@ -39,12 +39,20 @@ final class BaseXSplitSep extends BaseXBack {
 
       private double pos(final MouseEvent e) {
         final Point p = getLocationOnScreen();
-        return horizontal ? p.x + e.getX() : p.y + e.getY();
+        return BaseXSplitSep.this.horizontal ? p.x + e.getX() : p.y + e.getY();
       }
     };
     addMouseListener(mouse);
     addMouseMotionListener(mouse);
-    this.horizontal = horizontal;
+  }
+
+  /**
+   * Changes the orientation.
+   * @param horiz horizontal/vertical layout
+   */
+  void horizontal(final boolean horiz) {
+    horizontal = horiz;
+    setCursor(horiz ? GUIConstants.CURSORMOVEH : GUIConstants.CURSORMOVEV);
   }
 
   @Override

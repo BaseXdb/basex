@@ -3,6 +3,8 @@ package org.basex.query.up.primitives.db;
 import org.basex.data.*;
 import org.basex.query.*;
 import org.basex.query.up.primitives.*;
+import org.basex.query.value.*;
+import org.basex.query.value.item.*;
 import org.basex.util.*;
 
 /**
@@ -27,6 +29,11 @@ public abstract class DBUpdate extends DataUpdate implements Comparable<DBUpdate
   @Override
   public final int compareTo(final DBUpdate o) {
     return type.compareTo(o.type);
+  }
+
+  @Override
+  public Value target() {
+    return Str.get(data.meta.name);
   }
 
   /**

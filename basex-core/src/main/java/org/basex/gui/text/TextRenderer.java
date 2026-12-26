@@ -6,6 +6,7 @@ import java.util.*;
 import org.basex.gui.*;
 import org.basex.gui.layout.*;
 import org.basex.gui.text.SearchBar.*;
+import org.basex.query.debug.*;
 import org.basex.util.*;
 import org.basex.util.list.*;
 
@@ -176,14 +177,28 @@ final class TextRenderer extends BaseXBack {
   }
 
   /**
-   * Renders the line number and the remark or bookmark of the current line.
+   * Renders the line number, breakpoint, stop, and remark or bookmark of the current line.
    * @param layout layout
    * @param g graphics reference
    */
   private void drawGutter(final Layout layout, final Graphics g) {
     if(!edit || !rowVisible(layout)) return;
     clipAll(g);
-    drawLineNumber(layout, g);
+    final int pos = layout.iter.pos();
+    final Breakpoint breakpoint = text.breakpoint(pos);
+    final boolean enabled = breakpoint != null && breakpoint.enabled();
+    final boolean stopped = text.stopped(pos), marked = enabled || stopped;
+    if(breakpoint != null || stopped) {
+      g.setColor(stopped && !enabled ? GUIConstants.green : enabled && !text.reachable(pos) ?
+        GUIConstants.gray : breakpoint.plain() ? GUIConstants.red : GUIConstants.purple);
+      final int x = showLines ? sepX() - 2 : 8, y = layout.lineY + 1, h = fontHeight - 2;
+      // disabled breakpoints are hollow
+      if(marked) g.fillRect(5, y, x - 5, h);
+      else g.drawRect(5, y, x - 6, h - 1);
+      // arrow
+      if(stopped) g.fillPolygon(new int[] { x, x + 6, x }, new int[] { y, y + h / 2, y + h }, 3);
+    }
+    drawLineNumber(layout, g, marked);
     drawMark(layout, g);
     clipText(g);
   }
@@ -285,10 +300,11 @@ final class TextRenderer extends BaseXBack {
    * Renders the current line number.
    * @param layout layout
    * @param g graphics reference
+   * @param marked line has an enabled breakpoint or a stop
    */
-  private void drawLineNumber(final Layout layout, final Graphics g) {
+  private void drawLineNumber(final Layout layout, final Graphics g, final boolean marked) {
     if(showLines) {
-      g.setColor(GUIConstants.gray);
+      g.setColor(marked ? GUIConstants.backColor : GUIConstants.gray);
       final String string = Integer.toString(layout.line);
       font.draw(g, string, offset - font.stringWidth(string) - OFFSET * 2, layout.y);
     }
@@ -328,10 +344,7 @@ final class TextRenderer extends BaseXBack {
    * @return position, relative to the text panel
    */
   int x(final int pos) {
-    final byte[] txt = text.text();
-    int start = pos;
-    while(start > 0 && txt[start - 1] != '\n') start--;
-    return Math.max(0, offset - hscroll.pos() + width(start, pos));
+    return Math.max(0, offset - hscroll.pos() + width(text.bol(pos), pos));
   }
 
   /**
@@ -749,13 +762,8 @@ final class TextRenderer extends BaseXBack {
     final TextIterator iter = layout.iter;
     if(layout.caretStart == -1) {
       // locate the boundaries of the line with the cursor
-      final byte[] txt = iter.text();
-      final int tl = txt.length;
-      int s = iter.caret(), e = s;
-      while(s > 0 && txt[s - 1] != '\n') s--;
-      while(e < tl && txt[e] != '\n') e++;
-      layout.caretStart = s;
-      layout.caretEnd = e;
+      layout.caretStart = TextEditor.bol(iter.text(), iter.caret());
+      layout.caretEnd = TextEditor.eol(iter.text(), iter.caret());
     }
     final int pos = iter.pos();
     if(pos >= layout.caretStart && pos <= layout.caretEnd) {
@@ -847,6 +855,7 @@ final class TextRenderer extends BaseXBack {
       if(edit) {
         for(final int[] oc : iter.occurrences(syntax)) mark(oc, layout, g, GUIConstants.color3A);
       }
+      mark(text.stop(), layout, g, text.caller() ? GUIConstants.paleGreenA : GUIConstants.greenA);
       mark(iter.selection(), layout, g, GUIConstants.color2A);
       final ArrayList<TextEditor.Caret> carets = iter.carets();
       for(final TextEditor.Caret c : carets) {
@@ -928,6 +937,7 @@ final class TextRenderer extends BaseXBack {
       final TextIterator iter = layout.iter;
       final int pos = iter.pos(), posEnd = iter.posEnd();
       final int ss = Math.max(pos, range[0]), se = Math.min(posEnd, range[1]);
+      if(ss >= se) return;
       final int xs = font.stringWidth(iter.text(), pos, ss);
       final int cw = ss == pos && se == posEnd ? layout.stringWidth :
         font.stringWidth(iter.text(), ss, se);

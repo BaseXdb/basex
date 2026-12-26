@@ -43,6 +43,22 @@ public final class QueryStack {
   }
 
   /**
+   * Returns the pointer to the current stack frame.
+   * @return frame pointer
+   */
+  public int frame() {
+    return start;
+  }
+
+  /**
+   * Assigns the stack frame that is accessed by variable references.
+   * @param fp frame pointer
+   */
+  public void frame(final int fp) {
+    start = fp;
+  }
+
+  /**
    * Prepares the current stack frame to be reused.
    * @param size new frame size
    */
