@@ -88,7 +88,7 @@ final class QueryCompiler {
       }
     };
     final ArrayList<Scope> scopes = new ArrayList<>();
-    cc.qc.vars.addFields(scopes);
+    cc.qc.code.fields.forEach(scopes::add);
     final Scope cs = cc.qc.code.ctxValue;
     if(cs != null) scopes.add(cs);
     for(final Scope scope : scopes) scope.visit(visitor);

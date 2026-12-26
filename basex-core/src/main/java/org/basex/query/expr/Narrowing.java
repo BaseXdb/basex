@@ -127,7 +127,7 @@ public final class Narrowing {
     if(result != expr) {
       for(final Fact fact : list) {
         final SeqType st = fact.type();
-        cc.info(QueryText.OPTNARROW_X_X, fact.op(), st != null ? st : fact.value());
+        cc.info(expr.info(), QueryText.OPTNARROW_X_X, fact.op(), st != null ? st : fact.value());
       }
     }
     return result;

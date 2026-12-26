@@ -206,7 +206,7 @@ public final class For extends ForLet {
       final InlineContext icPos = new InlineContext(pos, cc.function(POSITION, info), cc);
       final InlineContext icVar = new InlineContext(var, new ContextValue(info), cc);
       if(!icPos.inlineable(ex) || !icVar.inlineable(ex)) return null;
-      cc.info(OPTPRED_X, ex);
+      cc.info(ex.info(info), OPTPRED_X_X, WHERE, ex);
       return icPos.inline(icVar.inline(ex));
     });
     if(pred == null) return false;
@@ -222,7 +222,7 @@ public final class For extends ForLet {
    * @param vr variable to be removed
    */
   void remove(final CompileContext cc, final Var vr) {
-    cc.info(OPTVAR_X, vr);
+    cc.info(vr.info, OPTVAR_X, vr);
     if(vr == score) {
       score = null;
       scoring = false;

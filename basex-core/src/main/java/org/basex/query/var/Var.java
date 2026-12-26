@@ -200,7 +200,7 @@ public final class Var extends ExprInfo {
         }
         return;
       }
-      if(cc != null) cc.info(OPTTYPE_X, this);
+      if(cc != null) cc.info(info, OPTTYPE_X_X, declType, id());
       declType = null;
     }
 

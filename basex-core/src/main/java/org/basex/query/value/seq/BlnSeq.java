@@ -90,9 +90,9 @@ public final class BlnSeq extends NativeSeq {
       for(final boolean b : values) {
         if(b) t = true;
         else f = true;
-        if(f && t) return values[0] ? TF : FT;
+        if(f && t) return cc.simplify(this, values[0] ? TF : FT, mode);
       }
-      return Bln.get(t);
+      return cc.simplify(this, Bln.get(t), mode);
     }
     return simplify(mode, cc);
   }

@@ -137,7 +137,7 @@ public abstract class Arr extends ParseExpr {
       // A or (B or C) → A or B or C, (A, (B, C)) → (A, B, C)
       if(clazz.isInstance(expr)) {
         list.add(expr.args());
-        cc.info(QueryText.OPTFLAT_X_X, (Supplier<?>) expr::description, expr);
+        cc.info(info, QueryText.OPTFLAT_X_X, (Supplier<?>) expr::description, expr);
       } else {
         list.add(expr);
       }
@@ -157,7 +157,7 @@ public abstract class Arr extends ParseExpr {
     for(final Expr expr : exprs) {
       if(expr != Empty.VALUE) list.add(expr);
     }
-    cc.info(QueryText.OPTREMOVE_X_X, Empty.VALUE, (Supplier<?>) this::description);
+    cc.info(info, QueryText.OPTREMOVE_X_X, Empty.VALUE, (Supplier<?>) this::description);
     exprs = list.finish();
   }
 
@@ -197,10 +197,10 @@ public abstract class Arr extends ParseExpr {
         // skip evaluation: true() or $bool → true()
         if(expr.ebv(cc.qc, info) == or) return true;
         // ignore result: true() and $bool → $bool
-        cc.info(QueryText.OPTREMOVE_X_X, expr, (Supplier<?>) this::description);
+        cc.info(info, QueryText.OPTREMOVE_X_X, expr, (Supplier<?>) this::description);
       } else if(!pos && list.contains(expr) && !expr.has(Flag.NDT)) {
         // ignore duplicates: A[$node and $node] → A[$node]
-        cc.info(QueryText.OPTREMOVE_X_X, expr, (Supplier<?>) this::description);
+        cc.info(info, QueryText.OPTREMOVE_X_X, expr, (Supplier<?>) this::description);
       } else {
         list.add(expr);
         // preserve entries after positional predicates
@@ -209,15 +209,15 @@ public abstract class Arr extends ParseExpr {
     }
     exprs = list.next();
 
-    if(!(predicate && has(Flag.POS))) {
-      final Class<? extends Arr> clazz = or ? And.class : Or.class;
+    final Class<? extends Arr> clazz = or ? And.class : Or.class;
+    if(Checks.any(exprs, clazz::isInstance) && !(predicate && has(Flag.POS))) {
       final QueryBiFunction<Boolean, Expr[], Expr> func = (invert, args) ->
         invert == or ? new And(info, args) : new Or(info, args);
-      final Expr tmp = rewrite(clazz, func, cc);
-      if(tmp != null) {
-        cc.info(QueryText.OPTREWRITE_X_X, (Supplier<?>) this::description, this);
-        exprs = new Expr[] { tmp };
-      }
+      cc.nest(this, () -> {
+        final Expr tmp = rewrite(clazz, func, cc);
+        if(tmp != null) exprs = new Expr[] { tmp };
+        return tmp;
+      }, tmp -> cc.changed(QueryText.OPTREWRITE_X_X_X, this));
     }
 
     list.add(exprs);
@@ -233,9 +233,10 @@ public abstract class Arr extends ParseExpr {
           // 'a'[. = 'a' or . = 'b'] → 'a'[. = ('a', 'b')]
           // $v[. != 'a'][. != 'b'] → $v[not(. = ('a', 'b'))]
           // only merge adjacent operands: later operands are guarded by their predecessors
-          final Expr merged = m == l + 1 ? expr1.mergeEbv(expr2, or, cc) : null;
+          final Expr merged = m == l + 1 ? cc.nest(() -> expr1.mergeEbv(expr2, or, cc), ex ->
+            cc.info(info, QueryText.OPTMERGE_X_X_X, (Supplier<?>) this::description,
+              (Supplier<?>) () -> expr1 + ", " + expr2, ex)) : null;
           if(merged != null) {
-            cc.info(QueryText.OPTSIMPLE_X_X, (Supplier<?>) this::description, this);
             list.set(l, merged);
             list.remove(m--);
           }
@@ -247,10 +248,13 @@ public abstract class Arr extends ParseExpr {
     // not($a) and not($b) → not($a or $b)
     final Checks<Expr> fnNot = ex -> NOT.is(ex) && !(predicate && ex.has(Flag.POS));
     if(exprs.length > 1 && Checks.all(exprs, fnNot)) {
-      final ExprList tmp = new ExprList(exprs.length);
-      for(final Expr expr : exprs) tmp.add(expr.arg(0));
-      final Expr expr = or ? new And(info, tmp.finish()) : new Or(info, tmp.finish());
-      exprs = list.add(cc.function(NOT, info, expr.optimize(cc))).finish();
+      cc.nest(this, () -> {
+        final ExprList tmp = new ExprList(exprs.length);
+        for(final Expr expr : exprs) tmp.add(expr.arg(0));
+        final Expr expr = or ? new And(info, tmp.finish()) : new Or(info, tmp.finish());
+        exprs = list.add(cc.function(NOT, info, expr.optimize(cc))).finish();
+        return this;
+      }, arr -> cc.changed(QueryText.OPTREWRITE_X_X_X, arr));
     }
     return false;
   }

@@ -119,9 +119,4 @@ public final class IterMap extends SimpleMap {
   public IterMap copy(final CompileContext cc, final IntObjectMap<Var> vm) {
     return copyType(new IterMap(info, copyAll(cc, vm, exprs)));
   }
-
-  @Override
-  public String description() {
-    return "iterative " + super.description();
-  }
 }

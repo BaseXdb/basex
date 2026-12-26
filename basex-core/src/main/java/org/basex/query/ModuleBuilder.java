@@ -377,6 +377,7 @@ final class ModuleBuilder extends ExprBuilder implements ModuleImporter {
       }
       qc.funcs.checkUp();
       qc.vars.checkUp();
+      qc.code.fields.checkUp();
       if(main != null) main.expr.checkUp();
       // check if main expression is updating
       qc.updating = main != null && main.expr.has(Flag.UPD);
@@ -915,7 +916,7 @@ final class ModuleBuilder extends ExprBuilder implements ModuleImporter {
         final Expr expr = expr(field.child(f));
         final VarScope vs = localVars.popContext();
         final QNm vn = new QNm(concat(qn.string(), cpToken('?'), name), qn.uri());
-        init = qc.vars.declareField(new Var(vn, seqType, qc, info(fn)), expr, vs);
+        init = qc.code.fields.declare(new Var(vn, seqType, qc, info(fn)), expr, vs);
       }
       if(seqType == null) untyped.add(name);
       fields.put(name, new ShapeField(seqType, init, fixed));
@@ -928,7 +929,7 @@ final class ModuleBuilder extends ExprBuilder implements ModuleImporter {
       final Closure func = focusFunction(AnnList.EMPTY, where);
       state.constraints.add(func);
       final QNm vn = new QNm(concat(qn.string(), token("?where")), qn.uri());
-      constraint = qc.vars.declareField(new Var(vn, null, qc, info(where)), func,
+      constraint = qc.code.fields.declare(new Var(vn, null, qc, info(where)), func,
           localVars.popContext());
     }
     final RecordDecl rd = new RecordDecl(this, qn, base, fields, untyped, anns, constraint, doc,

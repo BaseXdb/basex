@@ -191,13 +191,14 @@ public final class Closure extends Single implements Scope, XQFunctionExpr {
         // let $a := 1 return fn() { $a } → fn() { 1 }
         if(ex instanceof final Value value && cc.evaluable(value, var.declType)) {
           inline = var.checkType(value, cc.qc, cc);
+          cc.info(info, OPTINLINE_X_X, var, inline);
         } else if(ex instanceof final Closure cl) {
           // nested closures are inlined if their size and number of closed-over variables is small,
           // and if they do not capture the focus at creation time
           // let $f := fn($x) { $x } return fn() { $f(1) } → fn() { fn($x) { $x }(1) }
           if(!cl.has(Flag.NDT) && !(cl.focus() && cl.has(Flag.CTX)) && cl.global.size() < 5
               && expr.count(var) != VarUsage.MORE_THAN_ONCE && cl.exprSize() < limit) {
-            cc.info(OPTINLINE_X, entry);
+            cc.info(info, OPTINLINE_X_X, var, cl);
             for(final Entry<Var, Expr> expr2 : cl.global.entrySet()) {
               final Var var2 = cc.copy(expr2.getKey(), null);
               if(add == null) add = new LinkedHashMap<>();
@@ -215,7 +216,7 @@ public final class Closure extends Single implements Scope, XQFunctionExpr {
       // add all newly added bindings
       if(add != null) global.putAll(add);
     } catch(final QueryException ex) {
-      expr = FnError.get(ex);
+      expr = cc.error(expr, ex);
     } finally {
       removeScope(cc);
     }
@@ -305,7 +306,7 @@ public final class Closure extends Single implements Scope, XQFunctionExpr {
             copy.expr = ic.inline(copy.expr);
           } catch(final QueryException ex) {
             // the function may never be called: raise the error at runtime
-            copy.expr = FnError.get(ex);
+            copy.expr = cc.error(copy.expr, ex);
           } finally {
             copy.removeScope(cc);
           }
@@ -423,9 +424,10 @@ public final class Closure extends Single implements Scope, XQFunctionExpr {
       throws QueryException {
     if(!cc.inlineable(anns, expr, unlimited) || expr.has(Flag.CTX)) return null;
 
-    cc.info(OPTINLINE_X, this);
     // fn($x) { $x + 1 }(E) → let $x := E return $x + 1
-    return cc.inline(params, exprs, global, expr, declType, info);
+    final String old = cc.string(this);
+    return cc.nest(() -> cc.inline(params, exprs, global, expr, declType, info), ex ->
+      cc.info(info, OPTINLINE_X, old));
   }
 
   @Override
@@ -630,6 +632,11 @@ public final class Closure extends Single implements Scope, XQFunctionExpr {
       plan.add(plan.create(this, NAME, name == null ? null : name.prefixId()), list.toArray());
       return null;
     });
+  }
+
+  @Override
+  public String description() {
+    return "inline function";
   }
 
   @Override

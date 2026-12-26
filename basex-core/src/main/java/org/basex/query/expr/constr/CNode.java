@@ -71,7 +71,10 @@ public abstract class CNode extends Arr {
   final void optValue(final CompileContext cc) throws QueryException {
     exprs = simplifyAll(Simplify.STRING, cc);
     if(values(true, cc) && (exprs.length != 1 || !(exprs[0] instanceof Str))) {
+      final boolean merge = exprs.length > 1;
+      final String old = merge ? cc.string(this) : null;
       exprs = new Expr[] { Str.get(atomValue(cc.qc, true)) };
+      if(merge) cc.changed(OPTSIMPLE_X_X_X, this, old);
     }
   }
 
@@ -114,7 +117,9 @@ public abstract class CNode extends Arr {
         }
       }
     }
-    return cc.simplify(this, st != null ? new Cast(info, exprs[0], st).optimize(cc) : this, mode);
+    // replace first, optimize later: ensures that the compilation info is output in the right order
+    return st != null ? cc.replaceWith(this, new Cast(info, exprs[0], st), false).optimize(cc).
+      simplifyFor(mode, cc) : simplify(mode, cc);
   }
 
   @Override

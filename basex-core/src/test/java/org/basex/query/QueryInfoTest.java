@@ -159,12 +159,186 @@ public final class QueryInfoTest extends SandboxTest {
 
   /** Adding predicates to a path does not change the original path. */
   @Test public void pathPredicates() {
-    final XQuery query = new XQuery("count(<a><b/></a>/b -> .[c])");
-    execute(query);
-    final String info = String.join("\n", QueryInfo.lines(query.sections().sections().
-        get("compilation")));
-    assertTrue(info.contains("merge: pipeline"), info);
-    assertFalse(info.contains("/b[c]"), info);
+    final String info = compilation("count(<a><b/></a>/b -> .[c])");
+    assertTrue(info.contains("merge pipeline: (<a><b/></a>/b -> .[c]) -> <a><b/></a>/b[c]"), info);
+  }
+
+  /** Messages show the original and the resulting expressions, and are not repeated. */
+  @Test public void messages() {
+    assumeUncached();
+    final String nodes = "declare variable $n external := <a><x/></a>; ";
+    message("<a>b</a>/.", "rewrite path: <a>b</a>/. -> <a>b</a>");
+    message(nodes + "$n/x[y]/y", "rewrite path: $n/x[y]/y -> $n/x/y");
+    message(nodes + "($n, 1, 2, 3)", "merge list: ($n, 1, 2, 3) -> ($n, (1 to 3))");
+    message(nodes + "$n || 'a' || 'b'", "merge concat: ($n || \"a\" || \"b\") -> ($n || \"ab\")");
+    message(nodes + "if(not($n/x)) then 1 else 2",
+      "swap branches: (if(empty($n/x)) { 1 } else { 2 }) -> (if(exists($n/x)) { 2 } else { 1 })");
+    message("for $i in (1 to 6)[. > 3] return +$i",
+      "rewrite unary expression: (+ $i_0) -> ($i_0 cast as xs:integer)");
+    message("try { <a/> + 1 } catch * { 1 } catch err:Y { 2 }",
+      "remove catch err:Y { 2 } from try");
+    message("declare variable $x := 5; $x + <a/>", "inline $x -> 5");
+    message("if(<a/> = 'x') { let $x as xs:integer := abs#1 return 5 }",
+      "rewrite FLWOR expression: (let $x_0 as xs:integer := ");
+
+    // conversion of clauses
+    message(nodes + "for $a in $n/x return if($a/y) then ($a, $a) else ()",
+      "rewrite if to where: (if($a_1/y) { ");
+    message(nodes + "for $a in $n/x count $c return ($a, $c, $c)",
+      "rewrite count to at: count $c_2");
+    message(nodes + "for $a in $n/x order by $a return $a", "remove order by $a_1");
+    message(nodes + "for $a in $n/x where false() return $a",
+      "(for $a_1 in $n/x where false() return $a_1) -> (for $a_1 in $n/x return ())");
+
+    // predicates and nested expressions
+    message(nodes + "$n/x[y and z]", "split predicate: (y and z)");
+    message(nodes + "$n/x[true()]", "remove true() from step");
+    message(nodes + "for $a in $n/x where $a/y return $a", "rewrite where to predicate: $a_1/y");
+    message(nodes + "($n/x)[y]", "rewrite filter: ($n/x)[y] -> $n/x[y]");
+    message(nodes + "$n ! x ! y", "rewrite simple map: $n ! x ! y -> $n/x/y");
+
+    // constructors and lookups
+    message(nodes + "{ string($n): $n }",
+      "rewrite map constructor: { string($n): $n } -> map:entry(");
+    message("<a>{ 'b', 'c', 1 }d</a>",
+      "simplify element constructor: <a>{ (\"b\", \"c\", 1) }d</a> -> <a>b c 1d</a>");
+    message("<a>1</a> = 1",
+      "rewrite element constructor: <a>1</a> -> (\"1\" cast as xs:untypedAtomic)\n" +
+      "- evaluate cast: (\"1\" cast as xs:untypedAtomic) -> xs:untypedAtomic(\"1\")\n" +
+      "- evaluate '=' comparison: (xs:untypedAtomic(\"1\") = 1) -> true()");
+    message("let $x as xs:double := 1 return $x + <a/>", "rewrite xs:integer item: 1 -> 1E0");
+    message("let $m := { 1: 0 } return $m(1e0)",
+      "rewrite variable(...): $m_0(1E0) -> map:get($m_0, 1E0)");
+
+    // type checks that are only moved
+    final String check = "declare %basex:inline(0) function local:f($a as item()*) as xs:string " +
+      "{ if($a) then $a else 'a' }; local:f(<a/>)";
+    message(check, "move xs:string type check inside: ");
+    assertFalse(compilation(check).contains("remove xs:string type check"));
+  }
+
+  /**
+   * Checks if a message occurs exactly once in the compilation info of a query.
+   * @param query query string
+   * @param message expected start or part of the message
+   */
+  private static void message(final String query, final String message) {
+    final String info = compilation(query);
+    assertEquals(info.indexOf(message), info.lastIndexOf(message), info);
+    assertTrue(info.contains(message), info);
+  }
+
+  /**
+   * Returns the compilation info of a query, which may fail at runtime.
+   * @param query query string
+   * @return info
+   */
+  private static String compilation(final String query) {
+    final XQuery xq = new XQuery(query);
+    xq.run(context);
+    return String.join("\n", QueryInfo.lines(xq.sections().sections().get("compilation")));
+  }
+
+  /** Messages on the steps of an optimization are nested below the message on its result. */
+  @Test public void nestedMessages() {
+    assumeUncached();
+    final String nodes = "declare variable $n external := <a><x>1</x></a>; ";
+    nested(nodes + "(if($n/x) then 1 else 2) = 1",
+      "- rewrite '=' comparison: ((if($n/x) { 1 } else { 2 }) = 1) -> exists($n/x)",
+      "  - evaluate '=' comparison: (1 = 1) -> true()",
+      "  - evaluate '=' comparison: (2 = 1) -> false()",
+      "  - rewrite if: (if($n/x) { true() } else { false() }) -> exists($n/x)",
+      "    - rewrite fn:boolean: boolean($n/x) -> exists($n/x)");
+    nested(nodes + "(tail($n/x))[1]",
+      "- rewrite filter: tail($n/x)[position() = 1] -> items-at($n/x, 2)",
+      "  - rewrite util:range: util:range(tail($n/x), 1, 1) -> items-at($n/x, 2)");
+    nested(nodes + "(reverse($n/x))[last()]",
+      "- rewrite filter: reverse($n/x)[position() = last()] -> head($n/x)",
+      "  - rewrite fn:foot: foot(reverse($n/x)) -> head($n/x)");
+    nested(nodes + "($n/x/string())[last() - 1]",
+      "- rewrite filter: $n/x ! string()[position() = (last() - 1)] -> " +
+        "items-at(reverse($n/x), 2) ! string()",
+      "  - rewrite fn:reverse: reverse($n/x ! string()) -> reverse($n/x) ! string()",
+      "  - evaluate '+' calculation: (1 + 1.0) -> 2.0");
+    nested(nodes + "($n/x, $n/y)[. instance of element(x)]",
+      "- rewrite filter: ($n/x)[self::x] -> $n/x",
+      "  - merge step: x[self::x][self::x] -> x[self::x]");
+    nested(nodes + "for $a in (1, 2) return { 'a': $n }?a",
+      "- rewrite lookup: map:entry(\"a\", $n)?a -> map:get(map:entry(\"a\", $n), \"a\")",
+      "  - rewrite map:get to record lookup: map:get(map:entry(\"a\", $n), \"a\")");
+    nested("[ 1, 2, 3 ]?*",
+      "- evaluate square array constructor: [ 1, 2, 3 ] -> array { (1 to 3) }",
+      "  - merge list: (1, 2, 3) -> ((1 to 3))");
+    nested(nodes + "for $x in $n/x where $x = '1' return $x/text()",
+      "- simplify FLWOR expression: (for $x_1 in $n/x where $x_1 = \"1\" return $x_1/text()) -> " +
+        "$n/x[. = \"1\"]/text()",
+      "  - rewrite where to predicate: ($x_1 = \"1\")",
+      "  - inline for $x_1 in $n/x[. = \"1\"]",
+      "    - rewrite simple map: $n/x[. = \"1\"] ! text() -> $n/x[. = \"1\"]/text()");
+
+    nested(nodes + "data(if($n/x) then <a>1</a> else <b>{ $n }</b>)",
+      "- simplify if: (if($n/x) { <a>1</a> } else { <b>{ $n }</b> }) -> " +
+        "(if($n/x) { xs:untypedAtomic(\"1\") } else { <b>{ $n }</b> })",
+      "  - rewrite element constructor: <a>1</a> -> (\"1\" cast as xs:untypedAtomic)",
+      "  - evaluate cast: (\"1\" cast as xs:untypedAtomic) -> xs:untypedAtomic(\"1\")");
+    // the simplified predicate is reported once
+    nested(nodes + "$n/x[position() = last() + 1]",
+      "- simplify positional access: (position() = (last() + 1)) -> false()",
+      "  - simplify '+' calculation: (last() + 1) -> false()",
+      "- evaluate step: x[false()] -> ()");
+    // comparisons: new operands, exclusive bounds
+    final String func = "declare %basex:inline(0) function local:f($n as xs:double) { ";
+    final String call = " }; local:f(random:double())";
+    nested(func.replace("double", "integer") + "$n + 1 = 3" + call.replace("double", "integer"),
+      "- rewrite '=' comparison: (($n_0 + 1) = 3) -> ($n_0 = 2)");
+    nested(func + "$n > 1" + call, "- rewrite '>' comparison to range comparison: ($n_0 > 1)");
+    nested(func + "$n < 5" + call, "- rewrite '<' comparison to range comparison: ($n_0 < 5)");
+    nested(func + "$n >= 1.1e0" + call,
+      "- rewrite '>=' comparison: ($n_0 >= 1.1E0) -> ($n_0 >= 1.1)");
+
+    inline(true);
+    unroll(true);
+    try {
+      nested("declare variable $i as xs:integer external := 1; " +
+        "fold-left((1, 2, 3), $i, fn($a, $b) { $a + $b })",
+        "- evaluate fn:fold-left: fold-left((1 to 3), 1, fn($a_1, $b_2) as xs:anyAtomicType? { " +
+          "$a_1 + $b_2 }) -> 7",
+        "  - inline fn($a_3 as xs:integer, $b_4 as xs:integer) as xs:integer { $a_3 + $b_4 }");
+      nested("declare variable $i as xs:integer external := 1; " +
+        "declare function local:f($a) { $a * 2 }; local:f($i)",
+        "- inline local:f#1 -> ($a_1 * 2)",
+        "  - simplify FLWOR expression: (let $a_2 := 1 return $a_2 * 2) -> 2",
+        "    - inline let $a_2 := 1",
+        "      - evaluate '*' calculation: (1 * 2) -> 2");
+    } finally {
+      inline(false);
+      unroll(false);
+    }
+  }
+
+  /** Nested messages of cached queries are complete, and indented in the structured output. */
+  @Test public void nestedCached() {
+    final String query = "declare variable $n external := <a><x/></a>; " +
+      "(if($n/x) then 1 else 2) = 1, (if($n/y) then 1 else 2) = 1";
+    final String info = compilation(query);
+    for(int r = 0; r < 3; r++) assertEquals(info, compilation(query));
+    // the same steps occur in different messages
+    final String step = "\n  - evaluate '=' comparison: (1 = 1) -> true()";
+    assertNotEquals(info.indexOf(step), info.lastIndexOf(step), info);
+
+    query("let $id := job:eval(\"" + query + "\", (), { 'cache': true(), 'info': true() }) " +
+      "return (job:wait($id), job:info($id)?compilation?*[starts-with(., '  evaluate')][1])",
+      "  evaluate '=' comparison: (1 = 1) -> true()");
+  }
+
+  /**
+   * Checks if the compilation info of a query contains successive lines.
+   * @param query query string
+   * @param lines expected lines
+   */
+  private static void nested(final String query, final String... lines) {
+    final String info = compilation(query);
+    assertTrue(('\n' + info + '\n').contains('\n' + String.join("\n", lines) + '\n'), info);
   }
 
   /** Compile messages of cached queries are available if they are requested. */
@@ -191,13 +365,10 @@ public final class QueryInfoTest extends SandboxTest {
   /** Messages for flattened and internal expressions. */
   @Test public void internalExprs() {
     assumeUncached();
-    final XQuery query = new XQuery("declare variable $n external := <a><b/><c/></a>; "
+    final String info = compilation("declare variable $n external := <a><b/><c/></a>; "
         + "declare variable $i external := random:integer(9); "
         + "declare variable $b external := random:integer(2) = 1; "
         + "($n/b | $n/c, $n/b/string(), $b or ($i = 1 or $i = 2))");
-    execute(query);
-    final String info = String.join("\n", QueryInfo.lines(query.sections().sections().
-        get("compilation")));
     assertTrue(info.contains("flatten nested or: "), info);
     assertFalse(info.contains("instance of"), info);
     assertFalse(info.contains("true() or true()"), info);
@@ -219,6 +390,8 @@ public final class QueryInfoTest extends SandboxTest {
             "2: apply text index for \"a\"", "4: apply attribute index for \"b\"");
         }
         remarks(db + "//v[text() = 'c']", "1: no index results: descendant::v[text() = \"c\"]");
+        severity(db + "//y[text() = 'a']", Severity.OK);
+        severity(db + "//v[text() = 'c']", Severity.WARNING);
         // unknown database: no index access, unless it is enforced
         final String unknown = "for $n in ('" + NAME + "', '" + NAME + "')[random:double() < 2] " +
           "return\n(# db:enforceindex true #) { db:get($n)//y[text() = 'a'] }";
@@ -232,6 +405,49 @@ public final class QueryInfoTest extends SandboxTest {
       }
     } finally {
       set(MainOptions.QUERYINFO, true);
+    }
+  }
+
+  /** Remarks on the steps of an optimization are nested if they refer to the same line. */
+  @Test public void nestedDetails() {
+    nestedDetails("declare %basex:inline(0) function local:f($n as xs:double) {\n$n gt 1 };\n" +
+      "local:f(random:double())",
+      "2: rewrite 'gt' comparison: ($n_0 gt 1) -> ($n_0 > 1)",
+      "2:   rewrite '>' comparison to range comparison: ($n_0 > 1)");
+    final String nodes = "declare variable $n external := <a><x/></a>;\n";
+    nestedDetails(nodes + "(if($n/x) then 1 else 2) = 1",
+      "2: rewrite '=' comparison: ((if($n/x) { 1 } else { 2 }) = 1) -> exists($n/x)",
+      "2:   evaluate '=' comparison: (1 = 1) -> true()",
+      "2:   evaluate '=' comparison: (2 = 1) -> false()",
+      "2:   rewrite if: (if($n/x) { true() } else { false() }) -> exists($n/x)",
+      "2:     rewrite fn:boolean: boolean($n/x) -> exists($n/x)");
+    // steps on other lines are not indented
+    nestedDetails(nodes + "for $x in $n/x\nwhere $x = '1'\nreturn $x/text()",
+      "3: rewrite where to predicate: ($x_1 = \"1\")");
+  }
+
+  /**
+   * Checks if the remarks on all optimizations of a query contain the expected ones.
+   * @param query query
+   * @param expected line numbers and indented messages of successive remarks
+   */
+  private static void nestedDetails(final String query, final String... expected) {
+    for(final boolean info : new boolean[] { false, true }) {
+      set(MainOptions.QUERYINFO, info);
+      try {
+        final XQuery xq = new XQuery(query);
+        xq.explain(true);
+        xq.run(context);
+        final StringList list = new StringList();
+        for(final Remark remark : xq.remarks()) {
+          list.add(remark.info().line() + ": " + QueryInfo.indent(remark.level()) +
+            remark.message());
+        }
+        final String string = String.join("\n", list);
+        assertTrue(string.contains(String.join("\n", expected)), string);
+      } finally {
+        set(MainOptions.QUERYINFO, true);
+      }
     }
   }
 
@@ -257,6 +473,7 @@ public final class QueryInfoTest extends SandboxTest {
   /** Remarks on conditions that are always true or false. */
   @Test public void conditions() {
     remarks("if(\n1 = 2) then 3 else 4", "2: condition is always false: (1 = 2)");
+    remarks("if(\n1 + 2) then 3 else 4", "2: condition is always 3: (1 + 2)");
     remarks("declare function local:f($s as xs:string) { if(exists($s)) then 1 else 2 }; " +
       "local:f(string(random:double()))", "1: condition is always true: exists($s_0)");
     // a single message for paths without results
@@ -272,6 +489,58 @@ public final class QueryInfoTest extends SandboxTest {
     query.bind(null, Itr.get(5));
     assertEquals("1", execute(query));
     assertEquals(0, query.remarks().size());
+  }
+
+  /** Remarks on cases that never match. */
+  @Test public void cases() {
+    final String func = "declare %basex:inline(0) function local:f($i as xs:integer) {\n";
+    final String call = " }; local:f(random:integer(2))", never = "case never matches: ";
+
+    // switch: duplicate cases, incomparable types
+    remarks(func + "switch($i) case 1 return 'a'\ncase 2 case 1 return 'b' default return 'c'" +
+      call, "3: " + never + "1");
+    remarks(func + "switch($i)\ncase '1' return 'a' case 2 return 'b' default return 'c'" + call,
+      "3: " + never + "\"1\"");
+    remarks("switch(<a>1</a>/text())\ncase 1 return 'a' default return 'b'", "2: " + never + "1");
+    remarks(func + "switch($i) case 1 return 'a' case () return 'b' default return 'c'" + call);
+    // nondeterministic cases are kept
+    remarks(func + "switch($i) case string(random:integer(2)) return 'a' default return 'b'" +
+      call);
+    remarks(func + "switch($i) case random:integer(2) return 'a' case random:integer(2) " +
+      "return 'b' default return 'c'" + call);
+    // constant conditions
+    remarks("switch(\n1 + 1) case 1 return 'a' default return 'b'",
+      "2: condition is always 2: (1 + 1)");
+    remarks("switch(true())\ncase 1 = 2 return 'a' default return 'b'",
+      "2: condition is always false: (1 = 2)");
+    remarks("switch('a') case 'b' return 'x' default return 'y'");
+    remarks("declare variable $v := 1; switch($v) case 'a' return 1 default return 2");
+
+    // typeswitch: impossible types, types that were already checked, previous type always matches
+    remarks(func + "typeswitch($i)\ncase xs:string return 'a' default return 'b'" + call,
+      "3: " + never + "xs:string");
+    remarks(func.replace("integer", "integer*") + "typeswitch($i) case xs:integer return 'a'\n" +
+      "case xs:byte return 'b' default return 'c'" + call, "3: " + never + "xs:byte");
+    remarks(func.replace("integer", "int") + "typeswitch($i) case xs:integer return 'a'\n" +
+      "case xs:long return 'b' default return 'c'" + call, "3: " + never + "xs:long");
+    remarks(func + "typeswitch($i) case xs:byte return 'a' default return 'b'" + call);
+    remarks("declare variable $v := 1; typeswitch($v) case xs:string return 1 default return 2");
+
+    // results are not affected
+    query("switch(<a>1</a>) case 1 return 'a' case '1' return 'b' default return 'c'", "b");
+    query("switch(<a/>/b) case 1 return 'a' case () return 'b' default return 'c'", "b");
+    error("switch((1, 2)[. > 0]) case 'a' return 'a' default return 'b'", QueryError.INVTYPE_X);
+  }
+
+  /** Trivial messages are omitted. */
+  @Test public void trivial() {
+    assumeUncached();
+    final String info = compilation("declare variable $n external := <a/>; " +
+      "if($n/x) then 1 else 1, (true(), (1 to 6)[. = $n])");
+    for(final String string : new String[] { "fn:void", "remove ()", "fn:true", "range" }) {
+      assertFalse(info.contains(string), info);
+    }
+    message("let $x as xs:integer := 1 return $x + <a/>", "remove xs:integer type check: $x_0");
   }
 
   /** Reasons for missing index access. */
@@ -418,6 +687,31 @@ public final class QueryInfoTest extends SandboxTest {
       list.add(remark.info().line() + ": " + remark.message().replaceAll(", [^\"]*$", ""));
     }
     assertArrayEquals(expected, list.finish(), query);
+  }
+
+  /** Remarks on successful optimizations. */
+  @Test public void success() {
+    // a filter index is used if the same items are filtered repeatedly
+    final String items = "let $c := (1 to 9) ! <c id='{ . }'/> for $o in ";
+    severity(items + "(3 to 6) ! <o c='{ . }'/> return $c[@id = $o/@c]", Severity.OK);
+    remarks(items + "(3 to 6) ! <o c='{ . }'/> return $c[@id = $o/@c]",
+      "1: apply hash filter for (@id = $o_1/@c)");
+    remarks(items + "<o c='3'/> return $c[@id = $o/@c]");
+    // range filter, early exit
+    severity(items + "(2.5e0, 0e0, 4e0) return $c[@id < $o]", Severity.OK);
+    severity("fold-left((1 to 6)[. > 3], true(), fn($a, $b) { $a and $b > 2 })", Severity.OK);
+  }
+
+  /**
+   * Checks the severity of the only remark of a query.
+   * @param query query
+   * @param expected expected severity
+   */
+  private static void severity(final String query, final Severity expected) {
+    final XQuery xq = new XQuery(query);
+    xq.run(context);
+    assertEquals(1, xq.remarks().size(), query);
+    assertEquals(expected, xq.remarks().get(0).severity(), query);
   }
 
   /**

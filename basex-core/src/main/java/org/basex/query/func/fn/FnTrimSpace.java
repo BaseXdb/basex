@@ -67,11 +67,8 @@ public final class FnTrimSpace extends ContextFn {
 
   @Override
   public Expr simplifyFor(final Simplify mode, final CompileContext cc) throws QueryException {
-    Expr expr = this;
-    if(mode.conditional() && arg(1) instanceof Value) {
-      // $node[trim-space(.)] → $node[normalize-space(.)]
-      expr = cc.function(Function.NORMALIZE_SPACE, info, arg(0));
-    }
-    return cc.simplify(this, expr, mode);
+    // $node[trim-space(.)] → $node[normalize-space(.)]
+    return cc.simplify(this, () -> mode.conditional() && arg(1) instanceof Value ?
+      cc.function(Function.NORMALIZE_SPACE, info, arg(0)) : this, mode);
   }
 }

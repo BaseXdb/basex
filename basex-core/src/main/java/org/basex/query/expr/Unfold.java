@@ -66,8 +66,8 @@ public final class Unfold extends Arr {
 
   @Override
   public Expr optimize(final CompileContext cc) throws QueryException {
-    final Expr expr = iterate(cc);
-    if(expr != null) return cc.replaceWith(this, expr);
+    final Expr expr = cc.replaceWith(this, () -> iterate(cc));
+    if(expr != null) return expr;
 
     final SeqType sst = step.seqType();
     final SeqType st = suffix != null ? sst.union(suffix.seqType()) : sst;
@@ -512,6 +512,11 @@ public final class Unfold extends Arr {
   @Override
   public void toXml(final QueryPlan plan) {
     plan.add(plan.create(this, "suffix", suffix != null ? true : null), vars, exprs, step);
+  }
+
+  @Override
+  public String description() {
+    return "recursion";
   }
 
   @Override

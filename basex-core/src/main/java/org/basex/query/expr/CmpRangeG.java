@@ -42,9 +42,4 @@ public final class CmpRangeG extends CmpG {
   public CmpG copy(final CompileContext cc, final IntObjectMap<Var> vm) {
     return copyType(new CmpRangeG(exprs[0].copy(cc, vm), exprs[1].copy(cc, vm), op, info));
   }
-
-  @Override
-  public String description() {
-    return "range " + super.description();
-  }
 }

@@ -50,7 +50,7 @@ public final class Union extends Set {
       if(expr == Empty.VALUE || list.contains(expr) && !expr.has(Flag.CNS, Flag.NDT)) {
         // remove empty operands: * union () → *
         // remove duplicates: * union * → *
-        cc.info(OPTREMOVE_X_X, expr, (Supplier<?>) this::description);
+        cc.info(info, OPTREMOVE_X_X, expr, (Supplier<?>) this::description);
       } else {
         list.add(expr);
       }

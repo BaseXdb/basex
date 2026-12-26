@@ -40,6 +40,11 @@ public final class HashFilter extends KeyedFilter<HashFilter.Cache> {
   }
 
   @Override
+  String type() {
+    return "hash";
+  }
+
+  @Override
   Cache cache() {
     return new Cache();
   }

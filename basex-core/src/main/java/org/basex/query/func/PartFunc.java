@@ -57,7 +57,7 @@ public final class PartFunc extends Arr {
   @Override
   public Expr optimize(final CompileContext cc) throws QueryException {
     // create function items at compile time: the resulting function calls can be inlined
-    if(!cc.qc.generic && values(false, cc)) return cc.replaceWith(this, value(cc.qc, cc));
+    if(!cc.qc.generic && values(false, cc)) return cc.replaceWith(this, () -> value(cc.qc, cc));
 
     final Expr func = body();
     if(func.size() == 1) {
@@ -77,7 +77,7 @@ public final class PartFunc extends Arr {
         for(int e = 0; e < nargs && rewrite; e++) {
           rewrite = placeholder(exprs[e]) || exprs[e].seqType().instanceOf(ft.argTypes[e]);
         }
-        if(rewrite) return cc.replaceWith(this, closure(func, ft, nargs, cc));
+        if(rewrite) return cc.replaceWith(this, () -> closure(func, ft, nargs, cc));
 
         final SeqType[] args = new SeqType[placeholders];
         for(int a = 0, e = 0; e < nargs; e++) if(placeholder(exprs[e])) {
@@ -211,6 +211,11 @@ public final class PartFunc extends Arr {
    */
   static boolean placeholder(final Expr expr) {
     return expr == Empty.UNDEFINED;
+  }
+
+  @Override
+  public String description() {
+    return "partial function application";
   }
 
   @Override

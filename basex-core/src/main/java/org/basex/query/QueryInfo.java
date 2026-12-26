@@ -28,8 +28,6 @@ import org.basex.util.list.*;
 public final class QueryInfo {
   /** Maximum byte size for compilation and evaluation output. */
   private static final int MAX = 1 << 20;
-  /** Maximum number of remarks. */
-  private static final int MAX_REMARKS = 1000;
   /** Maximum byte size for compilation and evaluation output per line. */
   private static final int MAX_LINE = 1 << 14;
 
@@ -68,13 +66,13 @@ public final class QueryInfo {
   public final AtomicLong serializing = new AtomicLong();
 
   /** Compilation info. */
-  private final Infos compile = new Infos();
+  private final Infos compile = new Infos(true);
   /** Optimization info. */
-  private final Infos optimize = new Infos();
+  private final Infos optimize = new Infos(true);
   /** Evaluation info. */
-  private final Infos evaluate = new Infos();
-  /** Remarks of the optimizer. */
-  private final LinkedHashSet<Remark> remarks = new LinkedHashSet<>();
+  private final Infos evaluate = new Infos(false);
+  /** Remarks of the optimizer without duplicates. */
+  private final Remarks remarks = new Remarks();
   /** Profiled function calls. */
   public final FuncProfile profile = new FuncProfile();
 
@@ -82,6 +80,8 @@ public final class QueryInfo {
   final boolean verbose;
   /** Report reasons for missing index access. */
   public boolean explain;
+  /** Collect remarks on all optimizations. */
+  public boolean detailed;
   /** Number of runs. */
   private final int runs;
 
@@ -122,7 +122,7 @@ public final class QueryInfo {
     optimize.reset();
     evaluate.reset();
     synchronized(remarks) {
-      remarks.clear();
+      remarks.map.clear();
     }
     profile.reset();
   }
@@ -133,30 +133,93 @@ public final class QueryInfo {
    */
   void adopt(final QueryInfo source) {
     cached = true;
-    if(verbose) {
-      for(final byte[] info : source.compile.list) compile.add(info);
+    if(verbose) compile.adopt(source.compile);
+    // cached code has no details, and thus no nested remarks
+    synchronized(remarks) {
+      for(final Remark remark : source.remarks()) remarks.add(remark);
     }
-    for(final Remark remark : source.remarks()) add(remark);
   }
 
   /**
-   * Adds some compilation info.
+   * Indicates if info on optimizations is still collected.
    * @param dynamic dynamic compilation
+   * @return result of check
+   */
+  boolean active(final boolean dynamic) {
+    return verbose && !(dynamic ? optimize : compile).full() || detailed;
+  }
+
+  /**
+   * Creates a message with some compilation info and a remark for a position in the code.
+   * @param dynamic dynamic compilation
+   * @param severity severity of the remark
+   * @param info input info (can be {@code null})
+   * @param nested messages on the steps of the optimization (can be {@code null})
    * @param string compilation info
    * @param ext text extensions
+   * @return message, or {@code null} if nothing is collected or if the info string is empty
    */
-  void compInfo(final boolean dynamic, final String string, final Object... ext) {
+  Message message(final boolean dynamic, final Severity severity, final InputInfo info,
+      final List<Message> nested, final String string, final Object... ext) {
+
     final Infos infos = dynamic ? optimize : compile;
-    if(verbose && !infos.full()) {
-      String info = info(string, ext);
-      if(!info.isEmpty()) {
-        if(runtime) {
-          info = "RUNTIME: " + info;
-          if(Prop.debug) Util.stack(info);
-        }
-        infos.add(token(info));
+    // details are only collected on request
+    final InputInfo ii = severity != Severity.INFO || detailed ? info : null;
+    // if the limit is exceeded, messages are still added to steps that have already been collected
+    final boolean text = verbose && (!infos.full() ||
+      nested != null && Checks.any(nested, message -> message.line != null));
+    if(!text && ii == null) return null;
+
+    final String message = info(string, ext);
+    if(message.isEmpty()) return null;
+    String line = null;
+    if(text) {
+      line = runtime ? "RUNTIME: " + message : message;
+      if(runtime && Prop.debug) Util.stack(line);
+      infos.reserve(line);
+    }
+
+    // a step with the same info string is replaced by its own steps
+    final Remark remark = ii != null ? new Remark(ii, message, severity) : null;
+    final List<Message> steps = new ArrayList<>();
+    if(nested != null) {
+      for(final Message step : nested) {
+        if(line != null ? line.equals(step.line) : remark.equals(step.remark))
+          steps.addAll(step.nested);
+        else steps.add(step);
       }
     }
+    return new Message(line, remark, steps);
+  }
+
+  /**
+   * Adds a message and its steps.
+   * @param dynamic dynamic compilation
+   * @param message message
+   */
+  void add(final boolean dynamic, final Message message) {
+    final List<Entry> entries = new ArrayList<>();
+    synchronized(remarks) {
+      add(message, 0, entries, remarks);
+    }
+    if(!entries.isEmpty()) (dynamic ? optimize : compile).add(entries);
+  }
+
+  /**
+   * Adds the remark of a message and its steps, and collects the info strings.
+   * @param message message
+   * @param level nesting level
+   * @param entries entries
+   * @param target target for the remark
+   */
+  private void add(final Message message, final int level, final List<Entry> entries,
+      final Remarks target) {
+    if(message.line != null) entries.add(new Entry(null, message.line, level));
+    // only details are nested: other remarks precede them
+    final Remark remark = message.remark;
+    final Remarks steps = remark == null ? target :
+      (remark.severity == Severity.INFO ? target : remarks).add(remark);
+    for(final Message step : message.nested) add(step, level + 1, entries, steps);
   }
 
   /**
@@ -172,33 +235,16 @@ public final class QueryInfo {
   }
 
   /**
-   * Adds a remark for a position in the code, which is also collected if no info is requested.
-   * @param input input info
-   * @param string compilation info
-   * @param ext text extensions
-   */
-  void remark(final InputInfo input, final String string, final Object... ext) {
-    add(new Remark(input, info(string, ext), Severity.INFO));
-  }
-
-  /**
-   * Adds a remark.
-   * @param remark remark
-   */
-  private void add(final Remark remark) {
-    synchronized(remarks) {
-      if(remarks.size() < MAX_REMARKS) remarks.add(remark);
-    }
-  }
-
-  /**
    * Returns the remarks of the optimizer.
-   * @return remarks without duplicates
+   * @return remarks, followed by details
    */
   public ArrayList<Remark> remarks() {
+    final ArrayList<Remark> list = new ArrayList<>();
     synchronized(remarks) {
-      return new ArrayList<>(remarks);
+      remarks.collect(new ArrayList<>(), list);
     }
+    list.sort(Comparator.comparing(remark -> remark.severity == Severity.INFO));
+    return list;
   }
 
   /**
@@ -207,7 +253,9 @@ public final class QueryInfo {
    */
   void evalInfo(final String string) {
     if(verbose && !evaluate.full()) {
-      evaluate.add(chop(token(string), MAX_LINE));
+      final String line = string(chop(token(string), MAX_LINE));
+      evaluate.reserve(line);
+      evaluate.add(List.of(new Entry(null, line)));
     }
   }
 
@@ -278,7 +326,7 @@ public final class QueryInfo {
       return mb.map();
     }
     final TokenList list = new TokenList(entries.size());
-    for(final Entry entry : entries) list.add(entry.value());
+    for(final Entry entry : entries) list.add(indent(entry.level()) + entry.value());
     return XQArray.items(StrSeq.get(list));
   }
 
@@ -358,11 +406,20 @@ public final class QueryInfo {
       for(final String line : entries.getFirst().value().split("\r?\n", -1)) sl.add(line);
     } else {
       for(final Entry entry : entries) {
-        sl.add(LI + (entry.key() != null ? Strings.titleCase(entry.key()) + COLS : "") +
-            entry.value());
+        sl.add(indent(entry.level()) + LI +
+            (entry.key() != null ? Strings.titleCase(entry.key()) + COLS : "") + entry.value());
       }
     }
     return sl;
+  }
+
+  /**
+   * Returns the indentation of a nested message.
+   * @param level nesting level
+   * @return string
+   */
+  static String indent(final int level) {
+    return "  ".repeat(level);
   }
 
   /**
@@ -429,15 +486,63 @@ public final class QueryInfo {
    * @param info position in the code
    * @param message message
    * @param severity severity
+   * @param level nesting level, relative to the preceding remarks on the same line
    */
-  public record Remark(InputInfo info, String message, Severity severity) { }
+  public record Remark(InputInfo info, String message, Severity severity, int level) {
+    /**
+     * Constructor for a remark that is not nested.
+     * @param info position in the code
+     * @param message message
+     * @param severity severity
+     */
+    public Remark(final InputInfo info, final String message, final Severity severity) {
+      this(info, message, severity, 0);
+    }
+
+    /**
+     * Checks if this remark refers to the same line as another one.
+     * @param remark other remark
+     * @return result of check
+     */
+    private boolean sameLine(final Remark remark) {
+      return info.line() == remark.info.line() && Objects.equals(info.path(), remark.info.path());
+    }
+  }
+
+  /**
+   * Message on an optimization.
+   * @param line info string ({@code null} if it is not collected)
+   * @param remark remark ({@code null} if it is not collected)
+   * @param nested messages on the steps of the optimization
+   */
+  record Message(String line, Remark remark, List<Message> nested) {
+    /**
+     * Checks if this message has no steps and repeats another one.
+     * @param message other message
+     * @return result of check
+     */
+    boolean repeats(final Message message) {
+      return nested.isEmpty() && Objects.equals(line, message.line) &&
+          Objects.equals(remark, message.remark);
+    }
+  }
 
   /**
    * Entry of a section.
    * @param key key ({@code null} if the entry has no label)
    * @param value value
+   * @param level nesting level
    */
-  public record Entry(String key, String value) { }
+  public record Entry(String key, String value, int level) {
+    /**
+     * Constructor for an entry that is not nested.
+     * @param key key ({@code null} if the entry has no label)
+     * @param value value
+     */
+    public Entry(final String key, final String value) {
+      this(key, value, 0);
+    }
+  }
 
   /**
    * Section of the query information.
@@ -454,23 +559,88 @@ public final class QueryInfo {
   public record Sections(SequencedMap<String, Section> sections, LongList times) { }
 
   /**
+   * Remarks without duplicates, and their steps.
+   */
+  private static final class Remarks {
+    /** Remarks with their steps. */
+    private final Map<Remark, Remarks> map = new LinkedHashMap<>();
+
+    /**
+     * Adds a remark.
+     * @param remark remark
+     * @return steps of the remark
+     */
+    private Remarks add(final Remark remark) {
+      return map.computeIfAbsent(remark, r -> new Remarks());
+    }
+
+    /**
+     * Collects all remarks and assigns their nesting levels.
+     * @param parents parent remarks
+     * @param list resulting list
+     */
+    private void collect(final ArrayList<Remark> parents, final List<Remark> list) {
+      map.forEach((remark, steps) -> {
+        final int level = (int) parents.stream().filter(remark::sameLine).count();
+        list.add(new Remark(remark.info, remark.message, remark.severity, level));
+        parents.add(remark);
+        steps.collect(parents, list);
+        parents.removeLast();
+      });
+    }
+  }
+
+  /**
    * Info strings of a single query phase, bounded by a maximum size.
    */
   private static final class Infos {
-    /** Info strings. */
-    private final TokenList list = new TokenList();
-    /** Size of the collected strings. */
+    /** Entries with info strings. */
+    private final List<Entry> list = new ArrayList<>();
+    /** Added entries, used to skip duplicates (can be {@code null}). */
+    private final Set<List<Entry>> unique;
+    /** Size of the collected strings, including those that have not been added yet. */
     private int size;
 
     /**
-     * Adds an info string.
+     * Constructor.
+     * @param distinct skip duplicates
+     */
+    private Infos(final boolean distinct) {
+      unique = distinct ? new HashSet<>() : null;
+    }
+
+    /**
+     * Increases the size before an info string is added.
      * @param info info string
      */
-    private synchronized void add(final byte[] info) {
-      if(size >= MAX) return;
-      list.add(info);
-      size += info.length;
-      if(size >= MAX) list.add(token(DOTS));
+    private synchronized void reserve(final String info) {
+      size += token(info).length;
+    }
+
+    /**
+     * Adds an info string and its steps.
+     * @param entries entries
+     */
+    private synchronized void add(final List<Entry> entries) {
+      if(unique != null) {
+        if(!unique.add(entries)) {
+          for(final Entry entry : entries) size -= token(entry.value()).length;
+          return;
+        }
+        // the info string will be skipped if it is repeated without steps
+        if(entries.size() > 1) unique.add(List.of(entries.getFirst()));
+      }
+      list.addAll(entries);
+    }
+
+    /**
+     * Adopts the entries of another instance.
+     * @param infos other instance
+     */
+    private synchronized void adopt(final Infos infos) {
+      list.addAll(infos.list);
+      unique.addAll(infos.unique);
+      size += infos.size;
     }
 
     /**
@@ -478,8 +648,8 @@ public final class QueryInfo {
      * @return entries
      */
     private synchronized List<Entry> entries() {
-      final List<Entry> entries = new ArrayList<>(list.size());
-      for(final byte[] info : list) entries.add(new Entry(null, string(info)));
+      final List<Entry> entries = new ArrayList<>(list);
+      if(size >= MAX) entries.add(new Entry(null, DOTS));
       return entries;
     }
 
@@ -503,7 +673,8 @@ public final class QueryInfo {
      * Discards all info strings.
      */
     private synchronized void reset() {
-      list.reset();
+      list.clear();
+      if(unique != null) unique.clear();
       size = 0;
     }
   }

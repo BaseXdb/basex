@@ -54,7 +54,7 @@ public final class Except extends Set {
     for(final Expr expr : exprs) {
       if(expr == Empty.VALUE || !list.isEmpty() && st.type.intersect(expr.seqType().type) == null) {
         // ignore empty operands or incompatible node types
-        cc.info(OPTREMOVE_X_X, expr, (Supplier<?>) this::description);
+        cc.info(info, OPTREMOVE_X_X, expr, (Supplier<?>) this::description);
       } else if(!list.isEmpty() && !expr.has(Flag.CNS, Flag.NDT) && expr.equals(list.get(0))) {
         // identical to first operand: text() except text() → ()
         return Empty.VALUE;

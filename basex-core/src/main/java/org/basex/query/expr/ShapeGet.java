@@ -76,6 +76,11 @@ public final class ShapeGet extends Single {
   }
 
   @Override
+  public String description() {
+    return "record lookup";
+  }
+
+  @Override
   public void toString(final QueryString qs) {
     qs.function(_MAP_GET, expr, Str.get(type.fields().key(index)));
   }

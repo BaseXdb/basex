@@ -40,8 +40,7 @@ public final class MapEntries extends MapFn {
   @Override
   public Expr simplifyFor(final Simplify mode, final CompileContext cc) throws QueryException {
     // count/exists(map:entries(E)) → count/exists(map:keys(E))
-    final Expr expr = mode.oneOf(Simplify.COUNT, Simplify.EXISTENCE) ?
-      cc.function(_MAP_KEYS, info, exprs) : this;
-    return cc.simplify(this, expr, mode);
+    return cc.simplify(this, () -> mode.oneOf(Simplify.COUNT, Simplify.EXISTENCE) ?
+      cc.function(_MAP_KEYS, info, exprs) : this, mode);
   }
 }

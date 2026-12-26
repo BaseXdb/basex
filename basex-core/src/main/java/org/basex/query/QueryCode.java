@@ -34,6 +34,8 @@ public final class QueryCode {
 
   /** Static variables. */
   public final Variables vars = new Variables();
+  /** Record field variables. */
+  public final FieldVars fields;
   /** Functions. */
   public final StaticFuncs funcs = new StaticFuncs();
   /** Parsed and pre-declared modules. */
@@ -62,10 +64,11 @@ public final class QueryCode {
 
   /**
    * Constructor.
-   * @param parent modules of the parent query (can be {@code null})
+   * @param parent code of the parent query (can be {@code null})
    */
-  QueryCode(final ModuleRegistry parent) {
-    modules = new ModuleRegistry(parent);
+  QueryCode(final QueryCode parent) {
+    fields = new FieldVars(parent != null ? parent.fields : null);
+    modules = new ModuleRegistry(parent != null ? parent.modules : null);
   }
 
   /**
@@ -86,11 +89,12 @@ public final class QueryCode {
   void copy(final QueryContext target, final List<Scope> roots) {
     final CompileContext cc = new CompileContext(target, false);
     final Reachable reached = reachable.computeIfAbsent(roots, this::reachable);
-    copy(reached.decls, vars, cc);
+    copy(reached.decls, fields, cc);
 
     final QueryCode code = target.code;
     funcs.copy(code.funcs, cc);
     vars.copy(code.vars, cc);
+    fields.copy(code.fields, cc);
     modules.copy(code.modules, cc);
     code.locks.add(locks);
     code.outputs.putAll(outputs);
@@ -108,16 +112,16 @@ public final class QueryCode {
   /**
    * Copies declarations and assigns the copies to the compilation context.
    * @param originals declarations
-   * @param vars variables that replace declared field variables (can be {@code null})
+   * @param fields variables that replace declared field variables (can be {@code null})
    * @param cc compilation context
    */
-  private static void copy(final Collection<StaticDecl> originals, final Variables vars,
+  private static void copy(final Collection<StaticDecl> originals, final FieldVars fields,
       final CompileContext cc) {
     final IdentityHashMap<StaticDecl, StaticDecl> decls = new IdentityHashMap<>(originals.size());
     cc.decls = decls;
     // create declarations first, as expressions may reference any of them
     for(final StaticDecl decl : originals) decls.put(decl, decl.copyDecl(cc));
-    if(vars != null) vars.mapFields(decls);
+    if(fields != null) fields.map(decls);
     for(final StaticDecl decl : originals) decl.copyExprs(decls.get(decl), cc);
   }
 
@@ -145,7 +149,7 @@ public final class QueryCode {
     // enforce a new compilation, as permissions have not been checked for this query yet
     reset();
     // field initializers may be evaluated without being reachable from the main module
-    vars.compileFields(cc);
+    fields.compile(cc);
   }
 
   /**
@@ -164,7 +168,7 @@ public final class QueryCode {
     final List<StaticDecl> decls = new ArrayList<>();
     funcs.forEach(decls::add);
     vars.forEach(decls::add);
-    vars.addFields(decls);
+    fields.forEach(decls::add);
     return decls;
   }
 
@@ -177,7 +181,7 @@ public final class QueryCode {
       @Override
       public boolean staticVar(final StaticVar var) {
         // external variables are not compiled in templates
-        return vars.mapped(var).compiled();
+        return fields.mapped(var).compiled();
       }
 
       @Override
@@ -252,12 +256,12 @@ public final class QueryCode {
     final List<Scope> scopes = new ArrayList<>(roots);
     if(ctxValue != null) scopes.add(ctxValue);
     // always include record field variables, and external variables (checked when bound)
-    vars.addFields(scopes);
+    fields.forEach(scopes::add);
     for(final StaticVar sv : vars) {
       if(sv.external) scopes.add(sv);
     }
     final Set<StaticDecl> decls = new HashSet<>();
-    final boolean lkps = !collect(scopes, decls, vars, false);
+    final boolean lkps = !collect(scopes, decls, fields, false);
     if(lkps) decls.addAll(decls());
     return new Reachable(List.copyOf(decls), lkps);
   }
@@ -267,10 +271,10 @@ public final class QueryCode {
    * @return result of check
    */
   boolean genericFields() {
-    final List<Scope> fields = new ArrayList<>();
-    vars.addFields(fields);
+    final List<Scope> scopes = new ArrayList<>();
+    fields.forEach(scopes::add);
     final Set<StaticDecl> decls = new HashSet<>();
-    return collect(fields, decls, null, false) && Checks.all(decls, decl ->
+    return collect(scopes, decls, null, false) && Checks.all(decls, decl ->
       !(decl instanceof final StaticVar sv && (sv.external || sv.has(Flag.CTX))));
   }
 
@@ -287,7 +291,7 @@ public final class QueryCode {
       if(sv.compiled()) scopes.add(sv);
     }
     final Set<StaticDecl> decls = new LinkedHashSet<>();
-    collect(List.copyOf(scopes), decls, vars, true);
+    collect(List.copyOf(scopes), decls, fields, true);
     scopes.addAll(decls);
     final Set<FuncItem> visited = new HashSet<>();
     final ASTVisitor visitor = new ASTVisitor() {
@@ -325,12 +329,12 @@ public final class QueryCode {
    * Collects the declarations that are reachable from the specified roots.
    * @param roots declarations and other scopes
    * @param decls collected declarations, including the specified ones
-   * @param vars variables that replace declared field variables (can be {@code null})
+   * @param fields variables that replace declared field variables (can be {@code null})
    * @param lookups accept runtime lookups
    * @return {@code false} if the declarations cannot be determined
    */
   private static boolean collect(final List<Scope> roots, final Set<StaticDecl> decls,
-      final Variables vars, final boolean lookups) {
+      final FieldVars fields, final boolean lookups) {
     final ArrayDeque<Scope> scopes = new ArrayDeque<>(roots);
     for(final Scope root : roots) {
       if(root instanceof final StaticDecl decl) decls.add(decl);
@@ -338,7 +342,7 @@ public final class QueryCode {
     final ASTVisitor visitor = new ASTVisitor() {
       @Override
       public boolean staticVar(final StaticVar var) {
-        final StaticVar sv = vars != null ? vars.mapped(var) : var;
+        final StaticVar sv = fields != null ? fields.mapped(var) : var;
         if(decls.add(sv)) scopes.add(sv);
         return true;
       }

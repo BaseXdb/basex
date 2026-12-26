@@ -14,6 +14,7 @@ import org.basex.query.expr.path.*;
 import org.basex.query.func.*;
 import org.basex.query.func.Function;
 import org.basex.query.func.fn.*;
+import org.basex.query.QueryInfo.*;
 import org.basex.query.scope.*;
 import org.basex.query.util.*;
 import org.basex.query.util.hash.*;
@@ -200,6 +201,18 @@ public final class CompileContext {
       return false;
     }
   };
+  /** Visitor that rejects references to global variables and functions. */
+  private static final ASTVisitor LOCAL = new ASTVisitor() {
+    @Override
+    public boolean staticVar(final StaticVar var) {
+      return false;
+    }
+
+    @Override
+    public boolean staticFunc(final StaticFunc func) {
+      return false;
+    }
+  };
 
   /** Query context. */
   public final QueryContext qc;
@@ -219,6 +232,12 @@ public final class CompileContext {
   public final Set<Expr> defaults = Collections.newSetFromMap(new IdentityHashMap<>());
   /** Number of optimizations while an expression is narrowed ({@code -1}: none is narrowed). */
   private int narrowed = -1;
+  /** Messages on the steps of the current optimization (can be {@code null}). */
+  private ArrayList<Message> messages;
+  /** Messages that will be nested below the next one (can be {@code null}). */
+  private ArrayList<Message> nested;
+  /** Original state of an expression that will be replaced (can be {@code null}). */
+  private Original original;
 
   /** Variable scope list. */
   private final ArrayDeque<VarScope> scopes = new ArrayDeque<>();
@@ -245,7 +264,7 @@ public final class CompileContext {
   public <T extends StaticDecl> T decl(final T decl) {
     // if no code is copied, declared field variables are replaced by those of the query
     final StaticDecl copy = decls != null ? decls.get(decl) :
-      decl instanceof final StaticVar sv ? qc.vars.field(sv) : null;
+      decl instanceof final StaticVar sv ? qc.code.fields.mapped(sv) : null;
     return copy != null ? (T) copy : decl;
   }
 
@@ -294,24 +313,164 @@ public final class CompileContext {
   }
 
   /**
-   * Adds some compilation info.
+   * Adds some compilation info for a position in the code.
+   * @param info input info (can be {@code null})
    * @param string compilation info
    * @param ext text extensions
    */
-  public void info(final String string, final Object... ext) {
-    if(narrowed != -1) narrowed++;
-    else if(qc.parent == null) qc.info.compInfo(dynamic, string, ext);
+  public void info(final InputInfo info, final String string, final Object... ext) {
+    info(Severity.INFO, info, string, ext);
   }
 
   /**
-   * Adds some compilation info that is relevant for a position in the code.
-   * @param input input info (can be {@code null})
+   * Adds some compilation info with a severity, or counts it while an expression is narrowed.
+   * @param severity severity
+   * @param info input info (can be {@code null})
    * @param string compilation info
    * @param ext text extensions
    */
-  public void remark(final InputInfo input, final String string, final Object... ext) {
-    info(string, ext);
-    if(input != null && narrowed == -1 && qc.parent == null) qc.info.remark(input, string, ext);
+  public void info(final Severity severity, final InputInfo info, final String string,
+      final Object... ext) {
+    if(narrowed != -1) {
+      narrowed++;
+    } else if(qc.parent == null) {
+      final Message message = qc.info.message(dynamic, severity, info, nested, string, ext);
+      if(message != null) {
+        // the steps are now part of the message
+        if(nested != null) nested.clear();
+        add(message);
+      }
+    }
+  }
+
+  /**
+   * Adds a message to the current optimization or to the query info.
+   * @param message message
+   */
+  private void add(final Message message) {
+    if(messages == null) {
+      qc.info.add(dynamic, message);
+    } else if(messages.isEmpty() || !message.repeats(messages.getLast())) {
+      messages.add(message);
+    }
+  }
+
+  /**
+   * Indicates if compilation info is collected.
+   * @return result of check
+   */
+  private boolean active() {
+    return narrowed == -1 && qc.parent == null && qc.info.active(dynamic);
+  }
+
+  /**
+   * Runs code and nests its compilation info below the info that is reported for the result.
+   * @param <T> result type
+   * @param code code to be run
+   * @param report function that adds compilation info for the result, unless it is {@code null}
+   * @return result
+   * @throws QueryException query exception
+   */
+  public <T> T nest(final QuerySupplier<T> code, final Consumer<T> report) throws QueryException {
+    return nest(null, code, report);
+  }
+
+  /**
+   * Runs code that may replace an expression, and nests its compilation info.
+   * @param <T> result type
+   * @param expr expression, reported in its original state (can be {@code null})
+   * @param code code to be run
+   * @param report function that adds compilation info for the result, unless it is {@code null}
+   * @return result
+   * @throws QueryException query exception
+   */
+  public <T> T nest(final Expr expr, final QuerySupplier<T> code, final Consumer<T> report)
+      throws QueryException {
+
+    if(!active()) {
+      final T result = code.get();
+      if(result != null) report.accept(result);
+      return result;
+    }
+
+    final ArrayList<Message> outer = messages, inner = new ArrayList<>();
+    final Original org = expr != null ? new Original(expr) : null;
+    messages = inner;
+    try {
+      final T result = code.get();
+      messages = outer;
+      nested = inner;
+      original = org;
+      if(result != null) report.accept(result);
+      return result;
+    } finally {
+      messages = outer;
+      nested = null;
+      original = null;
+      // steps are left if nothing was reported, or if an error was raised
+      inner.forEach(this::add);
+    }
+  }
+
+  /**
+   * Returns the string of an expression that is about to be modified.
+   * @param expr expression
+   * @return string, or {@code null} if no compilation info is collected
+   */
+  public String string(final Expr expr) {
+    return active() ? expr.toString() : null;
+  }
+
+  /**
+   * Adds some compilation info for an expression that has been modified.
+   * @param string compilation info for the description, the old string and the expression
+   * @param expr modified expression
+   * @param old old string (see {@link #string(Expr)}, can be {@code null})
+   */
+  public void changed(final String string, final Expr expr, final String old) {
+    info(expr.info(), string, (Supplier<?>) expr::description, old, expr);
+  }
+
+  /**
+   * Adds some compilation info for an expression that has been modified by nested code.
+   * @param string compilation info for the description, the old string and the expression
+   * @param expr modified expression (see {@link #nest(Expr, QuerySupplier, Consumer)})
+   */
+  public void changed(final String string, final Expr expr) {
+    info(expr.info(), string, (Supplier<?>) expr::description,
+      original != null ? original.string : null, expr);
+  }
+
+  /**
+   * Indicates if an expression is independent of the context, global variables and functions.
+   * @param expr expression that has not been compiled yet
+   * @return result of check
+   */
+  public static boolean local(final Expr expr) {
+    return !expr.has(Flag.CTX) && expr.accept(LOCAL);
+  }
+
+  /**
+   * Compiles a condition and reports it if its value is constant.
+   * @param cond condition
+   * @param info input info (can be {@code null})
+   * @param compile function that compiles the condition
+   * @return compiled condition
+   * @throws QueryException query exception
+   */
+  public Expr condition(final Expr cond, final InputInfo info, final QuerySupplier<Expr> compile)
+      throws QueryException {
+    // literals, global variables and function calls may have been used on purpose,
+    // and a different context value may be bound the next time
+    final InputInfo ii = cond.info(info);
+    final String string = !dynamic && cond.exprSize() > 1 && local(cond) ? cond.toString() : null;
+    final Expr expr = compile.get();
+    // paths without results have already been reported
+    if(string != null && expr instanceof Value && expr != Empty.VALUE) {
+      info(Severity.WARNING, ii, QueryText.OPTCOND_X_X,
+        expr instanceof final Bln bln ? bln.bool(ii) : expr, string);
+    }
+    return expr;
   }
 
   /**
@@ -431,7 +590,7 @@ public final class CompileContext {
     // templates: function items are created by each query
     if(qc.generic && hasFuncs(st.type, Collections.newSetFromMap(new IdentityHashMap<>())))
       return false;
-    if(!qc.vars.fields() || dynamicContext()) return true;
+    if(qc.code.fields.isEmpty() || dynamicContext()) return true;
     // record initializers and constraints may access databases, which are not locked yet
     for(final Expr init : RecordType.inits(st.type)) {
       if(!(init instanceof final StaticVarRef ref && ref.constant(qc))) return false;
@@ -620,8 +779,35 @@ public final class CompileContext {
    */
   public Expr simplify(final Expr expr, final Expr result, final Simplify mode)
       throws QueryException {
-    return result != expr ? replaceWith(expr, result, false).simplifyFor(mode, this) :
+    return result != expr ?
+      replace(expr, result, false, QueryText.OPTSIMPLIFY).simplifyFor(mode, this) :
       result.simplify(mode, this);
+  }
+
+  /**
+   * Replaces an expression with a simplified one.
+   * @param expr original expression
+   * @param code code that returns the resulting or original expression (can be {@code null})
+   * @return result of the code (can be {@code null})
+   * @throws QueryException query exception
+   */
+  public Expr simplify(final Expr expr, final QuerySupplier<Expr> code) throws QueryException {
+    // the original expression is not modified: its string is only created if it is reported
+    return nest(code, result -> replace(expr, result, false, QueryText.OPTSIMPLIFY));
+  }
+
+  /**
+   * Replaces an expression with a simplified one and simplifies the result expression.
+   * @param expr original expression
+   * @param code code that returns the resulting or original expression
+   * @param mode mode of simplification
+   * @return simplified or original expression
+   * @throws QueryException query exception
+   */
+  public Expr simplify(final Expr expr, final QuerySupplier<Expr> code, final Simplify mode)
+      throws QueryException {
+    final Expr result = simplify(expr, code);
+    return result != expr ? result.simplifyFor(mode, this) : result.simplify(mode, this);
   }
 
   /**
@@ -642,24 +828,95 @@ public final class CompileContext {
    * @return optimized expression
    */
   public Expr replaceWith(final Expr expr, final Expr result, final boolean refine) {
-    if(result != expr) {
-      info("%", (Supplier<String>) () -> {
-        final String exprDesc = expr.description(), resDesc = result.description();
-        final byte[] exprString = QueryError.normalize(expr, null);
-        final byte[] resString = QueryError.normalize(result, null);
-        final boolean eqDesc = exprDesc.equals(resDesc), eqString = Token.eq(exprString, resString);
+    final boolean eval = !(expr instanceof Value) && result instanceof Value;
+    return replace(expr, result, refine, eval ? QueryText.OPTEVALUATE : QueryText.OPTREWRITE);
+  }
 
-        final TokenBuilder tb = new TokenBuilder();
-        final boolean eval = !(expr instanceof Value) && result instanceof Value;
-        tb.add(eval ? QueryText.OPTEVALUATE : QueryText.OPTREWRITE).add(' ').add(exprDesc);
-        if(eqString && !eqDesc) tb.add(eval ? ": " : " to ").add(resDesc);
-        tb.add(": ").add(exprString);
-        if(!eqString) tb.add(" -> ").add(resString);
-        return tb.toString();
+  /**
+   * Replaces an expression with the result of the specified code.
+   * @param expr original expression
+   * @param code code that returns the resulting or original expression (can be {@code null})
+   * @return result of the code (can be {@code null})
+   * @throws QueryException query exception
+   */
+  public Expr replaceWith(final Expr expr, final QuerySupplier<Expr> code) throws QueryException {
+    return replaceWith(expr, code, true);
+  }
+
+  /**
+   * Replaces an expression with the result of the specified code.
+   * @param expr original expression
+   * @param code code that returns the resulting or original expression (can be {@code null})
+   * @param refine refine type
+   * @return result of the code (can be {@code null})
+   * @throws QueryException query exception
+   */
+  public Expr replaceWith(final Expr expr, final QuerySupplier<Expr> code, final boolean refine)
+      throws QueryException {
+    return nest(expr, code, result -> replaceWith(expr, result, refine));
+  }
+
+  /**
+   * Replaces an expression with the specified one.
+   * @param expr original expression
+   * @param result resulting expression
+   * @param refine refine type
+   * @param verb type of the replacement
+   * @return optimized expression
+   */
+  private Expr replace(final Expr expr, final Expr result, final boolean refine,
+      final String verb) {
+    if(result != expr) {
+      info(expr.info(result.info()), "%", (Supplier<String>) () -> {
+        final Original org = original != null && original.expr == expr ? original :
+          new Original(expr);
+        return org.replace(result, verb);
       });
       if(refine) result.refineType(expr);
     }
     return result;
+  }
+
+  /**
+   * Original state of an expression that will be replaced.
+   * @param expr expression
+   * @param desc description
+   * @param string string representation ({@code null} if the replacement is not reported)
+   */
+  private record Original(Expr expr, String desc, byte[] string) {
+    /**
+     * Constructor.
+     * @param expr expression
+     */
+    private Original(final Expr expr) {
+      // skip lists with a single operand: (E) → E
+      this(expr, expr.description(), expr instanceof List && expr.args().length == 1 ? null :
+        QueryError.normalize(expr, null));
+    }
+
+    /**
+     * Returns the compilation info for the replacement of the expression.
+     * @param result resulting expression
+     * @param verb type of the replacement
+     * @return info string (can be empty)
+     */
+    private String replace(final Expr result, final String verb) {
+      if(string == null) return "";
+
+      final String resDesc = result.description();
+      final byte[] resString = QueryError.normalize(result, null);
+      final boolean eqDesc = desc.equals(resDesc), eqString = Token.eq(string, resString);
+      // skip literals and changes of the implementation (chopped strings may be different)
+      final byte[] dots = Token.token(QueryText.DOTS);
+      if(eqString && (result instanceof Value || eqDesc && !Token.endsWith(string, dots)))
+        return "";
+
+      final TokenBuilder tb = new TokenBuilder().add(verb).add(' ').add(desc);
+      if(eqString && !eqDesc) tb.add(" to ").add(resDesc);
+      tb.add(": ").add(string);
+      if(!eqString) tb.add(" -> ").add(resString);
+      return tb.toString();
+    }
   }
 
   /**
@@ -670,18 +927,29 @@ public final class CompileContext {
    * @throws QueryException query exception
    */
   public Expr compileOrError(final Expr expr, final boolean error) throws QueryException {
-    final QueryException qe;
     try {
       return expr.compile(this);
     } catch(final QueryException ex) {
-      qe = ex;
+      if(error) throw ex;
+      return error(expr, ex);
     } catch(final StackOverflowError | ArraySizeException | UncheckedIOException ex) {
       qc.checkGeneric();
-      qe = QueryError.limitError(ex, expr.info());
+      final QueryException qe = QueryError.limitError(ex, expr.info());
+      if(error) throw qe;
+      return FnError.get(qe);
     }
-    // replace original expression with error
-    if(error) throw qe;
-    return FnError.get(qe);
+  }
+
+  /**
+   * Replaces an expression with an error that will be raised at runtime.
+   * @param expr original expression
+   * @param ex exception
+   * @return {@code fn:error} instance
+   */
+  public Expr error(final Expr expr, final QueryException ex) {
+    final Expr error = FnError.get(ex);
+    // errors are not counted as optimizations while an expression is narrowed
+    return narrowed == -1 ? replaceWith(expr, error, false) : error;
   }
 
   /**
@@ -707,6 +975,8 @@ public final class CompileContext {
    */
   public Expr voidAndReturn(final Expr expr, final Expr result, final InputInfo info)
       throws QueryException {
+    // void(E, true()), R → R
+    if(!expr.has(Flag.NDT)) return result;
     // an expression may be nondeterministic during compilation, deterministic during optimization:
     // let $x := E return 1 → void(E, true()), 1 → 1
     return List.get(this, info, function(Function.VOID, info, expr, Bln.TRUE), result);
@@ -732,9 +1002,10 @@ public final class CompileContext {
    * Returns an unrolled expression list.
    * @param expr expression to analyze
    * @param single unroll expressions and medium-size lists that yield single items
+   * @param info input info (can be {@code null})
    * @return expression list or {@code null}
    */
-  public ExprList unroll(final Expr expr, final boolean single) {
+  public ExprList unroll(final Expr expr, final boolean single, final InputInfo info) {
     final Consumer<ExprList> add;
     final long size = expr.size(), limit = qc.option(MainOptions.UNROLLLIMIT);
     if(single && size == 1) {
@@ -752,7 +1023,7 @@ public final class CompileContext {
       return null;
     }
 
-    info(QueryText.OPTUNROLL_X, expr);
+    info(expr.info(info), QueryText.OPTUNROLL_X, expr);
     final ExprList exprs = new ExprList();
     add.accept(exprs);
     return exprs;

@@ -40,16 +40,6 @@ public final class SwitchGroup extends Arr {
   }
 
   @Override
-  public Expr compile(final CompileContext cc) throws QueryException {
-    // compile and simplify branches
-    final int el = exprs.length;
-    for(int e = 0; e < el; e++) {
-      exprs[e] = cc.compileOrError(exprs[e], false);
-    }
-    return optimize(cc);
-  }
-
-  @Override
   public SwitchGroup optimize(final CompileContext cc) throws QueryException {
     final int el = exprs.length;
     for(int e = 1; e < el; e++) {

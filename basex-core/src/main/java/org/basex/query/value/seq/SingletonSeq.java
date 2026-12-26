@@ -110,23 +110,16 @@ public final class SingletonSeq extends Seq {
 
   @Override
   public Expr simplifyFor(final Simplify mode, final CompileContext cc) throws QueryException {
-    Expr expr = this;
-    // distinct-values(replicate((1, 2), 3)) → distinct-values((1, 2)), E[replicate(1, 3)] → E[1]
-    if(mode.deduplicating() ||
-        mode == Simplify.PREDICATE && type.isNumber()) {
-      expr = value;
-    } else if(mode.stringifying() &&
-        type.instanceOf(NodeType.XNODE)) {
+    return cc.simplify(this, () -> {
+      // distinct-values(replicate((1, 2), 3)) → distinct-values((1, 2))
+      // E[replicate(1, 3)] → E[1]
+      if(mode.deduplicating() || mode == Simplify.PREDICATE && type.isNumber()) return value;
       // string-join(replicate(<a>A</a>, 2)) → string-join(replicate('A', 2))
-      expr = get((Value) value.simplifyFor(mode, cc), count());
-    } else if(mode.atomizing()) {
-      final Type at = type.atomic();
-      if(at != null && at != type) {
-        // data(replicate(<a>A</a>, 2)) → data(replicate(xs:untypedAtomic('A'), 2))
-        expr = get((Value) value.simplifyFor(mode, cc), count());
-      }
-    }
-    return cc.simplify(this, expr, mode);
+      // data(replicate(<a>A</a>, 2)) → data(replicate(xs:untypedAtomic('A'), 2))
+      final Type at = mode.atomizing() ? type.atomic() : null;
+      return mode.stringifying() && type.instanceOf(NodeType.XNODE) || at != null && at != type ?
+        get((Value) value.simplifyFor(mode, cc), count()) : this;
+    }, mode);
   }
 
   @Override
@@ -146,11 +139,6 @@ public final class SingletonSeq extends Seq {
   public boolean equals(final Object obj) {
     return this == obj || (obj instanceof final SingletonSeq ss ? size == ss.size &&
         value.equals(ss.value) : super.equals(obj));
-  }
-
-  @Override
-  public String description() {
-    return "singleton " + super.description();
   }
 
   @Override

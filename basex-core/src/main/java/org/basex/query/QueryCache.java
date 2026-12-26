@@ -118,10 +118,10 @@ public final class QueryCache {
       throws QueryException {
 
     // a query plan of the parsed code cannot be created from a template, which is compiled;
-    // templates have no checkpoints
+    // templates have no checkpoints and no details on optimizations
     final MainOptions options = qc.options();
     if(!enabled() || query.length() > MAX_LENGTH || options.planStage() == PlanStage.PARSED ||
-        qc.debug() != null) return null;
+        qc.debug() != null || qc.info.detailed) return null;
     // external declarations are not part of the key
     if(ctx.hasDecls() || qc.modules.hasDecls()) return null;
     final String uri = Token.string(ctx.baseURI().string()), path = ctx.modulePath;

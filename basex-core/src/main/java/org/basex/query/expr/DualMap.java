@@ -93,9 +93,4 @@ public final class DualMap extends SimpleMap {
   public DualMap copy(final CompileContext cc, final IntObjectMap<Var> vm) {
     return copyType(new DualMap(info, copyAll(cc, vm, exprs)));
   }
-
-  @Override
-  public String description() {
-    return "iterative dual " + super.description();
-  }
 }

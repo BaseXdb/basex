@@ -170,7 +170,7 @@ public final class FnReplicate extends StandardFunc {
       } catch(final QueryException ex) {
         // the input is only evaluated if the count is positive: defer the error to evaluation
         if(e > 0) throw ex;
-        inlined = FnError.get(ex);
+        inlined = ic.cc.error(exprs[e], ex);
       }
       if(inlined != null) {
         exprs[e] = inlined;
@@ -201,7 +201,7 @@ public final class FnReplicate extends StandardFunc {
     if(input != arg(0)) {
       final Expr[] args = exprs.clone();
       args[0] = input;
-      return cc.function(REPLICATE, info, args);
+      return cc.simplify(this, () -> cc.function(REPLICATE, info, args));
     }
     return this;
   }

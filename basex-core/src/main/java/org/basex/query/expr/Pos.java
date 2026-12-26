@@ -208,8 +208,8 @@ public final class Pos extends Single {
   public Expr optimize(final CompileContext cc) throws QueryException {
     expr = expr.simplifyFor(Simplify.DATA, cc).simplifyFor(Simplify.SET, cc);
 
-    final Expr ex = get(expr, CmpOp.EQ, info, cc, this);
-    return ex != null ? cc.replaceWith(this, ex) : this;
+    final Expr ex = cc.replaceWith(this, () -> get(expr, CmpOp.EQ, info, cc, this));
+    return ex != null ? ex : this;
   }
 
   @Override
@@ -270,8 +270,11 @@ public final class Pos extends Single {
   public Expr simplifyFor(final Simplify mode, final CompileContext cc) throws QueryException {
     if(mode == Simplify.PREDICATE) {
       // pos: last() + 1 → false()
-      final Expr ex = expr.simplifyFor(mode, cc);
-      if(ex != expr) return ex;
+      final Expr ex = cc.simplify(this, () -> {
+        final Expr sx = expr.simplifyFor(mode, cc);
+        return sx != expr ? sx : null;
+      });
+      if(ex != null) return ex;
     }
     return simplify(mode, cc);
   }
@@ -288,6 +291,6 @@ public final class Pos extends Single {
 
   @Override
   public void toString(final QueryString qs) {
-    qs.function(Function.POSITION).token("=").token(expr);
+    qs.open().function(Function.POSITION).token("=").token(expr).close();
   }
 }

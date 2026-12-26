@@ -33,8 +33,8 @@ public final class ButWith extends Arr {
   @Override
   public Expr optimize(final CompileContext cc) throws QueryException {
     // local:p(A, B) but with { 'b': C } → local:p(A, C)
-    final Expr constr = constructor(cc);
-    if(constr != null) return cc.replaceWith(this, constr);
+    final Expr constr = cc.replaceWith(this, () -> constructor(cc));
+    if(constr != null) return constr;
 
     // the result carries the label of the left operand; if no label is known statically, a record
     // may still turn up at runtime, so the check is left to the evaluation step

@@ -128,9 +128,8 @@ public final class FnTrunk extends StandardFunc {
   @Override
   public Expr simplifyFor(final Simplify mode, final CompileContext cc) throws QueryException {
     // count/exists(trunk(E)) → count/exists(tail(E))
-    final Expr expr = mode.oneOf(Simplify.COUNT, Simplify.EXISTENCE) ?
-      cc.function(TAIL, info, exprs) : this;
-    return cc.simplify(this, expr, mode);
+    return cc.simplify(this, () -> mode.oneOf(Simplify.COUNT, Simplify.EXISTENCE) ?
+      cc.function(TAIL, info, exprs) : this, mode);
   }
 
   @Override

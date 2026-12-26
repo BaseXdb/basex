@@ -35,7 +35,8 @@ public final class Cast extends Convert {
     // zero-or-one(E) cast as xs:string? → E cast as xs:string?
     if((ZERO_OR_ONE.is(expr) || EXACTLY_ONE.is(expr) || ONE_OR_MORE.is(expr)) &&
         seqType.occ.instanceOf(expr.seqType().occ) && expr.arg(0).seqType().atomizesToOne()) {
-      expr = expr.arg(0);
+      // the argument must not adopt the cardinality, which is still to be checked
+      expr = cc.replaceWith(expr, expr.arg(0), false);
     }
 
     final SeqType st = castType();

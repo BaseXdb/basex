@@ -63,6 +63,8 @@ public final class CElem extends CName {
     }
 
     // merge adjacent and nested text values
+    final String old = cc.string(this);
+    final int size = exprs.length;
     final Predicate<Expr> atomic = arg -> arg.seqType().instanceOf(Types.ANY_ATOMIC_TYPE_ZM);
     final Predicate<Expr> text = arg -> arg instanceof CTxt && arg.arg(0) instanceof Item;
     final TokenBuilder tb = new TokenBuilder();
@@ -113,6 +115,10 @@ public final class CElem extends CName {
       }
       if(!tb.isEmpty()) list.add(Str.get(tb.finish()));
       exprs = list.finish();
+    }
+    // enclosed strings and literal text have the same string representation
+    if(exprs.length != size && (old == null || !old.equals(toString()))) {
+      cc.changed(OPTSIMPLE_X_X_X, this, old);
     }
 
     return this;

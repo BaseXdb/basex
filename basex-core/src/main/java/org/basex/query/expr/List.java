@@ -95,21 +95,27 @@ public final class List extends Arr {
    */
   private void toReplicate(final CompileContext cc) throws QueryException {
     final int el = exprs.length;
-    final ExprList list = new ExprList(el);
-    int s = 0, e = 0;
-    while(++e <= el) {
-      if(e == el || !exprs[e].equals(exprs[s])) {
-        if(e - s > 1) {
-          // ($x, $x, $x) → replicate($x, 3)
-          list.add(cc.replicate(exprs[s], Itr.get(e - s), info));
-          cc.info(OPTMERGE_X, list.peek());
-        } else {
-          while(s < e) list.add(exprs[s++]);
+    int i = 1;
+    while(i < el && !exprs[i].equals(exprs[i - 1])) i++;
+    if(i >= el) return;
+
+    cc.nest(this, () -> {
+      final ExprList list = new ExprList(el);
+      int s = 0, e = 0;
+      while(++e <= el) {
+        if(e == el || !exprs[e].equals(exprs[s])) {
+          if(e - s > 1) {
+            // ($x, $x, $x) → replicate($x, 3)
+            list.add(cc.replicate(exprs[s], Itr.get(e - s), info));
+          } else {
+            while(s < e) list.add(exprs[s++]);
+          }
+          s = e;
         }
-        s = e;
       }
-    }
-    exprs = list.finish();
+      exprs = list.finish();
+      return this;
+    }, list -> cc.changed(OPTMERGE_X_X_X, list));
   }
 
   /**
@@ -148,16 +154,17 @@ public final class List extends Arr {
       }
       if(add) {
         if(min != Long.MIN_VALUE) {
-          final long s = max - min + 1;
-          list.add(RangeSeq.get(min, s, true));
-          if(s > 1) cc.info(OPTMERGE_X, list.peek());
+          list.add(RangeSeq.get(min, max - min + 1, true));
           min = mn;
           max = mx;
         }
         if(min == Long.MIN_VALUE && expr != null) list.add(expr);
       }
     }
+    final boolean merged = list.size() != el;
+    final String old = merged ? cc.string(this) : null;
     exprs = list.finish();
+    if(merged) cc.changed(OPTMERGE_X_X_X, this, old);
   }
 
   @Override
@@ -241,38 +248,32 @@ public final class List extends Arr {
 
   @Override
   public Expr simplifyFor(final Simplify mode, final CompileContext cc) throws QueryException {
-    Expr expr = this;
-    if(mode.conditional()) {
+    return cc.simplify(this, () -> {
       // E[A, B] → E[A | B]
-      expr = toUnion(cc);
-    } else if(mode.deduplicating()) {
-      // (A, B) = 'X' → (A | B) = 'X'
-      if(mode == Simplify.SET) expr = toUnion(cc);
-      if(expr != this) return cc.simplify(this, expr, mode);
+      if(mode.conditional()) return toUnion(cc);
 
-      final Expr[] ops = simplifyAll(mode, cc);
-      final ExprList list = new ExprList(ops.length);
-      for(final Expr op : ops) {
-        // do not drop duplicate nondeterministic operands, as this would discard side effects
-        if(op.has(Flag.NDT)) list.add(op);
-        else list.addUnique(op);
-      }
-      if(ops != exprs || list.size() != ops.length) {
-        expr = List.get(cc, info, list.finish());
-      } else if(seqType().type == BasicType.INTEGER) {
+      if(mode.deduplicating()) {
+        // (A, B) = 'X' → (A | B) = 'X'
+        final Expr expr = mode == Simplify.SET ? toUnion(cc) : this;
+        if(expr != this) return expr;
+
+        final Expr[] ops = simplifyAll(mode, cc);
+        final ExprList list = new ExprList(ops.length);
+        for(final Expr op : ops) {
+          // do not drop duplicate nondeterministic operands, as this would discard side effects
+          if(op.has(Flag.NDT)) list.add(op);
+          else list.addUnique(op);
+        }
         // merge numbers and ranges
-        expr = toRange();
+        return ops != exprs || list.size() != ops.length ? List.get(cc, info, list.finish()) :
+          seqType().type == BasicType.INTEGER ? toRange() : this;
       }
-    } else {
+
       final Expr[] ex = simplifyAll(mode, cc);
-      if(ex != exprs) {
-        expr = List.get(cc, info, ex);
-      } else if(mode == Simplify.EXISTENCE) {
-        // exists((A, B)) → exists(A | B)
-        expr = toUnion(cc);
-      }
-    }
-    return cc.simplify(this, expr, mode);
+      // exists((A, B)) → exists(A | B)
+      return ex != exprs ? List.get(cc, info, ex) :
+        mode == Simplify.EXISTENCE ? toUnion(cc) : this;
+    }, mode);
   }
 
   /**

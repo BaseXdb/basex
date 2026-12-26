@@ -38,9 +38,4 @@ public final class CmpSimpleG extends CmpG {
   public CmpG copy(final CompileContext cc, final IntObjectMap<Var> vm) {
     return copyType(new CmpSimpleG(exprs[0].copy(cc, vm), exprs[1].copy(cc, vm), op, info));
   }
-
-  @Override
-  public String description() {
-    return "simplified " + super.description();
-  }
 }

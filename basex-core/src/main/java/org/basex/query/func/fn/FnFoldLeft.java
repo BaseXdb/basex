@@ -96,7 +96,7 @@ public class FnFoldLeft extends StandardFunc {
     final Expr input = arg(0), init = arg(1), action = arg(2);
     final int arity = arity(action);
     if(arity == 2) {
-      final ExprList unroll = cc.unroll(input, true);
+      final ExprList unroll = cc.unroll(input, true, info);
       if(unroll != null) {
         final Expr func = coerceFunc(2, cc, arity);
         Expr expr = init;
@@ -163,7 +163,7 @@ public class FnFoldLeft extends StandardFunc {
               if(fold instanceof final FuncItem[] eoa) {
                 exitOrAction = eoa;
                 exitOnEmpty = empty;
-                cc.info(QueryText.OPTEXIT_X, this);
+                cc.info(Severity.OK, info, QueryText.OPTEXIT_X, this);
               }
             }
           }

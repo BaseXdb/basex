@@ -77,7 +77,7 @@ public final class DbCounts extends StandardFunc {
   @Override
   protected Expr opt(final CompileContext cc) {
     if(arg(1) instanceof final FItem func && tests(func, arg(0).seqType().type) != null) {
-      cc.info(QueryText.OPTVALUES_X, func);
+      cc.info(info, QueryText.OPTVALUES_X, func);
     }
     return this;
   }

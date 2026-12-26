@@ -92,12 +92,16 @@ public final class Try extends Single {
       } catch(final QueryException ex) {
         // the error was raised by fn:error, so its stack trace is of no interest
         final Catch ctch = matches(ex);
+        if(fnlly == Empty.VALUE) {
+          if(ctch == null) throw ex;
+          // try { error() } catch * { 2 } → 2
+          return cc.replaceWith(this, () -> ctch.inline(ex, cc));
+        }
         if(ctch != null) e = ctch.inline(ex, cc);
-        else if(fnlly == Empty.VALUE) throw ex;
       }
     }
     if(e != null) {
-      // try { 1 } catch * { 2 } → 1, try { error() } catch * { 2 } → 2
+      // try { 1 } catch * { 2 } → 1
       if(fnlly == Empty.VALUE) return cc.replaceWith(this, e);
       expr = e;
       catches = new Catch[0];
@@ -118,21 +122,23 @@ public final class Try extends Single {
   public Expr simplifyFor(final Simplify mode, final CompileContext cc) throws QueryException {
     // data(try { <a>{ $x }</a> } catch * { }) → data(try { xs:untypedAtomic($x) } catch * { })
     // only item values: other modes may discard errors that the catch clauses would handle
-    if(!mode.itemValues()) return cc.simplify(this, this, mode);
+    if(!mode.itemValues()) return simplify(mode, cc);
 
-    final Expr ex = expr.simplifyFor(mode, cc);
-    // the original catch clauses must not be modified: callers may discard the result
-    Catch[] ctchs = catches;
-    final int cl = catches.length;
-    for(int c = 0; c < cl; c++) {
-      final Expr cx = catches[c].expr.simplifyFor(mode, cc);
-      if(cx != catches[c].expr) {
-        if(ctchs == catches) ctchs = catches.clone();
-        ctchs[c] = catches[c].copy(cx, cc);
+    return cc.simplify(this, () -> {
+      final Expr ex = expr.simplifyFor(mode, cc);
+      // the original catch clauses must not be modified: callers may discard the result
+      Catch[] ctchs = catches;
+      final int cl = catches.length;
+      for(int c = 0; c < cl; c++) {
+        final Expr cx = catches[c].expr.simplifyFor(mode, cc);
+        if(cx != catches[c].expr) {
+          if(ctchs == catches) ctchs = catches.clone();
+          ctchs[c] = catches[c].copy(cx, cc);
+        }
       }
-    }
-    return cc.simplify(this, ex != expr || ctchs != catches ?
-      new Try(info, ex, fnlly, ctchs).optimize(cc) : this, mode);
+      return ex != expr || ctchs != catches ?
+        new Try(info, ex, fnlly, ctchs).optimize(cc) : this;
+    }, mode);
   }
 
   @Override
@@ -226,7 +232,7 @@ public final class Try extends Single {
     try {
       inlined = expr.inline(ic);
     } catch(final QueryException ex) {
-      inlined = FnError.get(ex);
+      inlined = ic.cc.error(expr, ex);
     } catch(final StackOverflowError | ArraySizeException | UncheckedIOException ex) {
       ic.cc.qc.checkGeneric();
       inlined = FnError.get(limitError(ex, info));

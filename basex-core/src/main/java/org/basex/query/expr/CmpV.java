@@ -46,15 +46,18 @@ public final class CmpV extends Cmp {
 
     // 'a' eq $x → $x eq 'a'
     if(swap()) {
-      cc.info(OPTSWAP_X, this);
+      final String old = cc.string(this);
       Collections.reverse(Arrays.asList(exprs));
       op = op.swap();
+      cc.info(info, OPTSWAP_X_X, old, this);
     }
 
-    Expr expr = emptyExpr();
-    // count(E) eq 1 → count(E) = 1
-    if(expr == this) expr = toGeneral(cc, true);
-    if(expr == this) expr = opt(cc);
+    final Expr expr = cc.replaceWith(this, () -> {
+      Expr ex = emptyExpr();
+      // count(E) eq 1 → count(E) = 1
+      if(ex == this) ex = toGeneral(cc, true);
+      return ex == this ? opt(cc) : ex;
+    });
     if(expr == this) {
       // restrict type
       final SeqType st1 = exprs[0].seqType(), st2 = exprs[1].seqType();
@@ -62,17 +65,13 @@ public final class CmpV extends Cmp {
         exprType.assign(Occ.EXACTLY_ONE);
       }
     }
-    return cc.replaceWith(this, expr);
+    return expr;
   }
 
   @Override
   public Expr simplifyFor(final Simplify mode, final CompileContext cc) throws QueryException {
-    Expr expr = this;
-    if(mode.conditional()) {
-      // E[@x eq 'x'] → E[@x = 'x']  (enables further optimizations)
-      expr = toGeneral(cc, false);
-    }
-    return cc.simplify(this, expr, mode);
+    // E[@x eq 'x'] → E[@x = 'x']  (enables further optimizations)
+    return cc.simplify(this, () -> mode.conditional() ? toGeneral(cc, false) : this, mode);
   }
 
   @Override

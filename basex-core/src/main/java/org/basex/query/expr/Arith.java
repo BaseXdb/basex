@@ -44,16 +44,16 @@ public final class Arith extends Arr {
     if(values(false, cc)) return cc.preEval(this);
 
     // move values to second position: 1 + position() → position() + 1
-    Expr expr1 = exprs[0], expr2 = exprs[1];
-    if((calc == Calc.ADD || calc == Calc.MULTIPLY) && expr1 instanceof Value &&
-        expr1.seqType().type.isNumberOrUntyped() && !(expr2 instanceof Value)) {
-      cc.info(OPTSWAP_X, this);
-      exprs[0] = expr2;
-      exprs[1] = expr1;
-      expr1 = exprs[0];
-      expr2 = exprs[1];
+    final Expr first = exprs[0];
+    if((calc == Calc.ADD || calc == Calc.MULTIPLY) && first instanceof Value &&
+        first.seqType().type.isNumberOrUntyped() && !(exprs[1] instanceof Value)) {
+      final String old = cc.string(this);
+      exprs[0] = exprs[1];
+      exprs[1] = first;
+      cc.info(info, OPTSWAP_X_X, old, this);
     }
 
+    final Expr expr1 = exprs[0], expr2 = exprs[1];
     final SeqType st1 = expr1.seqType(), st2 = expr2.seqType();
     final Type type1 = st1.atomType(), type2 = st2.atomType();
     final boolean numbers = type1.isNumberOrUntyped() && type2.isNumberOrUntyped();
@@ -64,33 +64,35 @@ public final class Arith extends Arr {
     final boolean oneOrMore = occ1.min >= 1 && occ2.min >= 1;
     exprType.assign(type, oneOrMore ? Occ.EXACTLY_ONE : Occ.ZERO_OR_ONE);
 
-    Expr expr = emptyExpr();
-    // 0 - $x → -$x; ignore floating numbers (0 - 0e0 → 0e0)
-    if(expr == this && expr1 == Itr.ZERO && calc == Calc.SUBTRACT &&
-        type2.instanceOf(BasicType.DECIMAL)) {
-      expr = new Unary(info, expr2, true).optimize(cc);
-    }
-    // count($n/@*) + count($n/*) → count(($n/@*, $n/*))
-    if(expr == this && Function.COUNT.is(expr1) && calc == Calc.ADD && Function.COUNT.is(expr2)) {
-      expr = cc.function(Function.COUNT, info, List.get(cc, info, expr1.arg(0), expr2.arg(0)));
-    }
-    // sum(E) div count(E) → avg(E), if E is non-empty and atomizes to as many items
-    if(expr == this && Function.SUM.is(expr1) && expr1.args().length == 1 &&
-        calc == Calc.DIVIDE && Function.COUNT.is(expr2) && expr1.arg(0).equals(expr2.arg(0)) &&
-        expr2.arg(0).seqType().oneOrMore() && !expr2.arg(0).seqType().mayBeWrapped() &&
-        !has(Flag.NDT)) {
-      expr = cc.function(Function.AVG, info, expr1.arg(0));
-    }
-    if(expr == this && numbers && occ1 == Occ.EXACTLY_ONE && occ2 == Occ.EXACTLY_ONE &&
-        !has(Flag.NDT)) {
+    final Expr expr = cc.replaceWith(this, () -> {
+      final Expr empty = emptyExpr();
+      if(empty != this) return empty;
+      // 0 - $x → -$x; ignore floating numbers (0 - 0e0 → 0e0)
+      if(expr1 == Itr.ZERO && calc == Calc.SUBTRACT && type2.instanceOf(BasicType.DECIMAL)) {
+        return new Unary(info, expr2, true).optimize(cc);
+      }
+      // count($n/@*) + count($n/*) → count(($n/@*, $n/*))
+      if(Function.COUNT.is(expr1) && calc == Calc.ADD && Function.COUNT.is(expr2)) {
+        return cc.function(Function.COUNT, info, List.get(cc, info, expr1.arg(0), expr2.arg(0)));
+      }
+      // sum(E) div count(E) → avg(E), if E is non-empty and atomizes to as many items
+      if(Function.SUM.is(expr1) && expr1.args().length == 1 &&
+          calc == Calc.DIVIDE && Function.COUNT.is(expr2) && expr1.arg(0).equals(expr2.arg(0)) &&
+          expr2.arg(0).seqType().oneOrMore() && !expr2.arg(0).seqType().mayBeWrapped() &&
+          !has(Flag.NDT)) {
+        return cc.function(Function.AVG, info, expr1.arg(0));
+      }
       // nondeterministic operands must not be dropped, in order to preserve side effects
+      if(!numbers || occ1 != Occ.EXACTLY_ONE || occ2 != Occ.EXACTLY_ONE || has(Flag.NDT))
+        return this;
+
       // ($x + 1) + ($y - 1) → $x + $y
       Expr ex = Linear.normalize(this, cc);
       // number($a) + 0 → number($a)
       if(ex == null) ex = calc.optimize(expr1, expr2, preferred, info, cc);
-      if(ex != null) {
-        expr = ex;
-      } else if(expr1 instanceof final Arith arth1 && arth1.calc == Calc.MULTIPLY &&
+      if(ex != null) return ex;
+
+      if(expr1 instanceof final Arith arth1 && arth1.calc == Calc.MULTIPLY &&
           type1.instanceOf(BasicType.DECIMAL) && type2.instanceOf(BasicType.DECIMAL)) {
         // exact arithmetic only: no floating-point numbers
         final Expr arg1 = arth1.arg(0), arg2 = arth1.arg(1);
@@ -98,25 +100,27 @@ public final class Arith extends Arr {
             !(arg2 instanceof final Itr i1 && expr2 instanceof final Itr i2 &&
             Util.multiply(i1.itr(), i2.itr()) == Long.MIN_VALUE)) {
           // E * 3 * 2 → E * (3 * 2), unless the integer product overflows
-          expr = new Arith(info, arg1, new Arith(info, arg2, expr2, calc).optimize(cc),
+          return new Arith(info, arg1, new Arith(info, arg2, expr2, calc).optimize(cc),
               calc).optimize(cc);
-        } else if(calc == Calc.DIVIDE && expr2 instanceof final ANum num && num.dbl() != 0) {
+        }
+        if(calc == Calc.DIVIDE && expr2 instanceof final ANum num && num.dbl() != 0) {
           // NUMBER * E div NUMBER → E
           final Expr arg = arg2.equals(expr2) ? arg1 : arg1.equals(expr2) ? arg2 : null;
           final Expr cast = arg != null ? Calc.cast(arg, type, BasicType.DECIMAL, info, cc) : null;
-          if(cast != null) expr = cast;
+          if(cast != null) return cast;
         }
       } else if(calc.oneOf(Calc.ADD, Calc.SUBTRACT) && expr2 instanceof final ANum num &&
           num.dbl() < 0 && !(num instanceof final Itr itr && itr.itr() == Long.MIN_VALUE)) {
         // E + -1 → E - 1
         // E - -1 → E + 1
         final Expr inv2 = new Unary(info, num, true).optimize(cc);
-        expr = new Arith(info, expr1, inv2, calc.invert()).optimize(cc);
+        return new Arith(info, expr1, inv2, calc.invert()).optimize(cc);
       }
-    }
+      return this;
+    });
 
     if(expr == this) calcOpt = CalcOpt.get(st1, st2, calc, preferred);
-    return cc.replaceWith(this, expr);
+    return expr;
   }
 
   @Override

@@ -8,7 +8,6 @@ import org.basex.index.query.*;
 import org.basex.query.*;
 import org.basex.query.CompileContext.*;
 import org.basex.query.func.*;
-import org.basex.query.func.fn.*;
 import org.basex.query.util.index.*;
 import org.basex.query.util.list.*;
 import org.basex.query.value.item.*;
@@ -136,7 +135,7 @@ public abstract class Logical extends Arr {
         // everything behind the error is dead anyway
         final Expr[] nw = new Expr[e + 1];
         Array.copy(exprs, e, nw);
-        nw[e] = FnError.get(ex);
+        nw[e] = ic.cc.error(exprs[e], ex);
         exprs = nw;
         changed = true;
         break;

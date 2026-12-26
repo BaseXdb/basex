@@ -161,7 +161,7 @@ public final class SyntaxNamesTest extends SandboxTest {
       for(final StaticFunc func : qc.funcs) func.visit(refs);
       final ArrayList<StaticVar> vars = new ArrayList<>();
       for(final StaticVar var : qc.vars) vars.add(var);
-      qc.vars.addFields(vars);
+      qc.code.fields.forEach(vars::add);
       for(final StaticVar var : vars) var.visit(refs);
     }
 

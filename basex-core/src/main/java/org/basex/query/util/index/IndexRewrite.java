@@ -90,7 +90,8 @@ public final class IndexRewrite {
 
         if(ii.costs.results() == 0) {
           // no results...
-          cc.remark(info(step, e), QueryText.OPTNORESULTS_X, step);
+          cc.info(Severity.WARNING, step.exprs[e].info(step.info()), QueryText.OPTNORESULTS_X,
+            step);
           return Empty.VALUE;
         }
 
@@ -114,7 +115,7 @@ public final class IndexRewrite {
     }
 
     // rewrite for index access
-    cc.remark(info(index.step, predIndex), index.optInfo);
+    cc.info(Severity.OK, index.step.exprs[predIndex].info(index.step.info()), index.optInfo);
 
     // create new root expression
     final ExprList indexSteps = new ExprList();
@@ -270,8 +271,8 @@ public final class IndexRewrite {
       // an index is of no use if few nodes are compared
       final long size = ii.size();
       if(size == -1 || size >= MIN_NODES) {
-        cc.remark(pred.info(step.info()), QueryText.OPTNOINDEX_X_X, expr != null ? expr : pred,
-          reason);
+        cc.info(Severity.WARNING, pred.info(step.info()), QueryText.OPTNOINDEX_X_X,
+          expr != null ? expr : pred, reason);
       }
     }
   }
@@ -286,17 +287,6 @@ public final class IndexRewrite {
   private static IndexDb db(final Expr root, final Data data, final InputInfo info) {
     return data != null ? new IndexStaticDb(data, info) :
       new IndexDynDb(root == null ? new ContextValue(info) : root, info);
-  }
-
-  /**
-   * Returns the input info of a predicate.
-   * @param step step
-   * @param pred index of the predicate
-   * @return input info of the predicate or the step (can be {@code null})
-   */
-  private static InputInfo info(final Step step, final int pred) {
-    final InputInfo info = step.exprs[pred].info();
-    return info != null ? info : step.info();
   }
 
   /**

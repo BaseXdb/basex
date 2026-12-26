@@ -76,14 +76,11 @@ public final class FnCount extends StandardFunc {
   @Override
   public Expr simplifyFor(final Simplify mode, final CompileContext cc) throws QueryException {
     final Expr input = arg(0);
-    Expr expr = this;
     // rewrite to an existence check (skipped for nondeterministic input, which must be evaluated)
-    if(mode == Simplify.EBV && !input.has(Flag.NDT)) {
-      // if(count($nodes)) → if($nodes)
-      // if(count($items)) → if(exists($items))
-      expr = input.seqType().type instanceof NodeType ? input : cc.function(EXISTS, info, exprs);
-    }
-    return cc.simplify(this, expr, mode);
+    // if(count($nodes)) → if($nodes)
+    // if(count($items)) → if(exists($items))
+    return cc.simplify(this, () -> mode != Simplify.EBV || input.has(Flag.NDT) ? this :
+      input.seqType().type instanceof NodeType ? input : cc.function(EXISTS, info, exprs), mode);
   }
 
   @Override

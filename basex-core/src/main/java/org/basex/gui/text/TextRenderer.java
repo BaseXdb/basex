@@ -213,7 +213,8 @@ final class TextRenderer extends BaseXBack {
     final Mark remark = text.remark(pos);
     if(remark == null && !text.bookmarked(pos)) return;
     g.setColor(remark == null ? GUIConstants.color4 : switch(remark.severity()) {
-      case INFO -> GUIConstants.green;
+      case INFO -> GUIConstants.gray;
+      case OK -> GUIConstants.green;
       case WARNING -> GUIConstants.purple;
       case ERROR -> GUIConstants.red;
     });

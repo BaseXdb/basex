@@ -107,7 +107,8 @@ public final class FTContains extends Single {
     final Data data = expr.data();
     if(data != null) ftexpr.stopWords(data, cc.qc);
     // () contains text 'a' → boolean(())
-    return expr.seqType().zero() ? cc.function(Function.BOOLEAN, info, expr) : this;
+    return expr.seqType().zero() ?
+      cc.replaceWith(this, () -> cc.function(Function.BOOLEAN, info, expr), false) : this;
   }
 
   @Override
@@ -170,6 +171,11 @@ public final class FTContains extends Single {
   @Override
   public void toXml(final QueryPlan plan) {
     plan.add(plan.create(this), expr, ftexpr);
+  }
+
+  @Override
+  public String description() {
+    return "full-text expression";
   }
 
   @Override

@@ -89,8 +89,21 @@ public abstract class KeyedFilter<C> extends Filter {
       entry.cache = cache();
       return null;
     }
-    return indexed(value, entry.cache, qc);
+    final Value indexed = indexed(value, entry.cache, qc);
+    // it is only known at runtime if the index can be used
+    if(indexed != null && !entry.reported) {
+      entry.reported = true;
+      new CompileContext(qc, true).info(Severity.OK, info, QueryText.OPTFILTER_X_X, type(),
+          exprs[0]);
+    }
+    return indexed;
   }
+
+  /**
+   * Returns the type of the index.
+   * @return type
+   */
+  abstract String type();
 
   /**
    * Creates a new cache.
@@ -158,5 +171,7 @@ public abstract class KeyedFilter<C> extends Filter {
     Value root;
     /** Index of the root value (built on the next evaluation). */
     C cache;
+    /** Indicates if the use of an index has been reported. */
+    boolean reported;
   }
 }

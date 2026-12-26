@@ -7,7 +7,6 @@ import static org.basex.query.func.Function.*;
 import org.basex.query.*;
 import org.basex.query.CompileContext.*;
 import org.basex.query.func.*;
-import org.basex.query.func.fn.*;
 import org.basex.query.util.*;
 import org.basex.query.value.*;
 import org.basex.query.value.item.*;
@@ -94,7 +93,7 @@ public final class TypeCheck extends Single {
       // xs:error is a subtype of every type; its occurrence indicator must not trigger an error
       //   fn:error() coerce as empty-sequence()
       if(et.instanceOf(st)) {
-        cc.info(OPTTYPE_X_X, st, expr);
+        cc.info(info, OPTTYPE_X_X, st, expr);
         return expr;
       }
       throw typeError(expr, st, name, info);
@@ -116,17 +115,19 @@ public final class TypeCheck extends Single {
     // keep occurrence if non-empty input atomizes to empty (empty-sequence() would skip coercion)
     exprType.assign(st, nocc == Occ.ZERO && !et.zero() ? st.occ : nocc, size).data(dataExpr);
 
+    final SeqType nst = st;
+
     // remove redundant type check
     if(expr instanceof final TypeCheck tc && st.instanceOf(et) && !st.zero()) {
       // (E coerce as xs:integer) coerce as xs:int → E coerce as xs:int
       // empty-sequence() must be preserved, as it does not atomize its input
-      return cc.replaceWith(this, new TypeCheck(info, tc.expr, st, name).optimize(cc));
+      return cc.replaceWith(this, () -> new TypeCheck(info, tc.expr, nst, name).optimize(cc));
     }
 
     // skip check if return type is correct
     if(et.instanceOf(st)) {
       // (1, 3) coerce as xs:integer* → (1, 3)
-      cc.info(OPTTYPE_X_X, st, expr);
+      cc.info(info, OPTTYPE_X_X, st, expr);
       return expr;
     }
 
@@ -136,17 +137,13 @@ public final class TypeCheck extends Single {
 
     // pre-evaluate; embedded function items are coerced with the compilation context
     if(expr instanceof final Value value && cc.evaluable(value, st)) {
-      return cc.replaceWith(this, st.coerce(value, cc.qc, info, name, cc));
+      return cc.replaceWith(this, () -> nst.coerce(value, cc.qc, info, name, cc));
     }
 
     // push type check inside expression
-    final Expr checked = expr.inlineTypeCheck(this, cc);
-    if(checked != null) {
-      cc.info(OPTTYPE_X_X, st, checked);
-      return checked;
-    }
-
-    return this;
+    final Expr checked = cc.nest(() -> expr.inlineTypeCheck(this, cc), ex ->
+      cc.info(info, OPTTYPEMOVE_X_X, nst, ex));
+    return checked != null ? checked : this;
   }
 
   /**
@@ -223,7 +220,7 @@ public final class TypeCheck extends Single {
       return new TypeCheck(info, expr, st, name).optimize(cc);
     } catch(final QueryException ex) {
       // the checked expression may never be evaluated: raise the error at runtime
-      return FnError.get(ex);
+      return cc.error(expr, ex);
     }
   }
 

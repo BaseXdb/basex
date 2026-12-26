@@ -110,7 +110,7 @@ public final class QueryTemplate implements Closeable {
       if(qc.option(MainOptions.PROFILE)) throw new CompileContext.Deferred();
       final CompileContext cc = new CompileContext(qc, false);
       QueryCompiler.compile(cc, copies);
-      qc.vars.compileFields(cc);
+      code.fields.compile(cc);
       // copies and reachable declarations are based on the original default expressions
       code.funcs.resetDefaults();
       code.resetBound();

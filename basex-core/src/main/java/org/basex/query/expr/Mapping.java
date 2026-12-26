@@ -6,7 +6,6 @@ import java.util.function.*;
 
 import org.basex.query.*;
 import org.basex.query.CompileContext.*;
-import org.basex.query.func.fn.*;
 import org.basex.query.util.*;
 import org.basex.query.util.list.*;
 import org.basex.query.value.type.*;
@@ -69,21 +68,22 @@ public abstract class Mapping extends Arr {
     // do not simplify nondeterministic operands, in order to preserve side effects
     if(Checks.any(exprs, ex -> ex.has(Flag.NDT))) return this;
 
-    Expr expr = this;
-    final int el = exprs.length;
-    final Expr last = exprs[el - 1];
-    if(!mode.conditional()) {
-      // distinct-values(@id ! data()) → distinct-values(@id)
-      final boolean items = items();
-      final Expr sx = cc.get(exprs[el - 2], items, () -> last.simplifyFor(mode, cc));
-      if(sx != last) {
-        final Expr[] ops = exprs.clone();
-        ops[el - 1] = sx;
-        expr = items ? SimpleMap.get(cc, info, ops) : Pipeline.get(cc, info, ops);
+    return cc.simplify(this, () -> {
+      final int el = exprs.length;
+      final Expr last = exprs[el - 1];
+      if(!mode.conditional()) {
+        // distinct-values(@id ! data()) → distinct-values(@id)
+        final boolean items = items();
+        final Expr sx = cc.get(exprs[el - 2], items, () -> last.simplifyFor(mode, cc));
+        if(sx != last) {
+          final Expr[] ops = exprs.clone();
+          ops[el - 1] = sx;
+          final Expr expr = items ? SimpleMap.get(cc, info, ops) : Pipeline.get(cc, info, ops);
+          if(expr != this) return expr;
+        }
       }
-    }
-    if(expr == this) expr = simplifyEbv(mode, cc);
-    return cc.simplify(this, expr, mode);
+      return simplifyEbv(mode, cc);
+    }, mode);
   }
 
   /**
@@ -170,7 +170,7 @@ public abstract class Mapping extends Arr {
         }
       } catch(final QueryException ex) {
         // replace original expression with error
-        inlined = FnError.get(ex);
+        inlined = cc.error(expr, ex);
       }
       if(inlined != null) {
         exprs[e] = inlined;
@@ -205,47 +205,47 @@ public abstract class Mapping extends Arr {
    * @throws QueryException query exception
    */
   final Expr[] merge(final CompileContext cc) throws QueryException {
-    final int el = exprs.length;
-    final ExprList list = new ExprList(el).add(exprs[0]);
+    // operands may be changed in place
+    final String old = cc.string(this);
+    final boolean items = items();
+    return cc.nest(() -> {
+      final int el = exprs.length;
+      final ExprList list = new ExprList(el).add(exprs[0]);
 
-    boolean pushed = false, single = true;
-    try {
-      final boolean items = items();
-      for(int e = 1; e < el; e++) {
-        // positional operands refer to the results of all preceding operands
-        final Expr merged = !single && exprs[e].has(Flag.POS) ? null :
-          merge(list.peek(), exprs[e], cc);
-        if(merged != null) {
-          list.set(list.size() - 1, merged);
-        } else {
-          single &= list.peek().seqType().zeroOrOne();
-          list.add(exprs[e]);
-        }
-        if(list.size() > 1) {
-          final Expr expr = list.get(list.size() - 2);
-          if(pushed) {
-            cc.updateFocus(expr, items);
+      boolean pushed = false, single = true;
+      try {
+        for(int e = 1; e < el; e++) {
+          // positional operands refer to the results of all preceding operands
+          final Expr merged = !single && exprs[e].has(Flag.POS) ? null :
+            merge(list.peek(), exprs[e], cc);
+          if(merged != null) {
+            list.set(list.size() - 1, merged);
           } else {
-            cc.pushFocus(expr, items);
-            pushed = true;
+            single &= list.peek().seqType().zeroOrOne();
+            list.add(exprs[e]);
+          }
+          if(list.size() > 1) {
+            final Expr expr = list.get(list.size() - 2);
+            if(pushed) {
+              cc.updateFocus(expr, items);
+            } else {
+              cc.pushFocus(expr, items);
+              pushed = true;
+            }
           }
         }
+      } finally {
+        if(pushed) cc.removeFocus();
       }
-    } finally {
-      if(pushed) cc.removeFocus();
-    }
 
-    // remove context value references (ignore first expression): (1 to 10) ! . → (1 to 10)
-    for(int n = list.size() - 1; n > 0; n--) {
-      if(list.get(n) instanceof ContextValue) list.remove(n);
-    }
-
-    final int ls = list.size();
-    if(ls == el) return null;
-
-    // operands may have been changed in place: no expression string
-    cc.info(OPTMERGE_X, (Supplier<?>) this::description);
-    return list.finish();
+      // remove context value references (ignore first expression): (1 to 10) ! . → (1 to 10)
+      for(int n = list.size() - 1; n > 0; n--) {
+        if(list.get(n) instanceof ContextValue) list.remove(n);
+      }
+      return list.size() == el ? null : list.finish();
+    }, merged -> cc.info(info, OPTMERGE_X_X_X, (Supplier<?>) this::description, old,
+      (Supplier<?>) () -> new QueryString().tokens(merged, items ? " ! " : " -> ",
+        !items && merged.length > 1)));
   }
 
   /**
@@ -280,7 +280,7 @@ public abstract class Mapping extends Arr {
           return ic.inline(next);
         } catch(final QueryException ex) {
           // replace original expression with error
-          return FnError.get(ex);
+          return cc.error(next, ex);
         }
       }
     }

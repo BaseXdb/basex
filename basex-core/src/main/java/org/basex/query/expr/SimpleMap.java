@@ -58,8 +58,11 @@ public abstract sealed class SimpleMap extends Mapping
   @Override
   public final Expr optimize(final CompileContext cc) throws QueryException {
     Expr ex = flattenMaps(cc);
-    if(ex == null) ex = mergePaths(cc);
-    if(ex == null) ex = dropOps(cc);
+    if(ex == null) {
+      ex = cc.replaceWith(this, () -> mergePaths(cc), false);
+      if(ex != null) return ex;
+      ex = dropOps(cc);
+    }
     if(ex != null) return ex;
     final Expr[] merged = merge(cc);
     if(merged != null) return merged.length == 1 ? merged[0] : get(cc, info, merged);
@@ -109,7 +112,7 @@ public abstract sealed class SimpleMap extends Mapping
       // A ! (B ! C) → A ! B ! C
       if(expr instanceof SimpleMap && !(expr instanceof CachedMap)) {
         list.add(expr.args());
-        cc.info(OPTFLAT_X_X, (Supplier<?>) expr::description, expr);
+        cc.info(info, OPTFLAT_X_X, (Supplier<?>) expr::description, expr);
       } else {
         list.add(expr);
       }
@@ -223,7 +226,7 @@ public abstract sealed class SimpleMap extends Mapping
       }
 
       // (1, 2) ! (. + 1) → 1 ! (. + 1), 2 ! (. + 1)
-      final ExprList unroll = cc.unroll(expr, false);
+      final ExprList unroll = cc.unroll(expr, false, info);
       if(unroll != null) {
         final ExprList results = new ExprList(unroll.size());
         for(final Expr ex : unroll) {
@@ -247,7 +250,7 @@ public abstract sealed class SimpleMap extends Mapping
           return new InlineContext(null, expr, cc).inline(next);
         } catch(final QueryException ex) {
           // replace original expression with error
-          return FnError.get(ex);
+          return cc.error(next, ex);
         }
       }
     }
@@ -381,8 +384,9 @@ public abstract sealed class SimpleMap extends Mapping
     final int ls = list.size();
     // $x ! () ! B → $x ! ()
     if(ls != exprs.length) {
-      cc.info(OPTSIMPLE_X_X, (Supplier<?>) this::description, this);
-      return get(cc, info, list.finish());
+      final String old = cc.string(this);
+      return cc.nest(() -> get(cc, info, list.finish()), expr ->
+        cc.info(info, OPTSIMPLE_X_X_X, (Supplier<?>) this::description, old, expr));
     }
 
     exprType.assign(exprs[ls - 1], new long[] { min, max });

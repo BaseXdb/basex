@@ -60,6 +60,11 @@ public final class RangeFilter extends KeyedFilter<RangeFilter.Cache> {
   }
 
   @Override
+  String type() {
+    return "range";
+  }
+
+  @Override
   Cache cache() {
     return new Cache();
   }

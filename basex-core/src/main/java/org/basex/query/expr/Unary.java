@@ -48,8 +48,8 @@ public final class Unary extends Single {
     // --123 → 123
     // --$byte → xs:byte($byte)
     if(!minus && st.instanceOf(Types.NUMERIC_ZO)) {
-      final Expr cast = new Cast(info, expr, SeqType.get(type, st.occ)).optimize(cc);
-      return cc.replaceWith(this, cast);
+      return cc.replaceWith(this, () ->
+        new Cast(info, expr, SeqType.get(type, st.occ)).optimize(cc));
     }
 
     return super.optimize(cc);
@@ -97,7 +97,6 @@ public final class Unary extends Single {
 
   @Override
   public void toString(final QueryString qs) {
-    if(minus) qs.open().token("-").token(expr).close();
-    else qs.token(expr);
+    qs.open().token(minus ? "-" : "+").token(expr).close();
   }
 }

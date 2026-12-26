@@ -60,8 +60,8 @@ public class CmpG extends Cmp {
     // pre-evaluate if one value is empty:
     // () eq local:expensive() → ()
     // void(123) = 1 → boolean(void(123))
-    Expr expr = emptyExpr();
-    if(expr != this) return cc.replaceWith(this, cc.function(BOOLEAN, info, expr));
+    final Expr empty = emptyExpr();
+    if(empty != this) return cc.replaceWith(this, () -> cc.function(BOOLEAN, info, empty));
 
     // remove redundant type conversions
     final Type t1 = exprs[0].seqType().atomType(), t2 = exprs[1].seqType().atomType();
@@ -78,68 +78,72 @@ public class CmpG extends Cmp {
 
     // 'a' = $x → $x = 'a', $x < count(E) → count(E) > $x
     if(swap()) {
-      cc.info(QueryText.OPTSWAP_X, this);
+      final String old = cc.string(this);
       Collections.reverse(Arrays.asList(exprs));
       op = op.swap();
+      cc.info(info, QueryText.OPTSWAP_X_X, old, this);
     }
 
     // optimizations that apply to value comparisons as well
-    expr = opt(cc);
+    Expr expr = cc.replaceWith(this, () -> opt(cc));
+    if(expr != this) return expr;
 
     // (if(A) then B else C) = X → if(A) then B = X else C = X
     final Expr expr1 = exprs[0], expr2 = exprs[1];
-    if(expr == this && expr1 instanceof final If iff && !expr1.has(Flag.NDT)) {
-      final Expr thn = new CmpG(info, iff.arg(0), expr2, op);
-      final Expr els = new CmpG(info, iff.arg(1), expr2.copy(cc, new IntObjectMap<>()), op);
-      return new If(info, iff.cond, thn.optimize(cc), els.optimize(cc)).optimize(cc);
+    if(expr1 instanceof final If iff && !expr1.has(Flag.NDT)) {
+      return cc.replaceWith(this, () -> {
+        final Expr thn = new CmpG(info, iff.arg(0), expr2, op);
+        final Expr els = new CmpG(info, iff.arg(1), expr2.copy(cc, new IntObjectMap<>()), op);
+        return new If(info, iff.cond, thn.optimize(cc), els.optimize(cc)).optimize(cc);
+      }, false);
     }
 
     // //a/b = 'x' → false() (statistics report no matching values)
-    if(expr == this && noMatches(null, expr1.data())) return cc.replaceWith(this, Bln.FALSE);
+    if(noMatches(null, expr1.data())) return cc.replaceWith(this, Bln.FALSE);
 
     // optimizations that rely on the semantics of general comparisons
-    if(expr == this) expr = optMinMax(cc);
-    if(expr == this) expr = optSign();
-    if(expr == this) expr = Linear.compare(this, cc);
-    if(expr == this) expr = optArith(cc);
-    if(expr == this) expr = CmpIR.get(cc, this, false);
-    if(expr == this) expr = CmpR.get(cc, this);
-    if(expr == this) expr = CmpSR.get(cc, this);
-    if(expr == this) expr = optUnion(cc);
-    if(expr == this) expr = optIndex(cc);
-    if(expr == this) {
-      // skip runtime type check if items are known to be comparable
-      final SeqType st1 = expr1.seqType(), st2 = expr2.seqType();
-      final Type type1 = st1.atomType(), type2 = st2.atomType();
-      comparable = type1 == type2 && type1.atomic() == type1 && type1 != BasicType.ANY_ATOMIC_TYPE
-          || type1.isUntyped() || type2.isUntyped()
-          || type1.isNumber() && type2.isNumber()
-          || type1.isStringOrUntyped() && type2.isStringOrUntyped()
-          || type1.instanceOf(BasicType.BINARY) && type2.instanceOf(BasicType.BINARY)
-          || type1.instanceOf(BasicType.DURATION) && type2.instanceOf(BasicType.DURATION);
-      eager = expr1.eager() && expr2.eager();
+    expr = cc.replaceWith(this, () -> {
+      Expr ex = optMinMax(cc);
+      if(ex == this) ex = optSign();
+      if(ex == this) ex = Linear.compare(this, cc);
+      if(ex == this) ex = optArith(cc);
+      if(ex == this) ex = CmpIR.get(cc, this, false);
+      if(ex == this) ex = CmpR.get(cc, this);
+      if(ex == this) ex = CmpSR.get(cc, this);
+      if(ex == this) ex = optUnion(cc);
+      if(ex == this) ex = optIndex(cc);
+      return ex;
+    });
+    if(expr != this) return expr;
 
-      // choose best implementation
-      if(st1.zeroOrOneUnwrapped() && st2.zeroOrOneUnwrapped()) {
-        // simple comparisons
-        if(!(this instanceof CmpSimpleG)) expr = copyType(new CmpSimpleG(expr1, expr2, op, info));
-      } else if(byCodepoint(CmpOp.EQ) && !st2.zeroOrOne() && CmpHashG.hashable(type2, type1)) {
-        // hash-based comparisons
-        if(!(this instanceof CmpHashG)) expr = copyType(new CmpHashG(expr1, expr2, op, info));
-      } else if(op == CmpOp.EQ && expr2 instanceof Range && type1.isNumberOrUntyped()) {
-        // range comparisons
-        if(!(this instanceof CmpRangeG)) expr = copyType(new CmpRangeG(expr1, expr2, op, info));
-      } else if(getClass() != CmpG.class) {
-        // operands have been swapped or inlined: default comparison
-        expr = copyType(new CmpG(info, expr1, expr2, op));
-      }
+    // skip runtime type check if items are known to be comparable
+    final SeqType st1 = expr1.seqType(), st2 = expr2.seqType();
+    final Type type1 = st1.atomType(), type2 = st2.atomType();
+    comparable = type1 == type2 && type1.atomic() == type1 && type1 != BasicType.ANY_ATOMIC_TYPE
+        || type1.isUntyped() || type2.isUntyped()
+        || type1.isNumber() && type2.isNumber()
+        || type1.isStringOrUntyped() && type2.isStringOrUntyped()
+        || type1.instanceOf(BasicType.BINARY) && type2.instanceOf(BasicType.BINARY)
+        || type1.instanceOf(BasicType.DURATION) && type2.instanceOf(BasicType.DURATION);
+    eager = expr1.eager() && expr2.eager();
 
-      // pre-evaluate expression
-      if(values(false, cc)) return cc.preEval(expr);
+    // choose best implementation
+    if(st1.zeroOrOneUnwrapped() && st2.zeroOrOneUnwrapped()) {
+      // simple comparisons
+      if(!(this instanceof CmpSimpleG)) expr = copyType(new CmpSimpleG(expr1, expr2, op, info));
+    } else if(byCodepoint(CmpOp.EQ) && !st2.zeroOrOne() && CmpHashG.hashable(type2, type1)) {
+      // hash-based comparisons
+      if(!(this instanceof CmpHashG)) expr = copyType(new CmpHashG(expr1, expr2, op, info));
+    } else if(op == CmpOp.EQ && expr2 instanceof Range && type1.isNumberOrUntyped()) {
+      // range comparisons
+      if(!(this instanceof CmpRangeG)) expr = copyType(new CmpRangeG(expr1, expr2, op, info));
+    } else if(getClass() != CmpG.class) {
+      // operands have been swapped or inlined: default comparison
+      expr = copyType(new CmpG(info, expr1, expr2, op));
     }
 
-    // return optimized, pre-evaluated or original expression
-    return expr instanceof CmpG ? expr : cc.replaceWith(this, expr);
+    // return pre-evaluated, optimized or original expression
+    return values(false, cc) ? cc.preEval(expr) : expr;
   }
 
   /**
@@ -560,8 +564,7 @@ public class CmpG extends Cmp {
   public final Expr simplifyFor(final Simplify mode, final CompileContext cc)
       throws QueryException {
     // E[node-name() = #a] → E[self::a]
-    final Expr ex = mode.conditional() ? optPred(cc) : this;
-    return cc.simplify(this, ex, mode);
+    return cc.simplify(this, () -> mode.conditional() ? optPred(cc) : this, mode);
   }
 
   /**

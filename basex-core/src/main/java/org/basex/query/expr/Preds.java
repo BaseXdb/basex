@@ -10,7 +10,6 @@ import org.basex.query.CompileContext.*;
 import org.basex.query.expr.ft.*;
 import org.basex.query.expr.path.*;
 import org.basex.query.func.Function;
-import org.basex.query.func.fn.*;
 import org.basex.query.util.*;
 import org.basex.query.util.list.*;
 import org.basex.query.value.*;
@@ -136,7 +135,7 @@ public abstract class Preds extends Arr {
         expr = new InlineContext(null, root, cc).inline(expr);
       } catch(final QueryException ex) {
         // replace original expression with error
-        expr = FnError.get(ex);
+        expr = cc.error(expr, ex);
       }
       // the inlining changes the predicate in place and logs its own info
       input = expr;
@@ -150,11 +149,13 @@ public abstract class Preds extends Arr {
         final Test test = rootStep.test.intersect(predStep.test);
         // an intersection may be less specific than the merged tests (e.g., for records)
         if(test != null && test.instanceOf(rootStep.test) && test.instanceOf(predStep.test)) {
-          cc.info(OPTMERGE_X, predStep);
+          final String old = cc.string(rootStep);
           rootStep.test = test;
           rootStep.assignType(null);
+          cc.info(info, OPTMERGE_X_X_X, (Supplier<?>) rootStep::description,
+              (Supplier<?>) () -> old + '[' + predStep + ']', rootStep);
           list.add(predStep.exprs);
-          expr = Bln.TRUE;
+          return;
         }
       }
     }
@@ -174,16 +175,17 @@ public abstract class Preds extends Arr {
 
     // recursive optimization of AND expressions: E[A and [B and C]] → E[A][B][C]
     if(expr instanceof And && !expr.has(Flag.POS)) {
-      cc.info(OPTPRED_X, expr);
+      cc.info(info, OPTSPLIT_X, expr);
       for(final Expr arg : expr.args()) {
         final boolean numeric = arg.seqType().mayBeNumber();
         optimize(numeric ? cc.function(Function.BOOLEAN, info, arg) : arg, list, root, cc);
       }
-      expr = Bln.TRUE;
+      return;
     }
 
-    // add predicate to list
+    // add predicate to list, ignore predicates that are always true
     if(expr != Bln.TRUE) list.add(cc.simplify(input, expr, Simplify.PREDICATE));
+    else cc.info(info, OPTREMOVE_X_X, pred, (Supplier<?>) this::description);
   }
 
   /**

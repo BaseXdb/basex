@@ -1243,6 +1243,9 @@ public final class RecordTest extends SandboxTest {
         + "local:s()?a = local:s()?a", true);
     error("declare record local:s(a := .); 1 ! local:s()", NOCTX_X);
     error("declare record local:s(a := local:s()); local:s()", CIRCVAR_X);
+    // initializers must not be updating, even if the main expression is
+    error("declare record local:s(a := delete node <a/>); local:s()", UPNOT_X);
+    error("declare record local:s(a := delete node <a/>); delete node <b/>", UPNOT_X);
 
     // errors of initializers are not swallowed by the coercion to choice item types
     final String init = "declare record local:t(a as xs:integer, b := error()); ";

@@ -33,8 +33,8 @@ public final class CItemArray extends Single {
   public Expr optimize(final CompileContext cc) throws QueryException {
     // [ $value ], array { $item } → util:array-member(...)
     final long size = expr.size();
-    if(size == 0) return XQArray.empty();
-    if(size == 1) return cc.replaceWith(this, cc.function(_UTIL_ARRAY_MEMBER, info, expr));
+    if(size == 0) return cc.replaceWith(this, XQArray.empty(), false);
+    if(size == 1) return cc.replaceWith(this, () -> cc.function(_UTIL_ARRAY_MEMBER, info, expr));
 
     exprType.assign(ArrayType.get(expr.seqType().with(Occ.EXACTLY_ONE)));
     return expr instanceof Value ? cc.preEval(this) : this;
@@ -47,10 +47,8 @@ public final class CItemArray extends Single {
 
   @Override
   public Expr simplifyFor(final Simplify mode, final CompileContext cc) throws QueryException {
-    Expr ex = this;
     // number(array { 1 }) → number(1)
-    if(mode.atomizing()) ex = expr.simplifyFor(mode, cc);
-    return cc.simplify(this, ex, mode);
+    return cc.simplify(this, () -> mode.atomizing() ? expr.simplifyFor(mode, cc) : this, mode);
   }
 
   @Override

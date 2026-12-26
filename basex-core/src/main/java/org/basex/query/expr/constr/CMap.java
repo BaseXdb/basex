@@ -61,10 +61,10 @@ public final class CMap extends Arr {
     if(el == 0) return XQMap.empty();
     if(el == 2) {
       // { $a: $b } → map:entry($a, $b)
-      if(!nested(0)) return cc.function(_MAP_ENTRY, info, exprs);
+      if(!nested(0)) return cc.replaceWith(this, () -> cc.function(_MAP_ENTRY, info, exprs), false);
       // { $map } → map:merge($map)
       if(exprs[0].seqType().instanceOf(Types.MAP_O)) {
-        return cc.function(_MAP_MERGE, info, exprs[0]);
+        return cc.replaceWith(this, () -> cc.function(_MAP_MERGE, info, exprs[0]), false);
       }
     }
 

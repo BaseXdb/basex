@@ -53,12 +53,11 @@ public final class FnNormalizeSpace extends ContextFn {
 
   @Override
   public Expr simplifyFor(final Simplify mode, final CompileContext cc) throws QueryException {
-    Expr expr = this;
-    if(mode.conditional()) {
-      // $node[normalize-space(.)] → $node[descendant::text()[normalize-space(.)]]
-      final Expr item = usesContext() ? ContextValue.get(cc, info) : arg(0);
-      expr = simplifyEbv(item, cc, () -> cc.function(Function.NORMALIZE_SPACE, info));
-    }
-    return cc.simplify(this, expr, mode);
+    if(!mode.conditional()) return simplify(mode, cc);
+
+    // $node[normalize-space(.)] → $node[descendant::text()[normalize-space(.)]]
+    final Expr item = usesContext() ? ContextValue.get(cc, info) : arg(0);
+    return cc.simplify(this, () ->
+      simplifyEbv(item, cc, () -> cc.function(Function.NORMALIZE_SPACE, info)), mode);
   }
 }

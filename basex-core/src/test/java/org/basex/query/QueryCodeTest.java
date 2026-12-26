@@ -281,7 +281,8 @@ public final class QueryCodeTest extends SandboxTest {
       { "declare variable $b := 10; declare record r(x := $b * 2); " + eval, "20", "true" },
       { "declare record r(x := current-date() - current-date()); " + eval, "PT0S", "true" },
       { n + "declare record r(x := $n); " + eval, "5", "false" },
-      { n + "declare variable $b := xs:integer($n) * 2; declare record r(x := $b); " + eval, "10", "false" },
+      { n + "declare variable $b := xs:integer($n) * 2; declare record r(x := $b); " + eval,
+          "10", "false" },
       { n + "declare record r(x) where ?x <= xs:integer($n); "
           + eval.replace("{}", "{ \"x\": 3 }"), "3", "false" },
       { "declare record r(x := Q{java.lang.Math}abs(-7)); " + eval, "7", "true" },
@@ -563,7 +564,18 @@ public final class QueryCodeTest extends SandboxTest {
           + "declare record r(x := " + test[0] + "); fn($p as r) { $p?x }";
       for(int r = 0; r < 4; r++) {
         query("let $f := " + Function._XQUERY_EVAL.args(query) + " return " + test[1], test[2]);
+        // function is returned by several nested queries
+        query("let $f := " + Function._XQUERY_EVAL.args(Function._XQUERY_EVAL.args(query).trim()) +
+            " return " + test[1], test[2]);
       }
+    }
+    // function is passed on to nested queries: field is evaluated once
+    final String eval = Function._XQUERY_EVAL.args("declare variable $f external; "
+        + Function._XQUERY_EVAL.args("declare variable $f external; $f({})", " { 'f': $f }"),
+        " { 'f': $f }");
+    for(int r = 0; r < 4; r++) {
+      query("declare record r(x := random:uuid()); let $f := fn($p as r) { $p?x } return "
+          + eval + " = $f({})", true);
     }
     // context value of the nested query
     for(int r = 0; r < 4; r++) {

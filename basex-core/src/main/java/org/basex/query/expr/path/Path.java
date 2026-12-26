@@ -178,7 +178,11 @@ public abstract class Path extends ParseExpr {
     if(root == null && !(cc.qc.focus.value instanceof Dummy)) root = cc.qc.focus.value;
 
     // remove redundant steps, find empty steps
-    Expr expr = cleanSteps(cc);
+    final int sl = steps.length;
+    Expr expr = cc.nest(this, () -> cleanSteps(cc), ex -> {
+      if(ex != this) cc.replaceWith(this, ex);
+      else if(steps.length != sl) cc.changed(QueryText.OPTSIMPLE_X_X_X, this);
+    });
     if(expr != this) return expr;
 
     // flatten nested path expressions
@@ -188,7 +192,7 @@ public abstract class Path extends ParseExpr {
     // merge adjacent steps
     if(expr == this) expr = mergeSteps(cc);
     // move predicates downward
-    if(expr == this) expr = movePredicates();
+    if(expr == this) expr = cc.replaceWith(this, movePredicates(), false);
     // return optimized expression
     if(expr != this) return expr.optimize(cc);
 
@@ -227,19 +231,21 @@ public abstract class Path extends ParseExpr {
   public final Expr simplifyFor(final Simplify mode, final CompileContext cc)
       throws QueryException {
 
-    Expr expr = this;
-    if(mode.conditional() || mode == Simplify.EXISTENCE) {
-      // drop irrelevant predicate: if(a[1]) → if(a), exists(a[last()]) → exists(a)
-      expr = dropPredicate(cc);
-      // merge nested predicates: if(a[b]) → if(a/b), if(a[b][c]) → if(a[b]/c)
-      if(expr == this && mode.conditional()) expr = flattenEbv(true, cc);
-    }
-    if(expr == this && this instanceof final CachedPath cp &&
-        (mode.conditional() || mode.unordered()) && axisDistinct(cc)) {
-      // skip sorting if order is irrelevant: count(preceding-sibling::a)
-      expr = cp.copyCache(new UnorderedPath(info, root, steps));
-    }
-    return cc.simplify(this, expr, mode);
+    return cc.simplify(this, () -> {
+      Expr expr = this;
+      if(mode.conditional() || mode == Simplify.EXISTENCE) {
+        // drop irrelevant predicate: if(a[1]) → if(a), exists(a[last()]) → exists(a)
+        expr = dropPredicate(cc);
+        // merge nested predicates: if(a[b]) → if(a/b), if(a[b][c]) → if(a[b]/c)
+        if(expr == this && mode.conditional()) expr = flattenEbv(true, cc);
+      }
+      if(expr == this && this instanceof final CachedPath cp &&
+          (mode.conditional() || mode.unordered()) && axisDistinct(cc)) {
+        // skip sorting if order is irrelevant: count(preceding-sibling::a)
+        expr = cp.copyCache(new UnorderedPath(info, root, steps));
+      }
+      return expr;
+    }, mode);
   }
 
   /**
@@ -317,10 +323,11 @@ public abstract class Path extends ParseExpr {
       if(steps[s].hasFreeVars()) return this;
     }
 
-    final Expr path = withLastStep(step.rebuild(Arrays.copyOf(preds, p)), cc);
-    if(!(path instanceof final AxisPath ap) || !ap.isSimple()) return this;
-    return cc.replaceWith(this,
-      Filter.split(cc, info, ap, Arrays.copyOfRange(preds, p, preds.length)));
+    return cc.replaceWith(this, () -> {
+      final Expr path = withLastStep(step.rebuild(Arrays.copyOf(preds, p)), cc);
+      return path instanceof final AxisPath ap && ap.isSimple() ?
+        Filter.split(cc, info, ap, Arrays.copyOfRange(preds, p, preds.length)) : this;
+    });
   }
 
   /**
@@ -385,7 +392,7 @@ public abstract class Path extends ParseExpr {
     if(rt instanceof final Path path) {
       tmp.add(path.steps);
       rt = path.root;
-      cc.info(QueryText.OPTFLAT_X_X, (Supplier<?>) path::description, path);
+      cc.info(path.info(info), QueryText.OPTFLAT_X_X, (Supplier<?>) path::description, path);
       changed = true;
     }
 
@@ -402,7 +409,7 @@ public abstract class Path extends ParseExpr {
           final int pl = path.steps.length - 1;
           for(int i = 0; i < pl; i++) tmp.add(path.steps[i]);
           expr = path.steps[pl];
-          cc.info(QueryText.OPTFLAT_X_X, (Supplier<?>) path::description, path);
+          cc.info(path.info(info), QueryText.OPTFLAT_X_X, (Supplier<?>) path::description, path);
           changed = true;
         }
       }
@@ -419,7 +426,7 @@ public abstract class Path extends ParseExpr {
    */
   private Expr cleanSteps(final CompileContext cc) throws QueryException {
     // ()/a → ()
-    if(root != null && root.seqType().zero()) return cc.emptySeq(this);
+    if(root != null && root.seqType().zero()) return Empty.VALUE;
 
     // find empty results, remove redundant steps
     final int sl = steps.length;
@@ -440,8 +447,8 @@ public abstract class Path extends ParseExpr {
         if(step instanceof final Step stp) {
           final Axis axis = stp.axis(prev);
           if(axis != null && axis != stp.axis) {
-            step = Step.get(cc, prev, stp.info(info), axis, stp.test, stp.selector, stp.exprs);
-            cc.info(QueryText.OPTREWRITE_X_X, stp.axis, step);
+            step = cc.replaceWith(stp, () -> Step.get(cc, prev, stp.info(info), axis, stp.test,
+                stp.selector, stp.exprs), false);
           }
         }
         // $map/'X' → $map/child::{ 'X' }; skip context-dependent steps (e.g. $node/jkey())
@@ -453,16 +460,13 @@ public abstract class Path extends ParseExpr {
       }
 
       // $doc/() → ()
-      if(step == Empty.VALUE) return cc.emptySeq(this);
+      if(step == Empty.VALUE) return Empty.VALUE;
 
       // add step to list
       list.add(step);
 
       // ignore remaining steps if step yields no results: A/void(.)/B → A/void(.)
-      if(step.seqType().zero() && s + 1 < sl) {
-        cc.info(QueryText.OPTSIMPLE_X_X, (Supplier<?>) this::description, this);
-        break;
-      }
+      if(step.seqType().zero()) break;
     }
 
     // self step was removed: ensure that result will be in distinct document order
@@ -470,13 +474,16 @@ public abstract class Path extends ParseExpr {
     if(removed && (list.isEmpty() || !(list.get(0).seqType().type instanceof NodeType))) {
       if(root == null) root = ContextValue.get(cc, info);
       if(!root.ddo() && root.seqType().type instanceof NodeType) {
-        root = cc.replaceWith(root, cc.function(Function.DISTINCT_ORDERED_NODES, info, root));
+        root = cc.replaceWith(root, () ->
+          cc.function(Function.DISTINCT_ORDERED_NODES, info, root));
       }
     }
 
     // no steps left: return root
+    if(list.isEmpty()) return root;
+
     steps = list.finish();
-    return cc.replaceWith(this, steps.length == 0 ? root : this);
+    return this;
   }
 
   @Override
@@ -728,7 +735,7 @@ public abstract class Path extends ParseExpr {
     final ArrayList<PathNode> nodes = rn != null ? PathNodes.get(this, rn, false) : null;
     // $doc/NON-EXISTING/PATH → ()
     if(nodes != null ? nodes.isEmpty() : emptySteps(rt)) {
-      cc.remark(info, QueryText.OPTPATH_X, this);
+      cc.info(Severity.WARNING, info, QueryText.OPTPATH_X, this);
       return Empty.VALUE;
     }
     return this;
@@ -775,18 +782,20 @@ public abstract class Path extends ParseExpr {
         tests.add(test);
       }
       // $doc//c → $doc/a/b/c  (path summary)
-      cc.info(QueryText.OPTCHILD_X, steps[s]);
-
       // build new steps
-      int ts = tests.size();
-      final Expr[] stps = new Expr[ts + sl - s - 1];
-      for(int t = 0; t < ts; t++) {
-        final Expr[] preds = t == ts - 1 ? ((Preds) steps[s]).exprs : new Expr[0];
-        stps[t] = Step.get(cc, root, curr.info(), CHILD, tests.get(ts - t - 1), preds);
-      }
-      while(++s < sl) stps[ts++] = steps[s];
+      final int ts = tests.size();
+      final Expr[] stps = cc.nest(() -> {
+        final Expr[] list = new Expr[ts];
+        for(int t = 0; t < ts; t++) {
+          final Expr[] preds = t == ts - 1 ? curr.exprs : new Expr[0];
+          list[t] = Step.get(cc, root, curr.info(), CHILD, tests.get(ts - t - 1), preds);
+        }
+        return list;
+      }, list -> cc.info(curr.info(info), QueryText.OPTREWRITE_X_X_X,
+        (Supplier<?>) curr::description, curr,
+        (Supplier<?>) () -> new QueryString().tokens(list, "/")));
 
-      return get(cc, info, root, stps);
+      return get(cc, info, root, ExprList.concat(stps, Arrays.copyOfRange(steps, s + 1, sl)));
     }
     return this;
   }
@@ -817,7 +826,7 @@ public abstract class Path extends ParseExpr {
     final int sl = steps.length;
     if(root == null && sl == 1) return this;
 
-    Expr s1 = sl > 1 ? steps[sl - 2] : root, s2 = steps[sl - 1];
+    final Expr s1 = sl > 1 ? steps[sl - 2] : root, s2 = steps[sl - 1];
     final Type type1 = s1.seqType().type, type2 = s2.seqType().type;
 
     /* rewrite if:
@@ -831,8 +840,8 @@ public abstract class Path extends ParseExpr {
      * - (<a/>, <b/>)/map { name(): . } → (<a/>, <b/>) ! map { name(): . }
      * - <a/>/<b/> → <a/> ! <b/>
      * - $a/b/string → $a/b ! string() */
-    if(sl > 1) s1 = get(cc, info, root, Arrays.copyOfRange(steps, 0, sl - 1));
-    return cc.replaceWith(this, SimpleMap.get(cc, info, s1, s2));
+    return cc.replaceWith(this, () -> SimpleMap.get(cc, info, sl > 1 ?
+      get(cc, info, root, Arrays.copyOfRange(steps, 0, sl - 1)) : s1, s2));
   }
 
   /**
@@ -856,8 +865,9 @@ public abstract class Path extends ParseExpr {
       }
       // replicate(a, 2)/b → a/b
       if(step.seqType().type instanceof NodeType) {
-        if(REPLICATE.is(step) && ((FnReplicate) step).singleEval(false)) return step.arg(0);
-        if(step instanceof final SingletonSeq ss) return ss.itemAt(0);
+        if(REPLICATE.is(step) && ((FnReplicate) step).singleEval(false))
+          return cc.replaceWith(step, step.arg(0), false);
+        if(step instanceof final SingletonSeq ss) return cc.replaceWith(ss, ss.itemAt(0), false);
       }
       return step;
     };
@@ -893,17 +903,17 @@ public abstract class Path extends ParseExpr {
       for(int s = 0; s < sl; s++) {
         Expr curr = steps[s];
         if(curr instanceof final Step crr && s < sl - 1) {
-          final Expr[] merged = mergeStep(crr, steps[s + 1], cc);
+          final Expr next = steps[s + 1];
+          final Expr[] merged = cc.nest(crr, () -> mergeStep(crr, next, cc), mrgd -> {
+            // both steps have been merged: //* → /descendant::*
+            if(mrgd.length == 1) cc.info(crr.info(info), QueryText.OPTMERGE_X_X_X,
+              (Supplier<?>) crr::description, (Supplier<?>) () -> crr + "/" + next, mrgd[0]);
+            // current step has been narrowed: node()/@* → */@*
+            else cc.replaceWith(crr, mrgd[0]);
+          });
           if(merged != null) {
-            if(merged.length == 1) {
-              // both steps have been merged: //* → /descendant::*
-              cc.info(QueryText.OPTMERGE_X, merged[0]);
-              curr = merged[0];
-              s++;
-            } else {
-              // current step has been narrowed: node()/@* → */@*
-              curr = cc.replaceWith(curr, merged[0]);
-            }
+            curr = merged[0];
+            if(merged.length == 1) s++;
             chngd = true;
           }
         }
@@ -1145,6 +1155,11 @@ public abstract class Path extends ParseExpr {
   @Override
   public void toXml(final QueryPlan plan) {
     plan.add(plan.create(this), root, steps);
+  }
+
+  @Override
+  public String description() {
+    return "path";
   }
 
   @Override

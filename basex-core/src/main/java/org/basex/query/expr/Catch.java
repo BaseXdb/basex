@@ -7,7 +7,6 @@ import java.util.function.*;
 
 import org.basex.query.*;
 import org.basex.query.expr.path.*;
-import org.basex.query.func.fn.*;
 import org.basex.query.util.*;
 import org.basex.query.util.list.*;
 import org.basex.query.value.*;
@@ -112,7 +111,7 @@ public final class Catch extends Single {
       if(inlined == null) return null;
       expr = inlined;
     } catch(final QueryException ex) {
-      expr = FnError.get(ex);
+      expr = ic.cc.error(expr, ex);
     }
     return this;
   }
@@ -156,17 +155,18 @@ public final class Catch extends Single {
 
     // check if all errors are already caught: catch * { A } catch err:X { B } → catch * { A }
     if(Checks.any(list, wildcard)) {
-      cc.info(OPTSIMPLE_X_X, (Supplier<?>) this::description, "*");
+      cc.info(info, OPTREMOVE_X_X, this, "try");
       return false;
     }
 
     // drop remaining tests in favor of wildcard test: catch err:X | * { A } → catch * { A }
     final int w = Checks.index(tests, wildcard);
     if(w != -1 && tests.size() != 1) {
+      final String old = cc.string(this);
       final Test test = tests.get(w);
       tests.clear();
       tests.add(test);
-      cc.info(OPTSIMPLE_X_X, (Supplier<?>) this::description, "*");
+      cc.changed(OPTSIMPLE_X_X_X, this, old);
     }
 
     // remove redundant tests
@@ -175,7 +175,7 @@ public final class Catch extends Single {
     while(iter.hasNext()) {
       final Test test = iter.next();
       if(list.contains(test)) {
-        cc.info(OPTREMOVE_X_X, test, (Supplier<?>) this::description);
+        cc.info(info, OPTREMOVE_X_X, test, (Supplier<?>) this::description);
         iter.remove();
       } else {
         list.add(test);

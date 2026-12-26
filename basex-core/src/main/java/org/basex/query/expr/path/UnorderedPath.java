@@ -33,4 +33,9 @@ public final class UnorderedPath extends IterPath {
     final Expr rt = root == null ? null : root.copy(cc, vm);
     return copyCache(new UnorderedPath(info, rt, Arr.copyAll(cc, vm, steps)));
   }
+
+  @Override
+  public String description() {
+    return "unordered path";
+  }
 }

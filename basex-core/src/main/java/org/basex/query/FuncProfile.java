@@ -126,7 +126,7 @@ public final class FuncProfile {
   public synchronized ArrayList<Remark> remarks() {
     final ArrayList<Remark> remarks = new ArrayList<>(results.size());
     results.forEach((info, result) -> remarks.add(new Remark(info, result.toString(),
-      result.calls == 0 ? Severity.WARNING : Severity.INFO)));
+      result.calls == 0 ? Severity.WARNING : Severity.OK)));
     return remarks;
   }
 
@@ -135,7 +135,6 @@ public final class FuncProfile {
    * @return entries
    */
   synchronized List<Entry> entries() {
-    if(results.isEmpty()) return List.of();
     return called().map(result -> new Entry(null, result.name + ": " + result)).toList();
   }
 
@@ -177,11 +176,7 @@ public final class FuncProfile {
    * @return results
    */
   private Result result(final StaticFunc func) {
-    Result result = results.get(func.info);
-    if(result == null) {
-      result = new Result(Strings.concat(func.name.prefixString(), '#', func.arity()));
-      results.put(func.info, result);
-    }
-    return result;
+    return results.computeIfAbsent(func.info, ii ->
+      new Result(Strings.concat(func.name.prefixString(), '#', func.arity())));
   }
 }

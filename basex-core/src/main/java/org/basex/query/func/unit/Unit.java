@@ -195,7 +195,7 @@ final class Unit {
               testcase.node(FElem.build(Q_FAILURE).node(FElem.build(Q_EXPECTED).text(expected)));
               remark(sf.info, string(expected) + " expected.", Severity.ERROR);
             } else {
-              remark(sf.info, Text.OK, Severity.INFO);
+              remark(sf.info, Text.OK, Severity.OK);
             }
           } catch(final QueryException ex) {
             final boolean error = !expected(codes, ex.qname());
@@ -203,7 +203,7 @@ final class Unit {
             if(error && ex instanceof final UnitException ue)
               differences.add(new Difference(string(sf.name.prefixString()), ue));
             final String message = error ? ex.getLocalizedMessage() : Text.OK;
-            remark(sf.info, message, error ? Severity.ERROR : Severity.INFO);
+            remark(sf.info, message, error ? Severity.ERROR : Severity.OK);
             if(error && !sf.info.equals(ex.info())) remark(ex.info(), message, Severity.ERROR);
           }
         } else {

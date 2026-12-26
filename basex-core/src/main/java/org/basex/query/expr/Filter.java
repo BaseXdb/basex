@@ -104,6 +104,7 @@ public abstract class Filter extends Preds {
   public final Expr optimize(final CompileContext cc) throws QueryException {
     // ($seq[A])[B] → $seq[A][B]
     if(root instanceof final Filter filter) {
+      cc.info(info, QueryText.OPTFLAT_X_X, (Supplier<?>) this::description, filter);
       root = filter.root;
       exprs = ExprList.concat(filter.exprs, exprs);
     }
@@ -128,42 +129,52 @@ public abstract class Filter extends Preds {
     // (let $x := E return R)[P] → let $x := E return R[P]
     // (if(C) then A else ())[P] → if(C) then A[P] else ()
     if(!toIf) {
-      final Expr mapped = root.mapResults(ex -> get(cc, info, ex, exprs), positional, cc);
-      if(mapped != null) return cc.replaceWith(this, mapped);
+      final Expr mapped = cc.replaceWith(this, () ->
+        root.mapResults(ex -> get(cc, info, ex, exprs), positional, cc));
+      if(mapped != null) return mapped;
     }
 
     // no positional access...
     if(!positional) {
       // convert to axis path: .[text()] → self::node()[text()]
       if(root instanceof ContextValue && root.seqType().type instanceof NodeType && root.ddo()) {
-        return Path.get(cc, info, null, Step.self(cc, root, info, exprs));
+        return cc.replaceWith(this, () ->
+          Path.get(cc, info, null, Step.self(cc, root, info, exprs)), false);
       }
       // convert to axis path: (//x)[text() = 'a'] → //x[text() = 'a']
-      if(root instanceof final AxisPath path) return path.addPredicates(cc, exprs);
+      if(root instanceof final AxisPath path) {
+        return cc.replaceWith(this, () -> path.addPredicates(cc, exprs), false);
+      }
 
       // (//x | //y/z)[. = 'a'] → //x[. = 'a'] | //y/z[. = 'a']
       if(root instanceof final Union union) {
-        final Expr[] operands = distribute(union.exprs, cc);
-        if(operands != null) return cc.replaceWith(this, new Union(info, operands).optimize(cc));
+        final Expr expr = cc.replaceWith(this, () -> {
+          final Expr[] operands = distribute(union.exprs, cc);
+          return operands != null ? new Union(info, operands).optimize(cc) : null;
+        });
+        if(expr != null) return expr;
       }
       // (//x, //y/z)[. = 'a'] → (//x[. = 'a'], //y/z[. = 'a'])
       if(root instanceof final List list) {
-        final Expr[] operands = distribute(list.exprs, cc);
-        if(operands != null) return cc.replaceWith(this, List.get(cc, info, operands));
+        final Expr expr = cc.replaceWith(this, () -> {
+          final Expr[] operands = distribute(list.exprs, cc);
+          return operands != null ? List.get(cc, info, operands) : null;
+        });
+        if(expr != null) return expr;
       }
 
       // rewrite filter with document nodes to path to possibly enable index rewritings
       // example: db:get('db')[.//text() = 'x'] → db:get('db')/.[.//text() = 'x']
       if(root.seqType().type.kind() == Kind.DOCUMENT && root.ddo()) {
-        final Expr step = Step.self(cc, root, info, exprs);
-        return cc.replaceWith(this, Path.get(cc, info, root, step));
+        return cc.replaceWith(this, () ->
+          Path.get(cc, info, root, Step.self(cc, root, info, exprs)));
       }
 
       // (1 to 10)[$boolean] → if($boolean) then (1 to 10) else ()
-      if(toIf) return cc.replaceWith(this, new If(info, first, root).optimize(cc));
+      if(toIf) return cc.replaceWith(this, () -> new If(info, first, root).optimize(cc));
 
       // unroll filters with few items: (1, 2)[. = 1] → 1[. = 1], 2[. = 1]
-      final ExprList unroll = cc.unroll(root, false);
+      final ExprList unroll = cc.unroll(root, false, info);
       if(unroll != null) {
         final int us = unroll.size();
         final ExprList results = new ExprList(us);
@@ -182,7 +193,18 @@ public abstract class Filter extends Preds {
       return copyType(new HoistedFilter(info, root, exprs));
     }
 
-    // rewrite positional predicates
+    // return expression with rewritten predicates or fallback expression
+    final Expr expr = cc.replaceWith(this, () -> rewritePreds(cc));
+    return expr != null ? expr : copyType(new CachedFilter(info, root, exprs));
+  }
+
+  /**
+   * Rewrites positional predicates.
+   * @param cc compilation context
+   * @return optimized expression, or {@code null} if no predicate can be rewritten
+   * @throws QueryException query exception
+   */
+  private Expr rewritePreds(final CompileContext cc) throws QueryException {
     Expr expr = root;
     boolean opt = false;
     final ExprList preds = new ExprList(exprs.length);
@@ -254,11 +276,12 @@ public abstract class Filter extends Preds {
         preds.add(pred);
       }
     }
-    // return optimized or filter expression
-    if(opt) return cc.replaceWith(this, add.apply(expr));
+    return opt ? add.apply(expr) : null;
+  }
 
-    // return fallback expression
-    return copyType(new CachedFilter(info, root, exprs));
+  @Override
+  public final String description() {
+    return "filter";
   }
 
   /**
@@ -413,21 +436,21 @@ public abstract class Filter extends Preds {
   public final Expr simplifyFor(final Simplify mode, final CompileContext cc)
       throws QueryException {
 
-    Expr expr = this;
-    if(mode.conditional()) {
+    return cc.simplify(this, () -> {
       // E[a[. = 'x']] → E[a = 'x']
-      expr = flattenEbv(root, true, cc);
-    } else if(mode.deduplicating() && !mayBePositional()) {
-      // max(distinct-values(E)[P]): atomic values must be preserved, as they are observed by P
-      final Expr ex = root.simplifyFor(root.seqType().type instanceof NodeType ? mode :
-        Simplify.IDENTICAL, cc);
-      if(ex != root) expr = get(cc, info, ex, exprs);
-    } else if(mode.oneOf(Simplify.COUNT, Simplify.EXISTENCE) && exprs.length == 1 &&
-        exprs[0].seqType().instanceOf(Types.XNODE_ZO)) {
-      // $nodes[@attr] → $nodes ! @attr
-      expr = SimpleMap.get(cc, info, root, exprs[0]);
-    }
-    return cc.simplify(this, expr, mode);
+      if(mode.conditional()) return flattenEbv(root, true, cc);
+      if(mode.deduplicating() && !mayBePositional()) {
+        // max(distinct-values(E)[P]): atomic values must be preserved, as they are observed by P
+        final Expr ex = root.simplifyFor(root.seqType().type instanceof NodeType ? mode :
+          Simplify.IDENTICAL, cc);
+        if(ex != root) return get(cc, info, ex, exprs);
+      } else if(mode.oneOf(Simplify.COUNT, Simplify.EXISTENCE) && exprs.length == 1 &&
+          exprs[0].seqType().instanceOf(Types.XNODE_ZO)) {
+        // $nodes[@attr] → $nodes ! @attr
+        return SimpleMap.get(cc, info, root, exprs[0]);
+      }
+      return this;
+    }, mode);
   }
 
   @Override

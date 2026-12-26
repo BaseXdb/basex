@@ -4,7 +4,6 @@ import static org.basex.query.func.Function.*;
 
 import org.basex.query.*;
 import org.basex.query.CompileContext.*;
-import org.basex.query.func.*;
 import org.basex.query.iter.*;
 import org.basex.query.util.*;
 import org.basex.query.value.*;
@@ -22,19 +21,6 @@ import org.basex.util.hash.*;
  * @author Christian Gruen
  */
 public final class If extends Arr {
-  /** Visitor that rejects references to global variables and functions. */
-  private static final ASTVisitor LOCAL = new ASTVisitor() {
-    @Override
-    public boolean staticVar(final StaticVar var) {
-      return false;
-    }
-
-    @Override
-    public boolean staticFunc(final StaticFunc func) {
-      return false;
-    }
-  };
-
   /** Condition. */
   public Expr cond;
 
@@ -98,16 +84,7 @@ public final class If extends Arr {
 
   @Override
   public Expr compile(final CompileContext cc) throws QueryException {
-    // literals, global variables and function calls may have been used on purpose,
-    // and a different context value may be bound the next time
-    final InputInfo ii = cond.info(info);
-    final String string = !cc.dynamic && cond.exprSize() > 1 && !cond.has(Flag.CTX) &&
-      cond.accept(LOCAL) ? cond.toString() : null;
-    cond = cond.compile(cc);
-    // paths without results have already been reported
-    if(string != null && cond instanceof Value && cond != Empty.VALUE) {
-      cc.remark(ii, QueryText.OPTCOND_X_X, cond.ebv(cc.qc, info), string);
-    }
+    cond = cc.condition(cond, info, () -> cond.compile(cc));
 
     final int el = exprs.length;
     for(int e = 0; e < el; e++) {
@@ -118,21 +95,21 @@ public final class If extends Arr {
 
   @Override
   public Expr optimize(final CompileContext cc) throws QueryException {
-    if(EMPTY.is(cond)) {
-      // if(empty(A)) then B else C → if(exists(A)) then C else B
-      cond = cc.function(EXISTS, cond.info(info), cond.arg(0));
-      swap();
-      cc.info(QueryText.OPTSWAP_X, this);
-    } else if(NOT.is(cond)) {
-      // if(not(A)) then B else C → if(A) then C else B
-      cond = cond.arg(0);
-      swap();
-      cc.info(QueryText.OPTSWAP_X, this);
+    // if(empty(A)) then B else C → if(exists(A)) then C else B
+    // if(not(A)) then B else C → if(A) then C else B
+    final boolean empty = EMPTY.is(cond);
+    if(empty || NOT.is(cond)) {
+      final String old = cc.string(this);
+      cc.nest(() -> {
+        cond = empty ? cc.function(EXISTS, cond.info(info), cond.arg(0)) : cond.arg(0);
+        swap();
+        return this;
+      }, iff -> cc.info(info, QueryText.OPTBRANCHES_X_X, old, iff));
     }
     // if(exists($nodes)) → if($nodes)
     cond = cond.simplifyFor(Simplify.EBV, cc);
 
-    return cc.replaceWith(this, opt(cc));
+    return cc.replaceWith(this, () -> opt(cc));
   }
 
   /**
@@ -297,9 +274,11 @@ public final class If extends Arr {
 
   @Override
   public Expr simplifyFor(final Simplify mode, final CompileContext cc) throws QueryException {
-    final Expr[] ex = simplifyAll(mode, cc);
-    return ex != exprs ? new If(info, cond, ex[0], ex[1]).optimize(cc) :
-      super.simplifyFor(mode, cc);
+    final Expr expr = cc.simplify(this, () -> {
+      final Expr[] ex = simplifyAll(mode, cc);
+      return ex != exprs ? new If(info, cond, ex[0], ex[1]).optimize(cc) : null;
+    });
+    return expr != null ? expr : super.simplifyFor(mode, cc);
   }
 
   @Override

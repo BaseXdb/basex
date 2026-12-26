@@ -77,13 +77,14 @@ public final class Concat extends Arr {
     if(ls == 1) {
       final Expr arg = list.peek();
       final boolean single = arg.seqType().zeroOrOneUnwrapped();
-      return cc.replaceWith(this, cc.function(single ? Function.STRING : Function.STRING_JOIN,
-          info, arg));
+      return cc.replaceWith(this, () ->
+        cc.function(single ? Function.STRING : Function.STRING_JOIN, info, arg));
     }
 
     // replace old with new expressions
-    if(ls != el) cc.info(QueryText.OPTMERGE_X, this);
+    final String old = ls != el ? cc.string(this) : null;
     exprs = list.finish();
+    if(ls != el) cc.changed(QueryText.OPTMERGE_X_X_X, this, old);
     return this;
   }
 

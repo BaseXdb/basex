@@ -189,6 +189,11 @@ public abstract class Step extends Preds {
   }
 
   @Override
+  public final String description() {
+    return "step";
+  }
+
+  @Override
   public final Expr compile(final CompileContext cc) throws QueryException {
     if(selector != null) selector = cc.get(null, false, () -> selector.compile(cc));
     return super.compile(cc);
@@ -213,21 +218,25 @@ public abstract class Step extends Preds {
     final Type rtype = rnt != null ? rnt : rt.seqType().type;
 
     // choose stricter axis
-    final Axis old = axis;
+    Axis strict = axis;
     final Type type = seqType().type;
     if(type instanceof final NodeType tnt &&
-        (old == DESCENDANT_OR_SELF && tnt.root() ||
-         old == ANCESTOR_OR_SELF && tnt.kind().leaf())) {
+        (axis == DESCENDANT_OR_SELF && tnt.root() ||
+         axis == ANCESTOR_OR_SELF && tnt.kind().leaf())) {
       // descendant-or-self::document-node() → self::document-node()
       // ancestor-or-self::text() → self::text()
-      axis = SELF;
+      strict = SELF;
     } else if(rnt != null && rnt.intersect(type) == null) {
       // root()/descendant-or-self::x → root()/descendant::x
-      if(old == DESCENDANT_OR_SELF) axis = DESCENDANT;
+      if(axis == DESCENDANT_OR_SELF) strict = DESCENDANT;
       // $text/ancestor-or-self::x → $text/ancestor::x
-      else if(old == ANCESTOR_OR_SELF) axis = ANCESTOR;
+      else if(axis == ANCESTOR_OR_SELF) strict = ANCESTOR;
     }
-    if(axis != old) cc.info(QueryText.OPTREWRITE_X_X, old, this);
+    if(strict != axis) {
+      final String old = cc.string(this);
+      axis = strict;
+      cc.changed(QueryText.OPTREWRITE_X_X_X, this, old);
+    }
 
     // optimize test; check if it will never accept results
     final Test t = test.optimize(rtype.kind(), data());
@@ -239,8 +248,8 @@ public abstract class Step extends Preds {
     final boolean typeError = axis.oneOf(ATTRIBUTE, NAMESPACE) && rtype.seqType().mayBeJNode();
     // attribute::element() → (), parent::comment() → ()
     if(!typeError && !selectorMayFail() && (t == null || noMatches() || seqType().zero())) {
-      cc.remark(info, QueryText.OPTSTEP_X, this);
-      return cc.emptySeq(this);
+      cc.info(Severity.WARNING, info, QueryText.OPTSTEP_X, this);
+      return Empty.VALUE;
     }
 
     // a[false()] → ()

@@ -151,11 +151,8 @@ public final class SelectorStep extends Step {
         }
       }
       final Test t = fold ? Test.get(list) : null;
-      if(t != null) {
-        final Expr step = Step.get(cc, root, info, axis, t, exprs);
-        cc.info(QueryText.OPTREWRITE_X_X, this, step);
-        return step;
-      }
+      if(t != null) return cc.replaceWith(this, () ->
+        Step.get(cc, root, info, axis, t, exprs), false);
     }
     return super.optimize(root, cc);
   }

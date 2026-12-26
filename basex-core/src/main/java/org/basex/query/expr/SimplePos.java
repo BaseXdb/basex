@@ -49,15 +49,16 @@ final class SimplePos extends Arr implements CmpPos {
 
     // inlined operand depends on context: pos: last() - 1 → position() = last() - 1
     if(!Checks.all(exprs, Expr::isSimple)) {
-      final ExprList list = new ExprList(2);
-      if(exact()) {
-        list.add(Pos.compare(exprs[0], CmpOp.EQ, info, cc));
-      } else {
-        if(exprs[0] != Itr.ONE) list.add(Pos.compare(exprs[0], CmpOp.GE, info, cc));
-        if(exprs[1] != Itr.MAX) list.add(Pos.compare(exprs[1], CmpOp.LE, info, cc));
-      }
-      return cc.replaceWith(this, list.size() == 1 ? list.get(0) :
-        new And(info, list.finish()).optimize(cc));
+      return cc.replaceWith(this, () -> {
+        final ExprList list = new ExprList(2);
+        if(exact()) {
+          list.add(Pos.compare(exprs[0], CmpOp.EQ, info, cc));
+        } else {
+          if(exprs[0] != Itr.ONE) list.add(Pos.compare(exprs[0], CmpOp.GE, info, cc));
+          if(exprs[1] != Itr.MAX) list.add(Pos.compare(exprs[1], CmpOp.LE, info, cc));
+        }
+        return list.size() == 1 ? list.get(0) : new And(info, list.finish()).optimize(cc);
+      });
     }
 
     // pos: 2.0 → pos: 2

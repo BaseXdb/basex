@@ -5,7 +5,6 @@ import java.util.*;
 import org.basex.query.*;
 import org.basex.query.expr.gflwor.*;
 import org.basex.query.func.*;
-import org.basex.query.func.fn.*;
 import org.basex.query.func.map.*;
 import org.basex.query.func.map.MapMerge.*;
 import org.basex.query.util.*;
@@ -164,7 +163,7 @@ public class Unfolding {
         return copy.optimize(cc);
       } catch(final QueryException ex) {
         // the branch may never be evaluated: raise the error at runtime
-        return FnError.get(ex);
+        return cc.error(copy, ex);
       }
     }, cc);
   }

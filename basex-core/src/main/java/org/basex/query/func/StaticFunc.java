@@ -10,7 +10,6 @@ import org.basex.core.locks.*;
 import org.basex.query.*;
 import org.basex.query.ann.*;
 import org.basex.query.expr.*;
-import org.basex.query.func.fn.*;
 import org.basex.query.scope.*;
 import org.basex.query.util.*;
 import org.basex.query.util.list.*;
@@ -250,7 +249,10 @@ public final class StaticFunc extends StaticDecl implements XQFunction {
             refined = true;
           }
         }
-        if(refined) cc.info(OPTREFINED_X, funcLabel());
+        if(refined) {
+          cc.info(info, OPTREFINED_X_X, (Supplier<?>) this::funcLabel,
+              (Supplier<?>) () -> new QueryString().params(params));
+        }
       }
 
       // compile function body, handle return type
@@ -264,7 +266,7 @@ public final class StaticFunc extends StaticDecl implements XQFunction {
           return null;
         });
       } catch(final QueryException ex) {
-        expr = FnError.get(ex);
+        expr = cc.error(expr, ex);
       } finally {
         cc.removeScope(this, anns);
         cc.removeFocus();
@@ -292,10 +294,9 @@ public final class StaticFunc extends StaticDecl implements XQFunction {
    */
   private Expr unfold(final CompileContext cc) throws QueryException {
     if(memo || updating) return expr;
-    final Expr rewritten = RecursiveUnfolding.unfold(this, declType, cc);
-    if(rewritten == null) return expr;
-    cc.info(OPTREWRITE_X_X, (Supplier<?>) this::funcLabel, rewritten);
-    return rewritten;
+    final Expr rewritten = cc.nest(() -> RecursiveUnfolding.unfold(this, declType, cc), ex ->
+      cc.info(info, OPTREWRITE_X_X_X, (Supplier<?>) this::funcLabel, expr, ex));
+    return rewritten != null ? rewritten : expr;
   }
 
   @Override
@@ -477,9 +478,9 @@ public final class StaticFunc extends StaticDecl implements XQFunction {
     // the calls of profiled functions must be preserved
     if(memo || profiled && cc.qc.profile != null ||
         !cc.inlineable(anns, expr, unlimited) || has(Flag.CTX)) return null;
-    cc.info(OPTINLINE_X, (Supplier<?>) this::funcLabel);
     // local:inc(E) → let $x := E return $x + 1  (with local:inc($x) { $x + 1 })
-    return cc.inline(params, exprs, null, expr, null, info);
+    return cc.nest(() -> cc.inline(params, exprs, null, expr, null, info), ex ->
+      cc.info(info, OPTINLINE_X_X, (Supplier<?>) this::funcLabel, expr));
   }
 
   @Override

@@ -3,11 +3,9 @@ package org.basex.query.expr;
 import static org.basex.query.QueryText.*;
 
 import java.util.*;
-import java.util.function.*;
 
 import org.basex.query.*;
 import org.basex.query.expr.gflwor.*;
-import org.basex.query.func.fn.*;
 import org.basex.query.iter.*;
 import org.basex.query.util.*;
 import org.basex.query.value.*;
@@ -53,7 +51,7 @@ public final class TypeswitchGroup extends Single {
   public Expr optimize(final CompileContext cc) throws QueryException {
     if(var != null) {
       if(expr.count(var) == VarUsage.NEVER) {
-        cc.info(OPTVAR_X, var);
+        cc.info(info, OPTVAR_X, var);
         var = null;
       } else {
         refineType(cc);
@@ -96,28 +94,26 @@ public final class TypeswitchGroup extends Single {
    * Removes checks that will never match.
    * @param ct type of condition
    * @param cache types checked so far
+   * @param severity severity of the reported types
    * @param cc compilation context
    * @return {@code true} if the group is here to stay
    * @throws QueryException query exception
    */
-  boolean removeTypes(final SeqType ct, final ArrayList<SeqType> cache, final CompileContext cc)
-      throws QueryException {
+  boolean removeTypes(final SeqType ct, final ArrayList<SeqType> cache, final Severity severity,
+      final CompileContext cc) throws QueryException {
 
     // preserve default branch
     final int sl = seqTypes.length;
     if(sl == 0) return true;
 
-    final Predicate<SeqType> remove = seqType -> {
-      for(final SeqType st : cache) if(seqType.instanceOf(st)) return true;
-      return seqType.intersect(ct) == null;
-    };
-
     // remove specific types
     // typeswitch($i) case xs:string | xs:integer return R → case xs:integer return R
     final ArrayList<SeqType> tmp = new ArrayList<>(sl);
     for(final SeqType st : seqTypes) {
-      if(remove.test(st)) {
-        cc.info(OPTREMOVE_X_X, st, (Supplier<?>) this::description);
+      // the type was already checked, a previous type always matches, or the type is impossible
+      if(Checks.any(cache, type -> st.instanceOf(type) || ct.instanceOf(type)) ||
+          st.intersect(ct) == null) {
+        cc.info(severity, info, OPTCASE_X, st);
       } else {
         tmp.add(st);
         cache.add(st);
@@ -139,7 +135,7 @@ public final class TypeswitchGroup extends Single {
     try {
       return super.inline(ic);
     } catch(final QueryException ex) {
-      expr = FnError.get(ex);
+      expr = ic.cc.error(expr, ex);
       return this;
     }
   }
@@ -166,18 +162,6 @@ public final class TypeswitchGroup extends Single {
    */
   boolean matches(final SeqType seqType) {
     return Checks.any(seqTypes, seqType::instanceOf);
-  }
-
-  /**
-   * Checks if the given type never matches this group at runtime.
-   * @param seqType sequence type to be matched
-   * @return result of check
-   */
-  boolean noMatches(final SeqType seqType) {
-    for(final SeqType st : seqTypes) {
-      if(st.intersect(seqType) != null) return false;
-    }
-    return true;
   }
 
   /**

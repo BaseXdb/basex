@@ -72,11 +72,8 @@ public final class FnStringLength extends ContextFn {
 
   @Override
   public Expr simplifyFor(final Simplify mode, final CompileContext cc) throws QueryException {
-    Expr expr = this;
-    if(mode == Simplify.EBV) {
-      // if(string-length(E)) → if(string(E))
-      expr = cc.function(STRING, info, exprs);
-    }
-    return cc.simplify(this, expr, mode);
+    // if(string-length(E)) → if(string(E))
+    return cc.simplify(this, () -> mode == Simplify.EBV ?
+      cc.function(STRING, info, exprs) : this, mode);
   }
 }

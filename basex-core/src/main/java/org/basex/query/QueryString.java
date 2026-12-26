@@ -139,7 +139,9 @@ public final class QueryString {
    * @return self reference
    */
   public QueryString function(final FuncDefinition definition, final Object... args) {
-    return token(definition.args(error, args).trim());
+    // the prefix of the default function namespace is omitted
+    final String string = definition.args(error, args).trim();
+    return token(string.startsWith("fn:") ? string.substring(3) : string);
   }
 
   /**

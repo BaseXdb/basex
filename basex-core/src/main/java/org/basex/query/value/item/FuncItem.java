@@ -256,9 +256,9 @@ public final class FuncItem extends FItem implements Scope {
   public Expr inline(final Expr[] exprs, final boolean unlimited, final CompileContext cc)
       throws QueryException {
     if(!cc.inlineable(anns, expr, unlimited) || expr.has(Flag.CTX)) return null;
-    cc.info(QueryText.OPTINLINE_X, this);
     // fn($x) { $x * 2 }(E) → let $x := E return $x * 2
-    return cc.inline(params, exprs, null, expr, null, info);
+    return cc.nest(() -> cc.inline(params, exprs, null, expr, null, info), ex ->
+      cc.info(info, QueryText.OPTINLINE_X, this));
   }
 
   @Override

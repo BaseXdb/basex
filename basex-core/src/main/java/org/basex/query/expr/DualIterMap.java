@@ -105,9 +105,4 @@ public final class DualIterMap extends SimpleMap {
   public DualIterMap copy(final CompileContext cc, final IntObjectMap<Var> vm) {
     return copyType(new DualIterMap(info, copyAll(cc, vm, exprs)));
   }
-
-  @Override
-  public String description() {
-    return "iter-iter " + super.description();
-  }
 }

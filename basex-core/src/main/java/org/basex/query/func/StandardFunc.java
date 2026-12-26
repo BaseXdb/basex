@@ -116,8 +116,8 @@ public abstract class StandardFunc extends Arr {
     }
 
     // apply custom optimizations
-    final Expr expr = opt(cc);
-    if(expr != this) return cc.replaceWith(this, expr);
+    final Expr expr = cc.replaceWith(this, () -> opt(cc));
+    if(expr != this) return expr;
 
     // pre-evaluate if arguments are values and not too large
     final SeqType st = definition.seqType;
@@ -422,7 +422,7 @@ public abstract class StandardFunc extends Arr {
     if(cc.dynamicContext() && defined(0) && arg(0) instanceof Value) {
       final Data data = toData(cc.qc);
       exprType.data(data);
-      cc.info(OPTOPEN_X, data.meta.name);
+      cc.info(info, OPTOPEN_X, data.meta.name);
     }
     return this;
   }
@@ -1379,7 +1379,7 @@ public abstract class StandardFunc extends Arr {
 
   @Override
   public final String description() {
-    return definition.toString();
+    return Token.string(definition.name.string());
   }
 
   @Override

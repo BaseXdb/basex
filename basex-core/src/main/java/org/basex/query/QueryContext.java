@@ -161,7 +161,7 @@ public final class QueryContext extends Job implements Closeable {
     ft = new FTState(parent != null ? parent.ft : null);
     shared = parent != null ? parent.shared : new SharedData();
     globalCaches = parent != null ? parent.globalCaches : new GlobalCaches();
-    code = new QueryCode(parent != null ? parent.modules : null);
+    code = new QueryCode(parent != null ? parent.code : null);
     vars = code.vars;
     funcs = code.funcs;
     modules = code.modules;
@@ -435,7 +435,7 @@ public final class QueryContext extends Job implements Closeable {
         vars.compileAll(cc);
       }
       // initializing expressions of record fields may be evaluated by coercions
-      vars.compileFields(cc);
+      code.fields.compile(cc);
       // the operands of debugged queries are wrapped, which prevents index access
       if(dynamic && info.explain && parent == null && code.main != null && debug() == null) {
         code.explain(cc);

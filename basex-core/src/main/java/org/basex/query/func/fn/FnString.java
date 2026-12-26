@@ -66,18 +66,15 @@ public final class FnString extends ContextFn {
 
   @Override
   public Expr simplifyFor(final Simplify mode, final CompileContext cc) throws QueryException {
-    Expr expr = this;
     final Expr item = usesContext() ? ContextValue.get(cc, info) : arg(0);
     final SeqType st = item.seqType();
-    if(mode.stringifying() && st.oneString()) {
+    return cc.simplify(this, () -> {
       // $node[string() = 'x'] → $node[. = 'x']
-      expr = item;
-    } else if(mode.conditional()) {
+      if(mode.stringifying() && st.oneString()) return item;
+      if(!mode.conditional()) return this;
       // boolean(string($number)) → true()
-      if(st.instanceOf(Types.NUMERIC_O)) return Bln.TRUE;
       // boolean(string($node)) → boolean($node/descendant::text())
-      expr = simplifyEbv(item, cc, null);
-    }
-    return cc.simplify(this, expr, mode);
+      return st.instanceOf(Types.NUMERIC_O) ? Bln.TRUE : simplifyEbv(item, cc, null);
+    }, mode);
   }
 }

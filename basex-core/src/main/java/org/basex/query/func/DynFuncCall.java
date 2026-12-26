@@ -90,10 +90,10 @@ public final class DynFuncCall extends FuncCall {
     }
 
     // ()() → ()
-    if(func.seqType().zero()) return func;
+    if(func.seqType().zero()) return cc.replaceWith(this, func, false);
 
     // (true#0, false#0)() → true#0(), false#0()
-    final ExprList unroll = cc.unroll(func, false);
+    final ExprList unroll = cc.unroll(func, false, info);
     if(unroll != null) {
       final ExprList results = new ExprList(unroll.size());
       for(final Expr ex : unroll) {
@@ -132,10 +132,14 @@ public final class DynFuncCall extends FuncCall {
       if(values(false, cc)) return cc.preEval(this);
       if(arg(0).seqType().atomOcc() == Occ.EXACTLY_ONE && func.seqType().one()) {
         // $array(POSITION) → array:get($array, POSITION)
-        if(ftype instanceof ArrayType) return cc.function(Function._ARRAY_GET, info, func, arg(0));
+        if(ftype instanceof ArrayType) {
+          return cc.replaceWith(this, () ->
+            cc.function(Function._ARRAY_GET, info, func, arg(0)), false);
+        }
         // $map(KEY) → map:get($map, KEY)  (unless a strict record may lack the key)
         if(ftype instanceof final MapType mt && !Lookup.mayLackField(mt, arg(0))) {
-          return cc.function(Function._MAP_GET, info, func, arg(0));
+          return cc.replaceWith(this, () ->
+            cc.function(Function._MAP_GET, info, func, arg(0)), false);
         }
       }
     }

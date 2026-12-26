@@ -57,7 +57,7 @@ public final class Intersect extends Set {
         return Empty.VALUE;
       } else if(list.contains(expr) && !expr.has(Flag.CNS, Flag.NDT)) {
         // remove duplicates: * intersect * → *
-        cc.info(OPTREMOVE_X_X, expr, (Supplier<?>) this::description);
+        cc.info(info, OPTREMOVE_X_X, expr, (Supplier<?>) this::description);
       } else {
         list.add(expr);
       }

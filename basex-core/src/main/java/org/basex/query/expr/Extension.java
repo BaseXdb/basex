@@ -56,21 +56,22 @@ public final class Extension extends Single {
   public Expr optimize(final CompileContext cc) {
     // (# basex:lazy #) { 1 } → 1
     return pragma.simplify() && expr instanceof Value &&
-        !expr.seqType().mayBeWrapped() ? expr : adoptType(expr);
+        !expr.seqType().mayBeWrapped() ? cc.replaceWith(this, expr, false) : adoptType(expr);
   }
 
   @Override
   public Expr simplifyFor(final Simplify mode, final CompileContext cc) throws QueryException {
     // (# basex:lazy #) { <a>{ $x }</a> } = '' → (# basex:lazy #) { xs:string($x) } = ''
-    final Object state = pragma.init(cc.qc, info);
-    final Expr ex;
-    try {
-      ex = expr.simplifyFor(mode, cc);
-    } finally {
-      pragma.finish(cc.qc, state);
-    }
-    final Expr simplified = ex != expr ? new Extension(info, pragma, ex).optimize(cc) : this;
-    return cc.simplify(this, simplified, mode);
+    return cc.simplify(this, () -> {
+      final Object state = pragma.init(cc.qc, info);
+      final Expr ex;
+      try {
+        ex = expr.simplifyFor(mode, cc);
+      } finally {
+        pragma.finish(cc.qc, state);
+      }
+      return ex != expr ? new Extension(info, pragma, ex).optimize(cc) : this;
+    }, mode);
   }
 
   @Override

@@ -89,8 +89,8 @@ public final class Lookup extends Arr {
       if(is == 1 && inputs instanceof Value &&
           (keys instanceof Item || map && cc.values(true, keys))) return cc.preEval(this);
 
-      final Expr expr = opt(tp, cc);
-      if(expr != this) return cc.replaceWith(this, expr);
+      final Expr expr = cc.replaceWith(this, () -> opt(tp, cc));
+      if(expr != this) return expr;
     }
 
     // derive type from input; keep it if only undeclared fields are requested (may raise errors)

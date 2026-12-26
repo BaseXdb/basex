@@ -98,8 +98,7 @@ public final class FnInsertBefore extends StandardFunc {
   @Override
   public Expr simplifyFor(final Simplify mode, final CompileContext cc) throws QueryException {
     // count(insert-before($seq, $pos, $ins)) → count(($seq, $ins))
-    final Expr expr = mode.unordered() && !arg(1).has(Flag.NDT) ?
-      List.get(cc, info, arg(0), arg(2)) : this;
-    return cc.simplify(this, expr, mode);
+    return cc.simplify(this, () -> mode.unordered() && !arg(1).has(Flag.NDT) ?
+      List.get(cc, info, arg(0), arg(2)) : this, mode);
   }
 }

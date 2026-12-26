@@ -3,7 +3,6 @@ package org.basex.query.expr;
 import static org.basex.query.QueryText.*;
 
 import java.util.*;
-import java.util.function.*;
 
 import org.basex.query.*;
 import org.basex.query.CompileContext.*;
@@ -75,12 +74,68 @@ public final class Switch extends ASwitch<SwitchGroup> {
   }
 
   @Override
+  void compile(final SwitchGroup group, final CompileContext cc) throws QueryException {
+    final Expr[] exprs = group.exprs;
+    final int el = exprs.length;
+    for(int e = 0; e < el; e++) {
+      final Expr expr = exprs[e];
+      final QuerySupplier<Expr> compile = () -> cc.compileOrError(expr, false);
+      // switch(true()) case A return B ... → cases are conditions
+      exprs[e] = e > 0 && cond == Bln.TRUE ? cc.condition(expr, group.info, compile) :
+        compile.get();
+    }
+    group.optimize(cc);
+  }
+
+  @Override
+  void removeCases(final SeqType ct, final Severity severity, final CompileContext cc) {
+    final ExprList cases = new ExprList();
+    final ArrayList<SwitchGroup> list = new ArrayList<>(groups.length);
+    for(final SwitchGroup group : groups) {
+      final int el = group.exprs.length;
+      final ExprList exprs = new ExprList(el).add(group.rtrn());
+      for(int e = 1; e < el; e++) {
+        // case 'a' return A case 'a' return B → case 'a' return A
+        // switch(INTEGER) case 'a' return A default return B → switch(INTEGER) default return B
+        // (nondeterministic cases are kept, as they would otherwise lose their side effects)
+        final Expr expr = group.exprs[e];
+        if((cases.contains(expr) || incomparable(ct, expr.seqType())) && !expr.has(Flag.NDT)) {
+          cc.info(severity, expr.info(group.info), OPTCASE_X, expr);
+        } else {
+          cases.add(expr);
+          exprs.add(expr);
+        }
+      }
+      // keep groups with remaining cases, and the default branch
+      if(exprs.size() > 1 || el == 1) {
+        group.exprs = exprs.finish();
+        list.add(group);
+      }
+    }
+    groups = list.toArray(SwitchGroup[]::new);
+  }
+
+  /**
+   * Checks if a condition and a case can never be equal: strings and numbers are never equal.
+   * @param ct type of the condition
+   * @param st type of the case
+   * @return result of check
+   */
+  private static boolean incomparable(final SeqType ct, final SeqType st) {
+    // a condition with multiple items raises an error, an empty condition matches an empty case
+    return ct.zeroOrOne() && st.oneOrMore() && (
+      ct.type.isNumber() && st.type.isStringOrUntyped() ||
+      ct.type.isStringOrUntyped() && st.type.isNumber());
+  }
+
+  @Override
   public Expr optimize(final CompileContext cc) throws QueryException {
     cond = cond.simplifyFor(Simplify.STRING, cc);
+    removeCases(cond.seqType(), Severity.INFO, cc);
 
     // check if expression can be pre-evaluated
-    final Expr expr = opt(cc);
-    if(expr != this) return cc.replaceWith(this, expr);
+    final Expr expr = cc.replaceWith(this, () -> opt(cc));
+    if(expr != this) return expr;
 
     assignType();
 
@@ -121,33 +176,23 @@ public final class Switch extends ASwitch<SwitchGroup> {
    * @throws QueryException query exception
    */
   private Expr opt(final CompileContext cc) throws QueryException {
-    final ExprList cases = new ExprList();
     Item cnd = cond instanceof Value ? cond.atomItem(cc.qc, info) : null;
+    final String old = cc.string(this);
+    boolean changed = false;
     final ArrayList<SwitchGroup> tmpGroups = new ArrayList<>();
     for(final SwitchGroup group : groups) {
       final int el = group.exprs.length;
       final ExprList list = new ExprList(el).add(group.rtrn());
       for(int e = 1; e < el; e++) {
         final Expr expr = group.exprs[e];
-        // check if same case expression exists more than once
-        // (nondeterministic duplicates are kept, as they would otherwise lose their side effects)
-        // case 'a' return A case 'a' return B → case 'a' return A
-        boolean remove = cases.contains(expr) && !expr.has(Flag.NDT);
-        if(!remove && cnd != null) {
+        if(cnd != null && expr instanceof Value) {
           // pre-evaluate values; skip remaining checks if match is found
-          if(expr instanceof Value) {
-            // switch('a') case 'a' return A default return B → A
-            if(group.match(cnd, e, cc.qc)) return group.rtrn();
-            remove = true;
-          } else {
-            // value unknown at compile: perform no further compile-time checks
-            cnd = null;
-          }
-        }
-        if(remove) {
-          cc.info(OPTREMOVE_X_X, expr, (Supplier<?>) this::description);
+          // switch('a') case 'a' return A default return B → A
+          if(group.match(cnd, e, cc.qc)) return group.rtrn();
+          changed = true;
         } else {
-          cases.add(expr);
+          // value unknown at compile: perform no further compile-time checks
+          cnd = null;
           list.add(expr);
         }
       }
@@ -179,25 +224,13 @@ public final class Switch extends ASwitch<SwitchGroup> {
     }
 
     // update branches
-    if(tmpGroups.size() != groups.length) {
-      cc.info(OPTSIMPLE_X_X, (Supplier<?>) this::description, this);
+    if(changed || tmpGroups.size() != groups.length) {
       groups = tmpGroups.toArray(SwitchGroup[]::new);
+      cc.changed(OPTSIMPLE_X_X_X, this, old);
     }
 
-    Expr expr = toBranch(cc);
-    if(expr == this) expr = toIf(cc);
-    return expr;
-  }
-
-  /**
-   * Rewrites a switch with identical branches to a single branch.
-   * @param cc compilation context
-   * @return new or original expression
-   * @throws QueryException query exception
-   */
-  private Expr toBranch(final CompileContext cc) throws QueryException {
-    // only the default branch may be left at this stage: switch(E) default return A → void(E), A
-    return groups.length == 1 ? cc.voidAndReturn(cond, groups[0].rtrn(), info) : this;
+    // only the default branch is left: switch(E) default return A → void(E), A
+    return groups.length == 1 ? cc.voidAndReturn(cond, groups[0].rtrn(), info) : toIf(cc);
   }
 
   /**

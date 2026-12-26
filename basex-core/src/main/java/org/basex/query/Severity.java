@@ -9,6 +9,8 @@ package org.basex.query;
 public enum Severity {
   /** Information. */
   INFO,
+  /** Success. */
+  OK,
   /** Warning. */
   WARNING,
   /** Error. */

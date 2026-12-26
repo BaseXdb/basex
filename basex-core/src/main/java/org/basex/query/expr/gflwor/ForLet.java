@@ -69,7 +69,7 @@ abstract sealed class ForLet extends SingleClause permits For, Let {
     // reset context value (will not be accessible in predicate)
     Expr pred = cc.get(expr, true, () -> {
       if(!ic.inlineable(ex)) return null;
-      cc.info(QueryText.OPTPRED_X, ex);
+      cc.info(ex.info(info), QueryText.OPTPRED_X_X, QueryText.WHERE, ex);
       return ic.inline(ex);
     });
     if(pred == null) return false;

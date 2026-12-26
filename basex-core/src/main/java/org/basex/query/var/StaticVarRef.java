@@ -46,7 +46,7 @@ public final class StaticVarRef extends ParseExpr {
     final Value value = var.value;
     // declare variable $x := 1; $x → 1 (skipped in functions passed on to other queries)
     if(value != null && (cc.dynamicContext() || !cc.dynamic)) {
-      cc.info(QueryText.OPTINLINE_X, this);
+      cc.info(info, QueryText.OPTINLINE_X_X, this, value);
       return value;
     }
     // templates: bound values of external variables may differ from the default type
@@ -56,7 +56,7 @@ public final class StaticVarRef extends ParseExpr {
 
   @Override
   public Value value(final QueryContext qc) throws QueryException {
-    return (var.field ? qc.vars.compiled(var, qc) : var).value(qc);
+    return (var.field ? qc.code.fields.compiled(var, qc) : var).value(qc);
   }
 
   /**
@@ -74,7 +74,7 @@ public final class StaticVarRef extends ParseExpr {
    */
   public boolean constant(final QueryContext qc) {
     if(var == null) return false;
-    final StaticVar field = Variables.findField(var, qc);
+    final StaticVar field = qc.code.fields.find(var);
     return (field != null ? field : var).expr instanceof Value;
   }
 

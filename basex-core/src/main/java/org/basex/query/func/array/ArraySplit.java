@@ -54,8 +54,7 @@ public final class ArraySplit extends ArrayFn {
   @Override
   public Expr simplifyFor(final Simplify mode, final CompileContext cc) throws QueryException {
     // count/exists(array:split(E)) → count/exists(array:members(E))
-    final Expr expr = mode.oneOf(Simplify.COUNT, Simplify.EXISTENCE) ?
-      cc.function(_ARRAY_MEMBERS, info, exprs) : this;
-    return cc.simplify(this, expr, mode);
+    return cc.simplify(this, () -> mode.oneOf(Simplify.COUNT, Simplify.EXISTENCE) ?
+      cc.function(_ARRAY_MEMBERS, info, exprs) : this, mode);
   }
 }

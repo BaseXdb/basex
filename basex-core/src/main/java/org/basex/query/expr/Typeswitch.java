@@ -67,59 +67,53 @@ public final class Typeswitch extends ASwitch<TypeswitchGroup> {
     if(cond instanceof final Value value) {
       for(final TypeswitchGroup group : groups) {
         if(group.match(value, null)) {
-          group.inline(value, cc);
-          return cc.replaceWith(this, group.expr);
+          return cc.replaceWith(this, () -> {
+            group.inline(value, cc);
+            return group.expr;
+          });
         }
       }
     }
 
-    // remove checks that will never match
     final SeqType ct = cond.seqType();
-    final ArrayList<SeqType> types = new ArrayList<>();
-    final ArrayList<TypeswitchGroup> newGroups = new ArrayList<>(groups.length);
-    for(final TypeswitchGroup group : groups) {
-      if(group.removeTypes(ct, types, cc)) newGroups.add(group);
-    }
-    groups = newGroups.toArray(TypeswitchGroup[]::new);
-
+    removeCases(ct, Severity.INFO, cc);
     assignType();
 
-    // check if always the same branch will be evaluated (only the first group qualifies)
+    // choose first branch if it always matches, if no other is left, or if all results are equal
     // typeswitch($i) case xs:integer return A default return B → A
-    Expr expr = this;
-    final int gl = groups.length;
-    TypeswitchGroup tg = groups[0].matches(ct) ? groups[0] : null;
-    // choose default branch if none of the branches will be chosen
-    if(tg == null) {
-      boolean opt = true;
-      for(int g = 0; opt && g < gl - 1; g++) opt = groups[g].noMatches(ct);
-      // typeswitch($i) case xs:string return A default return B → B
-      if(opt) tg = groups[gl - 1];
-    }
-    // choose first branch if all return expressions are equal
-    if(tg == null) {
-      boolean opt = true;
-      for(int g = 1; opt && g < gl; g++) opt = groups[0].expr.equals(groups[g].expr);
-      // typeswitch(E) case xs:string return A default return A → void(E), A
-      if(opt) tg = groups[0];
-    }
-
-    if(tg != null) {
-      // rewrite chosen branch
-      expr = tg.rewrite(cond, cc);
-    } else if(gl < 3 && groups[0].seqTypes.length == 1 && !cond.has(Flag.NDT)) {
-      // otherwise, rewrite to 'if' expression if one or two branches are left
-      // typeswitch(E) case xs:string return A default return B →
-      // if(E instance of xs:string) then A else B
-      final Expr iff = new Instance(info, cond, groups[0].seqTypes[0]).optimize(cc);
-      final Expr thn = groups[0].rewrite(cond, cc), els = groups[1].rewrite(cond, cc);
-      expr = new If(info, iff, thn, els).optimize(cc);
-    } else if(cc.narrowed() == -1) {
+    // typeswitch($i) case xs:string return A default return B → B
+    // typeswitch(E) case xs:string return A default return A → void(E), A
+    final Expr expr = cc.replaceWith(this, () -> {
+      final TypeswitchGroup first = groups[0];
+      if(first.matches(ct) || Checks.all(groups, group -> first.expr.equals(group.expr))) {
+        return first.rewrite(cond, cc);
+      }
+      if(groups.length == 2 && first.seqTypes.length == 1 && !cond.has(Flag.NDT)) {
+        // typeswitch(E) case xs:string return A default return B →
+        // if(E instance of xs:string) then A else B
+        final Expr iff = new Instance(info, cond, first.seqTypes[0]).optimize(cc);
+        final Expr thn = first.rewrite(cond, cc), els = groups[1].rewrite(cond, cc);
+        return new If(info, iff, thn, els).optimize(cc);
+      }
+      return this;
+    });
+    if(expr == this && cc.narrowed() == -1) {
       // typeswitch($x) case xs:integer return $x + 0 ... → ... case xs:integer return $x ...
       for(final TypeswitchGroup group : groups) group.narrow(cond, cc);
       assignType();
     }
-    return cc.replaceWith(this, expr);
+    return expr;
+  }
+
+  @Override
+  void removeCases(final SeqType ct, final Severity severity, final CompileContext cc)
+      throws QueryException {
+    final ArrayList<SeqType> types = new ArrayList<>();
+    final ArrayList<TypeswitchGroup> list = new ArrayList<>(groups.length);
+    for(final TypeswitchGroup group : groups) {
+      if(group.removeTypes(ct, types, severity, cc)) list.add(group);
+    }
+    groups = list.toArray(TypeswitchGroup[]::new);
   }
 
   @Override

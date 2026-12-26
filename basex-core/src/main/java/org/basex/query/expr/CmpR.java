@@ -450,14 +450,28 @@ public final class CmpR extends CmpRange {
     if(exact()) {
       if(lower != null) qs.token(expr).token(lowerInc ? ">=" : ">").token(lower);
       if(lower != null && upper != null) qs.token(AND);
-      if(upper != null) qs.token(expr).token(upperInc ? "<=" : "<").token(upper);
+      if(upper != null) qs.token(expr).token(upperInc ? "<=" : "< ").token(upper);
     } else if(min == max) {
-      qs.token(expr).token("=").token(min);
+      qs.token(expr).token("=").token(Token.token(min));
     } else {
-      if(min != NEGATIVE_INFINITY) qs.token(expr).token(">=").token(min);
+      if(min != NEGATIVE_INFINITY) bound(">", min, Math.nextDown(min), qs);
       if(min != NEGATIVE_INFINITY && max != POSITIVE_INFINITY) qs.token(AND);
-      if(max != POSITIVE_INFINITY) qs.token(expr).token("<=").token(max);
+      if(max != POSITIVE_INFINITY) bound("<", max, Math.nextUp(max), qs);
     }
     qs.close();
+  }
+
+  /**
+   * Adds a comparison with an inclusive bound, or with the exclusive bound if it is shorter.
+   * @param op operator for the exclusive bound
+   * @param incl inclusive bound
+   * @param excl exclusive bound
+   * @param qs query string builder
+   */
+  private void bound(final String op, final double incl, final double excl, final QueryString qs) {
+    // $x >= 1.0000000000000002 → $x > 1
+    final byte[] in = Token.token(incl), ex = Token.token(excl);
+    final boolean shorter = isFinite(excl) && ex.length < in.length;
+    qs.token(expr).token(op + (shorter ? ' ' : '=')).token(shorter ? ex : in);
   }
 }

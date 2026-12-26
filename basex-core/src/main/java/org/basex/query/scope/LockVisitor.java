@@ -109,7 +109,7 @@ public final class LockVisitor extends ASTVisitor {
 
   @Override
   public boolean staticVar(final StaticVar var) {
-    final StaticVar sv = qc.vars.mapped(var);
+    final StaticVar sv = qc.code.fields.mapped(var);
     if(cached(sv)) return true;
     // the initializer is evaluated with the global focus
     final int tmp = level;

@@ -5,6 +5,7 @@ import java.util.*;
 import org.basex.query.*;
 import org.basex.query.CompileContext.*;
 import org.basex.query.util.*;
+import org.basex.query.value.*;
 import org.basex.query.value.type.*;
 import org.basex.util.*;
 
@@ -73,25 +74,52 @@ public abstract class ASwitch<G extends ParseExpr> extends ParseExpr {
 
   @Override
   public final Expr compile(final CompileContext cc) throws QueryException {
-    cond = cond.compile(cc);
-    for(final G group : groups) group.compile(cc);
+    final boolean local = !cc.dynamic && CompileContext.local(cond);
+    cond = cc.condition(cond, info, () -> cond.compile(cc));
+    for(final G group : groups) compile(group, cc);
+
+    // report cases that never match; if the condition may be constant on purpose, ignore its type
+    if(!cc.dynamic) removeCases(local && !(cond instanceof Value) ? cond.seqType() : Types.ITEM_ZM,
+      Severity.WARNING, cc);
     return optimize(cc);
   }
+
+  /**
+   * Compiles a group.
+   * @param group group
+   * @param cc compilation context
+   * @throws QueryException query exception
+   */
+  void compile(final G group, final CompileContext cc) throws QueryException {
+    group.compile(cc);
+  }
+
+  /**
+   * Removes cases that never match.
+   * @param ct type of the condition
+   * @param severity severity of the reported cases
+   * @param cc compilation context
+   * @throws QueryException query exception
+   */
+  abstract void removeCases(SeqType ct, Severity severity, CompileContext cc) throws QueryException;
 
   @Override
   public final Expr simplifyFor(final Simplify mode, final CompileContext cc)
       throws QueryException {
-    // the original groups must not be modified: callers may discard the result
-    G[] grps = groups;
-    final int gl = groups.length;
-    for(int g = 0; g < gl; g++) {
-      final Expr branch = branch(groups[g]), ex = branch.simplifyFor(mode, cc);
-      if(ex != branch) {
-        if(grps == groups) grps = groups.clone();
-        grps[g] = copy(groups[g], ex);
+    final Expr expr = cc.simplify(this, () -> {
+      // the original groups must not be modified: callers may discard the result
+      G[] grps = groups;
+      final int gl = groups.length;
+      for(int g = 0; g < gl; g++) {
+        final Expr branch = branch(groups[g]), ex = branch.simplifyFor(mode, cc);
+        if(ex != branch) {
+          if(grps == groups) grps = groups.clone();
+          grps[g] = copy(groups[g], ex);
+        }
       }
-    }
-    return grps != groups ? rebuild(grps).optimize(cc) : super.simplifyFor(mode, cc);
+      return grps != groups ? rebuild(grps).optimize(cc) : null;
+    });
+    return expr != null ? expr : super.simplifyFor(mode, cc);
   }
 
   /**

@@ -54,7 +54,6 @@ public final class FnData extends ContextFn {
 
   @Override
   public Expr simplifyFor(final Simplify mode, final CompileContext cc) throws QueryException {
-    Expr expr = this;
     final Expr input = usesContext() ? ContextValue.get(cc, info) : arg(0);
     // data(<a/>) = '' → <a/> = '', A[B ! data() = ''] → A[B ! . = '']
     // count(data($node)) → count($node), string(data($node)) → string($node)
@@ -62,12 +61,10 @@ public final class FnData extends ContextFn {
     final SeqType st = input.seqType();
     if(mode.atomizing() || mode == Simplify.STRING_VALUE && !st.mayBeWrapped() ||
         mode.oneOf(Simplify.COUNT, Simplify.EXISTENCE) && st.atomizesToOne()) {
-      expr = input;
-    } else if(mode.conditional()) {
-      // if(data($node)) → if($node/descendant::text())
-      expr = simplifyEbv(input, cc, null);
+      return cc.simplify(this, input, mode);
     }
-    return cc.simplify(this, expr, mode);
+    // if(data($node)) → if($node/descendant::text())
+    return cc.simplify(this, () -> mode.conditional() ? simplifyEbv(input, cc, null) : this, mode);
   }
 
   @Override

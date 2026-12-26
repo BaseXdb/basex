@@ -43,17 +43,19 @@ abstract class Set extends Arr {
 
   @Override
   public final Expr optimize(final CompileContext cc) throws QueryException {
-    Expr expr = opt(cc);
-    if(expr == null) {
-      final int el = exprs.length;
-      if(el == 0) return Empty.VALUE;
-      // A union () → distinct-ordered-nodes(A)
-      if(el == 1) return cc.function(Function.DISTINCT_ORDERED_NODES, info, exprs[0]);
-      // try to merge operands
-      expr = mergePaths(cc);
-      if(expr == null) expr = mergeFilters(cc);
-    }
-    if(expr != null) return cc.replaceWith(this, expr);
+    final Expr expr = cc.replaceWith(this, () -> opt(cc));
+    if(expr != null) return expr;
+
+    final int el = exprs.length;
+    if(el == 0) return Empty.VALUE;
+    // A union () → distinct-ordered-nodes(A)
+    if(el == 1) return cc.function(Function.DISTINCT_ORDERED_NODES, info, exprs[0]);
+    // try to merge operands
+    final Expr merged = cc.replaceWith(this, () -> {
+      final Expr ex = mergePaths(cc);
+      return ex != null ? ex : mergeFilters(cc);
+    });
+    if(merged != null) return merged;
 
     iterative = Checks.all(exprs, Expr::ddo);
     return this;
