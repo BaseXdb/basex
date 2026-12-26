@@ -230,18 +230,13 @@ public final class Prop {
    */
   private static Attributes manifest() {
     if(LOCATION != null) {
-      try {
-        final String jar = LOCATION.getFile();
-        final ClassLoader cl = Prop.class.getClassLoader();
-        for(final URL url : Collections.list(cl.getResources("META-INF/MANIFEST.MF"))) {
-          if(url.getFile().contains(jar)) {
-            try(InputStream in = url.openStream()) {
-              return new Manifest(in).getMainAttributes();
-            }
-          }
-        }
-      } catch(final IOException ex) {
-        Util.stack(ex);
+      // direct access: a class loader would open all JAR files of the class path
+      final String dir = LOCATION.toString();
+      try(InputStream in = new URI((dir.endsWith("/") ? dir : "jar:" + dir + "!/") +
+          "META-INF/MANIFEST.MF").toURL().openStream()) {
+        return new Manifest(in).getMainAttributes();
+      } catch(final IOException | URISyntaxException ex) {
+        Util.debug(ex);
       }
     }
     return new Attributes(0);

@@ -57,7 +57,10 @@ public final class Lang {
   static synchronized String lang(final String key) {
     if(key == null) {
       for(final String s : CHECK.keySet()) {
-        Util.errln("%." + SUFFIX + ": '%' can be removed", Prop.language, s);
+        // command help is initialized separately
+        if(!s.startsWith("c_")) {
+          Util.errln("%." + SUFFIX + ": '%' can be removed", Prop.language, s);
+        }
       }
       return "---";
     }

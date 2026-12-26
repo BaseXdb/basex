@@ -264,6 +264,23 @@ public final class IndexOptimizeTest extends SandboxTest {
     check("if(//a[@x = 'y']/text() = '1') then 'y' else 'n'", "y", count(ValueAccess.class, 1));
   }
 
+  /** Checks existence tests with full-text and token predicates. */
+  @Test public void existencePredicates() {
+    createDoc();
+    final String root = _DB_GET.args(NAME);
+    for(final String path : new String[] { "//a[text() contains text '1']",
+        "//xml[a/text() contains text '1']", "//*[tokenize(@idref) = 'id1']",
+        "//@idref[tokenize(.) = 'id1']" }) {
+      indexCheck("exists(" + root + path + ")", true);
+      indexCheck("if(" + root + path + ") then 'y' else 'n'", "y");
+    }
+    // single document
+    indexCheck("exists(" + DOC.args(NAME) + "[.//a/text() contains text '1'])", true);
+    // nested predicate, database is only known at runtime
+    indexCheck("(# db:enforceindex #) { count(" + _DB_GET.args(wrap(NAME)) +
+        "//xml[a[text() contains text '1']]) }", 1);
+  }
+
   /** Checks the selective index feature. */
   @Test public void selectiveIndexTest() {
     try {

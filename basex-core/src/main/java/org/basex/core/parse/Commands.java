@@ -2,6 +2,8 @@ package org.basex.core.parse;
 
 import static org.basex.core.Text.*;
 
+import org.basex.core.*;
+
 /**
  * This class defines the available command-line commands.
  *
@@ -184,25 +186,9 @@ public interface Commands {
 
   /** Command definitions. */
   enum Cmd {
-    ADD(HELPADD), ALTER(HELPALTER), BINARY(HELPBINARY), CHECK(HELPCHECK), CLOSE(HELPCLOSE),
-    COPY(HELPCOPY), CREATE(HELPCREATE), DELETE(HELPDELETE), DIR(HELPDIR), DROP(HELPDROP),
-    EXECUTE(HELPEXECUTE), EXIT(HELPEXIT), EXPORT(HELPEXPORT), FIND(HELPFIND), FLUSH(HELPFLUSH),
-    GET(HELPGET), GRANT(HELPGRANT), HELP(HELPHELP), INFO(HELPINFO), INSPECT(HELPINSPECT),
-    KILL(HELPKILL), LIST(HELPLIST), OPEN(HELPOPEN), OPTIMIZE(HELPOPTIMIZE),
-    PASSWORD(HELPPASSWORD), PUT(HELPPUT), QUIT(HELPEXIT), RENAME(HELPRENAME), REPO(HELPREPO),
-    RESTORE(HELPRESTORE), RUN(HELPRUN), SET(HELPSET), SHOW(HELPSHOW), TEST(HELPTEST),
-    XQUERY(HELPXQUERY);
-
-    /** Help texts. */
-    private final String[] help;
-
-    /**
-     * Default constructor.
-     * @param help help texts
-     */
-    Cmd(final String[] help) {
-      this.help = help;
-    }
+    ADD, ALTER, BINARY, CHECK, CLOSE, COPY, CREATE, DELETE, DIR, DROP, EXECUTE, EXIT, EXPORT, FIND,
+    FLUSH, GET, GRANT, HELP, INFO, INSPECT, KILL, LIST, OPEN, OPTIMIZE, PASSWORD, PUT, QUIT, RENAME,
+    REPO, RESTORE, RUN, SET, SHOW, TEST, XQUERY;
 
     /**
      * Returns a help string.
@@ -210,6 +196,7 @@ public interface Commands {
      * @return string
      */
     public String help(final boolean detail) {
+      final String[] help = HelpText.get(this);
       final String string = this + " " + help[0] + NL + "  " + help[1] + NL;
       return detail ? string + NL + help[2] : string;
     }

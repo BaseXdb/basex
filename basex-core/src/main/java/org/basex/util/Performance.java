@@ -2,7 +2,6 @@ package org.basex.util;
 
 import java.lang.management.*;
 import java.lang.reflect.*;
-import java.util.*;
 
 /**
  * This class contains methods for performance measurements.
@@ -11,8 +10,12 @@ import java.util.*;
  * @author Christian Gruen
  */
 public final class Performance {
-  /** Method for retrieving thread allocation statistics (can be {@code null}). */
-  private static final Method ALLOCATED = allocatedMethod();
+  /** Thread allocation statistics (lazy initialization). */
+  private static final class Allocation {
+    /** Method for retrieving the statistics (can be {@code null}). */
+    private static final Method METHOD = allocatedMethod();
+  }
+
   /** Size units. */
   private static final String[] SIZE_UNITS = { "B", "kB", "MB", "GB", "TB", "PB", "EB" };
   /** Factors between size units. */
@@ -127,20 +130,10 @@ public final class Performance {
   private static String formatUnits(final double value, final String[] units, final int[] factors) {
     double v = Math.abs(value);
     int u = 0;
-    while(u < factors.length && round(v) >= factors[u]) v /= factors[u++];
-    final double r = round(v);
-    final String string = String.format(Locale.ENGLISH, "%.1f", value < 0 && r != 0 ? -r : r);
-    return (string.endsWith(".0") ? string.substring(0, string.length() - 2) : string) + ' ' +
-      units[u];
-  }
-
-  /**
-   * Rounds a non-negative value to one decimal place, with halves rounded up.
-   * @param value value
-   * @return rounded value
-   */
-  private static double round(final double value) {
-    return Math.floor(value * 10 + 0.5) / 10;
+    while(u < factors.length && Math.round(v * 10) >= factors[u] * 10L) v /= factors[u++];
+    final long tenths = Math.round(v * 10);
+    return (value < 0 && tenths != 0 ? "-" : "") + tenths / 10 +
+      (tenths % 10 != 0 ? "." + tenths % 10 : "") + ' ' + units[u];
   }
 
   /**
@@ -191,8 +184,9 @@ public final class Performance {
    */
   public static long allocated(final Thread thread) {
     try {
-      if(ALLOCATED != null) {
-        return (Long) ALLOCATED.invoke(ManagementFactory.getThreadMXBean(), thread.threadId());
+      if(Allocation.METHOD != null) {
+        return (Long) Allocation.METHOD.invoke(ManagementFactory.getThreadMXBean(),
+            thread.threadId());
       }
     } catch(final ReflectiveOperationException ex) {
       Util.debug(ex);

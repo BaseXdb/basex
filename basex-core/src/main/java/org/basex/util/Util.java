@@ -26,8 +26,6 @@ import org.basex.util.list.*;
  * @author Christian Gruen
  */
 public final class Util {
-  /** Flag for using default standard input. */
-  private static final boolean NOCONSOLE = System.console() == null;
   /** Standard input stream wrapped by {@link #stdin} (can be {@code null}). */
   private static InputStream stdinStream;
   /** Standard input reader (can be {@code null}). */
@@ -135,12 +133,13 @@ public final class Util {
    */
   public static String password() {
     // use standard input if no console is defined (such as in Eclipse)
-    if(NOCONSOLE) {
+    final Console console = System.console();
+    if(console == null) {
       final String input = input();
       return input != null ? input.trim() : null;
     }
     // hide password
-    final char[] pw = System.console().readPassword();
+    final char[] pw = console.readPassword();
     return pw != null ? new String(pw) : null;
   }
 

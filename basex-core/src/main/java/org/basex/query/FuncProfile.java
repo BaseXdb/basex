@@ -135,6 +135,7 @@ public final class FuncProfile {
    * @return entries
    */
   synchronized List<Entry> entries() {
+    if(results.isEmpty()) return List.of();
     return called().map(result -> new Entry(null, result.name + ": " + result)).toList();
   }
 

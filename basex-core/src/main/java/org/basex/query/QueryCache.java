@@ -45,7 +45,14 @@ public final class QueryCache {
    */
   private record Key(String query, String uri, String path, Perm maxPerm, boolean admin,
       boolean resources, boolean external, UriResolver resolver, Object xmlResolver,
-      boolean verbose, List<Object> options) { }
+      boolean verbose, List<Object> options) {
+    @Override
+    public int hashCode() {
+      // faster at startup than the generated method
+      return Objects.hash(query, uri, path, maxPerm, admin, resources, external, resolver,
+          xmlResolver, verbose, options);
+    }
+  }
 
   /**
    * Cached query.

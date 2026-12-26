@@ -38,8 +38,8 @@ public final class FnPath extends ContextFn {
   }
   /** LRU step cache. */
   private final Map<Long, CachedStep> cachedSteps = Collections.synchronizedMap(new StepCache());
-  /** Last numbered nodes, indexed by a hash of their kind and name. */
-  private final AtomicReferenceArray<NodeIndex> lastIndexes = new AtomicReferenceArray<>(8);
+  /** Last numbered nodes, indexed by a hash of their level, kind and name. */
+  private final AtomicReferenceArray<NodeIndex> lastIndexes = new AtomicReferenceArray<>(64);
 
   @Override
   public Value value(final QueryContext qc) throws QueryException {
@@ -54,6 +54,8 @@ public final class FnPath extends ContextFn {
     final Value origin = options.get(PathOptions.ORIGIN);
     final boolean cache = map.structSize() == 0;
 
+    int level = 0;
+    for(GNode nd = node; indexes && nd != null; nd = nd.parent()) level++;
     final TokenList steps = new TokenList();
     final TokenBuilder tb = new TokenBuilder();
     boolean relative = false;
@@ -121,7 +123,7 @@ public final class FnPath extends ContextFn {
         // optional index
         if(indexes && !kind.oneOf(Kind.ATTRIBUTE, Kind.NAMESPACE, Kind.JNODE)) {
           // reuse the index of the last numbered sibling (linear costs for sibling sequences)
-          final int slot = kind.ordinal() * 31 +
+          final int slot = ((level - steps.size()) * 31 + kind.ordinal()) * 31 +
             (qname != null ? Token.hashCode(qname.string()) : 0) & lastIndexes.length() - 1;
           NodeIndex last = lastIndexes.get(slot);
           if(last != null && last.modifications != mods) last = null;

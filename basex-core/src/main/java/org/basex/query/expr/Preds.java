@@ -283,7 +283,12 @@ public abstract class Preds extends Arr {
     final int el = exprs.length;
     if(el == 0 || mayBePositional()) return this;
 
+    // databases are still unknown: preserve predicates that may be rewritten for index access
+    // db:get('db')//a[b contains text 'x'], doc('db')[contains-token(@b, 'x')]
     final Expr last = exprs[el - 1];
+    if(!cc.dynamic && (last instanceof FTContains || Function.CONTAINS_TOKEN.is(last) ||
+        last instanceof final CmpG cmp && Function.TOKENIZE.is(cmp.exprs[0]))) return this;
+
     final QuerySupplier<Expr> createRoot = () ->
       this instanceof Step ? ((Path) root).removePredicate(cc) :
       el > 1 ? Filter.get(cc, info, root, Arrays.copyOfRange(exprs, 0, el - 1)) : root;

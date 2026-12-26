@@ -5475,6 +5475,10 @@ return
         " ! replace(" + func.args() + ", '^.*\\[(\\d+)\\].*\\[(\\d+)\\]$', '$1$2')";
     query("string-join(" + nested + steps + ", ' ')", "11 12 21 22 31 32");
     query("string-join(reverse(" + nested + ')' + steps + ", ' ')", "32 31 22 21 12 11");
+    // identical names on different levels
+    final String same = " <a>{ (1 to 3) ! <b>{ <b/>, <b/> }</b> }</a>//b";
+    query("string-join(" + same + index + ", ' ')", "1 1 2 2 1 2 3 1 2");
+    query("string-join(" + same + "/b" + steps + ", ' ')", "11 12 21 22 31 32");
 
     // cached steps must be discarded after updates
     query("declare %basex:inline(0) function p($n) { " + func.args(" $n") + " }; "

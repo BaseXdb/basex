@@ -2,16 +2,6 @@ package org.basex.core;
 
 import static org.basex.core.Lang.*;
 
-import org.basex.core.parse.Commands.CmdAlter;
-import org.basex.core.parse.Commands.CmdBinary;
-import org.basex.core.parse.Commands.CmdCreate;
-import org.basex.core.parse.Commands.CmdDrop;
-import org.basex.core.parse.Commands.CmdIndex;
-import org.basex.core.parse.Commands.CmdIndexInfo;
-import org.basex.core.parse.Commands.CmdInfo;
-import org.basex.core.parse.Commands.CmdPerm;
-import org.basex.core.parse.Commands.CmdRepo;
-import org.basex.core.parse.Commands.CmdShow;
 import org.basex.util.*;
 
 /**
@@ -88,104 +78,104 @@ public interface Text {
   /** Local (standalone) mode. */
   String S_STANDALONE = "Standalone";
   /** Start information. */
-  String  S_LOCALINFO =
-    " [options...] [input]" + NL +
-    "  [input]     XQuery or command file, or query string" + NL +
-    "  -b<var>     Bind query variable (name=value)" + NL +
-    "  -c<input>   Execute commands from file or string" + NL +
-    "  -C<file>    Execute command script file" + NL +
-    "  -d          Toggle debugging output" + NL +
-    "  -i<input>   Bind file or database to context" + NL +
-    "  -I<input>   Bind input string to context" + NL +
-    "  -o<path>    Write output to local file" + NL +
-    "  -O<option>  Set option (name=value)" + NL +
-    "  -q<expr>    Execute XQuery expression" + NL +
-    "  -Q<file>    Execute XQuery file" + NL +
-    "  -r<num>     Run query multiple times" + NL +
-    "  -R          Toggle query execution" + NL +
-    "  -s<param>   Set serialization parameter (name=value)" + NL +
-    "  -t[path]    Run tests in file or directory" + NL +
-    "  -T          Toggle output of function profile" + NL +
-    "  -u          Toggle updates in original files" + NL +
-    "  -v          Toggle output of progress info" + NL +
-    "  -V          Toggle detailed query output" + NL +
-    "  -w          Toggle whitespace stripping" + NL +
-    "  -W          Enable indentation with whitespace" + NL +
-    "  -x          Toggle output of query plan" + NL +
-    "  -z          Toggle output of query result";
+  String S_LOCALINFO = """
+    \s[options...] [input]
+      [input]     XQuery or command file, or query string
+      -b<var>     Bind query variable (name=value)
+      -c<input>   Execute commands from file or string
+      -C<file>    Execute command script file
+      -d          Toggle debugging output
+      -i<input>   Bind file or database to context
+      -I<input>   Bind input string to context
+      -o<path>    Write output to local file
+      -O<option>  Set option (name=value)
+      -q<expr>    Execute XQuery expression
+      -Q<file>    Execute XQuery file
+      -r<num>     Run query multiple times
+      -R          Toggle query execution
+      -s<param>   Set serialization parameter (name=value)
+      -t[path]    Run tests in file or directory
+      -T          Toggle output of function profile
+      -u          Toggle updates in original files
+      -v          Toggle output of progress info
+      -V          Toggle detailed query output
+      -w          Toggle whitespace stripping
+      -W          Enable indentation with whitespace
+      -x          Toggle output of query plan
+      -z          Toggle output of query result""".replace("\n", NL);
 
   /** Client mode. */
   String S_CLIENT = "Client";
   /** Client start information. */
-  String S_CLIENTINFO =
-    " [options...] [input]" + NL +
-    "  [input]     XQuery or command file, or query string" + NL +
-    "  -b<var>     Bind query variable (name=value)" + NL +
-    "  -c<input>   Execute commands from file or string" + NL +
-    "  -C<file>    Execute command script file" + NL +
-    "  -d          Toggle debugging output" + NL +
-    "  -i<input>   Bind file or database to context" + NL +
-    "  -I<input>   Bind input string to context" + NL +
-    "  -n<name>    Set server (host) name" + NL +
-    "  -o<path>    Write output to local file" + NL +
-    "  -O<option>  Set option (name=value)" + NL +
-    "  -p<port>    Set server port" + NL +
-    "  -P<pass>    Specify user password" + NL +
-    "  -q<expr>    Execute XQuery expression" + NL +
-    "  -Q<file>    Execute XQuery file" + NL +
-    "  -r<num>     Run query multiple times" + NL +
-    "  -R          Toggle query execution" + NL +
-    "  -s<param>   Set serialization parameter (name=value)" + NL +
-    "  -T          Toggle output of function profile" + NL +
-    "  -U<name>    Specify username" + NL +
-    "  -v          Toggle output of progress info" + NL +
-    "  -V          Toggle detailed query output" + NL +
-    "  -w          Toggle whitespace stripping" + NL +
-    "  -W          Enable indentation with whitespace" + NL +
-    "  -x          Toggle output of query plan" + NL +
-    "  -z          Toggle output of query result";
+  String S_CLIENTINFO = """
+    \s[options...] [input]
+      [input]     XQuery or command file, or query string
+      -b<var>     Bind query variable (name=value)
+      -c<input>   Execute commands from file or string
+      -C<file>    Execute command script file
+      -d          Toggle debugging output
+      -i<input>   Bind file or database to context
+      -I<input>   Bind input string to context
+      -n<name>    Set server (host) name
+      -o<path>    Write output to local file
+      -O<option>  Set option (name=value)
+      -p<port>    Set server port
+      -P<pass>    Specify user password
+      -q<expr>    Execute XQuery expression
+      -Q<file>    Execute XQuery file
+      -r<num>     Run query multiple times
+      -R          Toggle query execution
+      -s<param>   Set serialization parameter (name=value)
+      -T          Toggle output of function profile
+      -U<name>    Specify username
+      -v          Toggle output of progress info
+      -V          Toggle detailed query output
+      -w          Toggle whitespace stripping
+      -W          Enable indentation with whitespace
+      -x          Toggle output of query plan
+      -z          Toggle output of query result""".replace("\n", NL);
 
   /** Server mode. */
   String S_SERVER = "Server";
   /** Server start information. */
-  String S_SERVERINFO =
-    " [options...] [stop]" + NL +
-    "  stop       Stop running server" + NL +
-    "  -c<input>  Execute commands from file or string" + NL +
-    "  -C<file>   Execute command script file" + NL +
-    "  -d         Enable debugging output" + NL +
-    "  -n<name>   Set host the server is bound to" + NL +
-    "  -p<port>   Set server port" + NL +
-    "  -S         Start as service" + NL +
-    "  -z         Suppress logging";
+  String S_SERVERINFO = """
+    \s[options...] [stop]
+      stop       Stop running server
+      -c<input>  Execute commands from file or string
+      -C<file>   Execute command script file
+      -d         Enable debugging output
+      -n<name>   Set host the server is bound to
+      -p<port>   Set server port
+      -S         Start as service
+      -z         Suppress logging""".replace("\n", NL);
 
   /** GUI mode. */
   String S_GUI = "GUI";
   /** GUI start information. */
-  String S_GUIINFO =
-    " [options...] [files...]" + NL +
-    "  [files]  Open specified files" + NL +
-    "  -d  Enable debugging";
+  String S_GUIINFO = """
+    \s[options...] [files...]
+      [files]  Open specified files
+      -d  Enable debugging""".replace("\n", NL);
 
   /** HTTP server mode. */
   String S_HTTP_SERVER = "HTTP Server";
   /** HTTP information. */
-  String S_HTTPINFO =
-    " [options...] [stop]" + NL +
-    "  stop       Stop running server" + NL +
-    "  -c<input>  Execute commands from file or string" + NL +
-    "  -C<file>   Execute command script file" + NL +
-    "  -d         Enable debugging output" + NL +
-    "  -g         Enable GZIP support" + NL +
-    "  -h<port>   Set port of HTTP server" + NL +
-    "  -l         Start in local mode (default)" + NL +
-    "  -L         Start database server in addition" + NL +
-    "  -n<name>   Set host name of database server" + NL +
-    "  -p<port>   Set port of database server" + NL +
-    "  -s<port>   Specify port to stop HTTP server" + NL +
-    "  -S         Start as service" + NL +
-    "  -U<name>   Specify username" + NL +
-    "  -z         Suppress logging";
+  String S_HTTPINFO = """
+    \s[options...] [stop]
+      stop       Stop running server
+      -c<input>  Execute commands from file or string
+      -C<file>   Execute command script file
+      -d         Enable debugging output
+      -g         Enable GZIP support
+      -h<port>   Set port of HTTP server
+      -l         Start in local mode (default)
+      -L         Start database server in addition
+      -n<name>   Set host name of database server
+      -p<port>   Set port of database server
+      -s<port>   Specify port to stop HTTP server
+      -S         Start as service
+      -U<name>   Specify username
+      -z         Suppress logging""".replace("\n", NL);
 
   /** Bug info. */
   String S_BUGINFO = "Improper use? Potential bug? Your feedback is welcome:";
@@ -307,216 +297,6 @@ public interface Text {
 
   /** Goodbye information. */
   String[] BYE = { lang("bye1"), lang("bye2"), lang("bye3"), lang("bye4") };
-
-  /** Command help. */
-  String[] HELPCREATE = {
-    "[" + CmdCreate.BACKUP + '|' + CmdCreate.DATABASE + '|' +
-    CmdCreate.INDEX + '|' + CmdCreate.USER + "] [...]",
-    lang("c_create1"),
-    lang("c_create2") + NL +
-    LI + CmdDrop.BACKUP + " ([" + S_NAME + "] ([" + S_COMMENT + "])):" + NL +
-    "  " + lang("c_create22", S_NAME) + NL +
-    LI + CmdCreate.DATABASE + " [" + S_NAME + "] ([" + S_INPUT + "]):"  + NL +
-    "  " + lang("c_create21", S_NAME, S_INPUT) + NL +
-    LI + CmdCreate.INDEX + " [" + CmdIndex.TEXT + '|' + CmdIndex.ATTRIBUTE + '|' +
-      CmdIndex.TOKEN + '|' + CmdIndex.FULLTEXT + "]:" + NL +
-    "  " + lang("c_create23") + NL +
-    LI + CmdCreate.USER + " [" + S_NAME + "] ([" + S_PW + "]):" + NL +
-    "  " + lang("c_create24")
-  };
-
-  /** Command help. */
-  String[] HELPCOPY = {
-    '[' + S_NAME + "] [new" + S_NAME + ']', lang("c_copy1"), lang("c_copy2")
-  };
-
-  /** Command help. */
-  String[] HELPCHECK = {
-    '[' + S_INPUT + ']', lang("c_check1"), lang("c_check2")
-  };
-  /** Command help. */
-  String[] HELPADD = {
-    '(' + S_TO + " [" + S_PATH + "]) [" + S_INPUT + ']',
-    lang("c_add1"), lang("c_add2", S_INPUT, S_PATH)
-  };
-  /** Command help. */
-  String[] HELPBINARY = {
-      "[" + CmdBinary.GET + '|' + CmdBinary.PUT + ']',
-    lang("c_binary1"),
-    lang("c_binary2") + NL +
-    LI + CmdBinary.GET + " [" + S_PATH + "]" + COLS + lang("c_binary21", S_PATH) + NL +
-    LI + CmdBinary.PUT + " (" + S_TO + " [" + S_PATH + "]) [" + S_INPUT + ']' + COLS +
-      lang("c_binary22", S_PATH)
-  };
-  /** Command help. */
-  String[] HELPGET = {
-    '[' + S_PATH + ']', lang("c_get1"), lang("c_get2", S_PATH)
-  };
-  /** Command help. */
-  String[] HELPDELETE = {
-    '[' + S_PATH  + ']', lang("c_delete1"), lang("c_delete2")
-  };
-  /** Command help. */
-  String[] HELPOPEN = {
-    '[' + S_NAME + "]", lang("c_open1"), lang("c_open2", S_NAME)
-  };
-  /** Command help. */
-  String[] HELPINFO = {
-    "([" + CmdInfo.DATABASE + '|' + CmdInfo.INDEX + '|' +
-    CmdInfo.STORAGE + "])",
-    lang("c_info1"),
-    lang("c_info21") + NL +
-    LI + lang("c_info22") + NL +
-    LI + CmdInfo.DATABASE + COLS + lang("c_info23") + NL +
-    LI + CmdInfo.INDEX + " ([" + CmdIndexInfo.TEXT + '|' + CmdIndexInfo.ATTRIBUTE + '|' +
-      CmdIndexInfo.TOKEN + '|' + CmdIndexInfo.FULLTEXT + '|' + CmdIndexInfo.PATH + '|' +
-      CmdIndexInfo.ELEMNAME + '|' + CmdIndexInfo.ATTRNAME + "])" + COLS + lang("c_info24") + NL +
-    LI + CmdInfo.STORAGE + " ([start] ([end]))" + COLS + lang("c_info25")
-  };
-  /** Command help. */
-  String[] HELPCLOSE = {
-    "", lang("c_close1"), lang("c_close2")
-  };
-  /** Command help. */
-  String[] HELPLIST = {
-    "([" + S_NAME + "] ([" + S_PATH + "]))", lang("c_list1"), lang("c_list2", S_NAME, S_PATH)
-  };
-  /** Command help. */
-  String[] HELPDIR = {
-    "([" + S_PATH  + "])", lang("c_dir1"), lang("c_dir2")
-  };
-  /** Command help. */
-  String[] HELPDROP = {
-    "[" + CmdDrop.BACKUP + '|' + CmdDrop.DATABASE + '|' +
-      CmdDrop.INDEX + '|' + CmdDrop.USER + "] [...]",
-    lang("c_drop1"),
-    lang("c_drop2") + NL +
-    LI + CmdDrop.BACKUP + " ([" + S_NAME + "]):" + NL +
-    "  " + lang("c_drop24") + NL +
-    LI + CmdDrop.DATABASE + " [" + S_NAME + "]:" + NL +
-    "  " + lang("c_drop21") + NL +
-    LI + CmdDrop.INDEX + " [" + CmdIndex.TEXT + '|' + CmdIndex.ATTRIBUTE + '|' +
-      CmdIndex.TOKEN + '|' + CmdIndex.FULLTEXT + "]:" + NL +
-    "  " + lang("c_drop22") + NL +
-    LI + CmdDrop.USER + " [" + S_NAME + "] (" + ON + " [pattern]): " + NL +
-      "  " + lang("c_drop23")
-  };
-  /** Command help. */
-  String[] HELPEXPORT = {
-    '[' + S_PATH + ']', lang("c_export1"), lang("c_export2", S_PATH)
-  };
-  /** Command help. */
-  String[] HELPOPTIMIZE = {
-    '(' + S_ALL + ')', lang("c_optimize1"), lang("c_optimize2", S_ALL)
-  };
-
-  /** Command help. */
-  String[] HELPXQUERY = {
-    '[' + S_QUERY + ']', lang("c_xquery1"), lang("c_xquery2")
-  };
-  /** Command help. */
-  String[] HELPFIND = {
-    "[keywords]", lang("c_find1"), lang("c_find2")
-  };
-  /** Command help. */
-  String[] HELPFLUSH = {
-    "", lang("c_flush1"), lang("c_flush2")
-  };
-  /** Command help. */
-  String[] HELPRUN = {
-    "[file]", lang("c_run1"), lang("c_run2", "file")
-  };
-  /** Command help. */
-  String[] HELPTEST = {
-    '[' + S_PATH + ']', lang("c_test1"), lang("c_test2", S_PATH)
-  };
-  /** Command help. */
-  String[] HELPEXECUTE = {
-    '[' + S_INPUT + ']', lang("c_execute1"), lang("c_execute2", S_INPUT)
-  };
-  /** Command help. */
-  String[] HELPKILL = {
-    "[target]", lang("c_kill1"), lang("c_kill2")
-  };
-  /** Command help. */
-  String[] HELPRENAME = {
-    '[' + S_PATH  + "] [newpath]", lang("c_rename1"), lang("c_rename2")
-  };
-  /** Command help. */
-  String[] HELPPUT = {
-    '[' + S_PATH  + "] [" + S_INPUT + ']',
-    lang("c_put1"), lang("c_put2")
-  };
-  /** Command help. */
-  String[] HELPRESTORE = {
-    "([" + S_NAME + "(-date)])", lang("c_restore1"), lang("c_restore2")
-  };
-  /** Command help. */
-  String[] HELPSHOW = {
-    "[" + CmdShow.BACKUPS + '|' + CmdShow.OPTIONS + '|' + CmdShow.SESSIONS + '|' + CmdShow.USERS +
-    ']',
-    lang("c_show1"),
-    lang("c_show21") + NL +
-    LI + CmdShow.BACKUPS + COLS + lang("c_show25") + NL +
-    LI + CmdShow.OPTIONS + " ([name])" + COLS + lang("c_show22") + NL +
-    LI + CmdShow.SESSIONS + COLS + lang("c_show23") + NL +
-    LI + CmdShow.USERS + " (" + ON + " [database])" + COLS + lang("c_show24")
-  };
-  /** Command help. */
-  String[] HELPGRANT = {
-    "[" + CmdPerm.NONE + '|' + CmdPerm.READ + '|' + CmdPerm.WRITE + '|' +
-    CmdPerm.ADMIN + "] (" + ON + " [pattern]) " + S_TO +
-    " [user]",
-    lang("c_grant1"),
-    lang("c_grant2")
-  };
-  /** Command help. */
-  String[] HELPALTER = {
-    "[" + CmdAlter.BACKUP + '|' + CmdAlter.DATABASE + '|' + CmdAlter.PASSWORD + '|' +
-      CmdAlter.USER + "] [...]",
-    lang("c_alter1"),
-    lang("c_alter2") + NL +
-    LI + CmdAlter.BACKUP + " [" + S_NAME + "] [newname]" + NL +
-    "  " + lang("c_alterbackup") + NL +
-    LI + CmdAlter.DATABASE + " [" + S_NAME + "] [newname]" + NL +
-    "  " + lang("c_alterdb") + NL +
-    LI + CmdAlter.PASSWORD + " [" + S_NAME + "] ([" + S_PW + "])" + NL +
-    "  " + lang("c_alterpw") + NL +
-    LI + CmdAlter.USER  + " [" + S_NAME + "] [newname]:" + NL +
-    "  " + lang("c_alteruser")
-  };
-  /** Command help. */
-  String[] HELPINSPECT = {
-    "([" + S_NAME + "])", lang("c_inspect1"), lang("c_inspect2")
-  };
-  /** Command help. */
-  String[] HELPSET = {
-    "[option] ([value])", lang("c_set1"), lang("c_set2")
-  };
-  /** Command help. */
-  String[] HELPPASSWORD = {
-    "([" + S_PW + "])", lang("c_password1"), lang("c_password2")
-  };
-  /** Command help. */
-  String[] HELPREPO = {
-    "[" + CmdRepo.DELETE + '|' + CmdRepo.INSTALL + '|' + CmdRepo.LIST + ']',
-    lang("c_repo1"),
-    lang("c_repo2") + NL +
-    LI + CmdRepo.DELETE + " [" + S_NAME + '|' + S_DIR + "]:" +  NL +
-    "  " + lang("c_repo3", S_NAME, S_DIR) + NL +
-    LI + CmdRepo.INSTALL + " [" + S_PATH + "]:" + NL +
-    "  " + lang("c_repo4", S_PATH) + NL +
-    LI + CmdRepo.LIST + ':' + NL +
-    "  " + lang("c_repo5")
-  };
-  /** Command help. */
-  String[] HELPHELP = {
-    "([command])", lang("c_help1", Prop.NAME), lang("c_help2", "command")
-  };
-  /** Command help. */
-  String[] HELPEXIT = {
-    "", lang("c_exit1"), lang("c_exit2", Prop.NAME)
-  };
 
   // COMMAND INFO =================================================================================
 
