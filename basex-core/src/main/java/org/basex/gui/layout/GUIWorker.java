@@ -1,55 +1,44 @@
 package org.basex.gui.layout;
 
+import java.util.concurrent.*;
+import java.util.function.*;
+
 import javax.swing.*;
 
 import org.basex.util.*;
 
 /**
- * Custom version of the {@link SwingWorker} class.
+ * Runs background tasks with the {@link SwingWorker} class.
  *
  * @author BaseX Team, BSD License
  * @author Christian Gruen
- * @param <T> result type
  */
-public abstract class GUIWorker<T> {
-  /**
-   * Background task.
-   * @return result
-   * @throws Exception exception
-   */
-  protected abstract T doInBackground() throws Exception;
+public final class GUIWorker {
+  /** Hidden constructor. */
+  private GUIWorker() { }
 
   /**
-   * Result handling task.
-   * @param t result value
+   * Runs a task in the background and processes its result in the event dispatch thread.
+   * @param <T> result type
+   * @param task background task
+   * @param done processes the result
+   * @param failed processes an exception
    */
-  protected abstract void done(T t);
-
-  /**
-   * Error handling task.
-   * @param ex exception
-   */
-  protected void failed(final Exception ex) {
-    Util.stack(ex);
-  }
-
-  /**
-   * Executes this worker.
-   */
-  public final void execute() {
+  public static <T> void run(final Callable<T> task, final Consumer<T> done,
+      final Consumer<Exception> failed) {
     new SwingWorker<T, T>() {
       @Override
       protected T doInBackground() throws Exception {
-        return GUIWorker.this.doInBackground();
+        return task.call();
       }
 
       @Override
       protected void done() {
         try {
-          GUIWorker.this.done(get());
+          done.accept(get());
         } catch(final Exception ex) {
           if(ex.getCause() instanceof InterruptedException) Util.debug(ex);
-          else failed(ex);
+          else failed.accept(ex);
         }
       }
     }.execute();

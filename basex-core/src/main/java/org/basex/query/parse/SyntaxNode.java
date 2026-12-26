@@ -20,6 +20,10 @@ public final class SyntaxNode {
   public final Keyword keyword;
   /** Children. */
   public final SyntaxNode[] children;
+  /** Primary expression or simple step. */
+  public boolean primary;
+  /** Name of a type or record. */
+  public boolean type;
 
   /**
    * Constructor.
@@ -56,6 +60,31 @@ public final class SyntaxNode {
   }
 
   /**
+   * Returns the index of the first child that ends after an offset.
+   * @param offset offset
+   * @return index, or the number of children if there is none
+   */
+  public int index(final int offset) {
+    int l = 0;
+    for(int h = children.length - 1; l <= h;) {
+      final int m = l + h >>> 1;
+      if(children[m].end > offset) h = m - 1;
+      else l = m + 1;
+    }
+    return l;
+  }
+
+  /**
+   * Checks if this node encloses and exceeds a range.
+   * @param s start of the range
+   * @param e end of the range
+   * @return result of check
+   */
+  public boolean encloses(final int s, final int e) {
+    return start <= s && e <= end && (start < s || e < end);
+  }
+
+  /**
    * Returns the last child.
    * @return last child
    */
@@ -84,6 +113,18 @@ public final class SyntaxNode {
       if(node.kind.eqName() && node.keyword == null) return node;
     }
     return null;
+  }
+
+  /**
+   * Returns the name of the function that is called or referenced by this node.
+   * @return name (can be {@code null})
+   */
+  public SyntaxNode function() {
+    return switch(kind) {
+      case FUNCTION_CALL, FUNCTION_REF, ARROW, MAPPING -> child(0).kind.eqName() ? child(0) : null;
+      case RECORD_EXTENDS -> name();
+      default -> null;
+    };
   }
 
   /**

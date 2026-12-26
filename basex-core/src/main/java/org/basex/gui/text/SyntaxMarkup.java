@@ -38,9 +38,9 @@ abstract class SyntaxMarkup extends Syntax {
   static final int MODES = 9;
 
   /** Start of the last resolved name range. */
-  int nameStart;
+  private int nameStart;
   /** End of the last resolved name range. */
-  int nameEnd;
+  private int nameEnd;
   /** Indicates if the last resolved range is a name. */
   private boolean nameFound;
 
@@ -75,13 +75,6 @@ abstract class SyntaxMarkup extends Syntax {
     // the element name follows the angle bracket, all other names are attributes
     final boolean element = cp(text, pos) == '<';
     return candidates(element ? elements : attributes, element ? "<" : "");
-  }
-
-  @Override
-  Indent indent(final byte[] text, final int pos, final int last, final int start,
-      final int mode, final int newlines, final Indent previous) {
-    // the attributes of a tag are indented
-    return tag() ? new Indent(1, 1, 0, true, -1) : Indent.NONE;
   }
 
   @Override
@@ -128,7 +121,6 @@ abstract class SyntaxMarkup extends Syntax {
       case CONTENT -> {
         if(ch == '<') yield open(text, pos);
         if(reference(text, pos)) yield purple;
-        enclosed(text, pos, CONTENT);
         yield plain;
       }
       case TAG -> {
@@ -156,13 +148,7 @@ abstract class SyntaxMarkup extends Syntax {
       case ATTR_D, ATTR_S -> {
         final int quote = mode == ATTR_D ? '"' : '\'';
         if(reference(text, pos)) yield purple;
-        if(ch == quote) {
-          // in XQuery, doubled quotes are escaped
-          if(quoteEscape() && cp(text, pos + 1) == quote) state[SKIP] = 1;
-          else close(0);
-        } else if(enclosed(text, pos, mode)) {
-          yield plain;
-        }
+        if(ch == quote) close(0);
         yield middleGray;
       }
       case CDATA, XMLCOMMENT, XMLPI -> {
@@ -185,25 +171,25 @@ abstract class SyntaxMarkup extends Syntax {
    */
   final Color open(final byte[] text, final int pos) {
     final int mode, skip;
-    if(startsWith(text, pos, "</")) {
+    if(startsWith(text, "</", pos)) {
       // the enclosing mode was pushed by the start tag
       state[MODE] = ETAG;
       state[SKIP] = 1;
       return blue;
     }
-    if(startsWith(text, pos, "<![CDATA[")) {
+    if(startsWith(text, "<![CDATA[", pos)) {
       mode = CDATA;
       skip = 8;
-    } else if(startsWith(text, pos, "<!--")) {
+    } else if(startsWith(text, "<!--", pos)) {
       mode = XMLCOMMENT;
       skip = 3;
-    } else if(startsWith(text, pos, "<?")) {
+    } else if(startsWith(text, "<?", pos)) {
       mode = XMLPI;
       skip = 1;
-    } else if(startsWith(text, pos, "<!")) {
+    } else if(startsWith(text, "<!", pos)) {
       mode = DOCTYPE;
       skip = 1;
-    } else if(XMLToken.isNCStartChar(cp(text, pos + 1)) && element(text, pos)) {
+    } else if(XMLToken.isNCStartChar(cp(text, pos + 1))) {
       mode = TAG;
       skip = 0;
     } else {
@@ -252,37 +238,6 @@ abstract class SyntaxMarkup extends Syntax {
   }
 
   // OVERRIDABLE METHODS ==========================================================================
-
-  /**
-   * Checks if an angle bracket opens an element constructor.
-   * @param text text
-   * @param pos position
-   * @return result of check
-   */
-  @SuppressWarnings("unused")
-  boolean element(final byte[] text, final int pos) {
-    return true;
-  }
-
-  /**
-   * Processes an enclosed expression and its escaped curly braces.
-   * @param text text
-   * @param pos position
-   * @param mode enclosing mode
-   * @return {@code true} if an enclosed expression was entered
-   */
-  @SuppressWarnings("unused")
-  boolean enclosed(final byte[] text, final int pos, final int mode) {
-    return false;
-  }
-
-  /**
-   * Indicates if a doubled quote escapes a quote in an attribute value.
-   * @return result of check
-   */
-  boolean quoteEscape() {
-    return false;
-  }
 
   /**
    * Classifies a name that was resolved by {@link #name(byte[], int)}.
@@ -360,7 +315,7 @@ abstract class SyntaxMarkup extends Syntax {
    * @param pos position inside the sequence
    * @return end position
    */
-  static int end(final byte[] text, final int pos) {
+  private static int end(final byte[] text, final int pos) {
     int end = pos;
     final int tl = text.length;
     while(end < tl && XMLToken.isNCChar(cp(text, end))) end += cl(text, end);

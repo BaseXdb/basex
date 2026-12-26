@@ -12,6 +12,7 @@ import org.basex.gui.text.*;
 import org.basex.io.*;
 import org.basex.io.in.*;
 import org.basex.query.*;
+import org.basex.query.edit.*;
 import org.basex.util.*;
 import org.basex.util.list.*;
 
@@ -42,6 +43,8 @@ final class ProjectFiles {
 
   /** Files with errors. */
   private TreeMap<String, InputInfo> errors = new TreeMap<>();
+  /** Paths of the parsed XQuery files. */
+  private volatile TreeSet<String> parsed = new TreeSet<>();
   /** Current file cache (can be {@code null}). */
   private volatile ProjectCache cache;
 
@@ -69,6 +72,14 @@ final class ProjectFiles {
    */
   TreeMap<String, InputInfo> errors() {
     return errors;
+  }
+
+  /**
+   * Returns the paths of the parsed XQuery files.
+   * @return paths
+   */
+  ArrayList<String> modules() {
+    return new ArrayList<>(parsed);
   }
 
   /**
@@ -133,7 +144,7 @@ final class ProjectFiles {
    */
   void parse(final IOFile root, final Context ctx) throws InterruptedException {
     final long id = ++parseId;
-    final HashSet<String> parsed = new HashSet<>();
+    final HashSet<String> skip = new HashSet<>();
     final TreeMap<String, InputInfo> errs = new TreeMap<>();
 
     // collect files to be parsed (parse main modules first)
@@ -146,17 +157,34 @@ final class ProjectFiles {
     }
     paths.add(libs);
 
+    // cache declarations
+    for(final String path : paths) {
+      if(id != parseId) throw new InterruptedException();
+      ModuleCache.declarations(new IOFile(path));
+    }
+    parsed = new TreeSet<>(Arrays.asList(paths.toArray()));
+
     // parse modules
     for(final String path : paths) {
       if(id != parseId) throw new InterruptedException();
-      if(parsed.contains(path)) continue;
+      if(skip.contains(path)) continue;
 
       final Iterable<byte[]> modules = parse(path, ctx, errs);
       if(modules != null) {
-        for(final byte[] mod : modules) parsed.add(Token.string(mod));
+        for(final byte[] mod : modules) skip.add(Token.string(mod));
       }
     }
     errors = errs;
+  }
+
+  /**
+   * Parses a single file of the project.
+   * @param path file path
+   * @param ctx database context
+   */
+  void parse(final String path, final Context ctx) {
+    parse(path, ctx, errors);
+    parsed.add(path);
   }
 
   /**
@@ -166,7 +194,7 @@ final class ProjectFiles {
    * @param errors files with errors
    * @return paths of the parsed modules (can be {@code null})
    */
-  static Iterable<byte[]> parse(final String path, final Context ctx,
+  private static Iterable<byte[]> parse(final String path, final Context ctx,
       final TreeMap<String, InputInfo> errors) {
 
     try(TextInput ti = new TextInput(new IOFile(path))) {
@@ -336,7 +364,7 @@ final class ProjectFiles {
         tooLarge++;
         return false;
       }
-      final String text = read(file);
+      final String text = read(file, true);
       if(text == null) {
         binary++;
         return false;
@@ -486,7 +514,8 @@ final class ProjectFiles {
   static int replace(final IOFile file, final Pattern pattern, final String replacement,
       final IOFile backup) {
     try {
-      final String text = read(file);
+      // files with an invalid encoding must not be changed
+      final String text = read(file, replacement == null);
       if(text == null) return -1;
 
       final Matcher matcher = pattern.matcher(text);
@@ -516,10 +545,11 @@ final class ProjectFiles {
   /**
    * Tries to read a file as text for a regular-expression search.
    * @param file file
+   * @param fallback replace invalid characters
    * @return file contents or {@code null}
    */
-  private static String read(final IOFile file) {
-    try(TextInput ti = new TextInput(file)) {
+  private static String read(final IOFile file, final boolean fallback) {
+    try(TextInput ti = new TextInput(file).fallback(fallback)) {
       final StringBuilder sb = new StringBuilder();
       for(int i; (i = ti.read()) != -1;) {
         if(!XMLToken.valid10(i)) return null;

@@ -1,5 +1,7 @@
 package org.basex.gui.text;
 
+import static org.junit.jupiter.api.Assertions.*;
+
 import java.awt.*;
 import java.util.List;
 
@@ -49,5 +51,28 @@ abstract class SyntaxTest {
       for(int p = iter.pos(); p < iter.posEnd(); p++) sb.append(ch);
     }
     return sb.toString();
+  }
+
+  /**
+   * Compares a formatted text with the expected result, and checks that formatting is idempotent.
+   * @param syntax syntax highlighter
+   * @param text text
+   * @param expected expected result
+   */
+  static void format(final Syntax syntax, final String text, final String expected) {
+    assertEquals(expected, format(syntax, text, 80), text);
+    assertEquals(expected, format(syntax, expected, 80), "reformatted: " + text);
+  }
+
+  /**
+   * Formats a text.
+   * @param syntax syntax highlighter
+   * @param text text
+   * @param margin line margin
+   * @return formatted text
+   */
+  static String format(final Syntax syntax, final String text, final int margin) {
+    final byte[] token = Token.token(text);
+    return Token.string(syntax.format(token, 0, token.length, Token.token("  "), margin));
   }
 }

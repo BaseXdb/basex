@@ -212,32 +212,22 @@ public final class DialogProps extends BaseXDialog {
 
       running++;
       enableButtons();
-      new GUIWorker<byte[]>() {
-        @Override
-        protected byte[] doInBackground() {
-          try {
-            return val[idx] ? data.info(TYPES[idx], gui.context.options) :
-              Token.token(HELP[idx]);
-          } catch(final RuntimeException ex) {
-            Util.stack(ex);
-            return Token.token(Util.message(ex));
-          }
+      GUIWorker.run(() -> {
+        try {
+          return val[idx] ? data.info(TYPES[idx], gui.context.options) : Token.token(HELP[idx]);
+        } catch(final RuntimeException ex) {
+          Util.stack(ex);
+          return Token.token(Util.message(ex));
         }
-
-        @Override
-        protected void done(final byte[] info) {
-          if(v == version) infos[idx].setText(info);
-          running--;
-          enableButtons();
-        }
-
-        @Override
-        protected void failed(final Exception ex) {
-          super.failed(ex);
-          running--;
-          enableButtons();
-        }
-      }.execute();
+      }, info -> {
+        if(v == version) infos[idx].setText(info);
+        running--;
+        enableButtons();
+      }, ex -> {
+        Util.stack(ex);
+        running--;
+        enableButtons();
+      });
     }
   }
 

@@ -19,6 +19,14 @@ import org.basex.util.list.*;
 public final class QueryParser {
   /** Suffix of error messages. */
   private static final String FOUND = ", found '%'";
+  /** Number of tokens that must follow an error before the next one is reported. */
+  private static final int GAP = 3;
+  /** Keywords that introduce a declaration of the first part of the prolog. */
+  private static final Set<Keyword> SETTERS = EnumSet.of(FIXED, DEFAULT, BOUNDARY_SPACE, BASE_URI,
+    CONSTRUCTION, ORDERING, REVALIDATION, COPY_NAMESPACES, DECIMAL_FORMAT, NAMESPACE, FT_OPTION);
+  /** Keywords that introduce a declaration of the second part of the prolog. */
+  private static final Set<Keyword> DECLARATIONS = EnumSet.of(CONTEXT, OPTION, UPDATING, VARIABLE,
+    FUNCTION, TYPE, RECORD);
 
   /** Signal for stopping at the first error. */
   private static final class Stop extends RuntimeException {
@@ -52,6 +60,8 @@ public final class QueryParser {
   private int top;
   /** Error hint for a keyword that was parsed as a name (can be {@code null}). */
   private SyntaxError hint;
+  /** Number of tokens that were added to the tree since the last error. */
+  private int gap;
   /** Errors are not reported (unexpected input is processed). */
   private boolean quiet;
   /** An 'else' after the current expression belongs to an outer conditional. */
@@ -72,7 +82,7 @@ public final class QueryParser {
     this.input = input;
     this.full = full;
     length = input.length;
-    lexer = new QueryLexer(input, full);
+    lexer = new QueryLexer(input);
     token = lexer.token;
   }
 
@@ -294,6 +304,7 @@ public final class QueryParser {
   private void push(final SyntaxNode node) {
     if(top == stack.length) stack = Arrays.copyOf(stack, top << 1);
     stack[top++] = node;
+    if(node.size() == 0 && node.end > node.start) gap++;
   }
 
   /**
@@ -354,8 +365,10 @@ public final class QueryParser {
    */
   private void raise(final QueryError error, final int offset, final Object... args) {
     // suppress follow-up errors
-    if(!quiet && (errors.isEmpty() || offset > errors.getLast().offset())) {
-      errors.add(new SyntaxError(error, offset, args));
+    if(!quiet) {
+      if(errors.isEmpty() || gap >= GAP && offset > errors.getLast().offset())
+        errors.add(new SyntaxError(error, offset, args));
+      gap = 0;
     }
     if(!full) throw Stop.SIGNAL;
   }
@@ -486,21 +499,6 @@ public final class QueryParser {
     return offset < length ? input[offset] : 0;
   }
 
-  /**
-   * Checks if a string is found at an offset.
-   * @param offset offset
-   * @param string ASCII string
-   * @return result of check
-   */
-  private boolean at(final int offset, final String string) {
-    final int sl = string.length();
-    if(offset + sl > length) return false;
-    for(int s = 0; s < sl; s++) {
-      if(input[offset + s] != string.charAt(s)) return false;
-    }
-    return true;
-  }
-
   // NAMES AND LITERALS ===========================================================================
 
   /**
@@ -522,6 +520,15 @@ public final class QueryParser {
     }
     if(token.kind == SyntaxKind.URI_NAME) checkUri();
     add(token.kind);
+  }
+
+  /**
+   * Parses the "TypeName" rule.
+   * @param error error that is raised if no name is found
+   */
+  private void typeName(final QueryError error) {
+    eqName(error);
+    stack[top - 1].type = true;
   }
 
   /**
@@ -556,7 +563,7 @@ public final class QueryParser {
       return;
     }
     entities(token.start + 1, token.end);
-    if(token.incomplete) raise(NOQUOTE_X, length, found(length));
+    if(token.incomplete) raise(NOQUOTE_X, token.end, found(token.end));
     add();
   }
 
@@ -586,7 +593,7 @@ public final class QueryParser {
       if(p > s && at(p) == ';') return p + 1;
     } else {
       for(final String name : new String[] { "lt;", "gt;", "amp;", "quot;", "apos;" }) {
-        if(at(p, name)) return p + name.length();
+        if(Token.startsWith(input, name, p)) return p + name.length();
       }
     }
     final TokenBuilder tb = new TokenBuilder();
@@ -710,7 +717,6 @@ public final class QueryParser {
     if(length == 0) error(QUERYEMPTY);
     versionDecl();
 
-    final boolean decl = token.keyword == MODULE && lexer.peek(0).keyword == NAMESPACE;
     if(library) {
       final int m = top, s = token.start;
       check(MODULE);
@@ -720,7 +726,7 @@ public final class QueryParser {
       stringLiteral();
       node(SyntaxKind.MODULE_DECL, m, s);
       check(SyntaxKind.SEMICOLON);
-    } else if(decl) {
+    } else if(token.keyword == MODULE && lexer.peek(0).keyword == NAMESPACE) {
       error(MAINMOD);
     }
     prolog();
@@ -765,7 +771,8 @@ public final class QueryParser {
   private void prolog() {
     boolean second = false;
     while(declaring()) {
-      final boolean imprt = token.keyword == IMPORT, setter = first(lexer.peek(0).keyword);
+      final boolean imprt = token.keyword == IMPORT;
+      final boolean setter = SETTERS.contains(lexer.peek(0).keyword);
       if(second && (imprt || setter)) error(PROLOGORDER);
       final int m = top, s = token.start;
       final SyntaxKind kind;
@@ -797,32 +804,7 @@ public final class QueryParser {
       final Lexeme lexeme = lexer.peek(1);
       return lexeme.keyword != RETURN && lexeme.kind != SyntaxKind.DOLLAR;
     }
-    return first(kw) || second(next);
-  }
-
-  /**
-   * Checks if a keyword introduces a declaration of the first part of the prolog.
-   * @param keyword keyword (can be {@code null})
-   * @return result of check
-   */
-  private static boolean first(final Keyword keyword) {
-    return keyword != null && switch(keyword) {
-      case FIXED, DEFAULT, BOUNDARY_SPACE, BASE_URI, CONSTRUCTION, ORDERING, REVALIDATION,
-        COPY_NAMESPACES, DECIMAL_FORMAT, NAMESPACE, FT_OPTION -> true;
-      default -> false;
-    };
-  }
-
-  /**
-   * Checks if a token introduces a declaration of the second part of the prolog.
-   * @param lexeme token
-   * @return result of check
-   */
-  private static boolean second(final Lexeme lexeme) {
-    return lexeme.kind == SyntaxKind.PERCENT || lexeme.keyword != null && switch(lexeme.keyword) {
-      case CONTEXT, OPTION, UPDATING, VARIABLE, FUNCTION, TYPE, RECORD -> true;
-      default -> false;
-    };
+    return next.kind == SyntaxKind.PERCENT || SETTERS.contains(kw) || DECLARATIONS.contains(kw);
   }
 
   /**
@@ -975,7 +957,7 @@ public final class QueryParser {
     if(consume(VARIABLE)) return varDecl();
     if(consume(FUNCTION)) return functionDecl();
     if(consume(TYPE)) {
-      eqName(TYPENAME_X);
+      typeName(TYPENAME_X);
       check(AS);
       itemType();
       return SyntaxKind.TYPE_DECL;
@@ -1053,7 +1035,7 @@ public final class QueryParser {
    * @return kind of the declaration
    */
   private SyntaxKind functionDecl() {
-    if(token.keyword != null && token.keyword.reserved) error(RESERVED_X, token.keyword);
+    if(RESERVED.contains(token.keyword)) error(RESERVED_X, token.keyword);
     eqName(FUNCNAME_X);
     paramList(true);
     if(!external()) enclosed(false);
@@ -1085,10 +1067,10 @@ public final class QueryParser {
    * @return kind of the declaration
    */
   private SyntaxKind recordDecl() {
-    eqName(TYPENAME_X);
+    typeName(TYPENAME_X);
     int m = top, s = token.start;
     if(consume(EXTENDS)) {
-      eqName(TYPENAME_X);
+      typeName(TYPENAME_X);
       node(SyntaxKind.RECORD_EXTENDS, m, s);
     }
     if(check(SyntaxKind.LPAREN) && !consume(SyntaxKind.RPAREN)) {
@@ -1149,7 +1131,7 @@ public final class QueryParser {
     if(token.kind != SyntaxKind.RBRACE) {
       error(WRONGCHAR_X_X, "}", found());
       // the characters that enclose the expression may follow
-      if(!raw || token.kind != SyntaxKind.STRING && !at(token.start, "</")) {
+      if(!raw || token.kind != SyntaxKind.STRING && !Token.startsWith(input, "</", token.start)) {
         recover(SyntaxKind.RBRACE);
       }
     }
@@ -1194,7 +1176,7 @@ public final class QueryParser {
     if(declaring()) return false;
     final boolean old = outerElse;
     outerElse = outer;
-    final boolean found = token.keyword != null && keywordExpr() || operators(Precedence.OR);
+    final boolean found = token.keyword != null && keywordExpr() || operators(null);
     outerElse = old;
     return found;
   }
@@ -1398,9 +1380,8 @@ public final class QueryParser {
         consume();
         add();
         do variable(true); while(comma());
-        if(next == SyntaxKind.LPAREN) check(SyntaxKind.RPAREN);
-        else if(next == SyntaxKind.LBRACKET) check(SyntaxKind.RBRACKET);
-        else check(SyntaxKind.RBRACE);
+        check(next == SyntaxKind.LPAREN ? SyntaxKind.RPAREN :
+          next == SyntaxKind.LBRACKET ? SyntaxKind.RBRACKET : SyntaxKind.RBRACE);
         asType();
       } else {
         variable(true);
@@ -1428,8 +1409,7 @@ public final class QueryParser {
     }
     m = top;
     s = token.start;
-    final boolean only = add(ONLY);
-    if(only || sliding || token.keyword == END) {
+    if(add(ONLY) || sliding || token.keyword == END) {
       check(END);
       windowCond();
       node(SyntaxKind.WINDOW_END, m, s);
@@ -1639,123 +1619,99 @@ public final class QueryParser {
 
   /**
    * Parses binary operators with precedence climbing.
-   * @param min minimum precedence
+   * @param outer only parse operators with a higher precedence (can be {@code null})
    * @return {@code true} if an expression was found
    */
-  private boolean operators(final int min) {
+  private boolean operators(final SyntaxKind outer) {
     final int m = top;
     if(!arrow()) {
       if(token.kind == SyntaxKind.BANG) error(UNKNOWNOP_X_X, "!", "'not(...)'");
       return false;
     }
-    int max = Precedence.PIPELINE;
+    SyntaxKind last = null;
     while(true) {
-      final int prec = precedence();
-      if(prec < min || prec > max) {
+      final SyntaxKind kind = operator();
+      if(kind == null || outer != null && kind.compareTo(outer) <= 0 ||
+          last != null && kind.compareTo(last) >= 0) {
         if(token.kind == SyntaxKind.PERCENT) error(UNKNOWNOP_X_X, "%", "'mod'");
-        else if(token.kind == SyntaxKind.INVALID && at(token.start, "&&"))
+        else if(token.kind == SyntaxKind.INVALID && Token.startsWith(input, "&&", token.start))
           error(UNKNOWNOP_X_X, "&&", "'and'");
         return true;
       }
-      max = operator(prec, m);
+      operator(kind);
+      wrap(kind, m);
+      last = kind;
     }
   }
 
   /**
-   * Returns the precedence of the current token as binary operator.
-   * @return precedence, or {@code 0} if the token is no operator
+   * Returns the kind of the expression for which the current token is the operator.
+   * @return kind (can be {@code null})
    */
-  private int precedence() {
-    final SyntaxKind kind = token.kind;
-    if(kind != SyntaxKind.NAME) return kind.precedence;
+  private SyntaxKind operator() {
+    if(token.kind != SyntaxKind.NAME) return token.kind.operator();
     final Keyword kw = token.keyword;
-    return kw == null || kw == CONTAINS && lexer.peek(0).keyword != TEXT ? 0 : kw.precedence;
+    return kw == null || kw == CONTAINS && lexer.peek(0).keyword != TEXT ? null : kw.operator;
   }
 
   /**
-   * Parses all operators with the same precedence.
-   * @param prec precedence
-   * @param mark position of the first operand
-   * @return maximum precedence of subsequent operators
+   * Parses all operators with the same precedence, and their right operands.
+   * @param kind kind of the expression
    */
-  private int operator(final int prec, final int mark) {
-    switch(prec) {
-      case Precedence.OR -> chain(prec, mark, SyntaxKind.OR, false);
-      case Precedence.AND -> chain(prec, mark, SyntaxKind.AND, false);
-      case Precedence.OTHERWISE -> chain(prec, mark, SyntaxKind.OTHERWISE, false);
-      case Precedence.CONCAT -> chain(prec, mark, SyntaxKind.CONCAT, false);
-      case Precedence.PIPELINE -> chain(prec, mark, SyntaxKind.PIPELINE, false);
-      case Precedence.UNION -> chain(prec, mark, SyntaxKind.UNION, false);
-      case Precedence.ADD -> chain(prec, mark, SyntaxKind.ADDITIVE, true);
-      case Precedence.MULTIPLY -> chain(prec, mark, SyntaxKind.MULTIPLICATIVE, true);
-      case Precedence.INTERSECT -> chain(prec, mark, SyntaxKind.INTERSECT_EXCEPT, true);
-      case Precedence.COMPARISON -> comparison(mark);
-      case Precedence.CONTAINS -> ftContains(mark);
-      case Precedence.RANGE -> {
+  private void operator(final SyntaxKind kind) {
+    switch(kind) {
+      case COMPARISON -> comparison();
+      case FT_CONTAINS -> ftContains();
+      case RANGE -> {
         consume();
-        operand(operators(prec + 1), TO);
-        wrap(SyntaxKind.RANGE, mark);
+        operand(operators(kind), TO);
       }
-      case Precedence.BUT_WITH -> {
+      case BUT_WITH -> {
         while(consume(BUT)) {
           check(WITH);
-          operand(operators(prec + 1), WITH);
+          operand(operators(kind), WITH);
         }
-        wrap(SyntaxKind.BUT_WITH, mark);
       }
-      case Precedence.UPDATE -> {
+      case TRANSFORM_WITH -> {
         while(true) {
           if(consume(TRANSFORM)) check(WITH);
           else if(!consume(UPDATE)) break;
           enclosed(false);
         }
-        wrap(SyntaxKind.TRANSFORM_WITH, mark);
       }
-      case Precedence.INSTANCE -> {
+      case INSTANCE -> {
         consume();
         check(OF);
         sequenceType();
-        wrap(SyntaxKind.INSTANCE, mark);
       }
-      case Precedence.CAST, Precedence.CASTABLE -> {
-        consume();
-        check(AS);
-        castTarget();
-        wrap(prec == Precedence.CAST ? SyntaxKind.CAST : SyntaxKind.CASTABLE, mark);
-      }
-      default -> {
+      case TREAT, COERCE -> {
         consume();
         check(AS);
         sequenceType();
-        wrap(prec == Precedence.TREAT ? SyntaxKind.TREAT : SyntaxKind.COERCE, mark);
+      }
+      case CASTABLE, CAST -> {
+        consume();
+        check(AS);
+        castTarget();
+      }
+      default -> {
+        // operators are only added to the tree if they are ambiguous
+        final boolean add = kind == SyntaxKind.ADDITIVE || kind == SyntaxKind.MULTIPLICATIVE ||
+          kind == SyntaxKind.INTERSECT_EXCEPT;
+        do {
+          final int s = token.start, e = token.end;
+          if(add) add();
+          else consume();
+          if(!operators(kind)) operand(false, Arrays.copyOfRange(input, s, e));
+        } while(operator() == kind);
       }
     }
-    return prec - 1;
   }
 
   /**
-   * Parses a chain of operators with the same precedence.
-   * @param prec precedence
-   * @param mark position of the first operand
-   * @param kind kind of the resulting node
-   * @param operators add operators to the tree
+   * Parses the operator and the right operand of the "ComparisonExpr" rule.
    */
-  private void chain(final int prec, final int mark, final SyntaxKind kind,
-      final boolean operators) {
-    do {
-      final int s = token.start, e = token.end;
-      if(operators) add();
-      else consume();
-      if(!operators(prec + 1)) operand(false, Arrays.copyOfRange(input, s, e));
-    } while(precedence() == prec);
-    wrap(kind, mark);
-  }
-
-  /**
-   * Parses the "ComparisonExpr" rule.
-   * @param mark position of the first operand
-   */
-  private void comparison(final int mark) {
+  private void comparison() {
     final int s = token.start, e = token.end;
     // longest token rule asks for <?
     if(token.kind == SyntaxKind.LESS && at(e) == '?') raise(CMPEXPR, e);
@@ -1765,8 +1721,7 @@ public final class QueryParser {
       raise(UNKNOWNOP_X_X, s, "<>", "'!=' or 'ne'");
     }
     add();
-    if(!operators(Precedence.COMPARISON + 1)) operand(false, Arrays.copyOfRange(input, s, e));
-    wrap(SyntaxKind.COMPARISON, mark);
+    if(!operators(SyntaxKind.COMPARISON)) operand(false, Arrays.copyOfRange(input, s, e));
   }
 
   /**
@@ -1781,8 +1736,7 @@ public final class QueryParser {
       final boolean mapping = token.kind == SyntaxKind.MAPPING_ARROW;
       consume();
       final int am = top, s = token.start;
-      final boolean named = arrowTarget();
-      argumentList(named);
+      argumentList(arrowTarget());
       node(mapping ? SyntaxKind.MAPPING : SyntaxKind.ARROW, am, s);
       found = true;
     }
@@ -1796,15 +1750,13 @@ public final class QueryParser {
    */
   private boolean arrowTarget() {
     switch(token.kind) {
-      case DOLLAR -> varRef();
-      case LPAREN -> parenthesized();
-      case LBRACE, LBRACKET, PERCENT -> primary();
+      case DOLLAR, LPAREN, LBRACE, LBRACKET, PERCENT -> primary();
       default -> {
         final Keyword kw = token.keyword;
         final boolean function = kw == MAP || kw == ARRAY || kw == FUNCTION || kw == FN ||
           name() && peek() == SyntaxKind.HASH && lexer.peek(1).kind == SyntaxKind.INTEGER;
         if(function && primary()) return false;
-        if(kw != null && kw.reserved) error(RESERVED_X, kw);
+        if(RESERVED.contains(kw)) error(RESERVED_X, kw);
         eqName(ARROWSPEC_X);
         return true;
       }
@@ -1989,13 +1941,14 @@ public final class QueryParser {
       check(nodeTest(), NOATTNAME);
     } else if(token.kind == SyntaxKind.DOTDOT) {
       add();
-    } else if(token.keyword != null && token.keyword.axis && peek() == SyntaxKind.COLONS) {
+    } else if(AXES.contains(token.keyword) && peek() == SyntaxKind.COLONS) {
       final Keyword axis = token.keyword;
       add();
       consume();
       if(!nodeTest()) missing(AXISMISS_X, axis);
     } else {
       if(!simpleNodeTest()) return false;
+      stack[top - 1].primary = true;
       wrap = false;
     }
     while(token.kind == SyntaxKind.LBRACKET) {
@@ -2035,7 +1988,7 @@ public final class QueryParser {
    */
   private boolean simpleNodeTest() {
     if(name() && peek() == SyntaxKind.LPAREN) {
-      if(token.keyword == null || !token.keyword.nodeKind) return false;
+      if(!KINDS.contains(token.keyword)) return false;
       kindTest();
       return true;
     }
@@ -2085,10 +2038,20 @@ public final class QueryParser {
   // PRIMARY EXPRESSIONS ==========================================================================
 
   /**
-   * Parses the "PrimaryExpr" rule.
+   * Parses and marks a primary expression.
    * @return {@code true} if an expression was found
    */
   private boolean primary() {
+    if(!primaryExpr()) return false;
+    stack[top - 1].primary = true;
+    return true;
+  }
+
+  /**
+   * Parses the "PrimaryExpr" rule.
+   * @return {@code true} if an expression was found
+   */
+  private boolean primaryExpr() {
     switch(token.kind) {
       case NAME, URI_NAME -> {
         return named();
@@ -2134,7 +2097,7 @@ public final class QueryParser {
     final int m = top, s = token.start;
     switch(peek()) {
       case LPAREN -> {
-        if(kw != null && kw.reserved) {
+        if(RESERVED.contains(kw)) {
           if(kw != FUNCTION && kw != FN) return false;
           inlineFunction();
           return true;
@@ -2146,20 +2109,18 @@ public final class QueryParser {
       }
       case HASH -> {
         if(lexer.peek(1).kind == SyntaxKind.INTEGER) {
-          if(kw != null && kw.reserved) error(RESERVED_X, kw);
+          if(RESERVED.contains(kw)) error(RESERVED_X, kw);
           eqName(FUNCNAME_X);
           consume();
           numericLiteral();
           node(SyntaxKind.FUNCTION_REF, m, s);
           return true;
         }
-        return kw != null && compConstructor(kw);
       }
-      default -> {
-        // register hints
-        return kw != null && (compConstructor(kw) || word(kw));
-      }
+      default -> { }
     }
+    // register hints
+    return kw != null && (compConstructor(kw) || word(kw));
   }
 
   /**
@@ -2323,7 +2284,7 @@ public final class QueryParser {
    */
   private void stringTemplate() {
     final int m = top, s = token.start;
-    final boolean constr = at(s, "``[");
+    final boolean constr = Token.startsWith(input, "``[", s);
     int p = s + (constr ? 3 : 1), r = p;
     while(true) {
       if(p >= length) {
@@ -2331,7 +2292,7 @@ public final class QueryParser {
         break;
       }
       final int b = input[p];
-      if(constr ? b == ']' && at(p, "]``") : b == '`' && at(p + 1) != '`') {
+      if(constr ? b == ']' && Token.startsWith(input, "]``", p) : b == '`' && at(p + 1) != '`') {
         if(p > r) leaf(SyntaxKind.CHARS, r, p);
         p += constr ? 3 : 1;
         break;
@@ -2446,21 +2407,9 @@ public final class QueryParser {
    * @return offset after the constructor
    */
   private int dirComment(final int offset) {
-    int p = offset + 2;
-    for(int i = 0; i < 2; i++, p++) {
-      if(at(p) != '-') {
-        raise(WRONGCHAR_X_X, p, '-', found(p));
-        break;
-      }
-    }
-    p = find("--", p);
-    if(p == length) {
-      raise(NOCOMMENT, p);
-    } else {
-      p += 2;
-      if(at(p) != '>') raise(WRONGCHAR_X_X, p, '>', found(p));
-      else p++;
-    }
+    int p = find("--", expect(expect(offset + 2, '-'), '-'));
+    if(p == length) raise(NOCOMMENT, p);
+    else p = expect(p + 2, '>');
     leaf(SyntaxKind.DIR_COMMENT, offset, p);
     return p;
   }
@@ -2483,7 +2432,7 @@ public final class QueryParser {
     leaf(SyntaxKind.NAME, n, p);
 
     final int c = skipWs(p);
-    if(c == p && !at(p, "?>")) raise(NOPI, p);
+    if(c == p && !Token.startsWith(input, "?>", p)) raise(NOPI, p);
     p = find("?>", c);
     leaf(SyntaxKind.CHARS, c, p);
     if(p == length) raise(NOPI, p);
@@ -2522,9 +2471,7 @@ public final class QueryParser {
     }
 
     if(at(p) == '/') {
-      p++;
-      if(at(p) != '>') raise(WRONGCHAR_X_X, p, '>', found(p));
-      else p++;
+      p = expect(p + 1, '>');
     } else {
       if(at(p) == '>') p++;
       elements.add(n).add(ne);
@@ -2545,9 +2492,7 @@ public final class QueryParser {
             return c - 2;
           }
         }
-        p = skipWs(p);
-        if(at(p) != '>') raise(WRONGCHAR_X_X, p, '>', found(p));
-        else p++;
+        p = expect(skipWs(p), '>');
       }
     }
     lastEnd = p;
@@ -2577,9 +2522,7 @@ public final class QueryParser {
     final int m = top;
     int p = lexer.qName(offset);
     leaf(SyntaxKind.NAME, offset, p);
-    p = skipWs(p);
-    if(at(p) != '=') raise(WRONGCHAR_X_X, p, '=', found(p));
-    else p = skipWs(p + 1);
+    p = skipWs(expect(skipWs(p), '='));
     final int quote = at(p);
     if(quote == '"' || quote == '\'') {
       p = attributeValue(p + 1, quote);
@@ -2612,7 +2555,7 @@ public final class QueryParser {
         p = enclosed(p);
         r = p;
       } else if(b == '{' || b == '}') {
-        p = brace(p);
+        p = expect(p + 1, (char) b);
       } else if(b == '<' || p >= length) {
         raise(NOQUOTE_X, p, found(p));
         if(p > r) leaf(SyntaxKind.CHARS, r, p);
@@ -2634,7 +2577,8 @@ public final class QueryParser {
     int p = offset, r = offset;
     while(true) {
       final int b = at(p);
-      final boolean cdata = b == '<' && at(p, "<![CDATA["), end = b == '<' && at(p + 1) == '/';
+      final boolean cdata = b == '<' && Token.startsWith(input, "<![CDATA[", p);
+      final boolean end = b == '<' && at(p + 1) == '/';
       if(p >= length || b == '<' || b == '{' && at(p + 1) != '{') {
         if(p > r) leaf(SyntaxKind.CHARS, r, p);
         if(p >= length) {
@@ -2650,12 +2594,13 @@ public final class QueryParser {
           leaf(SyntaxKind.CDATA, s, p);
         } else if(b == '<') {
           p = dirConstructor(p);
+          stack[top - 1].primary = true;
         } else {
           p = enclosed(p);
         }
         r = p;
       } else if(b == '{' || b == '}') {
-        p = brace(p);
+        p = expect(p + 1, (char) b);
       } else {
         p = b == '&' ? entity(p) : p + 1;
       }
@@ -2674,15 +2619,15 @@ public final class QueryParser {
   }
 
   /**
-   * Checks a doubled brace.
+   * Checks a character, or raises an error.
    * @param offset offset
-   * @return offset after the brace
+   * @param ch expected character
+   * @return offset after the character, or the supplied offset
    */
-  private int brace(final int offset) {
-    final int p = offset + 1;
-    if(at(p) == at(offset)) return p + 1;
-    raise(WRONGCHAR_X_X, p, '}', found(p));
-    return p;
+  private int expect(final int offset, final char ch) {
+    if(at(offset) == ch) return offset + 1;
+    raise(WRONGCHAR_X_X, offset, ch, found(offset));
+    return offset;
   }
 
   /**
@@ -2693,7 +2638,7 @@ public final class QueryParser {
    */
   private int find(final String string, final int offset) {
     int p = offset;
-    while(p < length && !at(p, string)) p++;
+    while(p < length && !Token.startsWith(input, string, p)) p++;
     return p;
   }
 
@@ -2756,13 +2701,13 @@ public final class QueryParser {
         consume();
         check(SyntaxKind.RPAREN);
         node(SyntaxKind.ITEM_TYPE, m, s);
-      } else if(kw != null && kw.nodeKind) {
+      } else if(KINDS.contains(kw)) {
         kindTest();
       } else if(!compoundType()) {
         unknownType();
       }
     } else {
-      eqName(TYPEINVALID_X);
+      typeName(TYPEINVALID_X);
     }
   }
 
@@ -2875,7 +2820,7 @@ public final class QueryParser {
         case ELEMENT, ATTRIBUTE -> {
           if(nameTestUnion() && comma()) {
             final int tm = top, ts = token.start;
-            eqName(QNAME_X);
+            typeName(QNAME_X);
             if(kw == ELEMENT) consume(SyntaxKind.QUESTION);
             node(SyntaxKind.TYPE_NAME, tm, ts);
           }
@@ -2928,7 +2873,7 @@ public final class QueryParser {
     } else if(name() && peek() == SyntaxKind.LPAREN) {
       if(!compoundType()) unknownType();
     } else {
-      eqName(TYPEINVALID_X);
+      typeName(TYPEINVALID_X);
     }
     if(token.kind == SyntaxKind.QUESTION) add();
     node(SyntaxKind.CAST_TARGET, m, s);
@@ -3031,20 +2976,18 @@ public final class QueryParser {
   // FULL TEXT ====================================================================================
 
   /**
-   * Parses the "FTContainsExpr" rule.
-   * @param mark position of the first operand
+   * Parses the operator and the right operand of the "FTContainsExpr" rule.
    */
-  private void ftContains(final int mark) {
+  private void ftContains() {
     consume();
     consume();
     ftSelection();
     final int m = top, s = token.start;
     if(consume(WITHOUT)) {
       check(CONTENT);
-      operand(operators(Precedence.UNION), CONTENT);
+      operand(operators(SyntaxKind.MULTIPLICATIVE), CONTENT);
       node(SyntaxKind.FT_IGNORE, m, s);
     }
-    wrap(SyntaxKind.FT_CONTAINS, mark);
   }
 
   /**
@@ -3072,7 +3015,7 @@ public final class QueryParser {
       }
       case WINDOW -> {
         consume();
-        check(operators(Precedence.ADD), INCOMPLETE);
+        check(operators(SyntaxKind.RANGE), INCOMPLETE);
         ftUnit();
         node(SyntaxKind.FT_WINDOW, m, s);
       }
@@ -3244,7 +3187,7 @@ public final class QueryParser {
    */
   private void ftAdditive(final boolean literal) {
     if(!literal) {
-      check(operators(Precedence.ADD), INCOMPLETE);
+      check(operators(SyntaxKind.RANGE), INCOMPLETE);
     } else if(token.kind == SyntaxKind.INTEGER) {
       numericLiteral();
     } else {

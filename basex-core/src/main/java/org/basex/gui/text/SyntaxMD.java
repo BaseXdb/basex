@@ -143,7 +143,7 @@ final class SyntaxMD extends Syntax {
           final Color color = block(text, pos, ch);
           if(color != null) yield color;
           // the header row of a table is followed by a delimiter row
-          if(delimiters(text, nextLine(text, pos))) enter(TABLE, 0);
+          if(delimiters(text, TextEditor.eol(text, pos) + 1)) enter(TABLE, 0);
         }
         if(ch == '|' && state[MODE] == TABLE) yield cyan;
         if(markerChar(ch) && marker(text, pos)) yield cyan;
@@ -287,27 +287,12 @@ final class SyntaxMD extends Syntax {
    * @return result of check
    */
   private static boolean paragraph(final byte[] text, final int pos) {
-    int start = pos;
-    while(start > 0 && text[start - 1] != '\n') start--;
-    for(int p = start - 2; p >= 0; p--) {
+    for(int p = TextEditor.bol(text, pos) - 2; p >= 0; p--) {
       final int ch = text[p];
       if(ch == '\n') break;
       if(!ws(ch)) return true;
     }
     return false;
-  }
-
-  /**
-   * Returns the start of the line that follows the specified position.
-   * @param text text
-   * @param pos position
-   * @return position
-   */
-  private static int nextLine(final byte[] text, final int pos) {
-    int p = pos;
-    final int tl = text.length;
-    while(p < tl && text[p] != '\n') p++;
-    return p + 1;
   }
 
   // INLINE MARKUP ================================================================================
@@ -424,8 +409,8 @@ final class SyntaxMD extends Syntax {
     // the link must be preceded by whitespace or an opening delimiter
     final int previous = prev(text, pos);
     if(previous != 0 && !ws(previous) && "*_~(".indexOf(previous) == -1) return false;
-    return startsWith(text, pos, "http://") || startsWith(text, pos, "https://") ||
-      startsWith(text, pos, "www.");
+    return startsWith(text, "http://", pos) || startsWith(text, "https://", pos) ||
+      startsWith(text, "www.", pos);
   }
 
   /**

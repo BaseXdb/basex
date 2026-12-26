@@ -189,11 +189,28 @@ final class SyntaxJS extends Syntax {
     };
   }
 
-  @Override
-  boolean operandName(final byte[] text, final int pos) {
+  /**
+   * Checks if the text before a slash ends an operand: the slash is an operator, or it starts a
+   * regular expression.
+   * @param text text
+   * @param pos position of the slash
+   * @return result of check
+   */
+  private static boolean operand(final byte[] text, final int pos) {
+    int p = skipWsBack(text, pos);
+    // comments are skipped: 'return /* c */ /a/'
+    while(p > 0 && text[p] == '/' && text[p - 1] == '*') {
+      p -= 3;
+      while(p >= 0 && !startsWith(text, "/*", p)) p--;
+      if(p < 0) return false;
+      p = skipWsBack(text, p);
+    }
+    final int ch = Syntax.cp(text, p);
+    if(")]}\"'`*".indexOf(ch) != -1) return true;
+    if(!XMLToken.isNCChar(ch)) return false;
     // identifiers, numbers and contextual TypeScript keywords ("node.type / 2") end an operand
-    final int start = nameStart(text, pos);
-    final String name = string(text, start, pos + cl(text, pos) - start);
+    final int start = nameStart(text, p);
+    final String name = string(text, start, p + cl(text, p) - start);
     return !JS_KEYWORDS.contains(name) || OPERANDS.contains(name);
   }
 

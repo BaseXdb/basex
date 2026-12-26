@@ -5,6 +5,7 @@ import static org.basex.core.Text.*;
 import java.awt.*;
 import java.awt.event.*;
 import java.io.*;
+import java.nio.file.*;
 import java.util.*;
 
 import javax.swing.*;
@@ -19,6 +20,7 @@ import org.basex.gui.listener.*;
 import org.basex.gui.text.*;
 import org.basex.gui.view.editor.*;
 import org.basex.io.*;
+import org.basex.query.edit.*;
 import org.basex.util.*;
 
 /**
@@ -160,7 +162,7 @@ public final class ProjectView extends BaseXPanel {
     SwingUtilities.invokeLater(() -> {
       final IOFile io = file.normalize();
       if(root.file.contains(io)) {
-        if(xquery) ProjectFiles.parse(file.path(), gui.context, files.errors());
+        if(xquery) files.parse(file.path(), gui.context);
         refreshTree(io);
       }
       refresh(rename, enforce, false);
@@ -173,6 +175,53 @@ public final class ProjectView extends BaseXPanel {
    */
   public TreeMap<String, InputInfo> errors() {
     return files.errors();
+  }
+
+  /**
+   * Returns the paths of the parsed XQuery files.
+   * @return paths
+   */
+  public ArrayList<String> modules() {
+    return gui.gopts.get(GUIOptions.PARSEPROJ) ? files.modules() : new ArrayList<>();
+  }
+
+  /**
+   * Returns the paths of all XQuery files that currently exist in the project directory.
+   * @param complete raise an error if the project has too many files
+   * @return paths
+   * @throws InterruptedException interrupted exception
+   * @throws IOException I/O exception
+   */
+  public ArrayList<String> scan(final boolean complete) throws InterruptedException, IOException {
+    // the file cache may be outdated
+    final int max = gui.gopts.get(GUIOptions.MAXFILES);
+    final ProjectCache pc = new ProjectCache(gui.gopts.get(GUIOptions.SHOWHIDDEN), max);
+    pc.scan(Paths.get(root.file.path()), p -> false);
+    if(complete && pc.size() == max)
+      throw new IOException(INDEXED_FILES + COLS + "\u2265 " + BaseXLayout.format(max));
+    final ArrayList<String> paths = new ArrayList<>();
+    for(final String path : pc) {
+      if(new IOFile(path).hasSuffix(IO.XQSUFFIXES)) paths.add(path);
+    }
+    return paths;
+  }
+
+  /**
+   * Checks if a file is contained in the project directory.
+   * @param file file
+   * @return result of check
+   */
+  public boolean contains(final IOFile file) {
+    return ReplaceJob.relative(root.file, file) != null;
+  }
+
+  /**
+   * Changes the contents of files after a confirmation.
+   * @param changes changes, indexed by file paths
+   * @param skipped number of files that cannot be changed
+   */
+  public void change(final TreeMap<String, FileChange> changes, final int skipped) {
+    filter.change(changes, skipped);
   }
 
   /**
@@ -232,22 +281,14 @@ public final class ProjectView extends BaseXPanel {
     if(!gui.gopts.get(GUIOptions.PARSEPROJ) || getWidth() == 0 || parsed && !enforce) return;
 
     parsed = false;
-    new GUIWorker<Boolean>() {
-      @Override
-      protected Boolean doInBackground() throws InterruptedException {
-        final Performance perf = new Performance();
-        files.parse(root.file, gui.context);
-        parsed = true;
-        // background parsing must not replace the status of the last query
-        if(report) gui.status.setText(PARSING_CC + perf.formatRuntime(), true);
-        return true;
-      }
-
-      @Override
-      protected void done(final Boolean refresh) {
-        if(refresh) refreshHighlight(root);
-      }
-    }.execute();
+    GUIWorker.run(() -> {
+      final Performance perf = new Performance();
+      files.parse(root.file, gui.context);
+      parsed = true;
+      // background parsing must not replace the status of the last query
+      if(report) gui.status.setText(PARSING_CC + perf.formatRuntime(), true);
+      return root;
+    }, this::refreshHighlight, Util::stack);
   }
 
   /**

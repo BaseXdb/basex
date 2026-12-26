@@ -28,6 +28,8 @@ import org.basex.util.list.*;
 public final class QueryInfo {
   /** Maximum byte size for compilation and evaluation output. */
   private static final int MAX = 1 << 20;
+  /** Maximum number of remarks. */
+  private static final int MAX_REMARKS = 1000;
   /** Maximum byte size for compilation and evaluation output per line. */
   private static final int MAX_LINE = 1 << 14;
 
@@ -69,6 +71,8 @@ public final class QueryInfo {
   private final Infos optimize = new Infos();
   /** Evaluation info. */
   private final Infos evaluate = new Infos();
+  /** Remarks of the optimizer. */
+  private final LinkedHashSet<Remark> remarks = new LinkedHashSet<>();
 
   /** Verbose info. */
   final boolean verbose;
@@ -110,6 +114,9 @@ public final class QueryInfo {
     compile.reset();
     optimize.reset();
     evaluate.reset();
+    synchronized(remarks) {
+      remarks.clear();
+    }
   }
 
   /**
@@ -121,6 +128,7 @@ public final class QueryInfo {
     if(verbose) {
       for(final byte[] info : source.compile.list) compile.add(info);
     }
+    for(final Remark remark : source.remarks()) add(remark);
   }
 
   /**
@@ -132,9 +140,7 @@ public final class QueryInfo {
   void compInfo(final boolean dynamic, final String string, final Object... ext) {
     final Infos infos = dynamic ? optimize : compile;
     if(verbose && !infos.full()) {
-      final TokenList list = new TokenList(ext.length);
-      for(final Object e : ext) list.add(QueryError.normalize(e, null));
-      String info = Util.info(string, (Object[]) list.finish());
+      String info = info(string, ext);
       if(!info.isEmpty()) {
         if(runtime) {
           info = "RUNTIME: " + info;
@@ -142,6 +148,48 @@ public final class QueryInfo {
         }
         infos.add(token(info));
       }
+    }
+  }
+
+  /**
+   * Creates an info string.
+   * @param string compilation info
+   * @param ext text extensions
+   * @return info string
+   */
+  private static String info(final String string, final Object... ext) {
+    final TokenList list = new TokenList(ext.length);
+    for(final Object e : ext) list.add(QueryError.normalize(e, null));
+    return Util.info(string, (Object[]) list.finish());
+  }
+
+  /**
+   * Adds a remark for a position in the code, which is also collected if no info is requested.
+   * @param input input info
+   * @param string compilation info
+   * @param ext text extensions
+   */
+  void remark(final InputInfo input, final String string, final Object... ext) {
+    add(new Remark(input, info(string, ext), false));
+  }
+
+  /**
+   * Adds a remark.
+   * @param remark remark
+   */
+  private void add(final Remark remark) {
+    synchronized(remarks) {
+      if(remarks.size() < MAX_REMARKS) remarks.add(remark);
+    }
+  }
+
+  /**
+   * Returns the remarks of the optimizer.
+   * @return remarks without duplicates
+   */
+  public ArrayList<Remark> remarks() {
+    synchronized(remarks) {
+      return new ArrayList<>(remarks);
     }
   }
 
@@ -370,6 +418,14 @@ public final class QueryInfo {
     return parsing.get() + compiling.get() + optimizing.get() + evaluating.get() +
         serializing.get();
   }
+
+  /**
+   * Remark on a position in the code.
+   * @param info position in the code
+   * @param message message
+   * @param error error
+   */
+  public record Remark(InputInfo info, String message, boolean error) { }
 
   /**
    * Entry of a section.

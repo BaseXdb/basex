@@ -8,6 +8,7 @@ import java.util.*;
 import org.basex.core.*;
 import org.basex.core.jobs.*;
 import org.basex.io.*;
+import org.basex.query.QueryInfo.*;
 import org.basex.query.value.node.*;
 import org.basex.util.*;
 
@@ -26,6 +27,8 @@ public final class Suite {
   public int skipped;
   /** Tests. */
   public int tests;
+  /** Results of the tests. */
+  public final ArrayList<Remark> remarks = new ArrayList<>();
 
   /**
    * Tests all test functions in the specified path.
@@ -56,6 +59,7 @@ public final class Suite {
       failures += unit.failures;
       skipped += unit.skipped;
       tests += unit.tests;
+      remarks.addAll(unit.remarks);
     }
     return suites.attr(Q_TIME, Unit.time(perf)).finish();
   }

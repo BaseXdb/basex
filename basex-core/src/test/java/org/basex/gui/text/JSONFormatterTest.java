@@ -1,8 +1,5 @@
 package org.basex.gui.text;
 
-import static org.junit.jupiter.api.Assertions.*;
-
-import org.basex.util.*;
 import org.junit.jupiter.api.*;
 
 /**
@@ -12,11 +9,6 @@ import org.junit.jupiter.api.*;
  * @author Christian Gruen
  */
 public final class JSONFormatterTest {
-  /** Indentation of a single level. */
-  private static final byte[] SPACES = Token.token("  ");
-  /** Line margin. */
-  private static final int MARGIN = 80;
-
   /** Objects and arrays are indented by their nesting depth. */
   @Test public void indent() {
     format("{\n\"a\": 1,\n\"b\": [\n1,\n2\n]\n}",
@@ -69,10 +61,6 @@ public final class JSONFormatterTest {
    * @param expected expected result
    */
   private static void format(final String json, final String expected) {
-    final Syntax syntax = new SyntaxJSON();
-    final byte[] formatted = syntax.format(Token.token(json), SPACES, MARGIN);
-    assertEquals(expected, Token.string(formatted), json);
-    assertEquals(expected, Token.string(syntax.format(formatted, SPACES, MARGIN)),
-      "reformatted: " + json);
+    SyntaxTest.format(new SyntaxJSON(), json, expected);
   }
 }

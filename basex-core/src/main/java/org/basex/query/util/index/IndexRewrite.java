@@ -89,7 +89,7 @@ public final class IndexRewrite {
 
         if(ii.costs.results() == 0) {
           // no results...
-          cc.info(QueryText.OPTNORESULTS_X, step);
+          cc.remark(info(step, e), QueryText.OPTNORESULTS_X, step);
           return Empty.VALUE;
         }
 
@@ -113,7 +113,7 @@ public final class IndexRewrite {
     }
 
     // rewrite for index access
-    cc.info(index.optInfo);
+    cc.remark(info(index.step, predIndex), index.optInfo);
 
     // create new root expression
     final ExprList indexSteps = new ExprList();
@@ -189,6 +189,17 @@ public final class IndexRewrite {
     for(int s = stepIndex + 1; s < sl; s++) indexSteps.add(steps[s]);
 
     return indexSteps.isEmpty() ? indexRoot : Path.get(cc, info, indexRoot, indexSteps.finish());
+  }
+
+  /**
+   * Returns the input info of a predicate.
+   * @param step step
+   * @param pred index of the predicate
+   * @return input info of the predicate or the step (can be {@code null})
+   */
+  private static InputInfo info(final Step step, final int pred) {
+    final InputInfo info = step.exprs[pred].info();
+    return info != null ? info : step.info();
   }
 
   /**

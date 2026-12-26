@@ -8,6 +8,7 @@ import java.util.function.*;
 
 import org.basex.gui.*;
 import org.basex.gui.text.SearchBar.*;
+import org.basex.query.edit.*;
 import org.basex.util.*;
 import org.basex.util.list.*;
 
@@ -36,6 +37,8 @@ public final class TextEditor {
   private int end = -1;
   /** Start position of an error highlighting ({@code -1} for no error). */
   private int error = -1;
+  /** Start positions of all syntax errors in ascending order. */
+  private IntList errors = new IntList(0);
   /** Text array to be written. */
   private byte[] text = EMPTY;
   /** Number of lines. Required for displaying line numbers. */
@@ -48,8 +51,12 @@ public final class TextEditor {
   private static final Caret[] NO_CARETS = {};
   /** Secondary carets, in the order in which they were added. */
   private final ArrayList<Caret> carets = new ArrayList<>();
-  /** Start positions of the bookmarked lines, in ascending order. */
-  private final IntList bookmarks = new IntList();
+  /** Start positions of the bookmarked lines. */
+  private final TreeSet<Integer> bookmarks = new TreeSet<>();
+  /** Remarks, indexed by the start positions of their lines. */
+  private Map<Integer, Mark> remarks = Map.of();
+  /** Text to which the remarks refer (can be {@code null}). */
+  private byte[] remarked;
   /** Selections that were replaced by expanding them (start and end positions). */
   private final IntList expanded = new IntList();
   /** Range of the last expanded selection (can be {@code null}). */
@@ -183,11 +190,28 @@ public final class TextEditor {
   }
 
   /**
+   * Applies edits to the text.
+   * @param edits edits in ascending order
+   * @return {@code true} if text has changed
+   */
+  boolean apply(final ArrayList<Edit> edits) {
+    // a caret inside an edit is moved to its end
+    int p = pos;
+    for(final Edit edit : edits) {
+      if(pos > edit.start())
+        p += edit.text().length - (edit.end() - edit.start()) + Math.max(0, edit.end() - pos);
+    }
+    if(!text(Edit.apply(text, edits))) return false;
+    pos = p;
+    return true;
+  }
+
+  /**
    * Returns the current text selection if it restricts a replacement.
    * A selected search hit does not: Replace All must not be reduced to a single hit.
    * @return offsets, or {@code null}
    */
-  int[] selectionRange() {
+  private int[] selectionRange() {
     if(!isSelected()) return null;
     final int s = selMin(), e = selMax();
     return search.isHit(s, e) ? null : new int[] { s, e };
@@ -289,7 +313,7 @@ public final class TextEditor {
    */
   int completionStart() {
     int p = pos;
-    while(p > 0 && nameChar(text[p - 1])) --p;
+    while(p > 0 && nameChar(text[p - 1]) && !colons(p - 2)) --p;
     // include a dollar sign or angle bracket, which introduce variable and element names
     if(p > 0 && (text[p - 1] == '$' || text[p - 1] == '<')) --p;
     return p;
@@ -302,8 +326,17 @@ public final class TextEditor {
   int completionEnd() {
     int p = pos;
     final int tl = text.length;
-    while(p < tl && nameChar(text[p])) ++p;
+    while(p < tl && nameChar(text[p]) && !colons(p)) ++p;
     return p;
+  }
+
+  /**
+   * Checks if two colons, which separate an axis from its node test, start at a position.
+   * @param p position
+   * @return result of check
+   */
+  private boolean colons(final int p) {
+    return p >= 0 && startsWith(text, "::", p);
   }
 
   /**
@@ -650,83 +683,6 @@ public final class TextEditor {
   }
 
   /**
-   * Function call that encloses the caret.
-   * @param start start position of the function name
-   * @param end end position of the function name
-   * @param arg index of the argument at the caret ({@code -1} if keyword arguments are supplied,
-   *   as these can be specified in any order)
-   * @param keyword parameter name that introduces the argument at the caret
-   *   (can be {@code null})
-   */
-  record Call(int start, int end, int arg, String keyword) { }
-
-  /**
-   * Returns the function call that encloses the caret.
-   * @param syntax syntax highlighter
-   * @return function call, or {@code null} if the caret is enclosed by none
-   */
-  Call call(final Syntax syntax) {
-    // the highlighter is a forward-only lexer: scan the text before the caret in a single pass
-    syntax.reset();
-    final IntList positions = new IntList(), arguments = new IntList(), starts = new IntList();
-    final BoolList keywords = new BoolList();
-    final int caret = pos();
-
-    for(int p = 0; p < caret; p += cl(text, p)) {
-      final int cl = cl(text, p);
-      syntax.color(text, p, p + cl);
-      if(!syntax.code()) continue;
-      final int cp = cp(text, p);
-      if(Syntax.OPENING.indexOf(cp) != -1) {
-        positions.add(p);
-        arguments.add(0);
-        starts.add(p + cl);
-        keywords.add(false);
-      } else if(Syntax.CLOSING.indexOf(cp) != -1) {
-        if(!positions.isEmpty()) {
-          positions.pop();
-          arguments.pop();
-          starts.pop();
-          keywords.pop();
-        }
-      } else if(cp == ',' && !arguments.isEmpty()) {
-        arguments.set(arguments.size() - 1, arguments.peek() + 1);
-        starts.set(starts.size() - 1, p + cl);
-      } else if(cp == ':' && p + cl < caret && text[p + cl] == '=' && !keywords.isEmpty()) {
-        // arguments are no more supplied in the order of the parameters
-        keywords.set(keywords.size() - 1, true);
-      }
-    }
-    // the innermost bracket must be the parenthesis of an argument list
-    if(positions.isEmpty() || text[positions.peek()] != '(') return null;
-
-    // the parenthesis must be preceded by a function name
-    final int e = positions.peek();
-    int s = e;
-    while(s > 0 && nameChar(text[s - 1])) --s;
-    return s < e ? new Call(s, e, keywords.peek() ? -1 : arguments.peek(),
-      keyword(starts.peek(), caret)) : null;
-  }
-
-  /**
-   * Returns the parameter name that introduces an argument.
-   * @param from start position of the argument
-   * @param to end position of the argument
-   * @return name, or {@code null} if the argument is no keyword argument
-   */
-  private String keyword(final int from, final int to) {
-    int s = from;
-    while(s < to && ws(text[s])) s++;
-    int e = s;
-    while(e < to && nameChar(text[e])) e++;
-    // the name must be followed by the assignment operator
-    int p = e;
-    while(p < to && ws(text[p])) p++;
-    return e > s && p + 1 < to && text[p] == ':' && text[p + 1] == '=' ?
-      string(text, s, e - s) : null;
-  }
-
-  /**
    * Moves the current line or the selected lines up or down.
    * @param down down/up flag
    */
@@ -773,8 +729,9 @@ public final class TextEditor {
     if(ind != 0) {
       v = new TokenBuilder().addAll(v.split("\n"), "\n" + " ".repeat(ind)).toString();
     }
-    // delete old string, add new one
-    replace(p, completionEnd(), v);
+    // delete old string, add new one (the colons of an existing axis are replaced as well)
+    final int e = completionEnd();
+    replace(p, v.endsWith("::") && colons(e) ? e + 2 : e, v);
     // adjust cursor
     if(car != -1) pos = p + car;
   }
@@ -789,8 +746,7 @@ public final class TextEditor {
     final int s = sel ? selMin() : 0;
     final int e = sel ? selMax() : size();
     final Anchor anchor = anchor(s);
-    final byte[] format = syntax.format(Arrays.copyOfRange(text, s, e), opts.spaces(),
-        opts.margin());
+    final byte[] format = syntax.format(text, s, e, opts.spaces(), opts.margin());
     final boolean changed = insert(format, s, e);
     // selected text is reselected; otherwise, the caret keeps its place in the text
     final int to = s + format.length;
@@ -1899,9 +1855,7 @@ public final class TextEditor {
    * @return line end
    */
   private int eol(final int p) {
-    int e = p;
-    while(e < text.length && text[e] != '\n') e++;
-    return e;
+    return eol(text, p);
   }
 
   /**
@@ -1914,6 +1868,18 @@ public final class TextEditor {
     int s = p;
     while(s > 0 && text[s - 1] != '\n') s--;
     return s;
+  }
+
+  /**
+   * Returns the end of the line that contains the specified position.
+   * @param text text
+   * @param p position
+   * @return line end
+   */
+  static int eol(final byte[] text, final int p) {
+    int e = p;
+    while(e < text.length && text[e] != '\n') e++;
+    return e;
   }
 
   /**
@@ -2094,13 +2060,14 @@ public final class TextEditor {
   }
 
   /**
-   * Returns the name or the bracket that encloses the selection or the caret.
+   * Returns the name, bracket or expression that encloses the selection or the caret.
    * @param syntax syntax highlighter
    * @return start and end of the enclosing range, or {@code null} if the whole text is selected
    */
   int[] enclosing(final Syntax syntax) {
     final Caret c = caret();
     final int s = c.min(), e = c.max(), tl = size();
+    if(s == 0 && e == tl) return null;
 
     // name at the caret, or extended name of a selected name
     boolean name = true;
@@ -2112,9 +2079,25 @@ public final class TextEditor {
       if(ns < s || ne > e) return new int[] { ns, ne };
     }
 
-    // enclosing brackets: the innermost pair is closed first
+    // the smaller range is chosen
+    final XQueryCode code = syntax.xquery(text);
+    final int[] brackets = brackets(syntax, s, e);
+    final int[] expr = code != null ? code.enclosing(s, e) : null;
+    return expr != null && expr[1] - expr[0] < brackets[1] - brackets[0] ? expr : brackets;
+  }
+
+  /**
+   * Returns the brackets that enclose a range, their contents, or the whole text.
+   * @param syntax syntax highlighter
+   * @param s start of the range
+   * @param e end of the range
+   * @return start and end of the enclosing range
+   */
+  private int[] brackets(final Syntax syntax, final int s, final int e) {
+    // the innermost pair is closed first
     syntax.reset();
     final IntList positions = new IntList();
+    final int tl = size();
     for(int p = 0; p < tl; p += cl(text, p)) {
       syntax.color(text, p, p + cl(text, p));
       if(!syntax.code()) continue;
@@ -2133,11 +2116,11 @@ public final class TextEditor {
         if(encloses(o, p + 1, s, e)) return new int[] { o, p + 1 };
       }
     }
-    return s == 0 && e == tl ? null : new int[] { 0, tl };
+    return new int[] { 0, tl };
   }
 
   /**
-   * Expands the selection to the enclosing name or bracket.
+   * Expands the selection to the enclosing name, bracket or expression.
    * @param syntax syntax highlighter
    */
   void expandSelection(final Syntax syntax) {
@@ -2190,27 +2173,26 @@ public final class TextEditor {
   // BOOKMARKS ====================================================================================
 
   /**
-   * Adds or removes the bookmark of the line with the caret.
+   * Removes the bookmark and the remark of the line with the caret, or adds a bookmark.
    */
   void toggleBookmark() {
-    final int b = bol(pos), i = bookmarks.sortedIndexOf(b);
-    if(i >= 0) bookmarks.remove(i);
-    else bookmarks.insert(-i - 1, b);
+    final int b = bol(pos);
+    final boolean remark = hasRemarks() && remarks.remove(b) != null;
+    if(!bookmarks.remove(b) && !remark) bookmarks.add(b);
   }
 
   /**
-   * Returns the start of the next or previous bookmarked line.
+   * Returns the start of the next or previous line with a bookmark or a remark.
    * @param next next/previous flag
-   * @return position, or {@code -1} if no bookmark exists
+   * @return position, or {@code -1} if no such line exists
    */
   int bookmark(final boolean next) {
-    final int bs = bookmarks.size();
-    if(bs == 0) return -1;
-    // insertion point of the next line, or of the line with the caret
+    final TreeSet<Integer> starts = new TreeSet<>(bookmarks);
+    if(hasRemarks()) starts.addAll(remarks.keySet());
+    if(starts.isEmpty()) return -1;
     final int b = bol(pos);
-    int i = bookmarks.sortedIndexOf(next ? b + 1 : b);
-    if(i < 0) i = -i - 1;
-    return bookmarks.get(((next ? i : i - 1) + bs) % bs);
+    final Integer s = next ? starts.higher(b) : starts.lower(b);
+    return s != null ? s : next ? starts.first() : starts.last();
   }
 
   /**
@@ -2219,7 +2201,7 @@ public final class TextEditor {
    * @return result of check
    */
   boolean bookmarked(final int p) {
-    return !bookmarks.isEmpty() && bookmarks.sortedIndexOf(p) >= 0;
+    return bookmarks.contains(p);
   }
 
   /**
@@ -2235,23 +2217,58 @@ public final class TextEditor {
     // a line break that is inserted at the start of a line moves the line down
     final boolean down = tail == pre && d > 0 && txt[pre + d - 1] == '\n';
 
-    final int[] list = bookmarks.toArray();
-    bookmarks.reset();
+    final Integer[] list = bookmarks.toArray(Integer[]::new);
+    bookmarks.clear();
     for(final int b : list) {
       if(b > pre && b < tail) continue;
-      final int p = bol(txt, b >= tail && (b > pre || down) ? b + d : b);
-      if(bookmarks.isEmpty() || bookmarks.peek() != p) bookmarks.add(p);
+      bookmarks.add(bol(txt, b >= tail && (b > pre || down) ? b + d : b));
     }
+  }
+
+  // REMARKS ======================================================================================
+
+  /**
+   * Assigns remarks to the lines of the current text; they are hidden if the text is changed.
+   * @param list remarks, indexed by line numbers
+   */
+  void remarks(final Map<Integer, Mark> list) {
+    remarks = new HashMap<>();
+    remarked = text;
+    final int tl = text.length, max = list.isEmpty() ? 0 : Collections.max(list.keySet());
+    for(int t = 0, line = 1; line <= max && t <= tl; line++) {
+      final Mark remark = list.get(line);
+      if(remark != null) remarks.put(t, remark);
+      t = eol(t) + 1;
+    }
+  }
+
+  /**
+   * Checks if the current text has remarks.
+   * @return result of check
+   */
+  boolean hasRemarks() {
+    return remarked == text && !remarks.isEmpty();
+  }
+
+  /**
+   * Returns the remark for a line.
+   * @param p start of the line
+   * @return remark (can be {@code null})
+   */
+  Mark remark(final int p) {
+    return remarked == text ? remarks.get(p) : null;
   }
 
   // ERROR HIGHLIGHTING ===========================================================================
 
   /**
-   * Sets the error position.
-   * @param s start position
+   * Sets the error positions.
+   * @param s start position ({@code -1} for no error)
+   * @param list start positions of all syntax errors in ascending order
    */
-  void error(final int s) {
+  void error(final int s, final IntList list) {
     error = s;
+    errors = list;
   }
 
   /**
@@ -2260,6 +2277,27 @@ public final class TextEditor {
    */
   int error() {
     return error;
+  }
+
+  /**
+   * Returns the positions of all syntax errors.
+   * @return positions in ascending order
+   */
+  IntList errors() {
+    return errors;
+  }
+
+  /**
+   * Returns the position of the error that follows the caret, or of the first one.
+   * @param wrap return to the first error if the caret is placed on the last one
+   * @return position ({@code -1} if there is no error)
+   */
+  int nextError(final boolean wrap) {
+    // errors that are no syntax errors are only known to the engine
+    final IntList list = errors.isEmpty() && error != -1 ? new IntList(1).add(error) : errors;
+    if(list.isEmpty() || !wrap && pos == list.peek()) return -1;
+    final int i = list.sortedIndexOf(pos + 1), e = i < 0 ? -i - 1 : i;
+    return list.get(e % list.size());
   }
 
   // SEARCH HIGHLIGHTING ==========================================================================

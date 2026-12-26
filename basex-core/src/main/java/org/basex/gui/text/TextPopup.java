@@ -6,6 +6,7 @@ import javax.swing.*;
 import javax.swing.border.*;
 
 import org.basex.gui.*;
+import org.basex.gui.layout.*;
 
 /**
  * Popup window that is displayed below or above a position of a text panel.
@@ -42,10 +43,15 @@ abstract class TextPopup {
 
   /**
    * Returns the border of a popup.
+   * @param top top distance
+   * @param left left distance
+   * @param bottom bottom distance
+   * @param right right distance
    * @return border
    */
-  static Border border() {
-    return BorderFactory.createLineBorder(GUIConstants.gray);
+  static Border border(final int top, final int left, final int bottom, final int right) {
+    return BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(GUIConstants.gray),
+      BaseXLayout.border(top, left, bottom, right));
   }
 
   /**

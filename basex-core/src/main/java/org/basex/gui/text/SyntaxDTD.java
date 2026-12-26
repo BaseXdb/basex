@@ -72,11 +72,11 @@ final class SyntaxDTD extends Syntax {
         if(SyntaxMarkup.reference(text, pos, '&') || SyntaxMarkup.reference(text, pos, '%')) {
           yield purple;
         }
-        if(startsWith(text, pos, "<!--")) {
+        if(Token.startsWith(text, "<!--", pos)) {
           enter(COMMENT, 3);
           yield cyan;
         }
-        if(startsWith(text, pos, "<?")) {
+        if(Token.startsWith(text, "<?", pos)) {
           enter(PI, 1);
           yield cyan;
         }
@@ -86,7 +86,7 @@ final class SyntaxDTD extends Syntax {
             enter(ch == '"' ? STRING_D : STRING_S, 0);
             yield middleGray;
           }
-        } else if(startsWith(text, pos, "<!") && !startsWith(text, pos, "<![")) {
+        } else if(Token.startsWith(text, "<!", pos) && !Token.startsWith(text, "<![", pos)) {
           enter(DECL, 1);
           yield blue;
         }

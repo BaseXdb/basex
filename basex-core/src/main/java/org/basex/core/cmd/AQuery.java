@@ -208,6 +208,14 @@ public abstract class AQuery extends Command {
   }
 
   /**
+   * Returns the remarks of the optimizer.
+   * @return remarks
+   */
+  public final ArrayList<QueryInfo.Remark> remarks() {
+    return info != null ? info.remarks() : new ArrayList<>();
+  }
+
+  /**
    * Returns the error message of a failed query.
    * @return message (can be {@code null})
    */

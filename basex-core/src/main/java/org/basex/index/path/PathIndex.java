@@ -192,11 +192,11 @@ public final class PathIndex implements Index {
    * @return parent nodes
    */
   public static ArrayList<PathNode> parent(final ArrayList<PathNode> nodes) {
-    final ArrayList<PathNode> out = new ArrayList<>();
+    final LinkedHashSet<PathNode> set = new LinkedHashSet<>();
     for(final PathNode node : nodes) {
-      if(!out.contains(node.parent)) out.add(node.parent);
+      if(node.parent != null) set.add(node.parent);
     }
-    return out;
+    return new ArrayList<>(set);
   }
 
   /**

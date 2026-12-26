@@ -7,6 +7,7 @@ import java.awt.*;
 import javax.swing.*;
 
 import org.basex.gui.layout.*;
+import org.basex.query.parse.*;
 
 /**
  * Popup window with the signature of a called function, or the outline of a referenced name.
@@ -27,8 +28,7 @@ final class SignaturePopup extends TextPopup {
    */
   SignaturePopup(final TextPanel panel, final boolean above) {
     super(panel, above);
-    content.setBorder(BorderFactory.createCompoundBorder(border(),
-      BaseXLayout.border(2, MARGIN, 2, MARGIN)));
+    content.setBorder(border(2, MARGIN, 2, MARGIN));
     content.setBackground(paleGray);
   }
 
@@ -48,13 +48,13 @@ final class SignaturePopup extends TextPopup {
     point = pnt;
     content.removeAll();
     // the name of the argument at the caret is emphasized
-    final String args = signature.args();
-    final int al = args.length();
-    final int s = index == -1 ? al : signature.starts()[index];
-    final int e = index == -1 ? al : signature.ends()[index];
-    add(name + args.substring(0, s), false);
-    add(args.substring(s, e), true);
-    add(args.substring(e), false);
+    final String string = name + signature;
+    int s = index == -1 ? string.length() : name.length() + 1;
+    for(int p = 0; p < index; p++) s += signature.params()[p].length() + 2;
+    final int e = index == -1 ? s : s + signature.names().get(index).length();
+    add(string.substring(0, s), false);
+    add(string.substring(s, e), true);
+    add(string.substring(e), false);
     display();
   }
 

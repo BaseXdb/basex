@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.*;
 
+import org.basex.query.edit.*;
 import org.basex.util.*;
 import org.basex.util.list.*;
 import org.junit.jupiter.api.*;
@@ -89,17 +90,37 @@ public final class TextEditorTest {
 
   /** Expands the selection to enclosing names and brackets. */
   @Test public void enclosing() {
-    final TextEditor editor = editor("f( a-b, (c) )");
+    enclosing("f( a-b, (c) )", 4, "a-b", "a-b, (c)", "( a-b, (c) )", "f( a-b, (c) )");
+    // expressions
+    enclosing("for $a in 1 return $a + f(1) * 2, 3", 26, "1", "(1)", "f(1)", "f(1) * 2",
+      "$a + f(1) * 2", "for $a in 1 return $a + f(1) * 2", "for $a in 1 return $a + f(1) * 2, 3");
+    enclosing("let $a := 1 where $a = 2 return 3", 19, "a", "$a", "$a = 2", "where $a = 2",
+      "let $a := 1 where $a = 2 return 3");
+    enclosing("a/b[c = 'd e']", 9, "d", "'d e'", "c = 'd e'", "[c = 'd e']", "b[c = 'd e']",
+      "a/b[c = 'd e']");
+    // surrounding whitespace, unfinished code
+    enclosing(" 1 + 2 ", 1, "1", "1 + 2", " 1 + 2 ");
+    enclosing("(1 + , 2", 1, "1", "1 +", "1 + , 2", "(1 + , 2");
+    enclosing("", 0);
+  }
+
+  /**
+   * Checks the ranges to which a selection is expanded.
+   * @param string text
+   * @param pos caret position
+   * @param expected expected selections
+   */
+  private static void enclosing(final String string, final int pos, final String... expected) {
+    final TextEditor editor = editor(string);
     final Syntax syntax = new SyntaxXQuery();
     syntax.init(java.awt.Color.BLACK);
-    editor.pos(4);
-    final int[][] ranges = { { 3, 6 }, { 3, 11 }, { 1, 13 }, { 0, 13 } };
-    for(final int[] range : ranges) {
-      final int[] r = editor.enclosing(syntax);
-      assertArrayEquals(range, r);
-      editor.select(r[0], r[1]);
+    editor.pos(pos);
+    final StringList ranges = new StringList();
+    for(int[] range; (range = editor.enclosing(syntax)) != null;) {
+      ranges.add(string.substring(range[0], range[1]));
+      editor.select(range[0], range[1]);
     }
-    assertNull(editor.enclosing(syntax));
+    assertArrayEquals(expected, ranges.finish(), string);
   }
 
   /** Bookmarks follow the edited text. */
@@ -131,6 +152,37 @@ public final class TextEditorTest {
     // the bookmarked line is deleted
     editor.text(Token.token("a\nc"));
     assertEquals(-1, editor.bookmark(true));
+  }
+
+  /** Remarks are visited and removed like bookmarks. */
+  @Test public void bookmarksRemarks() {
+    final TextEditor editor = editor("a\nb\nc");
+    final Mark mark = new Mark("A", false);
+    editor.remarks(Map.of(1, mark, 3, mark));
+    editor.pos(2);
+    editor.toggleBookmark();
+    // bookmarks and remarks are visited in the order of the lines
+    assertEquals(4, editor.bookmark(true));
+    assertEquals(0, editor.bookmark(false));
+    editor.pos(4);
+    assertEquals(0, editor.bookmark(true));
+    assertEquals(2, editor.bookmark(false));
+    // a remark is removed before a bookmark is added
+    editor.toggleBookmark();
+    assertNull(editor.remark(4));
+    assertFalse(editor.bookmarked(4));
+    editor.toggleBookmark();
+    assertTrue(editor.bookmarked(4));
+    // a bookmark and a remark of the same line are removed together
+    editor.remarks(Map.of(3, mark));
+    editor.toggleBookmark();
+    assertNull(editor.remark(4));
+    assertFalse(editor.bookmarked(4));
+    // hidden remarks are skipped
+    editor.remarks(Map.of(1, mark));
+    editor.text(Token.token("a\nb\ncc"));
+    editor.pos(5);
+    assertEquals(2, editor.bookmark(true));
   }
 
   /** Home key extends an existing selection. */
@@ -345,6 +397,11 @@ public final class TextEditorTest {
     // underscores are inserted as they are
     assertEquals("$param_1", complete("$pa", 3, "$param_1"));
     assertEquals("my_fn()", complete("my", 2, "my_fn(|)"));
+    // the axis and the node test of a step are completed separately
+    assertEquals("//descendant::city", complete("//descendant::ci", 16, "city"));
+    assertEquals("//descendant::city", complete("//descendant::", 14, "city"));
+    assertEquals("//child::city", complete("//desc::city", 6, "child::"));
+    assertEquals("p:city", complete("p:ci", 4, "p:city"));
   }
 
   /**
@@ -380,6 +437,107 @@ public final class TextEditorTest {
     editor.format(new SyntaxXQuery());
     assertEquals(0, editor.start());
     assertEquals(18, editor.end());
+  }
+
+  /** All syntax errors are marked. */
+  @Test public void syntaxErrors() {
+    syntaxErrors("1, 2");
+    syntaxErrors("(1 +, 2, 3 *), 4", 4, 12);
+    // error at the end of the text
+    syntaxErrors("(1 +, 2, 3 * ", 4, 13);
+  }
+
+  /**
+   * Compares the marked positions of a text with the expected ones.
+   * @param string text
+   * @param expected expected positions
+   */
+  private static void syntaxErrors(final String string, final int... expected) {
+    final TextEditor editor = editor(string);
+    editor.error(-1, new XQueryCode(editor.text()).errors());
+    final TextIterator iter = new TextIterator(editor);
+    final IntList positions = new IntList();
+    while(iter.moreStrings(Integer.MAX_VALUE >> 1)) {
+      if(iter.syntaxError()) positions.add(iter.pos());
+    }
+    if(iter.syntaxError()) positions.add(iter.pos());
+    assertArrayEquals(expected, positions.toArray(), string);
+  }
+
+  /** Jumps to the next error. */
+  @Test public void nextError() {
+    nextError("1, 2", -1, 0, -1, -1);
+    // errors at positions 4 and 12
+    final String string = "(1 +, 2, 3 *), 4";
+    nextError(string, -1, 0, 4, 4);
+    nextError(string, -1, 4, 12, 12);
+    nextError(string, -1, 5, 12, 12);
+    // caret is placed on the last error
+    nextError(string, -1, 12, -1, 4);
+    // no error follows: return to the first one
+    nextError(string, -1, string.length(), 4, 4);
+    // single error
+    nextError("(1 +, 2)", -1, 4, -1, 4);
+    // error of the engine
+    nextError("1, a()", 3, 0, 3, 3);
+    nextError("1, a()", 3, 6, 3, 3);
+    nextError("1, a()", 3, 3, -1, 3);
+  }
+
+  /**
+   * Compares the positions of the next error with the expected ones.
+   * @param string text
+   * @param error error of the engine ({@code -1} for no error)
+   * @param pos caret position
+   * @param expected expected position
+   * @param wrapped expected position if the search returns to the first error
+   */
+  private static void nextError(final String string, final int error, final int pos,
+      final int expected, final int wrapped) {
+    final TextEditor editor = editor(string);
+    editor.error(error, new XQueryCode(editor.text()).errors());
+    editor.pos(pos);
+    assertEquals(expected, editor.nextError(false), string);
+    assertEquals(wrapped, editor.nextError(true), string);
+  }
+
+  /** Selected text is formatted in the context of the whole text. */
+  @Test public void formatSelection() {
+    // the declaration precedes the selection: whitespace is significant
+    formatSelection("declare boundary-space preserve;\n|<a>\n    <b/>\n</a>|",
+      "<a>\n    <b/>\n</a>");
+    // fields of a record
+    formatSelection("declare record a(\n|from,\nto\n|)", "from,\nto\n");
+    // predicate of a preceding operand
+    formatSelection("$a|[1,\n2]|", "[\n  1,\n  2\n]");
+    // literal text: strings, comments, element content
+    formatSelection("'a  |b  (1,2)  c|  d'", "b  (1,2)  c");
+    formatSelection("(: a  |b  (1,2)|  c :) 1", "b  (1,2)");
+    formatSelection("<a>|x  y,z  |{ 1 }</a>", "x  y,z  ");
+    // code that is enclosed in literal text
+    formatSelection("<a>{ |(1,2)  }  x  ,y| </a>", "(1, 2) }  x  ,y");
+    // mixed content: the text may precede or follow the selection
+    formatSelection("<a>x <b/>|\n    <c/>\n    <d/>|</a>", "\n    <c/>\n    <d/>");
+    formatSelection("<a>|\n    <c/>\n    <d/>|x</a>", "\n    <c/>\n    <d/>");
+    formatSelection("<a>x<b>|<c/></b>\n    <d/>|</a>", "<c/></b>\n    <d/>");
+    // boundary whitespace
+    formatSelection("<a>\n|<b>\n<c/>\n</b>|\n</a>", "<b>\n  <c/>\n</b>");
+    // trailing whitespace is only discarded at the end of a line
+    formatSelection("1 |to |5", "to ");
+    formatSelection("1 |+   |\n2", "+");
+  }
+
+  /**
+   * Formats selected text and compares it with the expected result.
+   * @param string text; the selection is enclosed in vertical bars
+   * @param expected expected result
+   */
+  private static void formatSelection(final String string, final String expected) {
+    final String[] parts = string.split("\\|", -1);
+    final TextEditor editor = editor(parts[0] + parts[1] + parts[2]);
+    editor.select(parts[0].length(), parts[0].length() + parts[1].length());
+    editor.format(new SyntaxXQuery());
+    assertEquals(parts[0] + expected + parts[2], Token.string(editor.text()), string);
   }
 
   /**
@@ -666,6 +824,62 @@ public final class TextEditorTest {
     // carets that meet are merged
     editor.forEach(() -> editor.moveTo(0, false));
     assertFalse(editor.multiple());
+  }
+
+  /** Position of the caret after edits. */
+  @Test public void edits() {
+    final ArrayList<Edit> edits = new ArrayList<>(List.of(new Edit(1, 3, Token.token("X")),
+      new Edit(4, 4, Token.token("YZ"))));
+    // abcdef -> aXdYZef
+    for(final int[] pos : new int[][] { { 0, 0 }, { 1, 1 }, { 2, 2 }, { 3, 2 }, { 4, 3 },
+      { 5, 6 }, { 6, 7 } }) {
+      final TextEditor editor = editor("abcdef");
+      editor.pos(pos[0]);
+      assertTrue(editor.apply(edits));
+      assertEquals("aXdYZef", Token.string(editor.text()));
+      assertEquals(pos[1], editor.pos());
+    }
+  }
+
+  /** Remarks are only returned for the text they were assigned to. */
+  @Test public void remarks() {
+    final byte[] text = Token.token("a\nb\n");
+    final TextEditor editor = new TextEditor(EditorOptions.DEFAULTS);
+    editor.text(text);
+    final Mark a = new Mark("A", false), c = new Mark("C", true);
+    editor.remarks(Map.of(1, a, 3, c, 9, a));
+    assertEquals(a, editor.remark(0));
+    assertNull(editor.remark(2));
+    assertEquals(c, editor.remark(4));
+    editor.text(Token.token("b\nb\n"));
+    assertNull(editor.remark(0));
+    editor.text(text);
+    assertEquals(a, editor.remark(0));
+    editor.remarks(Map.of());
+    assertNull(editor.remark(0));
+    assertEquals(new Mark("A · C", true), a.merge(c));
+  }
+
+  /** Position of the caret after a variable has been renamed. */
+  @Test public void rename() {
+    final String text = "let $ab := 1 return $ab + 1", renamed = "let $abcd := 1 return $abcd + 1";
+    final List<int[]> names = List.of(new int[] { 5, 7 }, new int[] { 21, 23 }),
+      changed = List.of(new int[] { 5, 9 }, new int[] { 23, 27 });
+    // before, inside and after names
+    for(final int[] pos : new int[][] { { 0, 0 }, { 5, 5 }, { 6, 9 }, { 7, 9 }, { 12, 14 },
+        { 22, 27 }, { 27, 31 } }) {
+      final TextEditor editor = editor(text);
+      editor.pos(pos[0]);
+      assertTrue(editor.apply(Edit.get(names, Token.token("abcd"))));
+      assertEquals(renamed, Token.string(editor.text()));
+      assertEquals(pos[1], editor.pos());
+      // shorter names
+      editor.pos(pos[1]);
+      assertTrue(editor.apply(Edit.get(changed, Token.token("ab"))));
+      assertEquals(text, Token.string(editor.text()));
+      assertEquals(pos[0] == 6 ? 7 : pos[0] == 22 ? 23 : pos[0], editor.pos());
+    }
+    assertFalse(editor(text).apply(Edit.get(names, Token.token("ab"))));
   }
 
   /** Adding carets for the occurrences of the selected text. */

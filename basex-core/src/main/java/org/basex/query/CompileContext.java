@@ -304,6 +304,17 @@ public final class CompileContext {
   }
 
   /**
+   * Adds some compilation info that is relevant for a position in the code.
+   * @param input input info (can be {@code null})
+   * @param string compilation info
+   * @param ext text extensions
+   */
+  public void remark(final InputInfo input, final String string, final Object... ext) {
+    info(string, ext);
+    if(input != null && narrowed == -1 && qc.parent == null) qc.info.remark(input, string, ext);
+  }
+
+  /**
    * Returns the number of optimizations while an expression is narrowed.
    * @return number of optimizations ({@code -1}: no expression is narrowed)
    */

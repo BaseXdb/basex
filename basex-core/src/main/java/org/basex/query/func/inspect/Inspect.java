@@ -113,6 +113,25 @@ public abstract class Inspect {
   }
 
   /**
+   * Adds documentation tags, except for those of parameters and return values.
+   * @param doc documentation (can be {@code null})
+   * @param elem element
+   * @throws QueryException query exception
+   */
+  final void tags(final TokenObjectMap<TokenList> doc, final FBuilder elem) throws QueryException {
+    if(doc == null) return;
+    for(final byte[] key : doc) {
+      if(eq(key, DOC_PARAM, DOC_RETURN)) continue;
+      for(final byte[] value : doc.get(key)) {
+        final FBuilder tag = eq(key, DOC_TAGS) ? element(string(key)) :
+          element("tag").attr(Q_NAME, key);
+        add(value, tag);
+        elem.node(tag);
+      }
+    }
+  }
+
+  /**
    * Creates annotation child elements.
    * @param anns annotations
    * @param parent parent element
@@ -158,14 +177,18 @@ public abstract class Inspect {
    * @param name element name
    * @return element
    */
-  protected abstract FBuilder element(byte[] name);
+  protected FBuilder element(final byte[] name) {
+    return element(string(name));
+  }
 
   /**
    * Creates an element.
    * @param name name of element
    * @return element node
    */
-  protected abstract FBuilder element(String name);
+  protected FBuilder element(final String name) {
+    return FElem.build(new QNm(name));
+  }
 
   /**
    * Parses a string as XML and adds the resulting nodes to the specified parent.

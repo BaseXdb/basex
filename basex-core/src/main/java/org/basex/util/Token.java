@@ -995,6 +995,22 @@ public final class Token {
   }
 
   /**
+   * Checks if the token starts with the specified string.
+   * @param token token
+   * @param sub ASCII string to be found
+   * @param pos start position
+   * @return result of check
+   */
+  public static boolean startsWith(final byte[] token, final String sub, final int pos) {
+    final int sl = sub.length();
+    if(pos + sl > token.length) return false;
+    for(int s = 0; s < sl; s++) {
+      if(token[pos + s] != sub.charAt(s)) return false;
+    }
+    return true;
+  }
+
+  /**
    * Checks if the first token ends with the specified character.
    * @param token token
    * @param ch character to be found
@@ -1334,6 +1350,19 @@ public final class Token {
    */
   public static boolean ws(final int ch) {
     return ch >= 0 && ch <= 32 && (1L << ch & 0x100002600L) != 0;
+  }
+
+  /**
+   * Returns the position of the first non-whitespace character at or after the specified position.
+   * @param token token
+   * @param pos position
+   * @return position
+   */
+  public static int skipWs(final byte[] token, final int pos) {
+    final int tl = token.length;
+    int p = pos;
+    while(p < tl && ws(token[p])) p++;
+    return p;
   }
 
   /**

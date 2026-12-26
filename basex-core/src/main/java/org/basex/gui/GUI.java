@@ -418,7 +418,11 @@ public final class GUI extends JFrame implements BaseXWindow {
 
       // show query info, send feedback to query editor
       final boolean stopped = cause instanceof JobException;
-      if(editing) editor.info(cause, stopped, true);
+      if(editing) {
+        editor.info(cause, stopped, true);
+        if(cmd instanceof final AQuery query) editor.remarks(query.remarks());
+      }
+      if(cmd instanceof final Test test) editor.remarks(test.remarks());
 
       // update context and send notifications if command was successful
       if(ok) {

@@ -5,6 +5,7 @@ import static org.basex.util.Token.*;
 
 import java.util.*;
 
+import org.basex.query.edit.*;
 import org.basex.util.*;
 import org.basex.util.list.*;
 
@@ -29,6 +30,8 @@ final class TextIterator {
   private final int end;
   /** Start position of an error highlighting. */
   private final int errPos;
+  /** Start positions of all syntax errors in ascending order. */
+  private final IntList errors;
   /** Start and end positions of search terms. */
   private final IntList[] searchResults;
   /** Search results of the current token. */
@@ -56,6 +59,14 @@ final class TextIterator {
   private int occurrencePos;
   /** Occurrence that was located last (can be {@code null}). */
   private int[] occurrence;
+  /** Occurrences of the function or variable at the caret (can be {@code null}). */
+  private ArrayList<int[]> references;
+  /** Indicates if these occurrences have been requested. */
+  private boolean requested;
+  /** Index of the first reference that may be placed in the current token. */
+  private int referenceIndex;
+  /** Index of the first unused code that may be placed in the current token. */
+  private int unusedIndex;
   /** Indicates if current token is part of a link. */
   private boolean link;
 
@@ -71,6 +82,7 @@ final class TextIterator {
     start = et.start();
     end = et.end();
     errPos = et.error();
+    errors = et.errors();
     searchResults = et.search.results();
     name = et.occurrence();
     editor = et;
@@ -239,13 +251,27 @@ final class TextIterator {
   }
 
   /**
-   * Returns the occurrences of the name at the caret in the current token. The text is scanned
-   * while it is rendered: occurrences outside the rendered range are never located.
+   * Returns the occurrences of the name at the caret in the current token. If the name is no
+   * function or variable, the text is scanned while it is rendered: occurrences outside the
+   * rendered range are never located.
+   * @param syntax syntax highlighter
    * @return ranges
    */
-  ArrayList<int[]> occurrences() {
+  ArrayList<int[]> occurrences(final Syntax syntax) {
     occurrences.clear();
-    if(name != null) {
+    if(!requested) {
+      final XQueryCode code = name != null && length <= XQueryCode.MAX ?
+        syntax.xquery(text) : null;
+      if(code != null) references = code.occurrences(caret);
+      requested = true;
+    }
+    if(references != null) {
+      final int rs = references.size();
+      while(referenceIndex < rs && references.get(referenceIndex)[1] <= pos) referenceIndex++;
+      for(int r = referenceIndex; r < rs && references.get(r)[0] < posEnd; r++) {
+        occurrences.add(references.get(r));
+      }
+    } else if(name != null) {
       // an occurrence that spans several tokens is reported for each of them
       if(occurrence != null && occurrence[1] > pos) occurrences.add(occurrence);
       final int nl = name.length, max = Math.min(length - nl, posEnd - 1);
@@ -259,6 +285,20 @@ final class TextIterator {
       occurrencePos = posEnd;
     }
     return occurrences;
+  }
+
+  /**
+   * Tests if the current token is part of unused code.
+   * @param syntax syntax highlighter
+   * @return result of check
+   */
+  boolean unused(final Syntax syntax) {
+    final XQueryCode code = length <= XQueryCode.MAX ? syntax.xquery(text) : null;
+    if(code == null) return false;
+    final ArrayList<int[]> unused = code.unused();
+    final int us = unused.size();
+    while(unusedIndex < us && unused.get(unusedIndex)[1] <= pos) unusedIndex++;
+    return unusedIndex < us && unused.get(unusedIndex)[0] < posEnd;
   }
 
   /**
@@ -277,19 +317,20 @@ final class TextIterator {
   }
 
   /**
-   * Tests if the current token is erroneous.
+   * Tests if the reported error starts in the current token, or at the end of the text.
    * @return result of check
    */
   boolean error() {
-    return errPos >= pos && errPos < posEnd;
+    return errPos >= pos && (errPos < posEnd || pos == length);
   }
 
   /**
-   * Returns the error position.
-   * @return error position
+   * Tests if a syntax error starts in the current token, or at the end of the text.
+   * @return result of check
    */
-  int errorPos() {
-    return errPos;
+  boolean syntaxError() {
+    final int i = errors.sortedIndexOf(pos), e = i < 0 ? -i - 1 : i;
+    return e < errors.size() && (errors.get(e) < posEnd || pos == length);
   }
 
   /**

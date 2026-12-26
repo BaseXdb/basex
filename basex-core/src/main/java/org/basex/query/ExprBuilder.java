@@ -68,10 +68,8 @@ class ExprBuilder {
   final HashMap<String, Object[]> sparams = new HashMap<>();
   /** References to named types (resolved after all type declarations have been processed). */
   final QNmMap<TypeRef> typeRefs = new QNmMap<>();
-  /** Map key types that refer to a named type. */
-  final ArrayList<DeferredRef> mapKeys = new ArrayList<>();
-  /** Cast targets that refer to a named type. */
-  final ArrayList<DeferredRef> castTargets = new ArrayList<>();
+  /** Map key types and cast targets that refer to a named type. */
+  final ArrayList<DeferredRef> deferred = new ArrayList<>();
 
   /** Type names referenced by the current item type (can be {@code null}). */
   QNmSet currentTypeDeps;
@@ -86,8 +84,9 @@ class ExprBuilder {
    * Type reference that is checked after all modules have been processed.
    * @param ref type reference
    * @param info input info of the reference
+   * @param cast cast target or map key type
    */
-  record DeferredRef(TypeRef ref, InputInfo info) { }
+  record DeferredRef(TypeRef ref, InputInfo info, boolean cast) { }
 
   /**
    * Constructor.
@@ -131,34 +130,21 @@ class ExprBuilder {
   // DECLARATIONS =================================================================================
 
   /**
-   * Processes the "Annotation" rule.
+   * Processes the leading annotations of a node.
    * @param node parent node
-   * @param end index after the last annotation
-   * @return annotations
+   * @return annotations (one for each node)
    * @throws QueryException query exception
    */
-  final AnnList annotations(final SyntaxNode node, final int end) throws QueryException {
+  final AnnList annotations(final SyntaxNode node) throws QueryException {
     AnnList anns = AnnList.EMPTY;
-    for(int n = 0; n < end; n++) {
-      final SyntaxNode child = node.child(n);
-      final Ann ann = child.kind == SyntaxKind.ANNOTATION ? annotation(child, anns) :
-        new Ann(info(child), Annotation.UPDATING, Empty.VALUE);
-      anns = anns.attach(ann);
-      if(ann.definition == Annotation.UPDATING) qc.updating();
+    for(final SyntaxNode child : node.children) {
+      final boolean ann = child.kind == SyntaxKind.ANNOTATION;
+      if(!ann && !child.is(Keyword.UPDATING)) break;
+      anns = anns.attach(ann ? annotation(child, anns) :
+        new Ann(info(child), Annotation.UPDATING, Empty.VALUE));
+      if(anns.contains(Annotation.UPDATING)) qc.updating();
     }
     return anns;
-  }
-
-  /**
-   * Returns the number of leading annotations.
-   * @param node parent node
-   * @return number of annotations
-   */
-  static int annCount(final SyntaxNode node) {
-    int a = 0;
-    while(a < node.size() && (node.child(a).kind == SyntaxKind.ANNOTATION ||
-        node.child(a).is(Keyword.UPDATING))) a++;
-    return a;
   }
 
   /**
@@ -899,8 +885,8 @@ class ExprBuilder {
    * @throws QueryException query exception
    */
   private Expr inlineFunction(final SyntaxNode node) throws QueryException {
-    final int n = annCount(node);
-    final AnnList anns = annotations(node, n).check(false, true);
+    final AnnList anns = annotations(node).check(false, true);
+    final int n = anns.size();
     final Closure closure;
     if(node.child(n).kind == SyntaxKind.PARAMETERS) {
       final HashMap<Var, Expr> global = localVars.pushContext(true);
@@ -1935,8 +1921,8 @@ class ExprBuilder {
         return td != null ? td.seqType.type : typeRef(name, node);
       }
       case ANNOTATED_TYPE -> {
-        final int n = annCount(node);
-        final AnnList anns = annotations(node, n).check(false, false);
+        final AnnList anns = annotations(node).check(false, false);
+        final int n = anns.size();
         final SyntaxNode type = node.child(n);
         if(type.kind == SyntaxKind.FUNCTION_TYPE) return functionType(type, anns);
         // annotations are not allowed for remaining types
@@ -1983,7 +1969,7 @@ class ExprBuilder {
         if(any) return Types.MAP;
         final Type key = itemType(node.child(0));
         if(key instanceof final TypeRef ref && !ref.resolved()) {
-          mapKeys.add(new DeferredRef(ref, info(node.child(0))));
+          deferred.add(new DeferredRef(ref, info(node.child(0)), false));
         } else if(!key.instanceOf(BasicType.ANY_ATOMIC_TYPE)) {
           throw error(MAPTAAT_X, node.child(0), key);
         }
@@ -2091,7 +2077,7 @@ class ExprBuilder {
     // known schema type that is not simple (xs:anyType, xs:untyped)
     if(BasicType.get(name, true) != null) throw error(WHICHCAST_X, node, name.prefixId(XML));
     final TypeRef ref = typeRef(name, node);
-    castTargets.add(new DeferredRef(ref, info(node)));
+    deferred.add(new DeferredRef(ref, info(node), true));
     return ref;
   }
 

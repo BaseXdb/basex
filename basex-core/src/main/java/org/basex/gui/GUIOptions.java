@@ -162,6 +162,8 @@ public final class GUIOptions extends Options {
   public static final BooleanOption FINALNL = new BooleanOption("FINALNL", false);
   /** Code completion: proposed always (0) or via shortcut (1). */
   public static final NumberOption COMPLETION = new NumberOption("COMPLETION", 0);
+  /** Maximum size of the code completion popup (characters, rows). */
+  public static final NumbersOption COMPLETIONSIZE = new NumbersOption("COMPLETIONSIZE", 45, 12);
   /** Maximum number of indexed project files. */
   public static final NumberOption MAXFILES = new NumberOption("MAXFILES", 100000);
   /** Maximum number of files listed by the project filter. */
@@ -239,6 +241,10 @@ public final class GUIOptions extends Options {
   public static final StringsOption PROJCONTS = new StringsOption("PROJCONTS");
   /** History of project content replacements. */
   public static final StringsOption PROJREPLACE = new StringsOption("PROJREPLACE");
+  /** History of code patterns. */
+  public static final StringsOption CODEFIND = new StringsOption("CODEFIND");
+  /** History of code replacements. */
+  public static final StringsOption CODEREPLACE = new StringsOption("CODEREPLACE");
   /** Back up files before replacing their contents. */
   public static final BooleanOption PROJBACKUP = new BooleanOption("PROJBACKUP", true);
 

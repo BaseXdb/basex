@@ -25,7 +25,11 @@ final class SyntaxCommands extends Syntax {
   private static final int QUERY = 1;
 
   /** Highlighter for queries. */
-  private final SyntaxXQuery query = new SyntaxXQuery(true);
+  private final SyntaxXQuery query = new SyntaxXQuery();
+  /** Text of the highlighted query (can be {@code null}). */
+  private byte[] queryText;
+  /** Start of the highlighted query. */
+  private int queryStart;
   /** Text of the parsed line (can be {@code null}). */
   private byte[] parsed;
   /** Start of the parsed line. */
@@ -40,11 +44,6 @@ final class SyntaxCommands extends Syntax {
   }
 
   @Override
-  Syntax nested(final int mode) {
-    return mode == QUERY ? query : null;
-  }
-
-  @Override
   boolean code(final int mode) {
     return mode == QUERY && query.code();
   }
@@ -55,11 +54,10 @@ final class SyntaxCommands extends Syntax {
 
     final Kind kind = kinds[pos - lineStart];
     if(kind == Kind.QUERY) {
-      if(mode != QUERY) {
-        query.reset();
-        state[MODE] = QUERY;
-      }
-      return query.color(text, pos, end);
+      state[MODE] = QUERY;
+      if(queryText == null || pos < queryStart || pos >= queryStart + queryText.length)
+        query(text, pos);
+      return query.color(queryText, pos - queryStart, end - queryStart);
     }
     state[MODE] = COMMANDS;
     return kind == null ? plain : switch(kind) {
@@ -71,15 +69,27 @@ final class SyntaxCommands extends Syntax {
   }
 
   /**
+   * Assigns the query at the specified position.
+   * @param text text
+   * @param pos position
+   */
+  private void query(final byte[] text, final int pos) {
+    int s = pos - lineStart, e = s;
+    while(s > 0 && kinds[s - 1] == Kind.QUERY) s--;
+    while(e < kinds.length && kinds[e] == Kind.QUERY) e++;
+    queryStart = lineStart + s;
+    queryText = substring(text, queryStart, lineStart + e);
+  }
+
+  /**
    * Parses the line at the specified position.
    * @param text text
    * @param pos position
    */
   private void parse(final byte[] text, final int pos) {
-    int s = pos, e = pos;
-    while(s > 0 && text[s - 1] != '\n') s--;
-    while(e < text.length && text[e] != '\n') e++;
+    final int s = TextEditor.bol(text, pos), e = TextEditor.eol(text, pos);
     parsed = text;
+    queryText = null;
     lineStart = s;
     kinds = new Kind[e - s + 1];
 

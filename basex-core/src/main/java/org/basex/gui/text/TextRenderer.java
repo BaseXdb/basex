@@ -169,34 +169,46 @@ final class TextRenderer extends BaseXBack {
         if(c.pos() == s) drawCaret(g, layout.x, layout.lineY, false);
       }
     }
-    if(s == iter.errorPos()) drawError(layout, g, true);
+    if(iter.error() || iter.syntaxError()) drawError(layout, g);
 
     clipAll(g);
     drawLinesSep(g);
   }
 
   /**
-   * Renders the line number and the bookmark of the current line.
+   * Renders the line number and the remark or bookmark of the current line.
    * @param layout layout
    * @param g graphics reference
    */
   private void drawGutter(final Layout layout, final Graphics g) {
+    if(!edit || !rowVisible(layout)) return;
+    clipAll(g);
     drawLineNumber(layout, g);
-    drawBookmark(layout, g);
+    drawMark(layout, g);
+    clipText(g);
   }
 
   /**
-   * Marks the current line if it is bookmarked.
+   * Marks the current line if it has a remark or, with lower precedence, a bookmark.
    * @param layout layout
    * @param g graphics reference
    */
-  private void drawBookmark(final Layout layout, final Graphics g) {
-    if(!edit || !rowVisible(layout) || !text.bookmarked(layout.iter.pos())) return;
-    final int w = Math.min(Math.max(3, fontHeight / 5), offset - 3);
-    g.setColor(GUIConstants.color4);
-    clipAll(g);
-    g.fillRect(1, layout.lineY + 1, w, fontHeight - 2);
-    clipText(g);
+  private void drawMark(final Layout layout, final Graphics g) {
+    final int pos = layout.iter.pos();
+    final Mark remark = text.remark(pos);
+    if(remark == null && !text.bookmarked(pos)) return;
+    g.setColor(remark == null ? GUIConstants.color4 : remark.error() ? GUIConstants.red :
+      GUIConstants.green);
+    g.fillRect(1, layout.lineY + 1, 3, fontHeight - 2);
+  }
+
+  /**
+   * Checks if a point is located in the left margin.
+   * @param point point
+   * @return result of check
+   */
+  boolean gutter(final Point point) {
+    return edit && point.x < offset;
   }
 
   /**
@@ -272,12 +284,10 @@ final class TextRenderer extends BaseXBack {
    * @param g graphics reference
    */
   private void drawLineNumber(final Layout layout, final Graphics g) {
-    if(showLines && rowVisible(layout)) {
+    if(showLines) {
       g.setColor(GUIConstants.gray);
       final String string = Integer.toString(layout.line);
-      clipAll(g);
       font.draw(g, string, offset - font.stringWidth(string) - OFFSET * 2, layout.y);
-      clipText(g);
     }
   }
 
@@ -799,8 +809,8 @@ final class TextRenderer extends BaseXBack {
 
     // advance the highlighter, and choose color for enabled text, depending on highlighting or link
     final Color syntaxColor = syntax.getColor(iter);
-    final Color color = isEnabled() ? layout.markNext ? GUIConstants.green : layout.link ?
-      GUIConstants.color4 : syntaxColor : GUIConstants.gray;
+    final Color color = !isEnabled() || edit && iter.unused(syntax) ? GUIConstants.gray :
+      layout.markNext ? GUIConstants.green : layout.link ? GUIConstants.color4 : syntaxColor;
     final int cp = iter.curr();
     layout.markNext = cp == TokenBuilder.MARK;
 
@@ -832,7 +842,7 @@ final class TextRenderer extends BaseXBack {
     if(y > 0 && rowVisible(layout) && x <= width && x + sw >= offset) {
       // mark repeated, selected and found text
       if(edit) {
-        for(final int[] oc : iter.occurrences()) mark(oc, layout, g, GUIConstants.color3A);
+        for(final int[] oc : iter.occurrences(syntax)) mark(oc, layout, g, GUIConstants.color3A);
       }
       mark(iter.selection(), layout, g, GUIConstants.color2A);
       final ArrayList<TextEditor.Caret> carets = iter.carets();
@@ -843,8 +853,8 @@ final class TextRenderer extends BaseXBack {
       }
       for(final int[] sr : iter.searchResults()) mark(sr, layout, g, GUIConstants.color2A);
 
-      // mark erroneous text; only errors of the editor mark the line
-      if(iter.error() || syntax.erroneous()) drawError(layout, g, iter.error());
+      // mark erroneous text; only the reported error marks the line
+      if(iter.error() || iter.syntaxError() || syntax.erroneous()) drawError(layout, g);
 
       if(showNL && cp == TokenBuilder.NLINE) {
         // draw newline character
@@ -965,15 +975,14 @@ final class TextRenderer extends BaseXBack {
    * Draws an error marker.
    * @param layout layout
    * @param g graphics reference
-   * @param line mark the line of the error
    */
-  private void drawError(final Layout layout, final Graphics g, final boolean line) {
+  private void drawError(final Layout layout, final Graphics g) {
     final int x = layout.x, y = layout.y, sw = layout.stringWidth;
     final int ww = sw == 0 ? font.charWidth(' ') : sw;
     final int s = Math.max(2, fontHeight / 6);
     g.setColor(GUIConstants.red);
     for(int xp = x; xp < x + ww; xp += 2) g.drawLine(xp - 1, y + 2, xp, y + s + 1);
-    if(line && edit) markErrorLine(layout, g);
+    if(edit && layout.iter.error()) markErrorLine(layout, g);
   }
 
   /**

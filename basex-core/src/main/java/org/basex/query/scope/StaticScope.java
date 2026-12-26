@@ -26,7 +26,7 @@ public abstract class StaticScope extends ExprInfo implements Scope {
   /** Leading whitespace and comment characters of a documentation line. */
   private static final Pattern DOC_PREFIX = Pattern.compile("^\\s*:? *");
   /** Documentation line that starts with a tag. */
-  private static final Pattern DOC_TAG = Pattern.compile("^@(\\w+)\\s+(.*)$");
+  private static final Pattern DOC_TAG = Pattern.compile("^@(\\w+)(?:\\s+|$)(.*)$");
 
   /** Static context. */
   public final StaticContext sc;
@@ -110,6 +110,15 @@ public abstract class StaticScope extends ExprInfo implements Scope {
    * @return documentation or {@code null}
    */
   public final TokenObjectMap<TokenList> doc() {
+    return doc(doc);
+  }
+
+  /**
+   * Returns a map with all tags of a documentation string.
+   * @param doc documentation string
+   * @return documentation (can be {@code null})
+   */
+  public static TokenObjectMap<TokenList> doc(final byte[] doc) {
     if(doc.length == 0) return null;
 
     final TokenObjectMap<TokenList> map = new TokenObjectMap<>();

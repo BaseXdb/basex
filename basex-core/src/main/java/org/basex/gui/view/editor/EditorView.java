@@ -35,6 +35,7 @@ import org.basex.io.in.*;
 import org.basex.io.parse.json.*;
 import org.basex.io.parse.xml.*;
 import org.basex.query.*;
+import org.basex.query.QueryInfo.*;
 import org.basex.query.func.*;
 import org.basex.query.func.fn.*;
 import org.basex.query.parse.*;
@@ -70,6 +71,8 @@ public final class EditorView extends View {
 
   /** Project files. */
   final ProjectView project;
+  /** Code of the project. */
+  public final ProjectCode code = new ProjectCode(this);
   /** Test button. */
   private final AbstractButton test;
   /** Declaration button. */
@@ -229,7 +232,9 @@ public final class EditorView extends View {
     refreshHistory(null);
 
     info.addMouseListener((MouseClickedListener) e -> {
-      if(SwingUtilities.isLeftMouseButton(e)) markError(true);
+      if(!SwingUtilities.isLeftMouseButton(e)) return;
+      if(inputInfo != null) markError(true);
+      else nextError();
     });
     declaration.addActionListener(e -> getEditor().gotoDeclaration());
     tabs.addChangeListener(e -> {
@@ -423,8 +428,8 @@ public final class EditorView extends View {
    * @param files files to be opened
    */
   public void init(final ArrayList<IOFile> files) {
-    for(final String file : gui.gopts.get(GUIOptions.OPEN)) open(new IOFile(file), true, false);
-    for(final IOFile file : files) open(file, true, false);
+    for(final String file : gui.gopts.get(GUIOptions.OPEN)) open(new IOFile(file), false);
+    for(final IOFile file : files) open(file, false);
 
     // open temporary files
     final EditorArea edit = getEditor();
@@ -494,7 +499,7 @@ public final class EditorView extends View {
     if(file.eq(edit.file())) return edit.save();
     if(!edit.saveCopy(file)) return false;
     // refresh editor if copy was already opened, and open it in a new tab
-    final EditorArea copy = find(file);
+    final EditorArea copy = editor(file);
     if(copy != null) copy.reopen(true);
     open(file);
     return true;
@@ -542,20 +547,19 @@ public final class EditorView extends View {
    * @return opened editor or {@code null} if file could not be opened
    */
   public EditorArea open(final IOFile file) {
-    return open(file, true, true);
+    return open(file, true);
   }
 
   /**
-   * Opens and focuses the specified query file.
+   * Opens, parses and focuses the specified query file.
    * @param file query file
-   * @param parse parse contents
    * @param error display error if file does not exist
    * @return opened editor, or {@code null} if file could not be opened
    */
-  private EditorArea open(final IOFile file, final boolean parse, final boolean error) {
+  private EditorArea open(final IOFile file, final boolean error) {
     if(!visible()) GUIMenuCmd.C_SHOW_EDITOR.execute(gui);
 
-    EditorArea edit = find(file);
+    EditorArea edit = editor(file);
     if(edit != null) {
       // display open file
       tabs.setSelectedComponent(edit);
@@ -571,7 +575,7 @@ public final class EditorView extends View {
         if(edit.opened() || edit.modified()) edit = addTab();
         edit.initText(text);
         edit.file(file, error);
-        if(parse) run(edit, Action.PARSE);
+        run(edit, Action.PARSE);
       } catch(final IOException ex) {
         refreshHistory(null);
         Util.debug(ex);
@@ -584,17 +588,11 @@ public final class EditorView extends View {
   }
 
   /**
-   * Parses or evaluates the current file.
+   * Runs an action for the current file.
+   * @param action action
    */
-  public void run() {
-    run(getEditor(), Action.EXECUTE);
-  }
-
-  /**
-   * Runs the tests of the currently opened file.
-   */
-  public void test() {
-    run(getEditor(), Action.TEST);
+  public void run(final Action action) {
+    run(getEditor(), action);
   }
 
   /**
@@ -620,7 +618,8 @@ public final class EditorView extends View {
     editor.last = text;
 
     // save modified files before executing queries
-    if(gui.gopts.get(GUIOptions.SAVERUN) && (action == Action.EXECUTE || action == Action.TEST)) {
+    final boolean execute = action == Action.EXECUTE;
+    if(gui.gopts.get(GUIOptions.SAVERUN) && (execute || action == Action.TEST)) {
       saveAll();
     }
 
@@ -634,10 +633,10 @@ public final class EditorView extends View {
     } else if(action == Action.EXECUTE && script) {
       // execute script
       gui.execute(true, new Execute(string(text)).baseURI(file.path()));
-    } else if(action == Action.EXECUTE || xquery) {
+    } else if(execute || xquery) {
       // execute or parse query
       String input = string(text);
-      if(action == Action.EXECUTE || gui.gopts.get(GUIOptions.EXECRT)) {
+      if(execute || gui.gopts.get(GUIOptions.EXECRT)) {
         // find main module if current file cannot be evaluated; return early if no module is found
         if(!xquery || QueryParser.isLibrary(text)) {
           final EditorArea ea = execEditor();
@@ -697,14 +696,9 @@ public final class EditorView extends View {
    * @return editor or {@code null}
    */
   private EditorArea execEditor() {
-    final IOFile file = execFile;
-    if(file != null) {
-      for(final EditorArea edit : editors()) {
-        if(edit.file().path().equals(file.path())) return edit;
-      }
-      execFile = null;
-    }
-    return null;
+    final EditorArea edit = execFile != null ? editor(execFile) : null;
+    if(edit == null) execFile = null;
+    return edit;
   }
 
   /**
@@ -713,7 +707,7 @@ public final class EditorView extends View {
    * @return contents, or {@code null} reference if file is opened externally
    * @throws IOException I/O exception
    */
-  private byte[] read(final IOFile file) throws IOException {
+  byte[] read(final IOFile file) throws IOException {
     try {
       // try to open as validated UTF-8 document
       return new NewlineInput(file).fallback(false).content();
@@ -829,6 +823,7 @@ public final class EditorView extends View {
     PARSER.schedule(() -> {
       // parse (and compile) query, and show the outcome in the event dispatch thread
       Exception error = null;
+      List<Remark> remarks = null;
       try(QueryContext qc = new QueryContext(gui.context); Binding bound = qc.bind()) {
         // check if the run is obsolete
         parsing.set(qc);
@@ -836,6 +831,7 @@ public final class EditorView extends View {
         qc.parse(input, file.path());
         if(gui.gopts.get(GUIOptions.COMPILERT)) {
           qc.compile();
+          remarks = qc.info.remarks();
           final MainModule main = qc.code.main;
           final QueryException ex = main != null ? FnError.compileError(main.expr) : null;
           if(ex != null) throw ex;
@@ -850,9 +846,12 @@ public final class EditorView extends View {
         parsing.set(null);
       }
       final Exception result = error;
+      final List<Remark> list = remarks;
       SwingUtilities.invokeLater(() -> {
         // discard the outcome of a parse run that has been superseded
-        if(id == parseID.get()) info(result);
+        if(id != parseID.get()) return;
+        info(result);
+        if(list != null) remarks(list);
       });
     }, SEARCH_DELAY, TimeUnit.MILLISECONDS);
   }
@@ -894,22 +893,45 @@ public final class EditorView extends View {
     if(stopped || th == null) {
       status(stopped ? INTERRUPTED : OK);
     } else {
-      info.setCursor(CURSORHAND);
       final String msg = Util.message(th), local = th.getLocalizedMessage();
       info.setText(local != null ? local : msg, Msg.ERROR);
       final String tt = msg.replace("<", "&lt;").replace(">", "&gt;").
         replaceAll("\r?\n", "<br/>").replaceAll("(<br/>.*?)<br/>.*", "$1");
       info.setToolTipText("<html>" + tt + "</html>");
 
-      inputInfo = switch(th) {
+      inputInfo(switch(th) {
         case final QueryIOException ex -> ex.getCause().info();
         case final QueryException ex -> ex.info();
         case final SAXParseException ex -> new InputInfo(path, ex.getLineNumber(),
           ex.getColumnNumber());
-        default -> new InputInfo(path, 1, 1);
-      };
+        // no error position (failed tests, commands)
+        default -> null;
+      });
       markError(false);
     }
+  }
+
+  /**
+   * Shows remarks of the optimizer or the results of tests in the margins of the editors.
+   * @param remarks remarks
+   */
+  public void remarks(final List<Remark> remarks) {
+    final HashMap<String, TreeMap<Integer, Mark>> files = new HashMap<>();
+    for(final Remark remark : remarks) {
+      final InputInfo ii = remark.info();
+      if(ii.path() != null) files.computeIfAbsent(new IOFile(ii.path()).path(),
+        path -> new TreeMap<>()).merge(ii.line(), new Mark(remark.message(), remark.error()),
+        Mark::merge);
+    }
+    SwingUtilities.invokeLater(() -> {
+      for(final EditorArea edit : editors()) {
+        final TreeMap<Integer, Mark> lines = files.get(edit.file().path());
+        // the positions refer to the evaluated text, or to the saved contents of other modules
+        if(edit == getEditor() ? eq(edit.getText(), edit.last) || !edit.modified() :
+          lines != null && !edit.modified())
+          edit.remarks(lines != null ? lines : new TreeMap<>());
+      }
+    });
   }
 
   /**
@@ -917,10 +939,18 @@ public final class EditorView extends View {
    * @param text message
    */
   private void status(final String text) {
-    info.setCursor(CURSORARROW);
     info.setText(text, Msg.SUCCESS);
     info.setToolTipText(null);
-    inputInfo = null;
+    inputInfo(null);
+  }
+
+  /**
+   * Assigns the position to which a click on the status message jumps.
+   * @param ii input info (can be {@code null})
+   */
+  private void inputInfo(final InputInfo ii) {
+    inputInfo = ii;
+    info.setCursor(ii != null ? CURSORHAND : CURSORARROW);
   }
 
   /**
@@ -932,7 +962,8 @@ public final class EditorView extends View {
     final Matcher m = LINK.matcher(link.endsWith(")") ?
       link.substring(link.indexOf('(') + 1, link.length() - 1) : link);
     if(m.matches()) {
-      inputInfo = new InputInfo(m.group(1), Strings.toInt(m.group(2)), Strings.toInt(m.group(3)));
+      inputInfo(new InputInfo(m.group(1), Strings.toInt(m.group(2)),
+        Strings.toInt(m.group(3))));
       markError(true);
     } else {
       Util.stack("No match found: " + link);
@@ -940,34 +971,57 @@ public final class EditorView extends View {
   }
 
   /**
+   * Jumps to the next error of the current editor, or to the next file with errors.
+   */
+  public void nextError() {
+    final EditorArea edit = getEditor();
+    final boolean found = edit.nextError(false);
+    final InputInfo ii = found ? null : nextError(edit.file());
+    if(ii != null) {
+      inputInfo(ii);
+      markError(true);
+    } else if(found || edit.nextError(true)) {
+      focusEditor();
+    }
+  }
+
+  /**
+   * Returns the error of the next file with errors.
+   * @param file current file
+   * @return input info (can be {@code null})
+   */
+  private InputInfo nextError(final IOFile file) {
+    // errors of a file can be located in an imported module
+    final TreeMap<String, InputInfo> errors = new TreeMap<>();
+    for(final InputInfo ii : project.errors().values()) {
+      if(ii != null && ii.path() != null) errors.putIfAbsent(new IOFile(ii.path()).path(), ii);
+    }
+    // prefer the current error: it may be located in a file outside the project
+    final ArrayList<InputInfo> candidates = new ArrayList<>();
+    if(inputInfo != null && inputInfo.path() != null) candidates.add(inputInfo);
+    candidates.addAll(errors.tailMap(file.path()).values());
+    candidates.addAll(errors.headMap(file.path()).values());
+    for(final InputInfo ii : candidates) {
+      final IOFile io = new IOFile(ii.path());
+      if(!io.eq(file) && io.exists()) return ii;
+    }
+    return null;
+  }
+
+  /**
    * Jumps to the current error.
    * @param jump jump to error position (if necessary, open file)
    */
-  public void markError(final boolean jump) {
-    InputInfo ii = inputInfo;
-    final String path;
-    final boolean error = ii == null;
-    if(error) {
-      final TreeMap<String, InputInfo> errors = project.errors();
-      if(errors.isEmpty()) return;
-      path = errors.firstEntry().getValue().path();
-    } else {
-      path = ii.path();
-    }
-    if(path == null) return;
+  private void markError(final boolean jump) {
+    final InputInfo ii = inputInfo;
+    if(ii == null || ii.path() == null) return;
 
-    final IOFile file = new IOFile(path);
-    final EditorArea found = find(file), opened;
-    if(jump) {
-      getEditor().visit();
-      opened = open(file, error, true);
-      // update error information if file was not already opened
-      if(found == null && error) ii = inputInfo;
-    } else {
-      opened = found;
-    }
-    // no editor available, no input info
-    if(opened == null || ii == null) return;
+    final IOFile file = new IOFile(ii.path());
+    final EditorArea found = editor(file);
+    if(jump) getEditor().visit();
+    final EditorArea opened = jump ? open(file) : found;
+    // no editor available
+    if(opened == null) return;
 
     // mark error, jump to error position
     final int ep = pos(opened.last, ii.line(), ii.column());
@@ -988,7 +1042,7 @@ public final class EditorView extends View {
    * @param col column
    * @return position
    */
-  private static int pos(final byte[] text, final int line, final int col) {
+  static int pos(final byte[] text, final int line, final int col) {
     final int tl = text.length;
     int ep = tl;
     for(int t = 0, l = 1, c = 1; t < tl; c++, t += cl(text, t)) {
@@ -1046,11 +1100,11 @@ public final class EditorView extends View {
         if(dir) {
           // change path to files in a renamed directory
           if(editPath.startsWith(oldPath)) {
-            ea.rename(new IOFile(renamed, editPath.substring(oldPath.length())));
+            ea.assign(new IOFile(renamed, editPath.substring(oldPath.length())), true);
           }
         } else if(oldPath.equals(editPath)) {
           // update file reference and label of editor tab
-          ea.rename(renamed);
+          ea.assign(renamed, true);
           break;
         }
       }
@@ -1127,15 +1181,6 @@ public final class EditorView extends View {
   }
 
   /**
-   * Returns the editor that has the specified file open.
-   * @param file file to be found
-   * @return editor or {@code null}
-   */
-  public EditorArea editor(final IOFile file) {
-    return find(file);
-  }
-
-  /**
    * Saves all opened editors.
    */
   public void saveAll() {
@@ -1149,7 +1194,7 @@ public final class EditorView extends View {
    * @param file file to be found
    * @return editor or {@code null}
    */
-  private EditorArea find(final IO file) {
+  public EditorArea editor(final IO file) {
     for(final EditorArea edit : editors()) {
       if(edit.file().eq(file)) return edit;
     }
@@ -1249,7 +1294,7 @@ public final class EditorView extends View {
    * Returns all editors.
    * @return editors
    */
-  private EditorArea[] editors() {
+  EditorArea[] editors() {
     final ArrayList<EditorArea> edits = new ArrayList<>();
     // iterate through tab indexes: the order of child components is not updated when tabs are moved
     for(int t = 0; t < tabs.getTabCount(); t++) {

@@ -10,11 +10,15 @@ import java.util.*;
 import javax.swing.*;
 
 import org.basex.gui.*;
+import org.basex.gui.dialog.*;
+import org.basex.gui.dialog.DialogJump.*;
 import org.basex.gui.layout.*;
 import org.basex.gui.listener.*;
 import org.basex.gui.text.*;
 import org.basex.gui.text.SearchBar.*;
 import org.basex.io.*;
+import org.basex.io.in.*;
+import org.basex.query.edit.*;
 import org.basex.query.parse.*;
 import org.basex.query.util.pkg.*;
 import org.basex.util.*;
@@ -45,6 +49,8 @@ public final class EditorArea extends TextPanel {
   private long checked;
   /** Timestamp of the assigned file when it was last polled. */
   private long polled;
+  /** Timestamp of the assigned file when it was last rejected as invalid. */
+  private long rejected;
 
   /**
    * Constructor.
@@ -176,8 +182,8 @@ public final class EditorArea extends TextPanel {
     // skip deleted files and files that are still being written
     final long ts = file.timeStamp(), pl = polled;
     polled = ts;
-    // inaccessible files are retried with the next poll
-    if(ts != 0 && ts != checked && ts == pl) load(false);
+    // inaccessible files are retried with the next poll, invalid files once they are changed
+    if(ts != 0 && ts != checked && ts != rejected && ts == pl) load(false);
   }
 
   /**
@@ -189,9 +195,15 @@ public final class EditorArea extends TextPanel {
     // take timestamp before reading: concurrent changes are detected by the next check
     final long ts = file.timeStamp();
     try {
-      setText(file.read());
+      // invalid input is only replaced if this is confirmed, or if the text has replacements
+      final boolean replaced = Token.contains(getText(), Token.REPLACEMENT);
+      final byte[] text = report && !replaced ? view.read(file) :
+        new NewlineInput(file).fallback(replaced).content();
+      if(text == null) return false;
+      setText(text);
     } catch(final IOException ex) {
       Util.debug(ex);
+      if(ex instanceof InputException) rejected = ts;
       if(report) BaseXDialog.error(gui, Util.info(FILE_NOT_OPENED_X, file));
       return false;
     }
@@ -281,21 +293,114 @@ public final class EditorArea extends TextPanel {
     view.visit(this);
   }
 
-  @Override
-  protected void definition(final String location, final String name) {
-    for(final IOFile module : module(null, location)) {
-      final EditorArea edit = view.open(module);
-      if(edit != null) edit.gotoDeclaration(name);
+  /**
+   * Jumps to a declaration of the current text or another file of the project.
+   */
+  public void gotoDeclaration() {
+    // the button and the menu entry can be enabled until the controls are refreshed
+    if(!hasDeclarations()) return;
+
+    final ArrayList<Target> targets = new ArrayList<>();
+    for(final Declaration decl : declarations()) targets.add(new Target(null, decl));
+    for(final String path : view.project.modules()) {
+      if(path.equals(file.path())) continue;
+      final IOFile io = new IOFile(path);
+      for(final Declaration decl : ModuleCache.declarations(io)) targets.add(new Target(io, decl));
     }
+    jump(DECLARATIONS, gui.getWidth() / 5, targets);
+  }
+
+  /**
+   * Shows a dialog for jumping to declarations, usages or problems.
+   * @param title title of the dialog
+   * @param width width of the dialog
+   * @param targets targets
+   */
+  void jump(final String title, final int width, final ArrayList<Target> targets) {
+    // the caret follows the selection and stays where the dialog leaves it
+    visit();
+    DialogJump.show(gui, title, width, targets, getCaret(), this::setCaret);
+    view.posCode.invokeLater();
   }
 
   @Override
-  protected ArrayList<IOFile> module(final String uri, final String location) {
-    // a location is resolved against the directory of the edited file, a URI in the repository
-    if(location == null) return ModuleLoader.files(gui.context, uri);
-    final ArrayList<IOFile> modules = new ArrayList<>();
-    if(file.merge(location) instanceof final IOFile module && module.exists()) modules.add(module);
-    return modules;
+  public void rename() {
+    // names of other files can only be changed if this text is assigned to a file
+    if(opened && renaming() != null) view.code.rename(this);
+    else super.rename();
+  }
+
+  /**
+   * Jumps to a declaration or usage of the assigned file.
+   * @param target target
+   */
+  public void jump(final Target target) {
+    final Declaration declaration = target.declaration();
+    if(declaration == null) {
+      jump(target.pos());
+      return;
+    }
+    final String name = declaration.name();
+    final int arity = declaration.arity();
+    final ArrayList<Declaration> declarations = declarations();
+    for(final Declaration decl : declarations) {
+      if(decl.name().equals(name) && decl.arity() == arity) {
+        jump(decl);
+        return;
+      }
+    }
+    // the text may have been modified: ignore the prefix
+    jump(Declaration.find(declarations, declaration.kind(), declaration.local(), arity));
+  }
+
+  /**
+   * Jumps to a declaration of the current text.
+   * @param declaration declaration (can be {@code null})
+   */
+  private void jump(final Declaration declaration) {
+    if(declaration != null) jump(declaration.pos());
+  }
+
+  /**
+   * Jumps to a position of the current text.
+   * @param pos position
+   */
+  private void jump(final int pos) {
+    setCaret(Math.min(pos, getText().length));
+    view.posCode.invokeLater();
+  }
+
+  @Override
+  protected void definition(final ArrayList<IOFile> modules, final SyntaxName name) {
+    // open a single file, even if the declaration has not been saved yet or does not exist
+    final IOFile found = ModuleCache.find(modules, name.kind, name.local, name.arity);
+    final EditorArea edit = view.open(found != null ? found : modules.getFirst());
+    if(edit != null) edit.jump(Declaration.find(edit.declarations(), name.kind, name.local,
+      name.arity));
+  }
+
+  @Override
+  protected ModuleResolver modules() {
+    return new ModuleResolver() {
+      @Override
+      public ArrayList<IOFile> apply(final String uri, final String location) {
+        // a location is resolved against the directory of the edited file, a URI in the repository
+        if(location == null) return ModuleLoader.files(gui.context, uri);
+        final ArrayList<IOFile> files = new ArrayList<>();
+        if(file.merge(location) instanceof final IOFile io && io.exists()) files.add(io);
+        return files;
+      }
+
+      @Override
+      public IOFile file() {
+        return file;
+      }
+
+      @Override
+      public ArrayList<String> libraries() {
+        return view.project.modules();
+      }
+    };
   }
 
   /**
@@ -309,19 +414,11 @@ public final class EditorArea extends TextPanel {
   }
 
   /**
-   * Updates the reference to a renamed file, preserving the modification state.
-   * @param io renamed file
-   */
-  void rename(final IOFile io) {
-    assign(io, true);
-  }
-
-  /**
    * Updates the file reference, timestamp and list of recent files.
    * @param io file
    * @param save save option files
    */
-  private void assign(final IOFile io, final boolean save) {
+  void assign(final IOFile io, final boolean save) {
     if(io != file) {
       file = io;
       label.setIcon(BaseXImages.file(io));

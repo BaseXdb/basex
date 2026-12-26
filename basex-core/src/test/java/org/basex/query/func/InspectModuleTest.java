@@ -20,6 +20,86 @@ import org.junit.jupiter.api.*;
  */
 public final class InspectModuleTest extends SandboxTest {
   /** Test method. */
+  @Test public void code() {
+    // declarations with types, annotations and documentation
+    refs(".", "(:~ Module. @author X :) module namespace m = 'm';\n" +
+      "(:~ Text.\n : @param $a input\n : @return output\n :)\n" +
+      "declare %private %rest:path('/') function m:f($a as xs:string*, $b := 1) as item()? " +
+      "{ 1 };\n" +
+      "declare variable $m:v as xs:integer external;",
+      "<module prefix=\"m\" uri=\"m\"><description>Module. @author X</description>" +
+      "<function name=\"m:f\" local=\"f\" uri=\"m\" min-arity=\"1\" arity=\"2\" " +
+      "external=\"false\" line=\"6\" " +
+      "column=\"43\"><argument name=\"a\" type=\"xs:string\" occurrence=\"*\" required=\"true\">" +
+      "input</argument><argument name=\"b\" required=\"false\"/><annotation name=\"private\" " +
+      "uri=\"http://www.w3.org/2012/xquery\"/><annotation name=\"rest:path\" " +
+      "uri=\"http://exquery.org/ns/restxq\"><literal>/</literal></annotation>" +
+      "<description>Text.</description><return type=\"item()\" occurrence=\"?\">output</return>" +
+      "<reference kind=\"type\" name=\"xs:string\" local=\"string\" " +
+      "uri=\"http://www.w3.org/2001/XMLSchema\" line=\"6\" column=\"53\"/></function>" +
+      "<variable name=\"m:v\" local=\"v\" uri=\"m\" type=\"xs:integer\" external=\"true\" " +
+      "line=\"7\" column=\"19\"><reference kind=\"type\" name=\"xs:integer\" local=\"integer\" " +
+      "uri=\"http://www.w3.org/2001/XMLSchema\" line=\"7\" column=\"26\"/></variable></module>");
+
+    // occurrence indicator belongs to the nested type
+    refs("function/return/(@type || '|' || @occurrence)",
+      "declare function local:f() as function() as xs:int* { fn() { 1 } }; 1",
+      "function() as xs:int*|");
+
+    // annotations: updating keyword, whitespace in literals
+    refs("function/annotation/(@name || '|' || literal || '|' || @uri)",
+      "declare updating function local:a() { () }; declare %updating function local:b() { () }; " +
+      "declare %local:c(' a  b ') function local:c() { () }; 1",
+      "updating||http://www.w3.org/2012/xquery\nupdating||http://www.w3.org/2012/xquery\n" +
+      "local:c| a  b |http://www.w3.org/2005/xquery-local-functions");
+
+    // documentation tags without text
+    refs(".//(description, deprecated) ! `{ name() }:{ . }`",
+      "(:~\n : Text.\n : @deprecated\n :)\ndeclare function local:f() { 1 }; 1",
+      "description:Text.\ndeprecated:");
+
+    // imports: modules do not need to exist
+    refs(".", "import module namespace a = 'a' at 'unknown.xqm', 'b.xqm';\na:b($a:c, $d)",
+      "<module><import prefix=\"a\" uri=\"a\" line=\"1\" column=\"1\"><location>unknown.xqm" +
+      "</location><location>b.xqm</location></import><reference kind=\"function\" name=\"a:b\" " +
+      "local=\"b\" uri=\"a\" arity=\"2\" line=\"2\" column=\"1\"/><reference kind=\"variable\" " +
+      "name=\"a:c\" local=\"c\" uri=\"a\" line=\"2\" column=\"6\"/><reference kind=\"variable\" " +
+      "name=\"d\" local=\"d\" line=\"2\" column=\"12\"/></module>");
+
+    // functions without namespace, local variables, unknown prefixes
+    final String refs = "string-join(.//reference/(@name || '#' || @arity || '-' || @uri), ' ')";
+    refs(refs, "declare function count($a) { $a }; count(1), count(1, 2), head(1)",
+      "count#1- count#2-http://www.w3.org/2005/xpath-functions " +
+      "head#1-http://www.w3.org/2005/xpath-functions");
+    refs(refs, "declare record path(a, b); path(1, 2), path(<a/>)",
+      "path#2- path#1-http://www.w3.org/2005/xpath-functions");
+    refs("*/(@name || @min-arity || @arity)", "declare record r(a, b := 1); " +
+      "declare record s extends r(c); declare type t as r; 1", "r12\ns\nt01");
+    refs(refs, "let $a := 1 return ($a, $b)", "b#-");
+    refs(refs, "x:y(), x()", "x:y#0- x#0-");
+    // records and types
+    refs("(record, type)/@name/string()", "declare record r(a); declare type t as r; 1",
+      "r\nt");
+    // errors: remaining code is still analyzed
+    refs("error/(@line || '/' || @column || ' ' || @code), .//reference/@name/string()",
+      "declare function local:f() { 1 + };\nlocal:f()", "1/34 XPST0003\nlocal:f");
+
+    error(_INSPECT_CODE.args("non-existent"), RESWHICH_X);
+  }
+
+  /**
+   * Evaluates an expression on the description of a query.
+   * @param expr expression
+   * @param code code
+   * @param expected expected result
+   */
+  private static void refs(final String expr, final String code, final String expected) {
+    final IOFile file = new IOFile(sandbox(), "code.xqm");
+    write(file, code);
+    query(_INSPECT_CODE.args(file.path()) + " ! (" + expr + ')', expected);
+  }
+
+  /** Test method. */
   @Test public void context() {
     final Function func = _INSPECT_CONTEXT;
     // queries

@@ -1819,6 +1819,10 @@ public enum Function implements AFunction {
   // Inspection Module
 
   /** XQuery function. */
+  _INSPECT_CODE(InspectCode::new, "code(source)",
+      params(STRING_O), NodeType.get(InspectModule.Q_MODULE).seqType(), flag(NDT), INSPECT_URI,
+      Perm.ADMIN),
+  /** XQuery function. */
   _INSPECT_CONTEXT(InspectContext::new, "context()",
       params(), NodeType.get(InspectContext.Q_CONTEXT).seqType(), flag(NDT), INSPECT_URI,
       Perm.ADMIN),

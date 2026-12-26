@@ -34,8 +34,6 @@ final class QueryLexer {
   private final byte[] input;
   /** Length of the input. */
   private final int length;
-  /** Strings that are not closed end with the line. */
-  private final boolean lines;
   /** Tokens following the current one. */
   private final Lexeme[] ahead = new Lexeme[AHEAD];
   /** Number of tokens following the current one. */
@@ -44,11 +42,9 @@ final class QueryLexer {
   /**
    * Constructor.
    * @param input UTF-8 input with normalized line endings
-   * @param lines strings that are not closed end with the line
    */
-  QueryLexer(final byte[] input, final boolean lines) {
+  QueryLexer(final byte[] input) {
     this.input = input;
-    this.lines = lines;
     length = input.length;
     for(int a = 0; a < AHEAD; a++) ahead[a] = new Lexeme();
   }
@@ -121,7 +117,7 @@ final class QueryLexer {
       if(b >= 0 && b <= ' ') {
         p++;
       } else if(b == '(' && p + 1 < l && in[p + 1] == ':') {
-        final int e = comment(in, p);
+        final int e = SyntaxTree.comment(in, p);
         if(e == -1) {
           lexeme.unclosed = true;
           p = l;
@@ -144,29 +140,6 @@ final class QueryLexer {
     else if((CLASSES[b] & START) != 0) name(lexeme, p);
     else if(Token.digit(b)) number(lexeme, p);
     else symbol(lexeme, p, b);
-  }
-
-  /**
-   * Skips a comment.
-   * @param in input
-   * @param offset offset of the comment
-   * @return offset after the comment, or {@code -1} if it is not closed
-   */
-  static int comment(final byte[] in, final int offset) {
-    int depth = 1, p = offset + 2;
-    while(p + 1 < in.length) {
-      final byte b = in[p];
-      if(b == ':' && in[p + 1] == ')') {
-        p += 2;
-        if(--depth == 0) return p;
-      } else if(b == '(' && in[p + 1] == ':') {
-        p += 2;
-        depth++;
-      } else {
-        p++;
-      }
-    }
-    return -1;
   }
 
   /**
@@ -296,11 +269,10 @@ final class QueryLexer {
     while(true) {
       while(p < l && in[p] != quote) p++;
       if(p == l) {
+        // strings that are not closed end with the line
         lexeme.incomplete = true;
-        if(lines) {
-          p = offset + 1;
-          while(p < l && in[p] != '\n') p++;
-        }
+        p = offset + 1;
+        while(p < l && in[p] != '\n') p++;
         break;
       }
       if(++p == l || in[p] != quote) break;

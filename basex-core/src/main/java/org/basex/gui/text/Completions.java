@@ -37,7 +37,9 @@ final class Completions {
           match.replace(":", "").startsWith(input)) {
           // trailing whitespace is ignored: a candidate must insert more than the input
           final String value = completion.value().stripTrailing();
-          if(!value.equals(word) && values.add(value)) matches.add(completion);
+          final String imprt = completion.imprt();
+          if(!value.equals(word) && values.add(imprt == null ? value : value + ' ' + imprt))
+            matches.add(completion);
         }
       }
       separate(matches, size);

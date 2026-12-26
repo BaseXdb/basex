@@ -42,7 +42,7 @@ public final class QuerySuggest {
    */
   public QuerySuggest(final String query, final Data data) {
     this.data = data;
-    tree = QueryParser.parse(SyntaxTree.input(query), false, true);
+    tree = QueryParser.parse(SyntaxTree.input(query));
     valid = tree.input.length;
   }
 
@@ -256,11 +256,17 @@ public final class QuerySuggest {
       case DESCENDANT_OR_SELF -> descendantOrSelf(context);
       case SELF -> new ArrayList<>(context);
       case PARENT -> PathIndex.parent(context);
+      case ANCESTOR -> ancestors(context);
+      case ANCESTOR_OR_SELF -> union(context, ancestors(context));
+      case FOLLOWING_SIBLING, PRECEDING_SIBLING -> siblings(context);
+      case FOLLOWING_SIBLING_OR_SELF, PRECEDING_SIBLING_OR_SELF -> union(context,
+        siblings(context));
+      case FOLLOWING, PRECEDING -> rootDescendants(context);
+      case FOLLOWING_OR_SELF, PRECEDING_OR_SELF -> union(context, rootDescendants(context));
       default -> new ArrayList<>();
     };
     final boolean attribute = axis == Keyword.ATTRIBUTE || axis == Keyword.AT;
-    nodes.removeIf(node -> node == null || axis != Keyword.SELF &&
-      attribute != (node.kind == Data.ATTR));
+    nodes.removeIf(node -> axis != Keyword.SELF && attribute != (node.kind == Data.ATTR));
     return nodes;
   }
 
@@ -270,8 +276,55 @@ public final class QuerySuggest {
    * @return resulting nodes
    */
   private static ArrayList<PathNode> descendantOrSelf(final ArrayList<PathNode> nodes) {
-    final LinkedHashSet<PathNode> set = new LinkedHashSet<>(nodes);
-    set.addAll(PathIndex.desc(nodes, true));
+    return union(nodes, PathIndex.desc(nodes, true));
+  }
+
+  /**
+   * Returns the ancestors of the specified nodes.
+   * @param nodes nodes
+   * @return resulting nodes
+   */
+  private static ArrayList<PathNode> ancestors(final ArrayList<PathNode> nodes) {
+    final LinkedHashSet<PathNode> set = new LinkedHashSet<>();
+    for(final PathNode node : nodes) {
+      // the ancestors of a known node are known as well
+      for(PathNode nd = node.parent; nd != null && set.add(nd); nd = nd.parent);
+    }
+    return new ArrayList<>(set);
+  }
+
+  /**
+   * Returns the possible siblings of the specified nodes, as the summary has no document order.
+   * @param nodes nodes
+   * @return resulting nodes
+   */
+  private static ArrayList<PathNode> siblings(final ArrayList<PathNode> nodes) {
+    final ArrayList<PathNode> list = new ArrayList<>(nodes);
+    list.removeIf(node -> node.kind == Data.ATTR);
+    return PathIndex.desc(PathIndex.parent(list), false);
+  }
+
+  /**
+   * Returns all descendants of the root, as the summary has no document order.
+   * @param nodes nodes
+   * @return resulting nodes
+   */
+  private static ArrayList<PathNode> rootDescendants(final ArrayList<PathNode> nodes) {
+    final ArrayList<PathNode> roots = ancestors(nodes);
+    roots.removeIf(node -> node.parent != null);
+    return PathIndex.desc(roots, true);
+  }
+
+  /**
+   * Returns the distinct nodes of two lists.
+   * @param nodes1 first nodes
+   * @param nodes2 second nodes
+   * @return resulting nodes
+   */
+  private static ArrayList<PathNode> union(final ArrayList<PathNode> nodes1,
+      final ArrayList<PathNode> nodes2) {
+    final LinkedHashSet<PathNode> set = new LinkedHashSet<>(nodes1);
+    set.addAll(nodes2);
     return new ArrayList<>(set);
   }
 }

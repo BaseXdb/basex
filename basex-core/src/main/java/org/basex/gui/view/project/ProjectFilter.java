@@ -7,6 +7,7 @@ import java.awt.event.*;
 import java.io.*;
 import java.util.*;
 import java.util.List;
+import java.util.function.*;
 import java.util.regex.*;
 
 import javax.swing.*;
@@ -18,6 +19,7 @@ import org.basex.gui.layout.*;
 import org.basex.gui.text.*;
 import org.basex.gui.view.editor.*;
 import org.basex.io.*;
+import org.basex.query.edit.*;
 import org.basex.util.*;
 import org.basex.util.list.*;
 
@@ -339,24 +341,66 @@ final class ProjectFilter extends BaseXBack {
 
     // save open editors so the on-disk replacement sees their current content
     view.gui.editor.saveAll();
-    discardBackups();
+    final RuntimeException error = replace(targets, 0, dialog.backup(), (file, backup) ->
+      ProjectFiles.replace(file, pattern, replacement, backup));
+    replace.highlight(error != null ? lightRed : backColor);
+    replace.setToolTipText(error != null ? error.getLocalizedMessage() : null);
+  }
 
-    final boolean backup = dialog.backup();
-    final ReplaceJob job = new ReplaceJob(targets, view.root.file, pattern, replacement,
-        backup ? backupDir : null);
+  /**
+   * Changes the contents of files.
+   * @param files changes, indexed by file paths
+   * @param skipped number of files that cannot be changed
+   */
+  void change(final TreeMap<String, FileChange> files, final int skipped) {
+    int strings = 0;
+    for(final FileChange change : files.values()) strings += change.count();
+    final DialogReplace dialog = new DialogReplace(view.gui, strings, files.size(), backupDir);
+    if(!dialog.ok()) return;
+
+    final ArrayList<IOFile> targets = new ArrayList<>();
+    for(final String path : files.keySet()) targets.add(new IOFile(path));
+    replace(targets, skipped, dialog.backup(), (file, backup) -> {
+      final FileChange change = files.get(file.path());
+      try {
+        // skip files that have been saved in the meantime
+        if(!Token.eq(file.read(), change.before())) return -1;
+        if(backup != null) file.copyTo(backup);
+        file.write(change.after());
+        return change.count();
+      } catch(final IOException ex) {
+        // file may not be writable
+        Util.debug(ex);
+        return -1;
+      }
+    });
+  }
+
+  /**
+   * Replaces the contents of files and reports the result.
+   * @param targets files to be changed
+   * @param skipped number of files that have already been skipped
+   * @param backup create backups
+   * @param function replaces the contents of a file (see {@link ReplaceJob})
+   * @return error raised by an invalid replacement (can be {@code null})
+   */
+  private RuntimeException replace(final List<IOFile> targets, final int skipped,
+      final boolean backup, final ToIntBiFunction<IOFile, IOFile> function) {
+    discardBackups();
+    final ReplaceJob job = new ReplaceJob(targets, view.root.file, function,
+      backup ? backupDir : null);
     DialogProgress.execute(view.gui, job);
 
     for(final IOFile file : job.changed()) {
       final EditorArea ea = view.gui.editor.editor(file);
       if(ea != null) ea.reopen(true);
     }
-    final RuntimeException error = job.error();
-    replace.highlight(error != null ? lightRed : backColor);
-    replace.setToolTipText(error != null ? error.getLocalizedMessage() : null);
     // backups of a canceled or failed replacement are kept: they are the only way back
     undo.setEnabled(backup && !job.changed().isEmpty());
-    report(Util.info(Text.STRINGS_REPLACED_X, BaseXLayout.format(job.count())), job.skipped());
+    report(Util.info(Text.STRINGS_REPLACED_X, BaseXLayout.format(job.count())),
+      skipped + job.skipped());
     view.refresh();
+    return job.error();
   }
 
   /**
@@ -475,38 +519,27 @@ final class ProjectFilter extends BaseXBack {
 
     final SearchFlags flags = flags();
     final ProjectFiles.ContentFilter content = view.files.contentFilter(contents, flags);
-    new GUIWorker<String[]>() {
-      @Override
-      protected String[] doInBackground() throws Exception {
-        return view.files.filter(filesQuery(files), content, view.root.file);
-      }
-
-      @Override
-      protected void done(final String[] list) {
-        final int max = view.gui.gopts.get(GUIOptions.MAXHITS);
-        view.list.setElements(list, contents, list.length < max);
-        listFlags = flags;
-        listFiles = files;
-        countHits(list, contents, flags);
-        final String error = content.error();
-        contentsFilter.highlight(error != null ? lightRed : backColor);
-        contentsFilter.setToolTipText(error);
-        final String found = list.length >= max ? ">" + max : String.valueOf(list.length);
-        view.gui.status.setText(contents.isEmpty() ? Util.info(Text.FILES_FOUND_X, found) :
-          Util.info(Text.FILES_FOUND_STATS_X, found, content.searched(), content.tooLarge(),
-              content.binary()), true);
-        final boolean contentSearch = !contents.isEmpty();
-        replaceButton.setEnabled(contentSearch && list.length > 0);
-        showReplace(contentSearch);
-        busy(false);
-      }
-
-      @Override
-      protected void failed(final Exception ex) {
-        busy(false);
-        super.failed(ex);
-      }
-    }.execute();
+    GUIWorker.run(() -> view.files.filter(filesQuery(files), content, view.root.file), list -> {
+      final int max = view.gui.gopts.get(GUIOptions.MAXHITS);
+      view.list.setElements(list, contents, list.length < max);
+      listFlags = flags;
+      listFiles = files;
+      countHits(list, contents, flags);
+      final String error = content.error();
+      contentsFilter.highlight(error != null ? lightRed : backColor);
+      contentsFilter.setToolTipText(error);
+      final String found = list.length >= max ? ">" + max : String.valueOf(list.length);
+      view.gui.status.setText(contents.isEmpty() ? Util.info(Text.FILES_FOUND_X, found) :
+        Util.info(Text.FILES_FOUND_STATS_X, found, content.searched(), content.tooLarge(),
+            content.binary()), true);
+      final boolean contentSearch = !contents.isEmpty();
+      replaceButton.setEnabled(contentSearch && list.length > 0);
+      showReplace(contentSearch);
+      busy(false);
+    }, ex -> {
+      busy(false);
+      Util.stack(ex);
+    });
   }
 
   /**

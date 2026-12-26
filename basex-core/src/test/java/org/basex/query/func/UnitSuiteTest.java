@@ -9,6 +9,7 @@ import org.basex.core.cmd.Close;
 import org.basex.core.cmd.CreateDB;
 import org.basex.io.*;
 import org.basex.io.out.*;
+import org.basex.query.*;
 import org.junit.jupiter.api.*;
 
 /**
@@ -58,6 +59,39 @@ public final class UnitSuiteTest extends SandboxTest {
 
     // skipped tests carry the ignore message
     query(doc + "//testcase[@name = 'skipped']/@skipped/data()", "skip");
+  }
+
+  /**
+   * Results with positions.
+   * @throws IOException I/O exception
+   */
+  @Test public void remarks() throws IOException {
+    final IOFile file = new IOFile(sandbox(), "remarks.xqm");
+    file.write("module namespace _ = '_';\n" +
+      "declare %unit:test function _:ok() { () };\n" +
+      "declare %unit:test function _:equals() {\n" +
+      "  unit:assert-equals(1, 2) };\n" +
+      "declare %unit:test('expected', 'FORG0001') function _:none() { () };\n" +
+      "declare %unit:test('expected', 'FORG0001') function _:code() { 1 + <a/> };\n" +
+      "declare %unit:test %unit:ignore function _:ignore() { 1 + <a/> };");
+    final org.basex.core.cmd.Test test = new org.basex.core.cmd.Test(file.path());
+    // repeated runs return the same results
+    for(int r = 0; r < 2; r++) {
+      test.run(context, new ArrayOutput());
+      final StringBuilder sb = new StringBuilder();
+      for(final QueryInfo.Remark remark : test.remarks()) {
+        assertEquals(file.path(), remark.info().path());
+        sb.append(remark.info().line()).append(remark.error() ? " ! " : " ").
+          append(remark.message()).append('\n');
+      }
+      assertEquals("2 OK\n3 ! Item 1: 2 expected, 1 found.\n4 ! Item 1: 2 expected, 1 found.\n" +
+        "5 ! err:FORG0001 expected.\n6 OK\n", sb.toString());
+    }
+    // syntax errors
+    file.write("module namespace _ = '_';\ndeclare %unit:test function _:x() { + };");
+    test.run(context, new ArrayOutput());
+    assertEquals(1, test.remarks().size());
+    assertEquals(2, test.remarks().getFirst().info().line());
   }
 
   /**

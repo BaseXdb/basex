@@ -2,7 +2,6 @@ package org.basex.gui.text;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import org.basex.util.*;
 import org.junit.jupiter.api.*;
 
 /**
@@ -12,11 +11,6 @@ import org.junit.jupiter.api.*;
  * @author Christian Gruen
  */
 public final class XQueryFormatterTest {
-  /** Indentation of a single level. */
-  private static final byte[] SPACES = Token.token("  ");
-  /** Line margin. */
-  private static final int MARGIN = 80;
-
   /** Lines are indented by the nesting depth of their brackets. */
   @Test public void indent() {
     format("declare function local:f() {\nfor $i in 1 to 3\nreturn $i\n};",
@@ -48,15 +42,30 @@ public final class XQueryFormatterTest {
     format("return $a and\n$b", "return $a and\n  $b");
     // ...but the operands of a logical expression in the first line of a bracket are aligned
     format("not(\n$a and\n$b or\n$c\n)", "not(\n  $a and\n  $b or\n  $c\n)");
-    // operators are derived from Keyword, not listed literally
+    // ...unless the line starts with another expression
+    format("(\nlet $x := $a and\n$b\nreturn $x\n)",
+      "(\n  let $x := $a and\n    $b\n  return $x\n)");
+    // all operators are considered
     format("$a\neq $b", "$a\n  eq $b");
     for(final String op : new String[] { "is", "is-not", "precedes", "follows", "precedes-or-is",
-      "follows-or-is", "coerce to" }) {
+      "follows-or-is", "-", "<", "/", "->" }) {
       format("$a\n" + op + " $b", "$a\n  " + op + " $b");
       format("$a " + op + "\n$b", "$a " + op + "\n  $b");
     }
+    format("$a\ncoerce as xs:string", "$a\n  coerce as xs:string");
+    format("$a coerce as\nxs:string", "$a coerce as\n  xs:string");
+    format("$a\ncontains text 'b'\nftand 'c'", "$a\n  contains text 'b'\n  ftand 'c'");
+    format("$a\n?b", "$a\n  ?b");
+    format("$a\ntransform with { }", "$a\n  transform with {}");
+    // ...even if the operand ends with a string or a comment
+    format("'a'\n|| 'b'", "'a'\n  || 'b'");
+    format("$a and (: c :)\n$b", "$a and (: c :)\n  $b");
     // ...but names of functions are no operators
     format("$a,\ncontains($b, $c),\ntransform($d)", "$a,\ncontains($b, $c),\ntransform($d)");
+    // ...and neither are names of fields and steps, constructors and signed numbers
+    format("record(\nfrom as xs:string,\nto as xs:string\n)",
+           "record(\n  from as xs:string,\n  to as xs:string\n)");
+    format("$a/to,\n<b/>,\n-1,\n/c", "$a/to,\n<b/>,\n-1,\n/c");
     // a non-clause continuation does not break the alignment of a following clause
     format("let $x := ()\notherwise 0\nreturn $x", "let $x := ()\n  otherwise 0\nreturn $x");
     format("let $entries :=\nlet $sec := ()\notherwise 0\nreturn {}\nreturn $entries",
@@ -98,6 +107,9 @@ public final class XQueryFormatterTest {
     format("switch ($a)\ncase 1\nreturn 2\ncase 2 return\nlet $b := 3\nreturn $b\ndefault return 4",
            "switch ($a)\n  case 1\n    return 2\n  case 2 return\n    let $b := 3\n"
            + "    return $b\n  default return 4");
+    // a branch may have several cases
+    format("switch ($a)\ncase 1\ncase 2\nreturn 3\ndefault return 4",
+           "switch ($a)\n  case 1\n  case 2\n    return 3\n  default return 4");
     // branches in curly braces are indented by the braces
     format("switch ($a) {\ncase 1 return 2\ndefault return 3\n}",
            "switch ($a) {\n  case 1 return 2\n  default return 3\n}");
@@ -165,7 +177,7 @@ public final class XQueryFormatterTest {
     // without margin, no expression is wrapped
     final String query = "local:f(" + string + ")";
     assertEquals(query,
-      Token.string(new SyntaxXQuery().format(Token.token(query), SPACES, 0)), query);
+      SyntaxTest.format(new SyntaxXQuery(), query, 0), query);
   }
 
   /** Line breaks in nested expressions do not break the enclosing one. */
@@ -188,6 +200,15 @@ public final class XQueryFormatterTest {
     // annotations continue a declaration
     format("declare\n%updating\nfunction local:f() {\n()\n};",
            "declare\n  %updating\nfunction local:f() {\n  ()\n};");
+    // ...but not if they belong to a field or an inline function
+    format("declare record a(\n%fixed b := 1\n);", "declare record a(\n  %fixed b := 1\n);");
+    format("1,\n%local:a fn() { 1 }", "1,\n%local:a fn() { 1 }");
+    // all kinds of clauses
+    format("let $x :=\nfor $i in 1 to 3\nwhile $i < 2\nreturn $i\nreturn $x",
+           "let $x :=\n  for $i in 1 to 3\n  while $i < 2\n  return $i\nreturn $x");
+    // a FLWOR expression with several clauses in the same line
+    format("(\nlet $a := 1 let $b := 2 return $a,\n$c\n)",
+           "(\n  let $a := 1 let $b := 2 return $a,\n  $c\n)");
     // an empty line ends a continuation
     format("if ($x) then 1 else\n\n2", "if ($x) then 1 else\n\n2");
     // the conditions of a window clause continue the clause
@@ -200,6 +221,10 @@ public final class XQueryFormatterTest {
     // further operands of a clause are indented, and the following clause is still aligned
     format("let $a := {},\n$b := (),\n$c := 1\nreturn $a",
            "let $a := {},\n  $b := (),\n  $c := 1\nreturn $a");
+    format("for $a in $b\nwhere some $c in $a,\n$d in $c satisfies $d\nreturn $a",
+           "for $a in $b\nwhere some $c in $a,\n  $d in $c satisfies $d\nreturn $a");
+    // ...but not the operands that follow the FLWOR expression
+    format("for $a in (\n1\n) return $a,\n$b", "for $a in (\n  1\n) return $a,\n$b");
     // the operands of a sequence are not indented
     format("1,\n2", "1,\n2");
   }
@@ -227,6 +252,8 @@ public final class XQueryFormatterTest {
     // preserved boundary whitespace is significant
     format("declare boundary-space preserve;\n<a>\n    <b/>\n</a>",
            "declare boundary-space preserve;\n<a>\n    <b/>\n</a>");
+    format("(: declare boundary-space preserve; :)\n<a>\n    <b/>\n</a>",
+           "(: declare boundary-space preserve; :)\n<a>\n  <b/>\n</a>");
     // the declaration is also found if it is not the first occurrence of the keyword
     format("(: boundary-space :)\ndeclare boundary-space preserve;\n<a>\n    <b/>\n</a>",
            "(: boundary-space :)\ndeclare boundary-space preserve;\n<a>\n    <b/>\n</a>");
@@ -268,6 +295,9 @@ public final class XQueryFormatterTest {
     format("[1, [2]]", "[ 1, [ 2 ] ]");
     format("$a[1]", "$a[1]");
     format("$a[ 1 ]", "$a[ 1 ]");
+    format("*:group[1], <a/>[1], text[1]", "*:group[1], <a/>[1], text[1]");
+    // the content of elements is preserved
+    format("2 * <a>1   2</a>", "2 * <a>1   2</a>");
     // colons are no separators
     format("map { 'a': 1 }", "map { 'a': 1 }");
     format("$x/child::node()", "$x/child::node()");
@@ -299,10 +329,6 @@ public final class XQueryFormatterTest {
    * @param expected expected result
    */
   private static void format(final String query, final String expected) {
-    final Syntax syntax = new SyntaxXQuery();
-    final byte[] formatted = syntax.format(Token.token(query), SPACES, MARGIN);
-    assertEquals(expected, Token.string(formatted), query);
-    assertEquals(expected, Token.string(syntax.format(formatted, SPACES, MARGIN)),
-      "reformatted: " + query);
+    SyntaxTest.format(new SyntaxXQuery(), query, expected);
   }
 }

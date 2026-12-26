@@ -583,6 +583,8 @@ public interface Text {
   String DB_CREATED_X_X = lang("db_created_%_%");
   /** Parse error. */
   String NOT_PARSED_X = lang("not_parsed_%");
+  /** File is not part of the project. */
+  String NOT_IN_PROJECT_X = lang("not_in_project_%");
 
   /** Resource not found. */
   String RES_NOT_FOUND_X = lang("res_not_found_%");
@@ -614,6 +616,8 @@ public interface Text {
 
   /** Database not found. */
   String DB_NOT_FOUND_X = lang("db_not_found_%");
+  /** Name conflict. */
+  String NAME_CONFLICT_X = lang("name_conflict_%");
   /** Name invalid. */
   String NAME_INVALID_X = lang("name_invalid_%");
   /** Path invalid. */
@@ -805,6 +809,8 @@ public interface Text {
 
   /** Command info. */
   String RECENTLY_OPENED = lang("recently_opened");
+  /** Command info. */
+  String CHECK_PROJECT = lang("check_project");
   /** Command info. */
   String RUN_QUERY = lang("run_query");
   /** Command info. */
@@ -1043,6 +1049,10 @@ public interface Text {
   String FIND_FILES = lang("find_files");
   /** Find contents. */
   String FIND_CONTENTS = lang("find_contents");
+  /** Command info. */
+  String FIND_CODE = lang("find_code");
+  /** Dialog info. */
+  String CODE_PLACEHOLDERS = lang("code_placeholders");
   /** Find next. */
   String FIND_NEXT = lang("find_next");
   /** Find previous. */
@@ -1198,6 +1208,8 @@ public interface Text {
   String SHRINK_SELECTION = lang("shrink_selection");
   /** Go to definition. */
   String GO_TO_DEFINITION = lang("go_to_definition");
+  /** Find usages. */
+  String FIND_USAGES = lang("find_usages");
   /** Toggle bookmark. */
   String TOGGLE_BOOKMARK = lang("toggle_bookmark");
   /** Next bookmark. */

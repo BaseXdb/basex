@@ -45,8 +45,6 @@ final class Formatter {
   private final String separators;
   /** Brackets of lists: if a list is broken, all its operands are placed on separate lines. */
   private final String lists;
-  /** Brackets of constructors whose content is enclosed in spaces. */
-  private final String padded;
   /** Indentation of a single level. */
   private final byte[] spaces;
   /** Line margin ({@code 0}: expressions will not be wrapped). */
@@ -68,10 +66,6 @@ final class Formatter {
   private boolean pad;
   /** Indicates if the current line contains comments only. */
   private boolean comment;
-  /** Position after the last line of code that precedes a line with comments. */
-  private int commentLast;
-  /** Mode at the end of that line. */
-  private int commentMode;
   /** Start of the whitespace that precedes the current character ({@code -1}: none). */
   private int wsStart = -1;
   /** Number of line breaks in that whitespace. */
@@ -82,12 +76,8 @@ final class Formatter {
   private boolean wsMixed;
   /** Last character that was not whitespace. */
   private int lastChar;
-  /** Position after the last character that was not whitespace ({@code -1}: no previous line). */
-  private int last = -1;
   /** Indicates if the last character that was not whitespace was code. */
   private boolean lastCode;
-  /** Mode of that character (it indicates if a line ends with code, a string, a comment, a tag). */
-  private int lastMode = -1;
   /** Indicates if the last non-whitespace character closed a tag or an enclosed expression. */
   private boolean lastContent;
   /** Indicates if boundary whitespace may be indented. */
@@ -107,19 +97,20 @@ final class Formatter {
     this.margin = margin;
     separators = syntax.separators();
     lists = syntax.lists();
-    padded = syntax.padded();
   }
 
   /**
-   * Formats the specified text.
-   * @param text text to be formatted
-   * @return formatted text
+   * Formats a range of the specified text.
+   * @param text text
+   * @param start start of the range
+   * @param end end of the range
+   * @return formatted range
    */
-  byte[] format(final byte[] text) {
+  byte[] format(final byte[] text, final int start, final int end) {
     final BoolList direct = new BoolList();
     final IntList segments = new IntList();
-    final IntList lengths = lengths(text, direct, segments);
-    base = base(text);
+    final IntList lengths = lengths(text, start, end, direct, segments);
+    base = base(text, start, end);
     boundary = syntax.boundarySpace(text);
     final BoolList mixed = mixed(text);
     syntax.reset();
@@ -127,9 +118,21 @@ final class Formatter {
     final ArrayDeque<Bracket> brackets = new ArrayDeque<>();
     final ArrayDeque<Element> elements = new ArrayDeque<>();
     elements.push(new Element(mixed.get(0), 0, Syntax.Indent.NONE));
-    final int tl = text.length;
     int index = 0, element = 0;
-    for(int p = 0; p < tl;) {
+    // the preceding text supplies the mode and the open elements
+    for(int p = 0; p < start;) {
+      final int cl = cl(text, p);
+      syntax.color(text, p, p + cl);
+      if(boundary) {
+        if(syntax.elementOpen(text, p)) {
+          elements.push(new Element(mixed.get(++element), 0, Syntax.Indent.NONE));
+        } else if(syntax.elementClose() && elements.size() > 1) {
+          elements.pop();
+        }
+      }
+      p += cl;
+    }
+    for(int p = start; p < end;) {
       final int cl = cl(text, p), ch = cp(text, p);
       syntax.color(text, p, p + cl);
 
@@ -184,7 +187,7 @@ final class Formatter {
           (length == MULTILINE || length >= margin / 4) && column + segments.get(index) > margin) &&
           syntax.wrappable(text, p, spans);
         index++;
-        pad = padded.indexOf(ch) != -1 && !syntax.operand(text, p);
+        pad = syntax.padded(text, p);
         brackets.push(new Bracket(wrap, wrap && lists.indexOf(ch) != -1, lastIndent, pad, inline));
         // the indentation of the line with the opening bracket is adopted by the enclosed lines
         if(wrap) {
@@ -203,36 +206,40 @@ final class Formatter {
         }
       }
       lastChar = ch;
-      last = p + cl;
       lastCode = code;
-      lastMode = syntax.modeBefore();
       lastContent = syntax.contentStart();
       p += cl;
     }
 
-    // trailing whitespace: retain line breaks, discard spaces
-    lineBreaks(wsLines);
+    // trailing whitespace: retain line breaks, discard spaces (unless they separate other text)
+    if(end < text.length && wsStart != -1 && (wsContent || wsLines == 0 && !ws(text[end]))) {
+      add(text, wsStart, end);
+    } else {
+      lineBreaks(wsLines);
+    }
     return tb.finish();
   }
 
   /**
    * Returns the lengths of all bracketed expressions, in the order of their opening brackets.
    * @param text text
+   * @param start start of the range
+   * @param end end of the range
    * @param direct assigns for every expression if its own operands are followed by a line break
    * @param segments assigns for every expression the length of the rest of its line, which ends
    *   with a line break, the enclosing expression or an operand separator
    * @return lengths ({@link #MULTILINE}, or {@code 0} if the bracket has no counterpart)
    */
-  private IntList lengths(final byte[] text, final BoolList direct, final IntList segments) {
-    syntax.reset();
+  private IntList lengths(final byte[] text, final int start, final int end,
+      final BoolList direct, final IntList segments) {
+    syntax.scan(text, start);
 
     // stack: indexes of the lengths, and positions of the opening brackets
     final IntList lengths = new IntList(), indexes = new IntList(), positions = new IntList();
     // expressions whose line has not ended yet: indexes, nesting depths, positions
     final IntList open = new IntList(), depths = new IntList(), starts = new IntList();
-    final int tl = text.length;
     int pending = -1;
-    for(int p = 0; p < tl;) {
+    for(int p = start; p < end;) {
       final int cl = cl(text, p), ch = cp(text, p);
       syntax.color(text, p, p + cl);
       final boolean closes = closing(ch) && !indexes.isEmpty(), code = syntax.code();
@@ -243,8 +250,8 @@ final class Formatter {
         // the nesting depths of the stack never decrease
         while(!open.isEmpty() && (ch == '\n' || depths.peek() >= depth)) {
           depths.pop();
-          final int index = open.pop(), start = starts.pop();
-          segments.set(index, p - start);
+          final int index = open.pop(), pos = starts.pop();
+          segments.set(index, p - pos);
         }
       }
       if(ch == '\n' && code) {
@@ -261,7 +268,7 @@ final class Formatter {
           open.add(lengths.size());
           depths.add(depth);
           starts.add(p);
-          segments.add(tl - p);
+          segments.add(end - p);
           indexes.add(lengths.size());
           positions.add(p);
           lengths.add(0);
@@ -348,20 +355,11 @@ final class Formatter {
     } else if(wsLines > 0) {
       // the indentation rules of the syntax are only applied if the line opens no expression
       lineBreaks(wsLines);
-      // a line with comments is transparent: it is indented like the next line of code, which
-      // refers to the line before
-      if(comment) {
-        last = commentLast;
-        lastMode = commentMode;
-      }
+      // a line with comments is transparent: it is indented like the next line of code
       final int next = close == null ? comment(text, end) : -1;
       comment = next != -1;
-      if(comment) {
-        commentLast = last;
-        commentMode = lastMode;
-      }
       final Syntax.Indent ind = close != null ? close :
-        syntax.indent(text, comment ? next : end, last, first, lastMode, wsLines, lastIndent);
+        syntax.indent(text, comment ? next : end, first, wsLines, lastIndent);
       indent(ind.extra());
       // the attributes of a tag are indented, but the line with the tag name stays the reference
       if(!syntax.tag() && !comment) lastIndent = ind;
@@ -374,7 +372,7 @@ final class Formatter {
     } else if(tb.size() == line) {
       // indentation of the first line: it is retained, but it may start a clause
       if(wsStart != -1) add(text, wsStart, end);
-      lastIndent = syntax.indent(text, end, -1, -1, -1, 0, Syntax.Indent.NONE);
+      lastIndent = syntax.indent(text, end, -1, 0, Syntax.Indent.NONE);
       first = end;
     } else if(!empty(ch) && separators.indexOf(ch) == -1 && (wsStart != -1 ||
         lastCode && separators.indexOf(lastChar) != -1)) {
@@ -401,7 +399,7 @@ final class Formatter {
     int p = pos;
     while(open.length > 0 && startsWith(text, open, p)) {
       final int e = indexOf(text, close, p + open.length);
-      p = e == -1 ? text.length : Syntax.skipWs(text, e + close.length);
+      p = e == -1 ? text.length : skipWs(text, e + close.length);
     }
     final int nl = indexOf(text, '\n', pos);
     return p != pos && (nl != -1 && nl < p || p == text.length) ? p : -1;
@@ -442,21 +440,20 @@ final class Formatter {
    * @return levels
    */
   private int levels(final byte[] text, final int start, final int end) {
-    int s = end;
-    while(s > start && text[s - 1] != '\n') s--;
-    return (end - s) / spaces.length;
+    return (end - Math.max(start, TextEditor.bol(text, end))) / spaces.length;
   }
 
   /**
    * Returns the indentation of the first line of a text.
    * @param text text
+   * @param start start of the range
+   * @param end end of the range
    * @return indentation
    */
-  private static byte[] base(final byte[] text) {
-    final int tl = text.length;
-    int p = 0;
-    while(p < tl && (text[p] == ' ' || text[p] == '\t')) p++;
-    return p < tl && text[p] != '\n' ? substring(text, 0, p) : EMPTY;
+  private static byte[] base(final byte[] text, final int start, final int end) {
+    int p = start;
+    while(p < end && (text[p] == ' ' || text[p] == '\t')) p++;
+    return p < end && text[p] != '\n' ? substring(text, start, p) : EMPTY;
   }
 
   /**

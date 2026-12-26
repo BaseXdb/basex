@@ -24,16 +24,11 @@ public enum SyntaxKind {
   /** Colons. */ COLON, COLONS, ASSIGN(":="),
   /** Path operators. */ SLASH, SLASHES, BANG,
   /** Arrows. */ FAT_ARROW, MAPPING_ARROW, METHOD_ARROW,
-  /** Pipeline. */ THIN_ARROW(Precedence.PIPELINE),
+  /** Pipeline. */ THIN_ARROW,
   /** Comparisons. */
-  EQUAL(Precedence.COMPARISON, "="), NOT_EQUAL(Precedence.COMPARISON),
-  LESS(Precedence.COMPARISON), LESS_EQUAL(Precedence.COMPARISON), GREATER(Precedence.COMPARISON),
-  GREATER_EQUAL(Precedence.COMPARISON), PRECEDES(Precedence.COMPARISON),
-  FOLLOWS(Precedence.COMPARISON),
-  /** Arithmetics. */
-  PLUS(Precedence.ADD), MINUS(Precedence.ADD), STAR(Precedence.MULTIPLY),
-  TIMES(Precedence.MULTIPLY), DIVIDE(Precedence.MULTIPLY),
-  /** Union, concatenation. */ PIPE(Precedence.UNION), PIPES(Precedence.CONCAT),
+  EQUAL("="), NOT_EQUAL, LESS, LESS_EQUAL, GREATER, GREATER_EQUAL, PRECEDES, FOLLOWS,
+  /** Arithmetics. */ PLUS, MINUS, STAR, TIMES, DIVIDE,
+  /** Union, concatenation. */ PIPE, PIPES,
   /** Characters of direct constructors, string templates and constructors. */ CHARS,
   /** CDATA section. */ CDATA,
   /** Contents of a pragma. */ PRAGMA_CONTENT,
@@ -55,10 +50,11 @@ public enum SyntaxKind {
   ORDER_SPEC, COUNT_CLAUSE, COLLATION, VARIABLE,
   QUANTIFIED, SWITCH, SWITCH_CASE, SWITCH_DEFAULT, TYPESWITCH, TYPESWITCH_CASE, TYPESWITCH_DEFAULT,
   IF, IF_BRANCH, TRY, CATCH, FINALLY,
-  OR, AND, COMPARISON, OTHERWISE, CONCAT, RANGE, ADDITIVE, MULTIPLICATIVE, UNION, INTERSECT_EXCEPT,
-  BUT_WITH, INSTANCE, TREAT, COERCE, CASTABLE, CAST, TRANSFORM_WITH, PIPELINE, ARROWS, ARROW,
-  MAPPING, UNARY, VALIDATE, EXTENSION, PRAGMA, SIMPLE_MAP, PATH, STEP, TEST_UNION, DYNAMIC_TEST,
-  PREDICATE, POSTFIX, LOOKUP, METHOD_CALL, ARGUMENTS, KEYWORD_ARGUMENT, PLACEHOLDER,
+  /** Binary and postfix operators, in ascending order of their precedence. */
+  OR, AND, COMPARISON, FT_CONTAINS, OTHERWISE, CONCAT, RANGE, ADDITIVE, MULTIPLICATIVE, UNION,
+  INTERSECT_EXCEPT, BUT_WITH, INSTANCE, TREAT, COERCE, CASTABLE, CAST, TRANSFORM_WITH, PIPELINE,
+  ARROWS, ARROW, MAPPING, UNARY, VALIDATE, EXTENSION, PRAGMA, SIMPLE_MAP, PATH, STEP, TEST_UNION,
+  DYNAMIC_TEST, PREDICATE, POSTFIX, LOOKUP, METHOD_CALL, ARGUMENTS, KEYWORD_ARGUMENT, PLACEHOLDER,
   VAR_REF, CONTEXT_VALUE, FUNCTION_CALL, FUNCTION_REF, INLINE_FUNCTION, ORDERED,
   MAP, MAP_ENTRY, ARRAY, CURLY_ARRAY, QNAME_LITERAL, BOOLEAN_LITERAL, NEGATIVE_LITERAL,
   STRING_TEMPLATE, STRING_CONSTRUCTOR,
@@ -80,7 +76,7 @@ public enum SyntaxKind {
 
   // FULL TEXT ====================================================================================
 
-  FT_CONTAINS, FT_IGNORE, FT_SELECTION, FT_OR, FT_AND, FT_MILD_NOT, FT_NOT, FT_PRIMARY, FT_WORDS,
+  FT_IGNORE, FT_SELECTION, FT_OR, FT_AND, FT_MILD_NOT, FT_NOT, FT_PRIMARY, FT_WORDS,
   FT_TIMES, FT_EXTENSION, FT_ORDERED, FT_WINDOW, FT_DISTANCE, FT_SCOPE, FT_CONTENT, FT_RANGE,
   FT_WEIGHT, FT_OPTION, FT_LOCATION, FT_STOP_WORDS,
 
@@ -89,8 +85,6 @@ public enum SyntaxKind {
   /** Skipped input. */ ERROR,
   /** Inserted token or expression. */ MISSING;
 
-  /** Precedence as binary operator ({@code 0}: no operator). */
-  final int precedence;
   /** String of a token that is reported if it is missing (can be {@code null}). */
   final String string;
 
@@ -98,33 +92,32 @@ public enum SyntaxKind {
    * Constructor.
    */
   SyntaxKind() {
-    this(0, null);
+    this(null);
   }
 
   /**
    * Constructor for tokens.
-   * @param string string
-   */
-  SyntaxKind(final String string) {
-    this(0, string);
-  }
-
-  /**
-   * Constructor for operators.
-   * @param precedence precedence
-   */
-  SyntaxKind(final int precedence) {
-    this(precedence, null);
-  }
-
-  /**
-   * Constructor for operators and tokens.
-   * @param precedence precedence
    * @param string string (can be {@code null})
    */
-  SyntaxKind(final int precedence, final String string) {
-    this.precedence = precedence;
+  SyntaxKind(final String string) {
     this.string = string;
+  }
+
+  /**
+   * Returns the kind of the expression for which this token is the operator.
+   * @return kind (can be {@code null})
+   */
+  SyntaxKind operator() {
+    return switch(this) {
+      case EQUAL, NOT_EQUAL, LESS, LESS_EQUAL, GREATER, GREATER_EQUAL, PRECEDES, FOLLOWS ->
+        COMPARISON;
+      case PIPES -> CONCAT;
+      case PLUS, MINUS -> ADDITIVE;
+      case STAR, TIMES, DIVIDE -> MULTIPLICATIVE;
+      case PIPE -> UNION;
+      case THIN_ARROW -> PIPELINE;
+      default -> null;
+    };
   }
 
   /**

@@ -83,14 +83,6 @@ public final class QueryParserTest extends SandboxTest {
     assertTrue(tree.root.toString().contains("VAR_DECL"), tree.root::toString);
   }
 
-  /** The grammar rules are the same in the reduced and the complete tree. */
-  @Test public void structure() {
-    for(final String query : QUERIES) {
-      final byte[] input = SyntaxTree.input(query);
-      assertEquals(rules(QueryParser.parse(input, false, false).root),
-        rules(QueryParser.parse(input, false, true).root), query);
-    }
-  }
 
   /** The reduced tree contains no punctuation. */
   @Test public void reduced() {
@@ -111,6 +103,21 @@ public final class QueryParserTest extends SandboxTest {
     firstError("<a></b>", TAGWRONG_X_X, 6);
     firstError("'a", NOQUOTE_X, 2);
     firstError("1 (: a", COMCLOSE, 6);
+  }
+
+  /** The complete tree contains all errors, but no follow-up errors. */
+  @Test public void errors() {
+    errors("1, 2");
+    errors("1 +", 3);
+    errors("(1 +, 2, 3 *), 4", 4, 12);
+    errors("<a>{ 1 + }</a>, <b>{ 2 * }</b>", 9, 25);
+    errors("let $a := (1, 2 let $b := 3 return $a", 16, 37);
+    errors("declare variable $a := 1 declare variable $b := ; $a", 25, 48);
+    // unclosed strings end with their line
+    errors("let $a := \"abc\nreturn (1 + )", 14, 27);
+    // follow-up errors
+    errors("1 == 2", 2);
+    errors("for $x in 1 to 3, return $x", 18);
   }
 
   /** Numbers that are followed by other characters. */
@@ -212,7 +219,7 @@ public final class QueryParserTest extends SandboxTest {
   @Test public void keywords() {
     for(final Keyword keyword : Keyword.values()) {
       final StringList queries = new StringList("a/#", "#/a", "#[1]", "(#)", "$#", "$a?#");
-      if(!keyword.reserved) {
+      if(!Keyword.RESERVED.contains(keyword)) {
         queries.add("declare function #($a) { $a }; 1", "#(1)", "#(a := 1)", "#(?)(1)", "#~1(1)",
           "1 => #()", "#(#(1))");
       }
@@ -275,8 +282,10 @@ public final class QueryParserTest extends SandboxTest {
     final TokenBuilder tb = new TokenBuilder();
     final int end = print(tree.root, 0, input, tb);
     assertEquals(query, tb.add(input, end, input.length).toString());
-    // the first error does not depend on the kind of the tree
-    assertEquals(first(QueryParser.parse(input, false, false)), first(tree), query);
+    // the first error and the grammar rules do not depend on the kind of the tree
+    final SyntaxTree reduced = QueryParser.parse(input, false, false);
+    assertEquals(first(reduced), first(tree), query);
+    if(reduced.root != null) assertEquals(rules(reduced.root), rules(tree.root), query);
     return tree;
   }
 
@@ -340,6 +349,16 @@ public final class QueryParserTest extends SandboxTest {
   private static void reduced(final String query, final String expected) {
     final SyntaxTree tree = QueryParser.parse(SyntaxTree.input(query), false, false);
     assertEquals(expected, tree.root.toString().replaceAll("NAME:[\\w-]+", "NAME"));
+  }
+
+  /**
+   * Checks the errors in the complete tree of a query.
+   * @param query query
+   * @param offsets expected offsets
+   */
+  private static void errors(final String query, final int... offsets) {
+    assertArrayEquals(offsets, print(query).errors.stream().mapToInt(SyntaxError::offset).toArray(),
+      query);
   }
 
   /**

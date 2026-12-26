@@ -3,11 +3,13 @@ package org.basex.core.cmd;
 import static org.basex.core.Text.*;
 
 import java.io.*;
+import java.util.*;
 
 import org.basex.core.*;
 import org.basex.core.users.*;
 import org.basex.io.*;
 import org.basex.io.serial.*;
+import org.basex.query.QueryInfo.*;
 import org.basex.query.func.unit.*;
 
 /**
@@ -17,6 +19,9 @@ import org.basex.query.func.unit.*;
  * @author Christian Gruen
  */
 public final class Test extends Command {
+  /** Test suite. */
+  private Suite suite = new Suite();
+
   /**
    * Default constructor.
    * @param path input path
@@ -30,8 +35,8 @@ public final class Test extends Command {
     final IOFile root = new IOFile(args[0]);
     if(!root.exists()) return error(RES_NOT_FOUND_X, root);
 
+    suite = new Suite();
     try {
-      final Suite suite = new Suite();
       final SerializerOptions sopts = context.options.get(MainOptions.SERIALIZER);
       suite.test(root, context, this).serialize(Serializer.get(out, sopts));
       out.print(NL);
@@ -45,6 +50,14 @@ public final class Test extends Command {
     } catch(final IOException ex) {
       return error(ex);
     }
+  }
+
+  /**
+   * Returns the results of the tests.
+   * @return remarks on the test functions and the positions of errors
+   */
+  public ArrayList<Remark> remarks() {
+    return suite.remarks;
   }
 
   /**

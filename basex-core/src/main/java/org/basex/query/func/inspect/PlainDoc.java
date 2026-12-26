@@ -123,17 +123,7 @@ final class PlainDoc extends Inspect {
 
     annotations(anns, function, true);
 
-    if(doc != null) {
-      for(final byte[] key : doc) {
-        if(eq(key, DOC_PARAM, DOC_RETURN)) continue;
-        for(final byte[] value : doc.get(key)) {
-          final FBuilder elem = eq(key, DOC_TAGS) ? element(string(key)) :
-            element("tag").attr(Q_NAME, key);
-          add(value, elem);
-          function.node(elem);
-        }
-      }
-    }
+    tags(doc, function);
 
     final FBuilder rtrn = element("return");
     type(ft.declType, rtrn);
@@ -142,11 +132,6 @@ final class PlainDoc extends Inspect {
       for(final byte[] value : returns) add(value, rtrn);
     }
     return function.node(rtrn).finish();
-  }
-
-  @Override
-  protected FBuilder element(final String name) {
-    return FElem.build(new QNm(name));
   }
 
   /**

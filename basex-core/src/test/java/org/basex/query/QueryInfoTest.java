@@ -13,6 +13,7 @@ import org.basex.core.cmd.Set;
 import org.basex.io.out.*;
 import org.basex.query.QueryInfo.*;
 import org.basex.util.*;
+import org.basex.util.list.*;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.Test;
 
@@ -204,6 +205,51 @@ public final class QueryInfoTest extends SandboxTest {
     assertTrue(info.contains("flatten nested or: "), info);
     assertFalse(info.contains("instance of"), info);
     assertFalse(info.contains("true() or true()"), info);
+  }
+
+  /** Remarks on index accesses, which are independent of the query info. */
+  @Test public void remarks() {
+    // the statistics of an element are limited to 100 distinct values
+    final StringBuilder sb = new StringBuilder();
+    for(int v = 0; v < 200; v++) sb.append("<v>").append(v).append("</v>");
+    execute(new CreateDB(NAME, "<x><y>a</y><y z='b'/>" + sb + "</x>"));
+    try {
+      for(final boolean info : new boolean[] { false, true }) {
+        set(MainOptions.QUERYINFO, info);
+        final String db = "db:get('" + NAME + "')";
+        // the third run is based on cached code
+        for(int r = 0; r < 3; r++) {
+          remarks("(\n" + db + "//y[text() = 'a'],\n" + db + "//y\n  [@z = 'b'], 1)",
+            "2: apply text index for \"a\"", "4: apply attribute index for \"b\"");
+        }
+        remarks(db + "//v[text() = 'c']", "1: no index results: descendant::v[text() = \"c\"]");
+        // unknown database: no index access, unless it is enforced
+        final String unknown = "for $n in ('" + NAME + "', '" + NAME + "')[random:double() < 2] " +
+          "return\n(# db:enforceindex true #) { db:get($n)//y[text() = 'a'] }";
+        remarks(unknown, "2: apply text index for \"a\"");
+        remarks(unknown.replace("true", "false"));
+        // no index access
+        remarks(db + "//y[text() >= 'a' and 1 = position()]");
+        remarks("1 +");
+      }
+    } finally {
+      set(MainOptions.QUERYINFO, true);
+    }
+  }
+
+  /**
+   * Compares the remarks of a query with the expected ones.
+   * @param query query
+   * @param expected line numbers and messages
+   */
+  private static void remarks(final String query, final String... expected) {
+    final XQuery xq = new XQuery(query);
+    xq.run(context);
+    final StringList list = new StringList();
+    for(final Remark remark : xq.remarks()) {
+      list.add(remark.info().line() + ": " + remark.message());
+    }
+    assertArrayEquals(expected, list.finish(), query);
   }
 
   /** Comments are removed from the query, but not from strings and constructors. */

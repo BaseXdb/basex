@@ -1,0 +1,146 @@
+package org.basex.gui.text;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.awt.Color;
+import java.util.*;
+
+import org.basex.*;
+import org.basex.gui.layout.*;
+import org.basex.io.*;
+import org.basex.query.edit.*;
+import org.basex.util.*;
+import org.basex.util.list.*;
+import org.junit.jupiter.api.*;
+
+/**
+ * Tests for module imports in XQuery texts.
+ *
+ * @author BaseX Team, BSD License
+ * @author Christian Gruen
+ */
+public final class XQueryImportsTest extends SandboxTest {
+  /** Import to be added. */
+  private static final String IMPORT = "import module namespace x = 'x' at 'x.xqm';";
+
+  /** Position of a new import. */
+  @Test public void add() {
+    add("|1");
+    add("(: comment :)\n\n|1");
+    // the documentation belongs to the declaration
+    add("|(:~ doc :)\ndeclare function local:f() { 1 }; 1");
+    add("(: (: a :)\n\n b :)\n\n|(:~ doc :)\ndeclare function local:f() { 1 }; 1");
+    // library modules
+    add("module namespace m = 'm';\n\n|\n\ndeclare function m:f() { 1 };");
+    add("xquery version '4.0';\n\n|\n1");
+    add("xquery version '4.0';\nmodule namespace m = 'm';\n\n|\n");
+    // existing imports
+    add("import module namespace m = 'm';\n|\n1");
+    add("import module namespace m = 'm'; (: m :)\n|\n1");
+    add("module namespace m = 'm';\nimport module namespace a = 'a';\n" +
+      "declare namespace b = 'b';\nimport module namespace c = 'c';\n|\n" +
+      "declare variable $m:x := 1;");
+  }
+
+  /**
+   * Adds an import to a text.
+   * @param expected expected result: vertical bar for the position of the import
+   */
+  private static void add(final String expected) {
+    final int i = expected.indexOf('|');
+    final String before = expected.substring(0, i), after = expected.substring(i + 1);
+    // whitespace that is added with the import
+    final boolean first = i == 0 || before.endsWith(":)\n\n");
+    final String string = first ? before + after : before.stripTrailing() + after;
+    final byte[] text = Token.token(string);
+    assertEquals(first ? before + IMPORT + "\n\n" + after : before + IMPORT + after, Token.string(
+      Edit.apply(text, new XQueryImports(new XQueryCode(text).tree).add(IMPORT))), string);
+  }
+
+  /** Completions that require an import. */
+  @Test public void completions() {
+    write("lib/m.xqm", "module namespace m = 'http://m'; declare function m:func($a) { 1 }; " +
+      "declare function m:func($a, $b) { 1 }; declare variable $m:var := 1; " +
+      "declare %private function m:priv() { 1 }; declare record m:rec(a);");
+    write("n.xqm", "module namespace n = 'it''s &amp; //////'; " +
+      "declare function n:func() { 1 };");
+    write("main.xq", "declare function local:func() { 1 }; 1");
+
+    final String m = "import module namespace m = 'http://m' at 'lib/m.xqm';";
+    final String n = "import module namespace n = 'it''s &amp; //////' at 'n.xqm';";
+    // the directories of a module are listed in reverse order
+    final String dir = BaseXLayout.reversePath(new IOFile(sandbox(), "n.xqm"));
+    final String mi = " · m.xqm · lib/" + dir + ' ' + m, ni = " · n.xqm · " + dir + ' ' + n;
+    completions("func", "func", "n:func()" + ni, "m:func(a, b?)" + mi);
+    completions("m:", "m:", "m:func(a, b?)" + mi, "m:rec(a)" + mi);
+    completions("$m:v", "$m:v", "$m:var" + mi);
+    completions("m:priv", "m:priv");
+    // prefix or module is already in use
+    completions(m + " m:priv", "m:priv");
+    completions("declare namespace n = 'n'; n:func", "n:func");
+    completions("import module namespace o = 'http://m'; m:func", "m:func");
+    completions("module namespace m = 'http://m'; declare function m:f() { m:rec", "m:rec");
+  }
+
+  /**
+   * Compares the candidates that require an import with the expected ones.
+   * @param query query string
+   * @param word completed string
+   * @param expected labels and imports
+   */
+  private static void completions(final String query, final String word, final String... expected) {
+    final SyntaxXQuery syntax = new SyntaxXQuery();
+    syntax.init(Color.BLACK);
+    final StringList list = new StringList();
+    for(final Completion completion : Completions.candidates(word, syntax.completions(
+        Token.token(query), query.length() - word.length(), new Resolver(), null))) {
+      if(completion != null && completion.imprt() != null)
+        list.add(completion.label() + completion.info() + ' ' + completion.imprt());
+    }
+    assertArrayEquals(expected, list.finish(), query);
+  }
+
+  /** Caret after a change of the imports. */
+  @Test public void caret() {
+    final TextEditor editor = new TextEditor(EditorOptions.DEFAULTS);
+    editor.text(Token.token("ä:f()"));
+    editor.pos(4);
+    assertTrue(editor.apply(new XQueryImports(new XQueryCode(editor.text()).tree).
+      add(IMPORT)));
+    assertEquals(IMPORT.length() + 6, editor.pos());
+  }
+
+  /**
+   * Writes a file and caches its declarations.
+   * @param name file name
+   * @param contents contents
+   */
+  private static void write(final String name, final String contents) {
+    final IOFile file = new IOFile(sandbox(), name);
+    write(file, contents);
+    ModuleCache.declarations(file);
+  }
+
+  /** Resolver for the files of this test. */
+  private static final class Resolver implements ModuleResolver {
+    @Override
+    public ArrayList<IOFile> apply(final String uri, final String location) {
+      return location == null ? new ArrayList<>() :
+        new ArrayList<>(List.of(new IOFile(sandbox(), location)));
+    }
+
+    @Override
+    public IOFile file() {
+      return new IOFile(sandbox(), "new.xq");
+    }
+
+    @Override
+    public ArrayList<String> libraries() {
+      final ArrayList<String> paths = new ArrayList<>();
+      for(final String name : new String[] { "lib/m.xqm", "n.xqm", "main.xq", "new.xq" }) {
+        paths.add(new IOFile(sandbox(), name).path());
+      }
+      return paths;
+    }
+  }
+}

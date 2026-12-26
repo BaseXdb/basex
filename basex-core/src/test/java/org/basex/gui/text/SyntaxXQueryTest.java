@@ -4,14 +4,18 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import java.io.*;
 import java.util.*;
-import java.util.function.BiFunction;
 import java.util.function.Function;
 
+import org.basex.build.*;
 import org.basex.build.json.*;
 import org.basex.build.json.JsonOptions.*;
 import org.basex.core.*;
+import org.basex.data.*;
 import org.basex.io.*;
 import org.basex.io.parse.json.*;
+import org.basex.query.edit.*;
+import org.basex.query.parse.*;
+import org.basex.query.parse.SyntaxName.*;
 import org.basex.query.util.pkg.*;
 import org.basex.query.value.*;
 import org.basex.query.value.array.*;
@@ -22,12 +26,15 @@ import org.basex.util.list.*;
 import org.junit.jupiter.api.*;
 
 /**
- * Tests for the XQuery syntax highlighter ({@link SyntaxXQuery}).
+ * Tests for the XQuery syntax highlighter ({@link SyntaxXQuery}, {@link XQueryCode}).
  *
  * @author BaseX Team, BSD License
  * @author Christian Gruen
  */
 public final class SyntaxXQueryTest extends SyntaxTest {
+  /** Resolver that finds no modules. */
+  private static final ModuleResolver UNKNOWN = (uri, location) -> new ArrayList<>();
+
   /** Reserved words, built-in functions and user-defined names. */
   @Test public void names() {
     // hyphenated names and QNames are highlighted as a whole
@@ -83,6 +90,7 @@ public final class SyntaxXQueryTest extends SyntaxTest {
     check("1_000.000_1", "NNNNNNNNNNN");
     check("1.5e10", "NNNNNN");
     check("0xFF_FF", "NNNNNNN");
+    check("1.5e+10", "NNNNNNN");
   }
 
   /** Comments. */
@@ -105,6 +113,7 @@ public final class SyntaxXQueryTest extends SyntaxTest {
     check("Q{a'b}c 1", "SSSSSS..N");
     // a character or entity reference in the URI is highlighted, as in string literals
     check("Q{&amp;}c", "SSNNNNNS.");
+    check("$Q{u}c", "VSSSSV");
   }
 
   /** EQNames are resolved via their braced URI; a lexical prefix is ignored. */
@@ -130,6 +139,8 @@ public final class SyntaxXQueryTest extends SyntaxTest {
     // doubled quotes are escaped
     check("\"a\"\"b\"1", "SSSSSSN");
     check("'a'1", "SSSN");
+    // strings that are not closed end with the line
+    check("'a\n1", "SS.N");
   }
 
   /** Direct constructors. */
@@ -170,8 +181,12 @@ public final class SyntaxXQueryTest extends SyntaxTest {
     // a name that ends an operand is followed by a comparison
     check("$a<b", "VV..");
     // a keyword is followed by an expression
-    check("return <a/>", "KKKKKK.KKKK");
+    check("for $a in 1 return <a/>", "KKK.VV.KK.N.KKKKKK.KKKK");
     check("1 < 2", "N...N");
+    // operators and wildcards, steps with the name of a keyword
+    check("2 * <a>b</a>", "N...KKK.KKKK");
+    check("* <b", "....");
+    check("a[text <b]", "..KKKK....");
     // comments do not end an operand
     check("concat((::) <a/>, <b/>)", "KKKKKK.CCCC.KKKK..KKKK.");
     check("(: (::) :)<a/>", "CCCCCCCCCCKKKK");
@@ -238,24 +253,13 @@ public final class SyntaxXQueryTest extends SyntaxTest {
 
   /** Definitions of functions and variables. */
   @Test public void definition() {
-    // declared functions and variables
+    // position within a name
     String q = "declare function local:f($a) { $a }; local:f(1)";
     definition(q, q.lastIndexOf("local:f") + 2, q.indexOf("local:f"));
-    definition(q, q.lastIndexOf("$a") + 1, q.indexOf("$a") + 1);
-    q = "declare record x(); x()";
-    definition(q, q.length() - 2, q.indexOf("x"));
-    q = "declare variable $v := 1; $v";
-    definition(q, q.length(), q.indexOf("$v") + 1);
-    // the closest preceding binding of a local variable
-    q = "let $x := 1 let $x := 2 return $x";
-    definition(q, q.length() - 1, q.lastIndexOf("$x :=") + 1);
-    q = "for $i at $p in 1 to 3 return $p";
-    definition(q, q.length() - 1, q.indexOf("$p") + 1);
     // whitespace between dollar sign and name
     q = "let $x := 1 return $ x";
     definition(q, q.length(), q.indexOf("$x") + 1);
-    q = "fn($y) { $y }";
-    definition(q, q.lastIndexOf("$y") + 1, q.indexOf("$y") + 1);
+    definition(q, q.lastIndexOf('$'), q.indexOf("$x") + 1);
     // function calls are no bindings
     q = "declare variable $z := 1; f($z, $z)";
     definition(q, q.lastIndexOf("$z") + 1, q.indexOf("$z") + 1);
@@ -265,24 +269,368 @@ public final class SyntaxXQueryTest extends SyntaxTest {
     definition(q, q.indexOf("$a") + 1, -1);
     definition(q, q.indexOf("$v") + 1, -1);
     definition(q, q.indexOf("$w") + 1, -1);
+    // a function with the name of a built-in function, called with a different arity
+    q = "declare function Q{u}count($a, $b) { 1 }; Q{u}count(1)";
+    definition(q, q.lastIndexOf("count"), q.indexOf("count"));
     // names in strings and unknown names
     definition("'local:f()'", 3, -1);
     definition("local:g()", 3, -1);
 
+    // declared functions hide built-in ones if they accept the number of arguments
+    q = "declare function count($a) { $a }; declare function count($a, $b) { $a }; ";
+    definition(q + "count(1, 2, 3)", q.length() + 2, -1);
+    // constructor functions of named types
+    q = "declare type t as xs:integer; ";
+    definition(q + "t#0", q.length(), q.indexOf("t as"));
+    // records and types are in the default element namespace
+    q = "declare default element namespace 'u'; declare record r(a); ";
+    definition(q + "Q{u}r(1)", q.length() + 5, q.indexOf("r(a)"));
+    definition(q + "r(1)", q.length(), -1);
+    // functions with other arities may be declared by a module with the same namespace
+    q = "import module namespace m = 'm'; declare function m:f() { 1 }; ";
+    definition(q + "m:f()", q.length(), q.indexOf("m:f"));
+    definition(q + "m:f(1)", q.length(), -1);
+
     // functions and variables of imported modules
     q = "import module namespace m = 'u' at 'm.xqm'; m:f(1), $m:v";
-    final Syntax syntax = new SyntaxXQuery();
-    syntax.init(PLAIN);
-    // names without definition are returned with their range
-    assertEquals(new Definition(null, "local:g", -1, 0, 7), syntax.definition(Token.token(
-        "local:g()"), 3));
-    assertFalse(syntax.definition(Token.token("local:g()"), 3).found());
-    assertNull(syntax.definition(Token.token("'local:g()'"), 3));
-    final int f = q.indexOf("m:f"), v = q.indexOf("m:v");
-    assertEquals(new Definition("m.xqm", "f", -1, f, f + 3), syntax.definition(Token.token(q),
-        f + 1));
-    assertEquals(new Definition("m.xqm", "$v", -1, v, v + 3), syntax.definition(Token.token(q),
-        q.length()));
+    // names without definition
+    final ArrayList<IOFile> none = new ArrayList<>();
+    assertNull(code("local:g()").name(3).decl());
+    assertNull(code("'local:g()'").name(3));
+    // the module may have been imported without location
+    for(final String query : new String[] { q, q.replace(" at 'm.xqm'", "") }) {
+      final String location = query.equals(q) ? "m.xqm" : null;
+      final ArrayList<IOFile> files = new ArrayList<>(List.of(new IOFile("m.xqm")));
+      final ModuleResolver modules = (uri, loc) ->
+        "u".equals(uri) && Objects.equals(location, loc) ? files : none;
+      final XQueryCode code = code(query);
+      final int f = query.indexOf("m:f"), v = query.indexOf("m:v");
+      for(final int pos : new int[] { f, v }) {
+        final SyntaxName name = code.name(pos + 1);
+        assertNull(name.decl());
+        assertEquals(pos, name.start);
+        assertSame(files, code.files(name, modules).isEmpty() ? null : files);
+        // modules that do not exist
+        assertTrue(code.files(name, UNKNOWN).isEmpty());
+      }
+      assertEquals(1, code.name(f).arity);
+    }
+  }
+
+  /** Occurrences of functions and variables. */
+  @Test public void occurrences() {
+    // shadowed variables, strings and comments
+    occurrences("let ~$x~ := 1 let $y := (let $x := 2 return $x) return ~$|x~ (: $x :), '$x'");
+    occurrences("let $x := 1 let $y := (let ~|$x~ := 2 return ~$x~) return $x");
+    occurrences("let ~$x~ := 1 let $x := ~$x|~ + 1 return $x");
+    occurrences("for ~$x~ in 1 group by ~$x~ return ~$ |x~");
+    occurrences("declare variable ~$local:v~ := 1; fn($v) { $v, ~$local:|v~ }");
+    // functions: overloads, references, different prefixes
+    occurrences("declare function ~local:f~($a) { 1 }; declare function local:f() { 1 }; " +
+      "~local:|f~(1), 1 => ~local:f~(), ~local:f~#1, local:f(), <local:f/>, 'local:f(1)'");
+    occurrences("declare namespace a = 'u'; declare namespace b = 'u'; ~a:|f~(), ~b:f~(), c:f()");
+    // names with braced URIs
+    occurrences("let ~$Q{u}x~ := 1 let $x := 2 return (~|$Q{u}x~, $x)");
+    occurrences("let ~$Q{u}x~ := 1 let $x := 2 return (~$Q{|u}x~, $x)");
+    // unknown variables
+    occurrences("~$a~, ~$|a~, a, a()");
+    // names of other kinds
+    for(final String query : new String[] { "a|a/aa", "'a|a'", "<a|a/>",
+        "declare record r|r(); rr()", "declare record rr(); r|r()", "1", "" }) {
+      assertNull(code(query.replace("|", "")).occurrences(
+        Math.max(0, query.indexOf('|'))), query);
+    }
+  }
+
+  /**
+   * Checks the occurrences of a function or variable.
+   * @param query query string: vertical bar for the position, tildes around expected occurrences
+   */
+  private static void occurrences(final String query) {
+    final String text = query.replaceAll("[|~]", "");
+    final StringBuilder sb = new StringBuilder(text);
+    for(final int[] range : code(text).occurrences(
+        query.replace("~", "").indexOf('|')).reversed()) {
+      sb.insert(range[1], '~').insert(range[0], '~');
+    }
+    assertEquals(query.replace("|", ""), sb.toString());
+  }
+
+  /** Usages of functions, types, variables and annotations. */
+  @Test public void usages() {
+    // functions: declarations, calls, references; other arities are ignored
+    final String f = "declare namespace m = 'm'; ";
+    usages(f + "declare function ~m:f~($a, $b := 1) { 1 }; ~m:|f~(1), " +
+      "1 => ~m:f~(2), ~m:f~#2, m:f()");
+    usages(f + "declare function ~m:|f~($a) { 1 }; declare function m:f() { m:f() }; ~m:f~(1)");
+    usages(f + "~Q{m}|f~(1), ~m:f~(), $m:f, <m:f/>, 'm:f'");
+    // built-in functions
+    usages("~cou|nt~(1), ~fn:count~(2), 1 => ~count~(), count, Q{u}count(1)");
+    usages("declare function ~count~($a) { 1 }; ~co|unt~(1), fn:count(1), count(1, 2)");
+    // records and types
+    usages("declare default element namespace 'u'; declare record ~|r~(a); ~Q{u}r~(1), r(1), " +
+      "1 instance of ~r~");
+    usages("declare record ~r~(a); ~r~(1), ~|r~#1, 1 instance of ~r~, " +
+      "fn($a as ~r~*) { $a }, r, $r");
+    usages("declare record ~r~(a); declare function f() as ~r|~ { ~r~(1) }; 1");
+    usages("declare type ~m:t~ as xs:string; 1 cast as ~m:|t~, 1 instance of element(a, ~m:t~)");
+    usages("let $r as ~|r~ := 1 return ($r treat as ~r~, r treat as xs:string, fn() as ~r~ { 1 })");
+    usages("declare type ~|r~ as ~r~; declare variable $r as ~r~? external; $r coerce as ~r~");
+    usages("typeswitch(1) case ~|r~ return r case $r as ~r~ | ~r~ return r default return 1");
+    usages("1 instance of fn(~|r~, ~r~*) as ~r~, 1 instance of array(~r~), " +
+      "1 instance of (a|~r~), 1 instance of map(~r~, ~r~), 1 instance of record(r as ~r~), " +
+      "%r fn($r := r) { r }");
+    // variables: local variables hide global ones
+    usages(f + "declare variable ~$m:x~ := 1; let $y := ~$m|:x~ let $m:x := 1 return $m:x");
+    usages("declare variable ~$x~ := 1; ~$|x~, let $x := 2 return $x");
+    usages("let $x := 1 let ~$x~ := 2 return ~$|x~");
+    // annotations
+    usages("declare %~a:|b~ function f() { a:b() }; declare %~a:b~('x') %a:c variable $x := 1; 1");
+    usages("declare %~priv|ate~ function f() { private() }; fn { %~private~ fn() { 1 } }");
+
+    // other names
+    for(final String query : new String[] { "|a", "<|a/>", "'|a'", "", "{ 'a': 1 }?|a" }) {
+      assertNull(symbol(query), query);
+    }
+
+    // names that can be used in other files
+    assertTrue(symbol(f + "|m:f()").global());
+    assertTrue(symbol("|count()").global());
+    assertTrue(symbol("$m:|f").global());
+    assertTrue(symbol("%|private fn() { 1 }").global());
+    for(final String query : new String[] { "local:|f()", "|f()", "$|x",
+        "let $m:|x := 1 return 1" }) {
+      assertFalse(symbol(query).global(), query);
+    }
+  }
+
+  /**
+   * Checks the usages of a name.
+   * @param query query string: vertical bar for the position, tildes around expected usages
+   */
+  private static void usages(final String query) {
+    final String text = query.replace("~", "").replaceFirst("\\|", "");
+    final StringBuilder sb = new StringBuilder(text);
+    final ArrayList<int[]> usages = code(text).usages(symbol(query));
+    for(final int[] range : usages.reversed()) {
+      sb.insert(range[1], '~').insert(range[0], '~');
+    }
+    assertEquals(query.replaceFirst("\\|", ""), sb.toString());
+  }
+
+  /**
+   * Returns the symbol of a query.
+   * @param query query string: vertical bar for the position, optional tildes
+   * @return symbol (can be {@code null})
+   */
+  private static Declaration symbol(final String query) {
+    return code(query.replace("~", "").replaceFirst("\\|", "")).symbol(
+      Math.max(0, query.replace("~", "").indexOf('|')), UNKNOWN);
+  }
+
+  /** Unused variables, functions and imports. */
+  @Test public void unused() {
+    // local variables
+    unused("let ~$x~ := 1 return 2");
+    unused("let $x := 1 let ~$x~ := $x return 2");
+    unused("let ~$x~ as xs:integer := 1 return (let $x := 2 return $x)");
+    unused("for $x at ~$y~ in 1 count ~$z~ return 1");
+    unused("for $x in 1 group by $x return 1");
+    unused("for key $k value ~$v~ in {} return 1");
+    unused("for tumbling window $w in 1 start $s at ~$p~ when $s = 1 return 1");
+    unused("typeswitch(1) case ~$a~ as xs:integer return 1 default $b return $b");
+    unused("let ${ $a, ~$b~ } := {} return $a, let $($c, $d) := 1 return $d");
+    // names that are required or ignored
+    unused("some $x in 1 satisfies 1, copy $c := <a/> modify () return 1, fn($a) { 1 }");
+    unused("let $_ := 1 let $_x := 1 return 1");
+
+    // functions and variables of main modules
+    unused("declare variable ~$x~ := 1; declare variable $y external; 1");
+    unused("declare function ~f~($a) { 1 }; declare function g() { 1 }; g#0");
+    unused("declare function ~f~() { 1 }; declare function f($a) { 1 }; 1 => f()");
+    unused("declare function count($a) { 1 }; declare function ~count~($a, $b) { 1 }; count(1)");
+    unused("declare %rest:path('') function local:f() { 1 }; 1");
+    unused("declare function local:f() { 1 }; function-lookup(#local:f, 0)");
+    // library modules
+    final String module = "module namespace m = 'm'; ";
+    unused(module + "declare function m:f() { 1 }; declare variable $m:x := 1;");
+    unused(module + "declare %private function ~m:f~() { 1 };");
+    unused(module + "declare %private variable ~$m:x~ := 1;");
+    unused(module + "declare %private function m:f() { 1 }; declare function m:g() { m:f() };");
+    unused(module + "declare %unit:test %private function m:f() { 1 };");
+    unused(module + "declare %Q{u}private function m:f() { 1 };");
+
+    // imports
+    final String imprt = "import module namespace n = 'n' at 'n.xqm'";
+    unused('~' + imprt + "~; 1");
+    for(final String query : new String[] { "n:f()", "$n:x", "1 instance of n:type", "<n:a/>",
+        "//n:*", "Q{n}f()", "'n:f'", "function-lookup($n, 1)" }) {
+      unused(imprt + "; declare variable $n external; ($n, " + query + ')');
+    }
+    unused(imprt + "; declare namespace o = 'n'; o:f()");
+    unused("import module 'n'; 1");
+    unused("import module namespace n = 'n'; xs:QName(`n:{ 1 }`)");
+    unused("import module namespace n = 'n'; <a xmlns:p='n'>{ p:f() }</a>");
+
+    // syntax errors
+    unused("let $x := 1 return 1 +");
+  }
+
+  /**
+   * Checks the unused code of a query.
+   * @param query query string, with tildes around unused code
+   */
+  private static void unused(final String query) {
+    final String text = query.replace("~", "");
+    final StringBuilder sb = new StringBuilder(text);
+    for(final int[] range : code(text).unused().reversed()) {
+      sb.insert(range[1], '~').insert(range[0], '~');
+    }
+    assertEquals(query, sb.toString());
+  }
+
+  /** Renamed functions, types and variables. */
+  @Test public void rename() {
+    // references and declarations, shadowed variables
+    rename("let $|x := 1 return $x + (let $x := 2 return $x)", "y",
+      "let $y := 1 return $y + (let $x := 2 return $x)");
+    rename("let $x := 1 let $x := $x|  return $x", "long",
+      "let $long := 1 let $x := $long  return $x");
+    rename("for $x in 1 group by $x return $|x", "y", "for $y in 1 group by $y return $y");
+    rename("fn($|a, $b) { $a }", "c", "fn($c, $b) { $c }");
+    rename("let $($a, $b) := 1 return $|a", "c", "let $($c, $b) := 1 return $c");
+    // prefixes and URIs are preserved
+    rename("declare namespace p = 'u'; let $p:x := 1 return $Q{u}|x", "y",
+      "declare namespace p = 'u'; let $p:y := 1 return $Q{u}y");
+    // unrelated variables with the same name
+    rename("let $|x := 1 return $x, let $y := 2 return $y", "y",
+      "let $y := 1 return $y, let $y := 2 return $y");
+    // keyword arguments and annotations
+    rename("declare function local:f($|a, $b := 1) { $a }; local:f(a := 1, b := 2), f(a := 1)", "c",
+      "declare function local:f($c, $b := 1) { $c }; local:f(c := 1, b := 2), f(a := 1)");
+    rename("declare %rest:path('/{$a}/{ $ab }/{$a=.+}/$a') function local:f($a, $ab) { $|a }; 1",
+      "c", "declare %rest:path('/{$c}/{ $ab }/{$c=.+}/$a') function local:f($c, $ab) { $c }; 1");
+
+    rename("declare %rest:path('/{$a}/{$a.b}/{$aß}') function local:f($|a, $a.b, $aß) { $a }; 1",
+      "c", "declare %rest:path('/{$c}/{$a.b}/{$aß}') function local:f($c, $a.b, $aß) { $c }; 1");
+    // documentation of parameters
+    rename("(:~ @param $a A @param a: A @param $a.b $a :) declare function f($|a, $a.b) { 1 }; 1",
+      "c", "(:~ @param $c A @param c: A @param $a.b $a :) declare function f($c, $a.b) { 1 }; 1");
+    rename("(:~ @param $a :) declare function f($a) { 1 }; declare function g($|a) { 1 }; 1", "c",
+      "(:~ @param $a :) declare function f($a) { 1 }; declare function g($c) { 1 }; 1");
+    rename("module namespace m = 'm'; (:~ @param $a :) declare %private function m:f($|a) { 1 };",
+      "c", "module namespace m = 'm'; (:~ @param $c :) declare %private function m:f($c) { 1 };");
+
+    // global variables
+    rename("declare variable $|x := 1; $x + (let $x := $x return $x)", "y",
+      "declare variable $y := 1; $y + (let $x := $y return $x)");
+    rename("declare variable $x := 1; $|x", "y", "declare variable $y := 1; $y");
+    // functions with a specific number of parameters, references, unit annotations
+    rename("declare function |f($a) { f(1), f#1, f() }; declare function f() { 1 }; f(1), $f", "g",
+      "declare function g($a) { g(1), g#1, f() }; declare function f() { 1 }; g(1), $f");
+    rename("declare function local:f($a, $b := 1) { 1 }; 1 => local:|f()", "g",
+      "declare function local:g($a, $b := 1) { 1 }; 1 => local:g()");
+    rename("declare %unit:test function local:|f() { 1 }; declare %unit:before('f') function " +
+      "local:g() { 'f' }; 1", "h", "declare %unit:test function local:h() { 1 }; " +
+      "declare %unit:before('h') function local:g() { 'f' }; 1");
+    rename("declare namespace m = 'm'; declare %unit:test function m:|f() { 1 }; " +
+      "declare %unit:before('m:f') %unit:after('Q{m}f') function local:g() { 1 }; " +
+      "declare %unit:before('f') %unit:after('x:f') function local:h() { 1 }; 1", "h",
+      "declare namespace m = 'm'; declare %unit:test function m:h() { 1 }; " +
+      "declare %unit:before('m:h') %unit:after('Q{m}h') function local:g() { 1 }; " +
+      "declare %unit:before('f') %unit:after('x:f') function local:h() { 1 }; 1");
+    // records and types
+    rename("declare record |r(a); declare type t as r; r(1) instance of r, r/@r", "s",
+      "declare record s(a); declare type t as s; s(1) instance of s, r/@r");
+    rename("declare type t as xs:string; fn($t as |t) { $t }", "u",
+      "declare type u as xs:string; fn($t as u) { $t }");
+    rename("declare type |t as xs:string; a/jnode(t, t)", "u",
+      "declare type u as xs:string; a/jnode(t, u)");
+
+    rename("for $a in (let $|x := 1 return $x) return $a", "a",
+      "for $a in (let $a := 1 return $a) return $a");
+    // conflicts: other declarations, built-in functions, local variables
+    rename("declare variable $|x := 1; declare variable $y := 1; $x", "y", null);
+    rename("declare variable $|x := 1; let $y := 1 return $x", "y", null);
+    rename("declare function |f($a) { 1 }; declare function g($a, $b := 1) { 1 }; 1", "g", null);
+    rename("declare function |f($a) { 1 }; f(1), count(1)", "count", null);
+    rename("declare function |f($a) { 1 }; f(1)", "if", null);
+    rename("declare record |r(a); declare type t as r; 1", "t", null);
+    rename("declare record |r(a, b); declare type t as xs:string; 1", "t", null);
+    rename("declare function db:|c() { 1 }; 1", "get", null);
+    // conflicts: changed references, duplicate names, invalid names
+    rename("let $|x := 1 let $y := 2 return $x", "y", null);
+    rename("let $y := 1 let $|x := 2 return $y", "y", null);
+    rename("declare variable $y := 1; let $|x := 2 return $y", "y", null);
+    rename("let $|x := 2 return $y", "y", null);
+    rename("fn($|a, $b) { 1 }", "b", null);
+    rename("for $|a at $b in 1 return 1", "b", null);
+    rename("for tumbling window $|a in 1 start $b when true() return 1", "b", null);
+    for(final String name : new String[] { "", "1", "a b", "a:b", "$a" }) {
+      rename("let $|x := 1 return $x", name, null);
+    }
+
+    // unknown and implicit variables, keys of maps, other names, syntax errors
+    for(final String query : new String[] { "$|x", "try { 1 } catch * { $err:|code }",
+        "let ${ $|a } := { 'a': 1 } return $a", "let ${ $a } := { 'a': 1 } return $|a",
+        "a|a()", "let $|x := 1 return $x +", "let $x as m:|t := 1 return $x",
+        "fn($a as |t) { 1 }", "cou|nt(1)", "declare %|x function f() { 1 }; 1", "a/|b",
+        "declare record |r(a); declare function r($a, $b) { 1 }; 1" }) {
+      assertNull(new XQueryRename(code(query.replace("|", ""))).renames(
+        query.indexOf('|')), query);
+    }
+  }
+
+  /**
+   * Renames a function, type or variable.
+   * @param query query string: vertical bar for the position
+   * @param name new name
+   * @param expected expected result (can be {@code null})
+   */
+  private static void rename(final String query, final String name, final String expected) {
+    final XQueryCode code = code(query.replace("|", ""));
+    final XQueryRename rename = new XQueryRename(code);
+    final ArrayList<Edit> edits = rename.rename(rename.renames(query.indexOf('|')),
+      Token.token(name));
+    assertEquals(expected, edits == null ? null :
+      Token.string(Edit.apply(code.text, edits)), query);
+  }
+
+  /**
+   * Names of the opened database.
+   * @throws IOException I/O exception
+   */
+  @Test public void databasePaths() throws IOException {
+    final Data data = MemBuilder.build(new IOContent("<r><aa id='1'><bb/></aa><ab/></r>"));
+    final String fn = "declare function m:f() { ";
+    paths(data, "/_", "r");
+    paths(data, "/r/_", "aa", "ab");
+    paths(data, "//aa/_", "@id", "bb");
+    paths(data, "//aa/@_", "id");
+    paths(data, "//aa[_", "@id", "bb");
+    paths(data, "descendant::_", "aa", "ab", "bb", "r");
+    paths(data, "//aa/attribute::_", "id");
+    paths(data, "//bb/ancestor::_", "aa", "r");
+    paths(data, "/r/_ return 1 }", "aa", "ab");
+    // declarations of main and library modules
+    paths(data, fn + "/r/_", "aa", "ab");
+    paths(data, "module namespace m = 'm'; " + fn + "/r/_ }; " + fn + "1 };", "aa", "ab");
+    // no path, unknown context
+    paths(data, "_");
+    paths(data, "count(_");
+    paths(data, "$x/_");
+  }
+
+  /**
+   * Compares the proposed names of a database with the expected ones.
+   * @param data data reference
+   * @param query query string, in which an underscore marks the completed string
+   * @param expected expected names
+   */
+  private static void paths(final Data data, final String query, final String... expected) {
+    final StringList names = new StringList();
+    for(final Completion completion : lists(query, data).getFirst()) names.add(completion.value());
+    assertArrayEquals(expected, names.finish(), query);
   }
 
   /**
@@ -322,41 +670,12 @@ public final class SyntaxXQueryTest extends SyntaxTest {
 
   /** Definitions with regard to the scope of a variable. */
   @Test public void scopes() {
-    // variables of a nested expression are not visible outside
-    String q = "let $x := 1 let $y := (let $x := 2 return $x) return $x";
-    definition(q, q.length(), q.indexOf("$x") + 1);
     // a variable is not visible in its own binding
-    q = "let $x := 1 let $x := $x + 1 return 2";
-    definition(q, q.indexOf("$x + 1") + 1, q.indexOf("$x") + 1);
-    q = "for $x in 1 return some $x in $x satisfies $x";
-    definition(q, q.indexOf("$x satisfies") + 1, q.indexOf("$x") + 1);
-    definition(q, q.length(), q.indexOf("$x in $x") + 1);
-    q = "copy $x := <a/>, $y := $x modify () return $y";
-    definition(q, q.indexOf("$x modify") + 1, q.indexOf("$x") + 1);
-    definition(q, q.length(), q.indexOf("$y") + 1);
-    q = "copy $x := $x modify () return 1";
+    String q = "copy $x := $x modify () return 1";
     definition(q, q.indexOf("$x modify") + 1, -1);
-    // overloads: parameters whose names contain special characters
-    q = "declare function f($a_b.c) { 1 }; declare function f($a, $b) { 2 }; f(1, 2)";
-    definition(q, q.lastIndexOf("f("), q.lastIndexOf("f($a"));
-    // arrow expressions: name of the function, arguments
+    // arguments of arrow expressions
     q = "declare function f($a, $b) { 1 }; 1 => f(2), 1 => $g(f)";
-    definition(q, q.indexOf("f(2)"), q.indexOf("f($a"));
     definition(q, q.indexOf("f)"), -1);
-    // conditions of a window clause
-    q = "for sliding window $w in 1 start $s when 1 end $e when $s = $e return ($w, $s)";
-    definition(q, q.indexOf("$s = ") + 1, q.indexOf("$s") + 1);
-    definition(q, q.indexOf("$w, ") + 1, q.indexOf("$w") + 1);
-    q = "typeswitch(1) case $a as a return $a default $a return $a";
-    definition(q, q.indexOf("$a default") + 1, q.indexOf("$a") + 1);
-    definition(q, q.length(), q.indexOf("$a return $a", 40) + 1);
-    // grouping variables without expression are references
-    q = "for $x in (1, 2) group by $x return $x";
-    definition(q, q.indexOf("$x return") + 1, q.indexOf("$x") + 1);
-    definition(q, q.length(), q.indexOf("$x") + 1);
-    q = "for $x in (1, 2) group by $x := $x idiv 2 return $x";
-    definition(q, q.length(), q.indexOf("$x :=") + 1);
-    definition(q, q.indexOf("$x idiv") + 1, q.indexOf("$x") + 1);
     // variables after unexpected input
     for(final String body : new String[] { "let $x := 1 return if($x) then 1 esle ",
         "let $x := 1 return $x adn ", "for $x in 1 return <a>{ $x }</a> ",
@@ -374,9 +693,6 @@ public final class SyntaxXQueryTest extends SyntaxTest {
     // base type of a record
     q = "declare record local:p(x); declare record local:q extends local:p(z); 1";
     definition(q, q.lastIndexOf("local:p"), q.indexOf("local:p"));
-    // variables in element constructors
-    q = "let $x := 1 return <a b='{ $x }'>{ $x }</a>";
-    definition(q, q.lastIndexOf("$x") + 1, q.indexOf("$x") + 1);
   }
 
   /** Declarations of a text with syntax errors. */
@@ -416,15 +732,32 @@ public final class SyntaxXQueryTest extends SyntaxTest {
 
   /** Declarations with a local name. */
   @Test public void declarationLocal() {
-    final Syntax syntax = new SyntaxXQuery();
-    syntax.init(PLAIN);
     final String q = "declare function m:f() {}; declare variable $m:v := 1; " +
       "declare variable $w := 2;";
-    final byte[] text = Token.token(q);
-    assertEquals(q.indexOf("m:f"), syntax.declaration(text, "f").pos());
-    assertEquals(q.indexOf("m:v"), syntax.declaration(text, "$v").pos());
-    assertEquals(q.indexOf("w :="), syntax.declaration(text, "$w").pos());
-    assertNull(syntax.declaration(text, "v"));
+    final ArrayList<Declaration> decls = code(q).declarations();
+    assertEquals(q.indexOf("m:f"), Declaration.find(decls, Kind.FUNCTION, "f", 0).pos());
+    assertEquals(q.indexOf("m:v"), Declaration.find(decls, Kind.VARIABLE, "v", -1).pos());
+    assertEquals(q.indexOf("w :="), Declaration.find(decls, Kind.VARIABLE, "w", -1).pos());
+    assertNull(Declaration.find(decls, Kind.FUNCTION, "v", -1));
+    // functions with a matching number of parameters are preferred
+    final String o = "declare function m:f() {}; declare function m:f($a, $b := 1) {};";
+    final ArrayList<Declaration> overloads = code(o).declarations();
+    final int first = o.indexOf("m:f"), last = o.lastIndexOf("m:f");
+    assertEquals(first, Declaration.find(overloads, Kind.FUNCTION, "f", -1).pos());
+    assertEquals(first, Declaration.find(overloads, Kind.FUNCTION, "f", 0).pos());
+    assertEquals(last, Declaration.find(overloads, Kind.FUNCTION, "f", 1).pos());
+    assertEquals(last, Declaration.find(overloads, Kind.FUNCTION, "f", 2).pos());
+    assertEquals(first, Declaration.find(overloads, Kind.FUNCTION, "f", 3).pos());
+  }
+
+  /** Private declarations, incomplete annotations. */
+  @Test public void declarationHidden() {
+    for(final String annotation : new String[] { "", "%private", "% %private", "%(1)" }) {
+      final String query = "declare " + annotation + " function local:f() { 1 }; 1";
+      final ArrayList<Declaration> decls = code(query).declarations();
+      assertEquals("[local:f]", decls.toString(), query);
+      assertEquals(annotation.contains("private"), decls.getFirst().hidden(), query);
+    }
   }
 
   /** Outlines of variable bindings. */
@@ -435,6 +768,7 @@ public final class SyntaxXQueryTest extends SyntaxTest {
     outline("for $i at $p in 1 to 3\nreturn $p", "$i", "for $i");
     outline("for $i at $p in 1 to 3\nreturn $p", "$p", "at $p");
     outline("for $i as xs:int in 1 to 3\nreturn $i", "$i", "for $i as xs:int");
+    outline("for (: comment :) $i in 1 to 3 return $i", "$i", "for $i");
     outline("fn($args) { $args }", "$args", "$args");
     outline("declare function f(\n  $a  as map( * ),\n  $b := (1, 2)\n) { };", "$a",
       "$a as map( * )");
@@ -453,9 +787,7 @@ public final class SyntaxXQueryTest extends SyntaxTest {
    * @param expected expected outline
    */
   private static void outline(final String query, final String name, final String expected) {
-    final SyntaxXQuery syntax = new SyntaxXQuery();
-    syntax.init(PLAIN);
-    assertEquals(expected, syntax.outline(Token.token(query), query.indexOf(name) + 1), query);
+    assertEquals(expected, code(query).outline(code(query).name(query.indexOf(name) + 1)), query);
   }
 
   /**
@@ -465,10 +797,9 @@ public final class SyntaxXQueryTest extends SyntaxTest {
    * @param expected expected position of the definition ({@code -1}: none)
    */
   private static void definition(final String query, final int pos, final int expected) {
-    final Syntax syntax = new SyntaxXQuery();
-    syntax.init(PLAIN);
-    final Definition definition = syntax.definition(Token.token(query), pos);
-    assertEquals(expected, definition == null ? -1 : definition.pos(), query);
+    final SyntaxName name = code(query).name(pos);
+    assertEquals(expected, name == null || name.declares() || name.decl() == null ? -1 :
+      name.decl().start, query);
   }
 
   /** Code completion snippets. */
@@ -514,6 +845,9 @@ public final class SyntaxXQueryTest extends SyntaxTest {
     completion("declare default _", "element", "element namespace '|';");
     completion("declare default _", "order", "order empty |;");
     completion("declare default _", "function", "function namespace '|';");
+    completion("declare default element _", "namespace", "namespace '|';");
+    completion("import _", "module", "module namespace | = '';");
+    completion("import module _", "namespace", "namespace | = '';");
     // no candidates of the enclosing context
     completion("declare default _", "count", null);
     completion("declare default _", "variable", null);
@@ -565,8 +899,10 @@ public final class SyntaxXQueryTest extends SyntaxTest {
     // no other candidates
     completion("declare variable $x as _", "count", null);
     completion("1 instance of _", "for", null);
-    // a variable is no keyword
+    completion("1 instance of (: comment :) _", "count", null);
+    // variables and steps are no keywords
     completion("let $as := 1 return $as _", "count", "count(|)");
+    completion("//as _", "count", "count(|)");
   }
 
   /** Code completion for lookups. */
@@ -693,6 +1029,12 @@ public final class SyntaxXQueryTest extends SyntaxTest {
     assertEquals("then", proposals("if (1) _th").get(0));
     assertEquals("else", proposals("if ($a) then 'b' _el").get(0));
     assertEquals("in", proposals("for $x _i").get(0));
+    assertEquals("and", proposals("1 instance of item()* _an").get(0));
+    // only keywords that can follow the operand
+    assertFalse(proposed("for $x in 1 _th", "then"));
+    assertFalse(proposed("if (1) _re", "return"));
+    assertFalse(proposed("2 * _an", "and"));
+    assertFalse(proposed("declare function f() { 1 }; 1 _sa", "satisfies"));
     // no keywords at the start of an expression
     assertFalse(proposed("for $x in _re", "return"));
     assertFalse(proposed("1, _re", "return"));
@@ -733,10 +1075,70 @@ public final class SyntaxXQueryTest extends SyntaxTest {
     // fixed fields are no parameters
     labels("declare record abc(%fixed a := 1, b, c := 2); _abc", "abc(b, c?)");
     // the signature of a declared function
-    final Syntax syntax = new SyntaxXQuery();
-    syntax.init(PLAIN);
-    final byte[] text = Token.token("declare function ab($a) {}; declare function ab($a, $b) {};");
-    assertEquals("(a, b?)", syntax.signature(text, "ab", (uri, location) -> null).args());
+    signature("declare function ab($a) {}; declare function ab($a, $b) {}; ab(_", "(a, b?)");
+  }
+
+  /** Signatures of called functions. */
+  @Test public void signatures() {
+    final String fn = "http://www.w3.org/2005/xpath-functions";
+    signature("count(_", "(input)");
+    signature("fn:count(_", "(input)");
+    signature("Q{" + fn + "}count(_", "(input)");
+    signature("declare namespace f = '" + fn + "'; f:count(_", "(input)");
+    signature("unknown(_", null);
+    // functions of other namespaces with the name of a built-in function
+    signature("Q{u}count(_", null);
+    signature("declare namespace array = 'u'; array:put(_", null);
+    signature("declare default function namespace 'u'; count(_", null);
+    // declared functions, called with different names
+    final String decl = "declare namespace p = 'u'; declare function p:count($a, $b) {}; ";
+    signature(decl + "p:count(_", "(a, b)");
+    signature(decl + "Q{u}count(_", "(a, b)");
+    signature(decl + "count(_", "(input)");
+    // declarations with different parameter names are not merged
+    signature("declare function f($a) {}; declare function f($b, $c) {}; f(_", "(a)");
+  }
+
+  /**
+   * Compares the signature of the function call that encloses the caret with the expected one.
+   * @param query query string, in which an underscore marks the caret
+   * @param expected argument string (can be {@code null})
+   */
+  private static void signature(final String query, final String expected) {
+    final XQueryCode code = code(query.replace("_", ""));
+    final Signature signature = code.signature(code.call(query.indexOf('_')).name(), UNKNOWN);
+    assertEquals(expected, signature == null ? null : signature.toString(), query);
+  }
+
+  /** Function call that encloses the caret. */
+  @Test public void calls() {
+    call("replace(_", "replace 0");
+    call("replace('a', _", "replace 1");
+    call("replace('a', _) + 1", "replace 1");
+    call("fn:replace(_)", "fn:replace 0");
+    call("Q{u}replace(_)", "Q{u}replace 0");
+    call("replace(count(1), _", "replace 1");
+    call("replace(count(_), 1", "count 0");
+    // brackets and commas in strings, comments and constructors
+    call("replace('(,', (: (, :) <a>(,</a>, _", "replace 2");
+    call("replace(<a>{ count(_ }</a>", "count 0");
+    // keyword arguments can be specified in any order
+    call("replace('a', flags := _", "replace -1 flags");
+    call("replace('a', flags := 'x', _", "replace -1");
+    // no argument list
+    call("replace_('a')", null);
+    call("replace('a')_", null);
+    call("replace((_", null);
+    call("replace([_", null);
+    call("replace($a[_", null);
+    call("if(_", null);
+    call("declare function f(_", null);
+    // the arrow operator supplies the first argument
+    call("$a => replace(_", "replace 1");
+    call("$a =!> replace('a', _", "replace 2");
+    // the commas and assignments of clauses are no part of the argument list
+    call("replace(let $a := 1, $b := _", "replace 0");
+    call("replace(for $a in 1, $b in 2 return _", "replace 0");
   }
 
   /** Parameter names are proposed as keyword arguments. */
@@ -745,6 +1147,8 @@ public final class SyntaxXQueryTest extends SyntaxTest {
     completion("fn:replace(_", "value", "value := ");
     completion("array:put(_", "position", "position := ");
     completion("array:put(_", "source", null);
+    completion("Q{u}replace(_", "flags", null);
+    completion("replace((: comment :) _", "value", "value := ");
     completion("declare function f($a, $b) { 1 }; f(1, _", "b", "b := ");
     completion("declare function f($a, $b) { 1 }; declare function f($a) { 1 }; f(1, _", "b",
       "b := ");
@@ -759,6 +1163,7 @@ public final class SyntaxXQueryTest extends SyntaxTest {
    */
   @Test public void modules() throws IOException {
     final IOFile dir = Sandbox.sandbox(), module = new IOFile(dir, "m.xqm");
+    final IOFile module2 = new IOFile(dir, "m2.xqm");
     dir.md();
     module.write("module namespace x = 'x';\n" +
       "declare variable $x:v := 1;\n" +
@@ -768,23 +1173,30 @@ public final class SyntaxXQueryTest extends SyntaxTest {
       completion(imprt + '_', "m:hello", "m:hello(|)");
       completion(imprt + '_', "$m:v", "$m:v");
       completion(imprt + "m:hello(_", "a", "a := ");
-      final Syntax syntax = new SyntaxXQuery();
-      syntax.init(PLAIN);
-      final byte[] text = Token.token(imprt + "m:hello($m:v)");
-      final BiFunction<String, String, ArrayList<IOFile>> modules = (uri, location) ->
+      final XQueryCode code = code(imprt + "m:hello($m:v)");
+      final ModuleResolver modules = (uri, location) ->
         new ArrayList<>(Collections.singletonList(new IOFile(dir, location)));
-      assertEquals("(a)", syntax.signature(text, "m:hello", modules).args());
       final int f = imprt.length() + 2, v = f + 8;
-      assertEquals("m:hello(a)", syntax.outline(text, syntax.definition(text, f), modules));
-      assertEquals("$x:v", syntax.outline(text, syntax.definition(text, v), modules));
+      assertEquals("(a)", code.signature(code.call(v).name(), modules).toString());
+      assertEquals("m:hello(a)", code.outline(code.name(f), modules));
+      assertEquals("$x:v", code.outline(code.name(v), modules));
       // declarations are not outlined
-      final byte[] decl = Token.token("declare %private function f($a) { }; f(1)");
-      assertNull(syntax.outline(decl, syntax.definition(decl, 26), modules));
-      assertEquals("f(a)", syntax.outline(decl, syntax.definition(decl, 37), modules));
+      final XQueryCode decl = code("declare %private function f($a) { }; f(1)");
+      assertNull(decl.outline(decl.name(26), modules));
+      assertEquals("f(a)", decl.outline(decl.name(37), modules));
       // modules without location are ignored
       completion("import module namespace m = 'x'; _", "m:hello", null);
+      // modules with several locations
+      module2.write("module namespace x = 'x'; declare function x:bye($b) { $b };");
+      final String imprts = "import module namespace m = 'x' at 'm.xqm', 'm2.xqm'; ";
+      completion(imprts + '_', "m:hello", "m:hello(|)");
+      completion(imprts + '_', "m:bye", "m:bye(|)");
+      final XQueryCode bye = code(imprts + "m:bye(1)");
+      final int b = imprts.length() + 2;
+      assertEquals("m:bye(b)", bye.outline(bye.name(b), modules));
     } finally {
       module.delete();
+      module2.delete();
     }
   }
 
@@ -843,7 +1255,7 @@ public final class SyntaxXQueryTest extends SyntaxTest {
     final int pos = query.indexOf('_');
     final StringList strings = new StringList();
     for(final Completion completion :
-        Completions.candidates(query.substring(pos + 1), lists(query))) {
+        Completions.candidates(query.substring(pos + 1), lists(query, null))) {
       if(completion != null) strings.add(string.apply(completion));
     }
     return strings;
@@ -861,9 +1273,10 @@ public final class SyntaxXQueryTest extends SyntaxTest {
   /**
    * Returns the candidate lists for the completed string of a query.
    * @param query query string, in which an underscore marks the completed string
+   * @param data opened database (can be {@code null})
    * @return candidates, ordered by relevance
    */
-  private static ArrayList<ArrayList<Completion>> lists(final String query) {
+  private static ArrayList<ArrayList<Completion>> lists(final String query, final Data data) {
     final Syntax syntax = new SyntaxXQuery();
     syntax.init(PLAIN);
 
@@ -873,7 +1286,7 @@ public final class SyntaxXQueryTest extends SyntaxTest {
         final IOFile file = location != null ? new IOFile(Sandbox.sandbox(), location) :
           ModuleLoader.file(Sandbox.sandbox(), uri);
         return file != null ? new ArrayList<>(Collections.singletonList(file)) : new ArrayList<>();
-      });
+      }, data);
   }
 
   /**
@@ -893,7 +1306,7 @@ public final class SyntaxXQueryTest extends SyntaxTest {
    */
   private static void completion(final String query, final String match, final String expected) {
     String value = null;
-    for(final ArrayList<Completion> list : lists(query)) {
+    for(final ArrayList<Completion> list : lists(query, null)) {
       for(final Completion completion : list) {
         if(value == null && match.equals(completion.match())) value = completion.value();
       }
@@ -902,19 +1315,40 @@ public final class SyntaxXQueryTest extends SyntaxTest {
   }
 
   /**
+   * Compares the function call that encloses the caret with the expected one.
+   * @param query query string, in which an underscore marks the caret
+   * @param expected name, index of the parameter, and keyword (can be {@code null})
+   */
+  private static void call(final String query, final String expected) {
+    final int pos = query.indexOf('_');
+    final String text = query.substring(0, pos) + query.substring(pos + 1);
+    final XQueryCode.Call call = code(text).call(pos);
+    assertEquals(expected, call == null ? null :
+      text.substring(call.name().node.start, call.name().node.end) + ' ' + call.arg() +
+      (call.keyword() == null ? "" : ' ' + call.keyword()), query);
+  }
+
+  /**
    * Compares the declarations of a query with the expected ones.
    * @param query query string
    * @param expected expected declarations (name, followed by the line)
    */
   private static void declarations(final String query, final String... expected) {
-    final Syntax syntax = new SyntaxXQuery();
-    syntax.init(PLAIN);
-
     final StringList names = new StringList();
-    for(final Declaration declaration : syntax.declarations(Token.token(query))) {
-      names.add(declaration.name() + ' ' + declaration.line());
+    for(final Declaration declaration : code(query).declarations()) {
+      names.add(declaration.name() + ' ' + query.substring(0, declaration.pos()).split("\n", -1).
+        length);
     }
     assertArrayEquals(expected, names.finish(), query);
+  }
+
+  /**
+   * Returns the code of a query.
+   * @param query query string
+   * @return code
+   */
+  private static XQueryCode code(final String query) {
+    return new XQueryCode(Token.token(query));
   }
 
   /**

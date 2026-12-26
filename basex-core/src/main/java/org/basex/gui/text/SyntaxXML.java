@@ -5,9 +5,9 @@ import static org.basex.util.Token.*;
 
 import java.awt.*;
 import java.util.*;
-import java.util.function.*;
 
-import org.basex.io.*;
+import org.basex.data.*;
+import org.basex.query.edit.*;
 import org.basex.util.*;
 import org.basex.util.hash.*;
 import org.basex.util.list.*;
@@ -94,8 +94,8 @@ public final class SyntaxXML extends SyntaxMarkup {
       // the end tag closes the embedded code
       if(tag(text, pos, mode == SCRIPT ? "</script" : "</style")) return open(text, pos);
       // the delimiters of CDATA sections are no code: '<![CDATA[ ... ]]>'
-      final int delim = startsWith(text, pos, "<![CDATA[") ? 9 :
-        startsWith(text, pos, "]]>") ? 3 : 0;
+      final int delim = startsWith(text, "<![CDATA[", pos) ? 9 :
+        startsWith(text, "]]>", pos) ? 3 : 0;
       if(delim == 0) return nested.color(text, pos, end);
       state[SKIP] = delim - 1;
       return cyan;
@@ -151,7 +151,7 @@ public final class SyntaxXML extends SyntaxMarkup {
 
   @Override
   ArrayList<ArrayList<Completion>> completions(final byte[] text, final int pos,
-      final BiFunction<String, String, ArrayList<IOFile>> modules) {
+      final ModuleResolver modules, final Data data) {
     elements = new TokenSet();
     attributes = new TokenSet();
 

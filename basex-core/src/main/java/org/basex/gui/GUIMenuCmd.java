@@ -188,7 +188,7 @@ public enum GUIMenuCmd implements GUICommand {
   C_GO(RUN_QUERY, "% ENTER", Requires.VISIBLE_EDITOR) {
     @Override
     public void execute(final GUI gui) {
-      gui.editor.run();
+      gui.editor.run(Action.EXECUTE);
     }
   },
 
@@ -196,12 +196,20 @@ public enum GUIMenuCmd implements GUICommand {
   C_TEST(RUN_TESTS, "% shift ENTER", Requires.VISIBLE_EDITOR) {
     @Override
     public void execute(final GUI gui) {
-      gui.editor.test();
+      gui.editor.run(Action.TEST);
     }
 
     @Override
     boolean available(final GUI gui) {
       return gui.editor.testable();
+    }
+  },
+
+  /** Checks the XQuery files of the project. */
+  C_CHECK(CHECK_PROJECT + ELLIPSIS, "% shift PERIOD", Requires.VISIBLE_EDITOR) {
+    @Override
+    public void execute(final GUI gui) {
+      gui.editor.code.check();
     }
   },
 
@@ -241,7 +249,7 @@ public enum GUIMenuCmd implements GUICommand {
   C_NEXT_ERROR(NEXT_ERROR, "% PERIOD", Requires.VISIBLE_EDITOR) {
     @Override
     public void execute(final GUI gui) {
-      gui.editor.markError(true);
+      gui.editor.nextError();
     }
   },
 
@@ -266,6 +274,14 @@ public enum GUIMenuCmd implements GUICommand {
     @Override
     public void execute(final GUI gui) {
       gui.editor.getEditor().format();
+    }
+  },
+
+  /** Renames a function, type or variable. */
+  C_RENAME(RENAME + ELLIPSIS, "% shift R", Requires.XQUERY_EDITOR) {
+    @Override
+    public void execute(final GUI gui) {
+      gui.editor.getEditor().rename();
     }
   },
 
@@ -344,15 +360,27 @@ public enum GUIMenuCmd implements GUICommand {
   },
 
   /** Jumps to the definition of a function or variable. */
-  C_GO_TO_DEFINITION(GO_TO_DEFINITION, "% shift J", Requires.VISIBLE_EDITOR) {
+  C_GO_TO_DEFINITION(GO_TO_DEFINITION, "% shift J", Requires.XQUERY_EDITOR) {
     @Override
     public void execute(final GUI gui) {
       gui.editor.getEditor().gotoDefinition();
     }
+  },
 
+  /** Finds and replaces code in the current text and all files of the project. */
+  C_FIND_CODE(FIND_CODE + ELLIPSIS, Prop.MAC ? "% alt F" : "% shift H",
+      Requires.VISIBLE_EDITOR) {
     @Override
-    boolean available(final GUI gui) {
-      return gui.editor.getEditor().hasDeclarations();
+    public void execute(final GUI gui) {
+      gui.editor.code.find();
+    }
+  },
+
+  /** Finds the usages of a function, type, variable or annotation. */
+  C_FIND_USAGES(FIND_USAGES + ELLIPSIS, "% shift K", Requires.XQUERY_EDITOR) {
+    @Override
+    public void execute(final GUI gui) {
+      gui.editor.code.usages();
     }
   },
 
@@ -475,15 +503,10 @@ public enum GUIMenuCmd implements GUICommand {
   },
 
   /** Jumps to a declaration. */
-  C_DECLARATIONS(DECLARATIONS + ELLIPSIS, "% shift O", Requires.VISIBLE_EDITOR) {
+  C_DECLARATIONS(DECLARATIONS + ELLIPSIS, "% shift O", Requires.XQUERY_EDITOR) {
     @Override
     public void execute(final GUI gui) {
       gui.editor.getEditor().gotoDeclaration();
-    }
-
-    @Override
-    boolean available(final GUI gui) {
-      return gui.editor.getEditor().hasDeclarations();
     }
   },
 
@@ -853,7 +876,8 @@ public enum GUIMenuCmd implements GUICommand {
   public final boolean enabled(final GUI gui) {
     return switch(requires) {
       case DATA -> gui.context.data() != null;
-      case VISIBLE_EDITOR -> gui.gopts.get(GUIOptions.SHOWEDITOR) && gui.editor.getEditor() != null;
+      case VISIBLE_EDITOR -> visible(gui);
+      case XQUERY_EDITOR -> visible(gui) && gui.editor.getEditor().hasDeclarations();
       case NOTHING -> true;
     } && available(gui);
   }
@@ -899,10 +923,20 @@ public enum GUIMenuCmd implements GUICommand {
     return nodes != null && !nodes.isEmpty();
   }
 
+  /**
+   * Checks if an editor is visible.
+   * @param gui reference to the main window
+   * @return result of check
+   */
+  private static boolean visible(final GUI gui) {
+    return gui.gopts.get(GUIOptions.SHOWEDITOR) && gui.editor.getEditor() != null;
+  }
+
   /** Requirements for enabling a command. */
   private enum Requires {
     /** No requirement. */ NOTHING,
     /** Opened database. */ DATA,
-    /** Visible editor. */ VISIBLE_EDITOR
+    /** Visible editor. */ VISIBLE_EDITOR,
+    /** Visible editor with XQuery code. */ XQUERY_EDITOR
   }
 }

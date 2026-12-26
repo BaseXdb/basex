@@ -9,6 +9,7 @@ import java.util.*;
 
 import javax.swing.*;
 
+import org.basex.gui.*;
 import org.basex.gui.layout.*;
 import org.basex.util.list.*;
 
@@ -19,10 +20,10 @@ import org.basex.util.list.*;
  * @author Christian Gruen
  */
 final class CompletionPopup extends TextPopup {
-  /** Maximum number of visible candidates. */
-  private static final int ROWS = 12;
-  /** Characters to show. */
-  private static final int CHARS = 45;
+  /** Minimum number of characters to show. */
+  private static final int MINCHARS = 10;
+  /** Size of the edges for resizing the popup. */
+  private static final int EDGE = 4;
 
   /** Candidates. */
   private final DefaultListModel<Completion> model = new DefaultListModel<>();
@@ -46,6 +47,7 @@ final class CompletionPopup extends TextPopup {
     list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
     list.setCellRenderer(new CandidateRenderer());
     list.setBackground(paleGray);
+    list.setCursor(CURSORARROW);
     list.addMouseListener(new MouseAdapter() {
       @Override
       public void mousePressed(final MouseEvent e) {
@@ -92,7 +94,12 @@ final class CompletionPopup extends TextPopup {
   Component content() {
     final JScrollPane pane = new JScrollPane(list, ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,
       ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
-    pane.setBorder(border());
+    pane.setBorder(border(0, 0, EDGE, EDGE));
+    pane.setBackground(paleGray);
+    pane.getVerticalScrollBar().setCursor(CURSORARROW);
+    final Resizer resizer = new Resizer();
+    pane.addMouseListener(resizer);
+    pane.addMouseMotionListener(resizer);
     return pane;
   }
 
@@ -120,14 +127,34 @@ final class CompletionPopup extends TextPopup {
 
     // assign a fixed cell size: the list must not measure every single candidate
     final Font f = list.getFont().deriveFont((float) popupFontSize);
-    final FontMetrics fm = list.getFontMetrics(f);
     boldFont = f.deriveFont(Font.BOLD);
     list.setFont(f);
-    list.setFixedCellWidth(fm.charWidth('a') * CHARS);
-    list.setFixedCellHeight(fm.getHeight());
-    list.setVisibleRowCount(Math.min(values.size(), ROWS));
+    list.setFixedCellHeight(list.getFontMetrics(f).getHeight());
     list.setSelectedIndex(0);
+    final int[] size = panel.gui.gopts.get(GUIOptions.COMPLETIONSIZE);
+    resize(size[0], size[1]);
+  }
+
+  /**
+   * Stores and adopts the size of the popup.
+   * @param chars number of characters
+   * @param rows maximum number of rows
+   */
+  private void resize(final int chars, final int rows) {
+    final int c = Math.max(MINCHARS, chars), r = Math.max(1, rows);
+    panel.gui.gopts.set(GUIOptions.COMPLETIONSIZE, new int[] { c, r });
+    list.setFixedCellWidth(charWidth() * c);
+    list.setVisibleRowCount(Math.min(model.getSize(), r));
+    list.revalidate();
     pack();
+  }
+
+  /**
+   * Returns the width of a character.
+   * @return width
+   */
+  private int charWidth() {
+    return list.getFontMetrics(list.getFont()).charWidth('a');
   }
 
   /**
@@ -140,15 +167,9 @@ final class CompletionPopup extends TextPopup {
       hide();
     } else if(ENTER.is(e) || TAB.is(e)) {
       insert();
-    } else if(model.getSize() > 1) {
-      // a single candidate cannot be navigated: the key is processed by the text panel
-      if(NEXTLINE.is(e) && !MOVEDOWN.is(e)) move(1);
-      else if(PREVLINE.is(e) && !MOVEUP.is(e)) move(-1);
-      else if(NEXTPAGE.is(e)) move(ROWS);
-      else if(PREVPAGE.is(e)) move(-ROWS);
-      else return false;
     } else {
-      return false;
+      // a single candidate cannot be navigated: the key is processed by the text panel
+      return model.getSize() > 1 && !MOVEDOWN.is(e) && !MOVEUP.is(e) && BaseXLayout.scroll(list, e);
     }
     return true;
   }
@@ -159,18 +180,7 @@ final class CompletionPopup extends TextPopup {
   private void insert() {
     final Completion candidate = list.getSelectedValue();
     hide();
-    if(candidate != null) panel.complete(candidate.value(), start);
-  }
-
-  /**
-   * Moves the selection.
-   * @param count number of candidates (negative: upwards)
-   */
-  private void move(final int count) {
-    final int index = Math.max(0, Math.min(model.getSize() - 1,
-      list.getSelectedIndex() + count));
-    list.setSelectedIndex(index);
-    list.ensureIndexIsVisible(index);
+    if(candidate != null) panel.complete(candidate, start);
   }
 
   /**
@@ -183,10 +193,57 @@ final class CompletionPopup extends TextPopup {
     return candidate.label().replace("\n", "⏎");
   }
 
+  /** Resizes the popup if its right or bottom edge is dragged. */
+  private final class Resizer extends MouseAdapter {
+    /** Type of the resize cursor. */
+    private int type;
+    /** Screen position at which dragging was started. */
+    private Point origin;
+    /** Popup size at the start (characters, rows). */
+    private int[] size;
+
+    @Override
+    public void mouseMoved(final MouseEvent e) {
+      final Component pane = e.getComponent();
+      // the corner is enlarged to simplify diagonal resizing
+      final int x = pane.getWidth() - e.getX(), y = pane.getHeight() - e.getY(), c = EDGE * 4;
+      type = x <= c && y <= c ? Cursor.SE_RESIZE_CURSOR : x <= EDGE + 1 ? Cursor.E_RESIZE_CURSOR :
+        y <= EDGE + 1 ? Cursor.S_RESIZE_CURSOR : Cursor.DEFAULT_CURSOR;
+      pane.setCursor(Cursor.getPredefinedCursor(type));
+    }
+
+    @Override
+    public void mousePressed(final MouseEvent e) {
+      mouseMoved(e);
+      origin = e.getLocationOnScreen();
+      size = panel.gui.gopts.get(GUIOptions.COMPLETIONSIZE);
+    }
+
+    @Override
+    public void mouseDragged(final MouseEvent e) {
+      if(type == Cursor.DEFAULT_CURSOR) return;
+
+      int chars = size[0], rows = size[1];
+      if(type != Cursor.S_RESIZE_CURSOR) {
+        chars += Math.round((e.getXOnScreen() - origin.x) / (float) charWidth());
+      }
+      if(type != Cursor.E_RESIZE_CURSOR) {
+        final int count = model.getSize();
+        rows = Math.min(count, rows) +
+          Math.round((e.getYOnScreen() - origin.y) / (float) list.getFixedCellHeight());
+        // the maximum is only reduced if candidates are hidden
+        if(rows >= count) rows = Math.max(size[1], rows);
+      }
+      resize(chars, rows);
+    }
+  }
+
   /** Renderer that highlights the matched characters of a candidate. */
   private final class CandidateRenderer extends JComponent implements ListCellRenderer<Completion> {
     /** Label of the rendered candidate. */
     private String label = "";
+    /** Additional information on the rendered candidate. */
+    private String info = "";
     /** Indicates if the candidate is selected. */
     private boolean selected;
     /** Indicates if the candidate starts a new group. */
@@ -196,6 +253,7 @@ final class CompletionPopup extends TextPopup {
     public Component getListCellRendererComponent(final JList<? extends Completion> lst,
         final Completion value, final int index, final boolean sel, final boolean focus) {
       label = label(value);
+      info = value.info();
       selected = sel;
       group = groups.get(index);
       return this;
@@ -230,7 +288,9 @@ final class CompletionPopup extends TextPopup {
           bold = match;
         }
       }
-      draw(g, label.substring(s), x, y, bold);
+      x = draw(g, label.substring(s), x, y, bold);
+      g.setColor(gray);
+      draw(g, info, x, y, false);
     }
 
     /**

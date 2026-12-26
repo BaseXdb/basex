@@ -103,6 +103,24 @@ public final class BaseXLayout {
   }
 
   /**
+   * Moves the selection of a list if a navigation key is pressed.
+   * @param list list
+   * @param e key event
+   * @return {@code true} if the event was processed
+   */
+  public static boolean scroll(final JList<?> list, final KeyEvent e) {
+    final int page = Math.max(1, list.getVisibleRowCount());
+    final int count = NEXTLINE.is(e) ? 1 : PREVLINE.is(e) ? -1 : NEXTPAGE.is(e) ? page :
+      PREVPAGE.is(e) ? -page : 0;
+    if(count == 0) return false;
+    final int index = Math.max(0, Math.min(list.getModel().getSize() - 1,
+      list.getSelectedIndex() + count));
+    list.setSelectedIndex(index);
+    list.ensureIndexIsVisible(index);
+    return true;
+  }
+
+  /**
    * Sets the scaled component width, adopting the original component height.
    * @param comp component
    * @param w width

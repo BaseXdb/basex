@@ -1,8 +1,5 @@
 package org.basex.gui.text;
 
-import static org.junit.jupiter.api.Assertions.*;
-
-import org.basex.util.*;
 import org.junit.jupiter.api.*;
 
 /**
@@ -12,11 +9,6 @@ import org.junit.jupiter.api.*;
  * @author Christian Gruen
  */
 public final class XMLFormatterTest {
-  /** Indentation of a single level. */
-  private static final byte[] SPACES = Token.token("  ");
-  /** Line margin. */
-  private static final int MARGIN = 80;
-
   /** Elements are indented by their nesting depth. */
   @Test public void indent() {
     format("<a>\n<b>x</b>\n</a>", "<a>\n  <b>x</b>\n</a>");
@@ -73,10 +65,6 @@ public final class XMLFormatterTest {
    * @param expected expected result
    */
   private static void format(final String xml, final String expected) {
-    final Syntax syntax = new SyntaxXML();
-    final byte[] formatted = syntax.format(Token.token(xml), SPACES, MARGIN);
-    assertEquals(expected, Token.string(formatted), xml);
-    assertEquals(expected, Token.string(syntax.format(formatted, SPACES, MARGIN)),
-      "reformatted: " + xml);
+    SyntaxTest.format(new SyntaxXML(), xml, expected);
   }
 }

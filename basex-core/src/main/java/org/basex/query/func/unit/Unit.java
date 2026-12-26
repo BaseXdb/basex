@@ -16,6 +16,7 @@ import org.basex.core.jobs.*;
 import org.basex.data.*;
 import org.basex.io.*;
 import org.basex.query.*;
+import org.basex.query.QueryInfo.*;
 import org.basex.query.ann.*;
 import org.basex.query.func.*;
 import org.basex.query.iter.*;
@@ -58,6 +59,8 @@ final class Unit {
   int skipped;
   /** Tests. */
   int tests;
+  /** Results of the tests. */
+  final ArrayList<Remark> remarks = new ArrayList<>();
 
   /**
    * Constructor.
@@ -180,10 +183,18 @@ final class Unit {
               failures++;
               final TokenBuilder tb = new TokenBuilder();
               for(final QNm code : codes) tb.add(tb.isEmpty() ? "" : ", ").add(code.prefixId());
-              testcase.node(FElem.build(Q_FAILURE).node(FElem.build(Q_EXPECTED).text(tb.finish())));
+              final byte[] names = tb.finish();
+              testcase.node(FElem.build(Q_FAILURE).node(FElem.build(Q_EXPECTED).text(names)));
+              remark(sf.info, string(names) + " expected.", true);
+            } else {
+              remark(sf.info, Text.OK, false);
             }
           } catch(final QueryException ex) {
             addError(ex, testcase, codes);
+            final boolean error = !expected(codes, ex.qname());
+            final String message = error ? ex.getLocalizedMessage() : Text.OK;
+            remark(sf.info, message, error);
+            if(error && !sf.info.equals(ex.info())) remark(ex.info(), message, true);
           }
         } else {
           // skip test
@@ -197,6 +208,7 @@ final class Unit {
       // run finalizing tests
       for(final StaticFunc sf : afterModule) eval(sf, 0);
     } catch(final QueryException ex) {
+      remark(ex.info(), ex.getLocalizedMessage(), true);
       if(current == null) {
         // handle errors caused by parsing or compilation
         addError(ex, suite, null);
@@ -215,6 +227,16 @@ final class Unit {
       suites.node(suite.attr(Q_TIME, time(perf)).attr(Q_TESTS, tests).attr(Q_FAILURES, failures).
         attr(Q_ERRORS, errors).attr(Q_SKIPPED, skipped));
     }
+  }
+
+  /**
+   * Adds the result of a test.
+   * @param info position in the code (can be {@code null})
+   * @param message message
+   * @param error error
+   */
+  private void remark(final InputInfo info, final String message, final boolean error) {
+    if(info != null) remarks.add(new Remark(info, message, error));
   }
 
   /**

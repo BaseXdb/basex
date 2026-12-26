@@ -4,9 +4,9 @@ import static org.basex.util.Token.*;
 
 import java.awt.*;
 import java.util.*;
-import java.util.function.*;
 
-import org.basex.io.*;
+import org.basex.data.*;
+import org.basex.query.edit.*;
 import org.basex.util.*;
 import org.basex.util.hash.*;
 
@@ -83,7 +83,6 @@ abstract class Syntax {
    */
   void reset() {
     state = new int[STACK + 1];
-    state[MODE] = initialMode();
   }
 
   /**
@@ -102,7 +101,7 @@ abstract class Syntax {
    * @param end end position of the token
    * @return color
    */
-  final Color color(final byte[] text, final int pos, final int end) {
+  Color color(final byte[] text, final int pos, final int end) {
     erroneous = false;
     // stateless highlighter: everything is code
     if(state.length == 0) return plain;
@@ -120,9 +119,18 @@ abstract class Syntax {
     } else {
       color = mode(text, pos, end, cp(text, pos), mode);
     }
-    modeBefore = mode;
-    modeAfter = state[MODE];
+    modes(mode, state[MODE]);
     return color;
+  }
+
+  /**
+   * Assigns the modes before and after the last processed character.
+   * @param before mode before the character
+   * @param after mode after the character
+   */
+  final void modes(final int before, final int after) {
+    modeBefore = before;
+    modeAfter = after;
   }
 
   /**
@@ -216,7 +224,8 @@ abstract class Syntax {
     final Syntax nested = state.length == 0 ? null : nested(state[MODE]);
     if(nested == null) return state.clone();
     final int[] ns = nested.state();
-    final int sl = state.length, nl = ns.length, st[] = Arrays.copyOf(state, sl + nl + 1);
+    final int sl = state.length, nl = ns.length;
+    final int[] st = Arrays.copyOf(state, sl + nl + 1);
     System.arraycopy(ns, 0, st, sl, nl);
     st[sl + nl] = sl;
     return st;
@@ -271,7 +280,7 @@ abstract class Syntax {
    * @param delim closing delimiter
    */
   final void close(final byte[] text, final int pos, final String delim) {
-    if(startsWith(text, pos, delim)) close(delim.length() - 1);
+    if(startsWith(text, delim, pos)) close(delim.length() - 1);
   }
 
   /**
@@ -291,20 +300,12 @@ abstract class Syntax {
    */
   final int pop() {
     final int sp = state[SP];
-    if(sp == 0) return initialMode();
+    if(sp == 0) return 0;
     state[SP] = sp - 1;
     return state[STACK + (sp - 1 >> 2)] >> ((sp - 1 & 3) << 3) & 0xFF;
   }
 
   // OVERRIDABLE METHODS ==========================================================================
-
-  /**
-   * Returns the mode a document starts with.
-   * @return mode
-   */
-  int initialMode() {
-    return 0;
-  }
 
   /**
    * Determines the color of a token and advances the state.
@@ -353,123 +354,12 @@ abstract class Syntax {
   }
 
   /**
-   * Indicates if the syntax can have function and variable declarations.
-   * @return result of check
-   */
-  boolean hasDeclarations() {
-    return false;
-  }
-
-  /**
-   * Returns the function and variable declarations of the specified text.
+   * Returns the XQuery code of the specified text.
    * @param text text
-   * @return declarations
+   * @return code (can be {@code null})
    */
   @SuppressWarnings("unused")
-  ArrayList<Declaration> declarations(final byte[] text) {
-    return new ArrayList<>();
-  }
-
-  /**
-   * Returns the declaration with the specified local name.
-   * @param text text
-   * @param name name of the function or variable (variables are prefixed with a dollar sign)
-   * @return declaration, or {@code null} if it is not found
-   */
-  final Declaration declaration(final byte[] text, final String name) {
-    for(final Declaration declaration : declarations(text)) {
-      if(declaration.local().equals(name)) return declaration;
-    }
-    return null;
-  }
-
-  /**
-   * Returns the declarations of the modules that are imported by the specified text.
-   * @param text text
-   * @param modules resolver for imported modules (URI, optional location)
-   * @return declarations, with the namespace prefixes of the imports
-   */
-  @SuppressWarnings("unused")
-  ArrayList<Declaration> imported(final byte[] text,
-      final BiFunction<String, String, ArrayList<IOFile>> modules) {
-    return new ArrayList<>();
-  }
-
-  /**
-   * Returns the signature of a built-in, declared or imported function.
-   * @param text text
-   * @param name function name
-   * @param modules resolver for imported modules (URI, optional location)
-   * @return signature, or {@code null} if the function is unknown
-   */
-  final Signature signature(final byte[] text, final String name,
-      final BiFunction<String, String, ArrayList<IOFile>> modules) {
-    // built-in functions take precedence; declarations are merged from the matching arities
-    final Signature signature = signature(name);
-    if(signature != null) return signature;
-    final ArrayList<Declaration> declarations = declarations(text);
-    declarations.addAll(imported(text, modules));
-    return signature(merge(declarations), name);
-  }
-
-  /**
-   * Returns the signature of the first declared function with the specified name.
-   * @param declarations declarations
-   * @param name function name
-   * @return signature, or {@code null} if the function is not declared
-   */
-  static Signature signature(final ArrayList<Declaration> declarations, final String name) {
-    for(final Declaration declaration : declarations) {
-      if(declaration.name().equals(name)) return Signature.get(declaration.args());
-    }
-    return null;
-  }
-
-  /**
-   * Merges the declarations of functions with the same name if their parameter names match.
-   * @param declarations declarations
-   * @return merged declarations
-   */
-  static ArrayList<Declaration> merge(final ArrayList<Declaration> declarations) {
-    final ArrayList<Declaration> list = new ArrayList<>();
-    next:
-    for(final Declaration declaration : declarations) {
-      final String name = declaration.name();
-      for(int d = list.size() - 1; d >= 0 && name.indexOf('$') == -1; d--) {
-        final Declaration old = list.get(d);
-        if(!old.name().equals(name)) continue;
-        final Signature merged = Signature.get(old.args()).merge(Signature.get(declaration.args()));
-        if(merged != null) {
-          list.set(d, new Declaration(name, merged.args(), old.pos(), old.line()));
-          continue next;
-        }
-      }
-      list.add(declaration);
-    }
-    return list;
-  }
-
-  /**
-   * Returns the definition of the function or variable referenced at the specified position.
-   * @param text text
-   * @param pos position
-   * @return definition (possibly not found), or {@code null} if no name is referenced
-   */
-  @SuppressWarnings("unused")
-  Definition definition(final byte[] text, final int pos) {
-    return null;
-  }
-
-  /**
-   * Returns the outline of a referenced function or variable.
-   * @param text text
-   * @param definition definition of the referenced name
-   * @param modules resolver for imported modules (URI, optional location)
-   * @return signature of a function, binding of a variable, or {@code null}
-   */
-  @SuppressWarnings("unused")
-  String outline(final byte[] text, final Definition definition,
-      final BiFunction<String, String, ArrayList<IOFile>> modules) {
+  XQueryCode xquery(final byte[] text) {
     return null;
   }
 
@@ -523,22 +413,13 @@ abstract class Syntax {
    * @param text text
    * @param pos start position of the completed string
    * @param modules resolver for imported modules (URI, optional location)
+   * @param data opened database (can be {@code null})
    * @return candidates, ordered by relevance
    */
   @SuppressWarnings("unused")
   ArrayList<ArrayList<Completion>> completions(final byte[] text, final int pos,
-      final BiFunction<String, String, ArrayList<IOFile>> modules) {
+      final ModuleResolver modules, final Data data) {
     return new ArrayList<>();
-  }
-
-  /**
-   * Returns the signature of the specified function.
-   * @param name function name
-   * @return signature, or {@code null} if the function is unknown
-   */
-  @SuppressWarnings("unused")
-  Signature signature(final String name) {
-    return null;
   }
 
   /**
@@ -561,7 +442,7 @@ abstract class Syntax {
   static ArrayList<Completion> candidates(final TokenSet names, final String prefix) {
     final ArrayList<Completion> list = new ArrayList<>(names.size());
     for(final byte[] name : names) {
-      list.add(Completion.get(prefix + string(name), false));
+      list.add(Completion.get(prefix + string(name)));
     }
     return list;
   }
@@ -570,17 +451,16 @@ abstract class Syntax {
    * Returns the indentation of a line, relative to the expression that encloses it.
    * @param text text
    * @param pos start of the line (first character that is no whitespace)
-   * @param last position after the last character of the previous line ({@code -1}: none)
    * @param start position of the first character of the previous line ({@code -1}: none)
-   * @param mode mode of that character ({@code -1}: none)
    * @param newlines number of line breaks between the two lines
    * @param previous indentation of the previous line
    * @return indentation
    */
   @SuppressWarnings("unused")
-  Indent indent(final byte[] text, final int pos, final int last, final int start,
-      final int mode, final int newlines, final Indent previous) {
-    return Indent.NONE;
+  Indent indent(final byte[] text, final int pos, final int start, final int newlines,
+      final Indent previous) {
+    // the attributes of a tag are indented
+    return tag() ? new Indent(1, 1, 0, true, -1) : Indent.NONE;
   }
 
   /**
@@ -667,11 +547,14 @@ abstract class Syntax {
   }
 
   /**
-   * Returns the opening brackets of constructors whose non-empty content is enclosed in spaces.
-   * @return brackets
+   * Checks if the non-empty content of a constructor is enclosed in spaces.
+   * @param text text
+   * @param pos position of the opening bracket
+   * @return result of check
    */
-  String padded() {
-    return "";
+  @SuppressWarnings("unused")
+  boolean padded(final byte[] text, final int pos) {
+    return false;
   }
 
   /**
@@ -691,79 +574,28 @@ abstract class Syntax {
   }
 
   /**
-   * Returns a formatted version of the specified text.
-   * @param text text to be formatted
+   * Returns a formatted version of a range of the specified text.
+   * @param text text
+   * @param start start of the range
+   * @param end end of the range
    * @param spaces indentation of a single level
    * @param margin line margin ({@code 0}: expressions will not be wrapped)
-   * @return formatted text
+   * @return formatted range
    */
-  public final byte[] format(final byte[] text, final byte[] spaces, final int margin) {
-    if(!formatted()) return text;
+  public final byte[] format(final byte[] text, final int start, final int end,
+      final byte[] spaces, final int margin) {
+    byte[] range = substring(text, start, end);
+    if(!formatted()) return range;
     // lines are measured before spaces are added: the result is formatted until it is stable
     byte[] input = text;
     for(int i = 0; i < 3; i++) {
-      final byte[] output = new Formatter(this, spaces, margin).format(input);
-      if(Token.eq(output, input)) break;
-      input = output;
+      final byte[] output = new Formatter(this, spaces, margin).format(input, start,
+        start + range.length);
+      if(Token.eq(output, range)) break;
+      range = output;
+      input = concat(substring(text, 0, start), range, substring(text, end));
     }
-    return input;
-  }
-
-  // OPERANDS =====================================================================================
-
-  /**
-   * Checks if the text before the specified position ends an operand. It decides if a character
-   * is an operator or if it starts an expression (XQuery: {@code <}, Javascript: {@code /}).
-   * @param text text
-   * @param pos position of the character
-   * @return result of check
-   */
-  final boolean operand(final byte[] text, final int pos) {
-    final int p = skipBack(text, pos);
-    if(p < 0) return false;
-    final int ch = cp(text, p);
-    if(")]}\"'`*".indexOf(ch) != -1) return true;
-    return XMLToken.isNCChar(ch) && operandName(text, p);
-  }
-
-  /**
-   * Returns the position of the last character before the specified position that is neither
-   * whitespace nor part of a comment.
-   * @param text text
-   * @param pos position
-   * @return position ({@code -1} if there is none)
-   */
-  final int skipBack(final byte[] text, final int pos) {
-    final byte[] open = commentOpen(), close = commentEnd();
-    final int ol = open.length, cl = close.length;
-    int p = skipWsBack(text, pos);
-    // comments are skipped as well: 'concat((: c :) <a/>, <b/>)', 'return /* c */ /a/'
-    while(cl > 0 && p - cl + 1 >= 0 && Token.startsWith(text, close, p - cl + 1)) {
-      // comments nest: the delimiters of inner comments are counted
-      int s = p - cl + 1 - ol, level = 1;
-      for(; s >= 0; s--) {
-        if(Token.startsWith(text, open, s)) {
-          if(--level == 0) break;
-        } else if(Token.startsWith(text, close, s)) {
-          level++;
-        }
-      }
-      if(s < 0) return -1;
-      p = skipWsBack(text, s);
-    }
-    return p;
-  }
-
-  /**
-   * Checks if the name that ends at the specified position ends an operand. Keywords that are
-   * followed by an expression do not (XQuery: {@code return}, Javascript: {@code typeof}).
-   * @param text text
-   * @param pos position of the last character of the name
-   * @return result of check
-   */
-  @SuppressWarnings("unused")
-  boolean operandName(final byte[] text, final int pos) {
-    return true;
+    return range;
   }
 
   // CHARACTERS ===================================================================================
@@ -793,18 +625,6 @@ abstract class Syntax {
   }
 
   /**
-   * Returns the position of the first non-whitespace character at or after the specified position.
-   * @param text text
-   * @param pos position
-   * @return position
-   */
-  static int skipWs(final byte[] text, final int pos) {
-    int p = pos;
-    while(ws(cp(text, p))) p += cl(text, p);
-    return p;
-  }
-
-  /**
    * Returns the position of the first non-whitespace character before the specified position.
    * @param text text
    * @param pos position
@@ -826,22 +646,6 @@ abstract class Syntax {
     int start = pos;
     for(int p; (p = back(text, start)) >= 0 && XMLToken.isNCChar(cp(text, p)); start = p);
     return start;
-  }
-
-  /**
-   * Checks if the text starts with the specified string at the given position.
-   * @param text text
-   * @param pos position
-   * @param string string
-   * @return result of check
-   */
-  static boolean startsWith(final byte[] text, final int pos, final String string) {
-    final int sl = string.length();
-    if(pos + sl > text.length) return false;
-    for(int s = 0; s < sl; s++) {
-      if(text[pos + s] != string.charAt(s)) return false;
-    }
-    return true;
   }
 
   /**

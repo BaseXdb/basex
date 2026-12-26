@@ -20,6 +20,8 @@ import org.basex.gui.listener.*;
 import org.basex.gui.text.SearchBar.*;
 import org.basex.gui.text.TextEditor.*;
 import org.basex.io.*;
+import org.basex.query.edit.*;
+import org.basex.query.parse.*;
 import org.basex.util.*;
 import org.basex.util.list.*;
 
@@ -58,12 +60,10 @@ public class TextPanel extends BaseXPanel {
   private ArrayList<ArrayList<Completion>> proposals = new ArrayList<>();
   /** Popup with the signature of the current function call. */
   private final SignaturePopup signature;
-  /** Name of the call with the resolved signature (can be {@code null}: none). */
-  private String signatureName;
-  /** Resolved signature (can be {@code null}: the called function is unknown). */
-  private Signature signatureValue;
   /** Popup with the outline of the function or variable referenced by the mouse pointer. */
   private final SignaturePopup outline;
+  /** Start of the line whose remark is shown ({@code -1}: no remark). */
+  private int remarked = -1;
 
   /** Text caret. */
   private final Timer caretTimer;
@@ -316,7 +316,7 @@ public class TextPanel extends BaseXPanel {
       file.hasSuffix(IO.CSVSUFFIXES) ? new SyntaxCSV() :
       file.hasSuffix(IO.CSSSUFFIX) ? new SyntaxCSS() :
       file.hasSuffix(IO.BXSSUFFIX) &&
-      Syntax.cp(editor.text(), Syntax.skipWs(editor.text(), 0)) != '<' ?
+      Syntax.cp(editor.text(), skipWs(editor.text(), 0)) != '<' ?
       new SyntaxCommands() :
       file.hasSuffix(gui.gopts.xmlSuffixes()) || file.hasSuffix(IO.HTMLSUFFIXES) ||
       file.hasSuffix(IO.XSLSUFFIXES) || file.hasSuffix(IO.BXSSUFFIX) ?
@@ -430,20 +430,33 @@ public class TextPanel extends BaseXPanel {
   }
 
   /**
-   * Removes the error marker.
+   * Removes the error markers.
    */
   public final void resetError() {
-    editor.error(-1);
+    editor.error(-1, new IntList(0));
     rend.repaint();
   }
 
   /**
-   * Sets the error marker.
+   * Sets the error marker, and marks all other syntax errors of the text.
    * @param pos start of optional error mark
    */
   public final void error(final int pos) {
-    editor.error(pos);
+    final XQueryCode code = xquery();
+    editor.error(pos, code != null ? code.errors() : new IntList(0));
     rend.repaint();
+  }
+
+  /**
+   * Jumps to the error that follows the caret, or to the first one.
+   * @param wrap return to the first error if the caret is placed on the last one
+   * @return {@code false} if there is no error to jump to
+   */
+  public final boolean nextError(final boolean wrap) {
+    final int pos = editor.nextError(wrap);
+    if(pos == -1) return false;
+    jumpTo(pos);
+    return true;
   }
 
   /**
@@ -512,7 +525,7 @@ public class TextPanel extends BaseXPanel {
   }
 
   /**
-   * Adds or removes the bookmark of the line with the caret.
+   * Removes the bookmark and the remark of the line with the caret, or adds a bookmark.
    */
   public final void toggleBookmark() {
     editor.toggleBookmark();
@@ -520,7 +533,7 @@ public class TextPanel extends BaseXPanel {
   }
 
   /**
-   * Jumps to the next or previous bookmarked line.
+   * Jumps to the next or previous line with a bookmark or a remark.
    * @param next next/previous flag
    */
   public final void bookmark(final boolean next) {
@@ -535,6 +548,39 @@ public class TextPanel extends BaseXPanel {
     final int caret = editor.pos();
     final DialogSort ds = new DialogSort(gui);
     finish(caret, ds.ok() && editor.sort());
+  }
+
+  /**
+   * Renames the name at the caret in this text.
+   */
+  public void rename() {
+    final XQueryCode code = xquery();
+    if(code == null) return;
+    final int caret = editor.pos();
+    final XQueryRename rename = new XQueryRename(code);
+    final ArrayList<int[]> names = rename.renames(caret);
+    if(names == null) {
+      // syntax errors prevent a renaming
+      error(editor.error());
+      return;
+    }
+    final int[] first = names.getFirst();
+    final DialogRename dr = new DialogRename(gui, string(code.text, first[0], first[1] - first[0]),
+      name -> rename.rename(names, name) != null);
+    // the text may have been reloaded while the dialog was open
+    if(dr.ok() && editor.text() == code.text)
+      finish(caret, editor.apply(rename.rename(names, dr.name())));
+  }
+
+  /**
+   * Replaces names in this text.
+   * @param renaming renaming
+   * @param name new name
+   */
+  public final void rename(final Renaming renaming, final byte[] name) {
+    final XQueryRename rename = new XQueryRename(xquery());
+    final ArrayList<int[]> names = rename.renames(renaming, modules().file());
+    finish(editor.pos(), editor.apply(rename.rename(names, name)));
   }
 
   /**
@@ -682,13 +728,48 @@ public class TextPanel extends BaseXPanel {
   @Override
   public final void mouseMoved(final MouseEvent e) {
     mouse = e.getPoint();
-    pointer(sc(e));
+    if(!remark()) pointer(sc(e));
   }
 
   @Override
   public final void mouseExited(final MouseEvent e) {
     mouse = null;
+    remarked = -1;
     pointer(false);
+  }
+
+  /**
+   * Shows the remark for a line if the mouse points to the left margin.
+   * @return {@code true} if a remark is available
+   */
+  private boolean remark() {
+    int start = -1;
+    Mark remark = null;
+    if(editor.hasRemarks() && rend.gutter(mouse)) {
+      start = TextEditor.bol(editor.text(), rend.jump(mouse).pos());
+      remark = editor.remark(start);
+    }
+    if(remark == null) {
+      remarked = -1;
+      return false;
+    }
+    if(remarked != start) {
+      remarked = start;
+      // discard the outline and underline of a name
+      pointer(false);
+      outline.show(string(chop(token(remark.message()), 200)),
+        new Point(rend.x(start), rend.rowTop()));
+    }
+    return true;
+  }
+
+  /**
+   * Assigns remarks to the lines of the text.
+   * @param remarks remarks, indexed by line numbers
+   */
+  public final void remarks(final Map<Integer, Mark> remarks) {
+    editor.remarks(remarks);
+    rend.repaint();
   }
 
   /**
@@ -712,18 +793,19 @@ public class TextPanel extends BaseXPanel {
       } else if(def) {
         // the name of the reference is underlined
         // a checked name is not checked again
-        final Definition dfn = rend.syntax().definition(text, pos);
-        if(dfn != null) {
-          pointed = new Pointer(text, dfn.start(), dfn.end(), true);
-          if(dfn.found()) {
-            reference = new int[] { dfn.start(), dfn.end() };
+        final XQueryCode code = xquery();
+        final SyntaxName name = code != null ? code.name(pos) : null;
+        if(name != null) {
+          final int start = name.start, end = name.node.end;
+          pointed = new Pointer(text, start, end, true);
+          if(!name.declares() && (name.decl() != null || !code.files(name, modules()).isEmpty())) {
+            reference = new int[] { start, end };
             hand = true;
           }
           // the outline is aligned with the name, above the pointed row
-          final String string = rend.syntax().outline(text, dfn, this::module);
+          final String string = code.outline(name, modules());
           if(string != null) {
-            outline.show(string(chop(token(string), 100)),
-              new Point(rend.x(dfn.start()), rend.rowTop()));
+            outline.show(string(chop(token(string), 100)), new Point(rend.x(start), rend.rowTop()));
             outlined = true;
           }
         }
@@ -1498,72 +1580,77 @@ public class TextPanel extends BaseXPanel {
    * @return result of check
    */
   public final boolean hasDeclarations() {
-    return rend.syntax().hasDeclarations();
+    return rend.syntax() instanceof SyntaxXQuery;
   }
 
   /**
    * Returns the function and variable declarations of the current text.
    * @return declarations
    */
-  private ArrayList<Declaration> declarations() {
-    return rend.syntax().declarations(editor.text());
+  protected final ArrayList<Declaration> declarations() {
+    final XQueryCode code = xquery();
+    return code != null ? code.declarations() : new ArrayList<>();
   }
 
   /**
-   * Jumps to a declaration of the current text.
+   * Returns the function, type, variable or annotation at the caret.
+   * @return name (can be {@code null})
    */
-  public final void gotoDeclaration() {
-    // the button and the menu entry can be enabled until the controls are refreshed
-    if(!hasDeclarations()) return;
+  public final Declaration symbol() {
+    final XQueryCode code = xquery();
+    return code != null ? code.symbol(editor.pos(), modules()) : null;
+  }
 
-    // the caret follows the selection and stays where the dialog leaves it
-    visit();
-    DialogDeclaration.show(gui, declarations(), editor.pos(), this::setCaret);
-    gui.editor.posCode.invokeLater();
+  /**
+   * Returns the renaming of the name at the caret if it can be used in other files.
+   * @return renaming (can be {@code null})
+   */
+  public final Renaming renaming() {
+    final XQueryCode code = xquery();
+    final ModuleResolver modules = modules();
+    return code == null ? null :
+      new XQueryRename(code).renaming(editor.pos(), modules.file(), modules);
+  }
+
+  /**
+   * Returns the XQuery code of the current text.
+   * @return code (can be {@code null})
+   */
+  private XQueryCode xquery() {
+    return rend.syntax().xquery(editor.text());
   }
 
   /**
    * Jumps to the definition of the function or variable at the caret.
    */
   public final void gotoDefinition() {
-    final Definition definition = rend.syntax().definition(editor.text(), editor.pos());
-    if(definition == null || !definition.found()) return;
-    if(definition.location() != null) {
-      visit();
-      definition(definition.location(), definition.name());
+    final XQueryCode code = xquery();
+    final SyntaxName name = code != null ? code.name(editor.pos()) : null;
+    if(name == null || name.declares()) return;
+    if(name.decl() != null) {
+      jumpTo(name.decl().start);
     } else {
-      jumpTo(definition.pos());
+      final ArrayList<IOFile> files = code.files(name, modules());
+      if(files.isEmpty()) return;
+      visit();
+      definition(files, name);
     }
   }
 
   /**
    * Jumps to the definition of a function or variable in an imported module.
-   * @param location location of the module
-   * @param name local name of the function or variable (variables are prefixed with a dollar sign)
+   * @param modules module files
+   * @param name name of the function or variable
    */
   @SuppressWarnings("unused")
-  protected void definition(final String location, final String name) { }
+  protected void definition(final ArrayList<IOFile> modules, final SyntaxName name) { }
 
   /**
-   * Resolves an imported module.
-   * @param uri URI of the module
-   * @param location location of the module (can be {@code null})
-   * @return module files (empty if none exist)
+   * Returns the resolver for the modules that can be used by this text.
+   * @return resolver
    */
-  @SuppressWarnings("unused")
-  protected ArrayList<IOFile> module(final String uri, final String location) {
-    return new ArrayList<>();
-  }
-
-  /**
-   * Jumps to the declaration with the specified local name.
-   * @param name local name of the function or variable (variables are prefixed with a dollar sign)
-   */
-  public final void gotoDeclaration(final String name) {
-    final Declaration declaration = rend.syntax().declaration(editor.text(), name);
-    if(declaration == null) return;
-    setCaret(declaration.pos());
-    gui.editor.posCode.invokeLater();
+  protected ModuleResolver modules() {
+    return (uri, location) -> new ArrayList<>();
   }
 
   /**
@@ -1583,7 +1670,7 @@ public class TextPanel extends BaseXPanel {
     final ArrayList<Completion> candidates = candidates(start, explicit);
     if(explicit && candidates.size() == 1) {
       // insert single candidate
-      complete(candidates.getFirst().value(), start);
+      complete(candidates.getFirst(), start);
     } else if(!candidates.isEmpty()) {
       completion.show(candidates, word(start), start, point);
       // both popups are placed at the same position: the candidates take precedence
@@ -1605,7 +1692,7 @@ public class TextPanel extends BaseXPanel {
     if(!completing(start, explicit) || !syntax.completable(text, editor.pos()))
       return new ArrayList<>();
 
-    proposals = syntax.completions(text, start, this::module);
+    proposals = syntax.completions(text, start, modules(), gui.context.data());
     return Completions.candidates(word(start), proposals);
   }
 
@@ -1653,25 +1740,22 @@ public class TextPanel extends BaseXPanel {
     if(!show && !signature.active()) return;
 
     // both popups are placed at the same position: the candidates take precedence
-    final Syntax syntax = rend.syntax();
-    final TextEditor.Call call = completion.visible() ? null : editor.call(syntax);
+    final XQueryCode code = completion.visible() ? null : xquery();
+    final XQueryCode.Call call = code != null ? code.call(editor.pos()) : null;
     if(call != null) {
-      final String name = string(editor.text(), call.start(), call.end() - call.start());
-      // the signature is resolved once per name: a declaration lookup scans the text
-      if(!name.equals(signatureName)) {
-        signatureName = name;
-        signatureValue = syntax.signature(editor.text(), name, this::module);
-      }
-      final Signature sig = signatureValue;
+      final SyntaxNode name = call.name().node;
+      final Signature sig = code.signature(call.name(), modules());
       // the signature is shown if the function is known and can take a further argument
-      if(sig != null && call.arg() < sig.params()) {
+      if(sig != null && call.arg() < sig.params().length) {
         // a keyword argument emphasizes the parameter it names, others the one at its position
         final String keyword = call.keyword();
-        final int index = keyword != null ? sig.param(keyword) : call.arg();
+        final int index = keyword != null ? sig.names().indexOf(keyword) :
+          call.arg();
         // the popup is aligned with the called function, below the rendered row with the caret
         final int y = rend.cursorBottom();
         if(y != -1) {
-          signature.show(sig, name, index, new Point(rend.x(call.start()), y));
+          signature.show(sig, string(code.tree.text(name)), index,
+            new Point(rend.x(name.start), y));
           return;
         }
       }
@@ -1701,13 +1785,15 @@ public class TextPanel extends BaseXPanel {
   }
 
   /**
-   * Auto-completes a string at the specified position.
-   * @param string string
+   * Inserts a candidate of the code completion, and the module import it requires.
+   * @param candidate candidate
    * @param start start position
    */
-  void complete(final String string, final int start) {
+  void complete(final Completion candidate, final int start) {
     final int pos = editor.pos();
-    editor.complete(string, start);
+    editor.complete(candidate.value(), start);
+    if(candidate.imprt() != null)
+      editor.apply(new XQueryImports(xquery().tree).add(candidate.imprt()));
     finish(pos, true);
     // an inserted function call is annotated with its signature
     signatureCode.invokeLater(true);

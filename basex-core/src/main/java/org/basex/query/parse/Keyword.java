@@ -1,5 +1,7 @@
 package org.basex.query.parse;
 
+import java.util.*;
+
 import org.basex.util.*;
 
 /**
@@ -11,59 +13,55 @@ import org.basex.util.*;
  */
 @SuppressWarnings("javadoc")
 public enum Keyword {
-  AFTER, ALL, ALLOWING, ANCESTOR(Flag.AXIS), ANCESTOR_OR_SELF(Flag.AXIS), AND(Precedence.AND), ANY,
-  ARRAY(Flag.RESERVED), AS, ASCENDING, AT, ATTRIBUTE(Flag.KIND, Flag.AXIS),
-  BASE_URI, BEFORE, BOUNDARY_SPACE, BUT(Precedence.BUT_WITH), BY,
-  CASE, CAST(Precedence.CAST), CASTABLE(Precedence.CASTABLE), CATCH, CHILD(Flag.AXIS),
-  COERCE(Precedence.COERCE), COLLATION, COMMENT(Flag.KIND), CONSTRUCTION,
-  CONTAINS(Precedence.CONTAINS), CONTENT, CONTEXT, COPY, COPY_NAMESPACES, COUNT,
-  DECIMAL_FORMAT, DECLARE, DEFAULT, DELETE, DESCENDANT(Flag.AXIS), DESCENDANT_OR_SELF(Flag.AXIS),
-  DESCENDING, DIACRITICS, DIFFERENT, DISTANCE, DIV(Precedence.MULTIPLY), DOCUMENT,
-  DOCUMENT_NODE(Flag.KIND),
-  ELEMENT(Flag.KIND), ELSE, EMPTY, EMPTY_SEQUENCE, ENCODING, END, ENTIRE,
-  ENUM(Flag.RESERVED), EQ(Precedence.COMPARISON), ERRORS, EVERY, EXACTLY,
-  EXCEPT(Precedence.INTERSECT), EXTENDS, EXTERNAL,
-  FALSE, FINALLY, FIRST, FIXED, FN(Flag.RESERVED), FOLLOWING(Flag.AXIS),
-  FOLLOWING_OR_SELF(Flag.AXIS), FOLLOWING_SIBLING(Flag.AXIS), FOLLOWING_SIBLING_OR_SELF(Flag.AXIS),
-  FOLLOWS(Precedence.COMPARISON), FOLLOWS_OR_IS(Precedence.COMPARISON), FOR, FROM, FT_OPTION, FTAND,
-  FTNOT, FTOR, FUNCTION(Flag.RESERVED), FUZZY,
-  GE(Precedence.COMPARISON), GREATEST, GROUP, GT(Precedence.COMPARISON),
-  IDIV(Precedence.MULTIPLY), IF(Flag.RESERVED), IMPORT, IN, INHERIT, INSENSITIVE, INSERT,
-  INSTANCE(Precedence.INSTANCE), INTERSECT(Precedence.INTERSECT), INTO, INVOKE,
-  IS(Precedence.COMPARISON), IS_NOT(Precedence.COMPARISON), ITEM(Flag.RESERVED, Flag.AXIS),
-  JNODE(Flag.KIND), KEY,
-  LANGUAGE, LAST, LAX, LE(Precedence.COMPARISON), LEAST, LET, LEVELS, LOWERCASE,
-  LT(Precedence.COMPARISON),
-  MAP(Flag.RESERVED), MEMBER, MOD(Precedence.MULTIPLY), MODIFY, MODULE, MOST,
-  NAMESPACE(Flag.AXIS), NAMESPACE_NODE(Flag.KIND), NE(Precedence.COMPARISON), NEXT,
-  NO, NO_INHERIT, NO_PRESERVE, NODE(Flag.KIND), NODES, NOT,
-  OCCURS, OF, ONLY, OPTION, OR(Precedence.OR), ORDER, ORDERED, ORDERING,
-  OTHERWISE(Precedence.OTHERWISE),
-  PARAGRAPH, PARAGRAPHS, PARENT(Flag.AXIS), PHRASE, PRECEDES(Precedence.COMPARISON),
-  PRECEDES_OR_IS(Precedence.COMPARISON), PRECEDING(Flag.AXIS), PRECEDING_OR_SELF(Flag.AXIS),
-  PRECEDING_SIBLING(Flag.AXIS), PRECEDING_SIBLING_OR_SELF(Flag.AXIS), PRESERVE, PREVIOUS,
-  PROCESSING_INSTRUCTION(Flag.KIND),
-  RECORD(Flag.RESERVED), RELATIONSHIP, RENAME, REPLACE, RETURN, REVALIDATION,
-  SAME, SATISFIES, SCHEMA, SCHEMA_ATTRIBUTE(Flag.KIND),
-  SCHEMA_ELEMENT(Flag.KIND), SCORE, SELF(Flag.AXIS), SENSITIVE, SENTENCE, SENTENCES,
-  SKIP, SLIDING, SOME, STABLE, START, STEMMING, STOP, STRICT, STRIP, SWITCH(Flag.RESERVED),
-  TEXT(Flag.KIND), THEN, THESAURUS, TIMES, TO(Precedence.RANGE), TRACE,
-  TRANSFORM(Precedence.UPDATE), TREAT(Precedence.TREAT), TRUE, TRY, TUMBLING, TYPE(Flag.RESERVED),
-  TYPESWITCH(Flag.RESERVED),
-  UNION(Precedence.UNION), UNORDERED, UPDATE(Precedence.UPDATE), UPDATING, UPPERCASE, USING,
+  AFTER, ALL, ALLOWING, ANCESTOR, ANCESTOR_OR_SELF, AND(SyntaxKind.AND), ANY, ARRAY, AS, ASCENDING,
+  AT, ATTRIBUTE,
+  BASE_URI, BEFORE, BOUNDARY_SPACE, BUT(SyntaxKind.BUT_WITH), BY,
+  CASE, CAST(SyntaxKind.CAST), CASTABLE(SyntaxKind.CASTABLE), CATCH, CHILD,
+  COERCE(SyntaxKind.COERCE), COLLATION, COMMENT, CONSTRUCTION, CONTAINS(SyntaxKind.FT_CONTAINS),
+  CONTENT, CONTEXT, COPY, COPY_NAMESPACES, COUNT,
+  DECIMAL_FORMAT, DECLARE, DEFAULT, DELETE, DESCENDANT, DESCENDANT_OR_SELF, DESCENDING, DIACRITICS,
+  DIFFERENT, DISTANCE, DIV(SyntaxKind.MULTIPLICATIVE), DOCUMENT, DOCUMENT_NODE,
+  ELEMENT, ELSE, EMPTY, EMPTY_SEQUENCE, ENCODING, END, ENTIRE, ENUM, EQ(SyntaxKind.COMPARISON),
+  ERRORS, EVERY, EXACTLY, EXCEPT(SyntaxKind.INTERSECT_EXCEPT), EXTENDS, EXTERNAL,
+  FALSE, FINALLY, FIRST, FIXED, FN, FOLLOWING, FOLLOWING_OR_SELF, FOLLOWING_SIBLING,
+  FOLLOWING_SIBLING_OR_SELF, FOLLOWS(SyntaxKind.COMPARISON), FOLLOWS_OR_IS(SyntaxKind.COMPARISON),
+  FOR, FROM, FT_OPTION, FTAND, FTNOT, FTOR, FUNCTION, FUZZY,
+  GE(SyntaxKind.COMPARISON), GREATEST, GROUP, GT(SyntaxKind.COMPARISON),
+  IDIV(SyntaxKind.MULTIPLICATIVE), IF, IMPORT, IN, INHERIT, INSENSITIVE, INSERT,
+  INSTANCE(SyntaxKind.INSTANCE), INTERSECT(SyntaxKind.INTERSECT_EXCEPT), INTO, INVOKE,
+  IS(SyntaxKind.COMPARISON), IS_NOT(SyntaxKind.COMPARISON), ITEM,
+  JNODE, KEY,
+  LANGUAGE, LAST, LAX, LE(SyntaxKind.COMPARISON), LEAST, LET, LEVELS, LOWERCASE,
+  LT(SyntaxKind.COMPARISON),
+  MAP, MEMBER, MOD(SyntaxKind.MULTIPLICATIVE), MODIFY, MODULE, MOST,
+  NAMESPACE, NAMESPACE_NODE, NE(SyntaxKind.COMPARISON), NEXT, NO, NO_INHERIT, NO_PRESERVE, NODE,
+  NODES, NOT,
+  OCCURS, OF, ONLY, OPTION, OR(SyntaxKind.OR), ORDER, ORDERED, ORDERING,
+  OTHERWISE(SyntaxKind.OTHERWISE),
+  PARAGRAPH, PARAGRAPHS, PARENT, PHRASE, PRECEDES(SyntaxKind.COMPARISON),
+  PRECEDES_OR_IS(SyntaxKind.COMPARISON), PRECEDING, PRECEDING_OR_SELF, PRECEDING_SIBLING,
+  PRECEDING_SIBLING_OR_SELF, PRESERVE, PREVIOUS, PROCESSING_INSTRUCTION,
+  RECORD, RELATIONSHIP, RENAME, REPLACE, RETURN, REVALIDATION,
+  SAME, SATISFIES, SCHEMA, SCHEMA_ATTRIBUTE, SCHEMA_ELEMENT, SCORE, SELF, SENSITIVE, SENTENCE,
+  SENTENCES, SKIP, SLIDING, SOME, STABLE, START, STEMMING, STOP, STRICT, STRIP, SWITCH,
+  TEXT, THEN, THESAURUS, TIMES, TO(SyntaxKind.RANGE), TRACE, TRANSFORM(SyntaxKind.TRANSFORM_WITH),
+  TREAT(SyntaxKind.TREAT), TRUE, TRY, TUMBLING, TYPE, TYPESWITCH,
+  UNION(SyntaxKind.UNION), UNORDERED, UPDATE(SyntaxKind.TRANSFORM_WITH), UPDATING, UPPERCASE, USING,
   VALIDATE, VALUE, VARIABLE, VERSION,
   WEIGHT, WHEN, WHERE, WHILE, WILDCARDS, WINDOW, WITH, WITHOUT, WORD, WORDS,
-  XNODE(Flag.KIND), XQUERY;
+  XNODE, XQUERY;
 
-  /** Properties of a keyword. */
-  private enum Flag {
-    /** Reserved function name. */
-    RESERVED,
-    /** Name of a node kind, which is reserved as well. */
-    KIND,
-    /** Name of an axis. */
-    AXIS
-  }
+  /** Names of node kinds. */
+  static final Set<Keyword> KINDS = EnumSet.of(ATTRIBUTE, COMMENT, DOCUMENT_NODE, ELEMENT, JNODE,
+    NAMESPACE_NODE, NODE, PROCESSING_INSTRUCTION, SCHEMA_ATTRIBUTE, SCHEMA_ELEMENT, TEXT, XNODE);
+  /** Reserved function names, including the names of node kinds. */
+  static final Set<Keyword> RESERVED = EnumSet.of(ARRAY, ENUM, FN, FUNCTION, IF, ITEM, MAP, RECORD,
+    SWITCH, TYPE, TYPESWITCH);
+  /** Names of axes. */
+  static final Set<Keyword> AXES = EnumSet.of(ANCESTOR, ANCESTOR_OR_SELF, ATTRIBUTE, CHILD,
+    DESCENDANT, DESCENDANT_OR_SELF, FOLLOWING, FOLLOWING_OR_SELF, FOLLOWING_SIBLING,
+    FOLLOWING_SIBLING_OR_SELF, ITEM, NAMESPACE, PARENT, PRECEDING, PRECEDING_OR_SELF,
+    PRECEDING_SIBLING, PRECEDING_SIBLING_OR_SELF, SELF);
 
   /** Size of the hash table (power of two). */
   private static final int SIZE = 1024;
@@ -73,6 +71,7 @@ public enum Keyword {
   static final int MAX;
 
   static {
+    RESERVED.addAll(KINDS);
     int max = 0;
     for(final Keyword keyword : values()) {
       int h = 0;
@@ -87,41 +86,24 @@ public enum Keyword {
 
   /** Keyword as it occurs in a query. */
   public final String string;
-  /** Precedence as binary operator ({@code 0}: no operator). */
-  public final int precedence;
-  /** Reserved function name. */
-  final boolean reserved;
-  /** Name of a node kind. */
-  final boolean nodeKind;
-  /** Name of an axis. */
-  final boolean axis;
+  /** Kind of the expression for which the keyword is the operator (can be {@code null}). */
+  final SyntaxKind operator;
   /** Token. */
   private final byte[] token;
 
   /**
    * Constructor.
-   * @param flags properties
    */
-  Keyword(final Flag... flags) {
-    this(0, flags);
+  Keyword() {
+    this(null);
   }
 
   /**
    * Constructor for operators.
-   * @param precedence precedence
-   * @param flags properties
+   * @param operator kind of the expression (can be {@code null})
    */
-  Keyword(final int precedence, final Flag... flags) {
-    this.precedence = precedence;
-    boolean r = false, k = false, a = false;
-    for(final Flag flag : flags) {
-      r |= flag == Flag.RESERVED || flag == Flag.KIND;
-      k |= flag == Flag.KIND;
-      a |= flag == Flag.AXIS;
-    }
-    reserved = r;
-    nodeKind = k;
-    axis = a;
+  Keyword(final SyntaxKind operator) {
+    this.operator = operator;
     string = Enums.string(this);
     token = Token.token(string);
   }

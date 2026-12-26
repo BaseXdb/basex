@@ -53,7 +53,7 @@ final class ModuleBuilder extends ExprBuilder implements ModuleImporter {
   /** Parsed functions. */
   private final ArrayList<StaticFunc> funcs = new ArrayList<>();
   /** Declarations of derived record types (declared after the module has been processed). */
-  private final QNmMap<DerivedRecord> derived = new QNmMap<>();
+  private final QNmMap<RecordDecl> derived = new QNmMap<>();
   /** Kinds of unique declarations that have been processed. */
   private final EnumSet<SyntaxKind> declared = EnumSet.noneOf(SyntaxKind.class);
 
@@ -78,6 +78,7 @@ final class ModuleBuilder extends ExprBuilder implements ModuleImporter {
 
   /**
    * Declaration of a labeled record type.
+   * @param builder builder of the declaring module
    * @param name record name
    * @param base name of the base type (can be {@code null})
    * @param fields declared fields
@@ -87,15 +88,9 @@ final class ModuleBuilder extends ExprBuilder implements ModuleImporter {
    * @param doc documentation
    * @param info input info
    */
-  private record RecordDecl(QNm name, QNm base, TokenObjectMap<ShapeField> fields,
-      TokenSet untyped, AnnList anns, Expr constraint, String doc, InputInfo info) { }
-
-  /**
-   * Declaration of a derived record type.
-   * @param builder builder of the declaring module
-   * @param decl record declaration
-   */
-  private record DerivedRecord(ModuleBuilder builder, RecordDecl decl) { }
+  private record RecordDecl(ModuleBuilder builder, QNm name, QNm base,
+      TokenObjectMap<ShapeField> fields, TokenSet untyped, AnnList anns, Expr constraint,
+      String doc, InputInfo info) { }
 
   /**
    * State that is processed after all modules have been processed.
@@ -103,14 +98,12 @@ final class ModuleBuilder extends ExprBuilder implements ModuleImporter {
   private static final class ParseState {
     /** Type references that could not be resolved within their module. */
     private final ArrayList<TypeRef> typeRefs = new ArrayList<>();
-    /** Map key types referencing a named type. */
-    private final ArrayList<DeferredRef> mapKeys = new ArrayList<>();
-    /** Cast target types referencing a named type. */
-    private final ArrayList<DeferredRef> castTargets = new ArrayList<>();
+    /** Map key types and cast targets that refer to a named type. */
+    private final ArrayList<DeferredRef> deferred = new ArrayList<>();
     /** Data for type constructors. */
     private final ArrayList<TypeCnstr> typeCnstrs = new ArrayList<>();
     /** Derived record types whose base types are declared in modules that are still processed. */
-    private final QNmMap<DerivedRecord> derived = new QNmMap<>();
+    private final QNmMap<RecordDecl> derived = new QNmMap<>();
   }
 
   /**
@@ -246,8 +239,7 @@ final class ModuleBuilder extends ExprBuilder implements ModuleImporter {
     checkTypes(sc.types.values());
     resolveTypeRefs();
     // checked after all modules have been processed
-    state.mapKeys.addAll(mapKeys);
-    state.castTargets.addAll(castTargets);
+    state.deferred.addAll(deferred);
   }
 
   /**
@@ -323,12 +315,13 @@ final class ModuleBuilder extends ExprBuilder implements ModuleImporter {
     // resolve deferred (cross-module) type references
     resolveDeferredTypeRefs();
     // check referenced map key types and cast targets
-    for(final DeferredRef dr : state.mapKeys) {
-      if(!dr.ref().instanceOf(BasicType.ANY_ATOMIC_TYPE)) {
+    for(final DeferredRef dr : state.deferred) {
+      if(dr.cast()) {
+        checkCastTarget(dr.ref(), false, dr.info());
+      } else if(!dr.ref().instanceOf(BasicType.ANY_ATOMIC_TYPE)) {
         throw MAPKEYATOMIC_X.get(dr.info(), dr.ref());
       }
     }
-    for(final DeferredRef dr : state.castTargets) checkCastTarget(dr.ref(), false, dr.info());
     // declare constructor functions for named item types
     for(final TypeCnstr tc : state.typeCnstrs) {
       if(cnstrType(tc.decl.seqType.type)) declareTypeCnstr(tc);
@@ -439,23 +432,9 @@ final class ModuleBuilder extends ExprBuilder implements ModuleImporter {
         p++;
         continue;
       }
-      final boolean xqdoc = input[p + 2] == '~';
-      final TokenBuilder tb = xqdoc ? new TokenBuilder() : null;
-      p += xqdoc ? 3 : 2;
-      for(int depth = 1; depth > 0;) {
-        final int b = input[p];
-        if(b == '(' && input[p + 1] == ':') {
-          depth++;
-          p += 2;
-        } else if(b == ':' && input[p + 1] == ')') {
-          depth--;
-          p += 2;
-        } else {
-          if(xqdoc) tb.addByte((byte) b);
-          p++;
-        }
-      }
-      if(xqdoc) doc = tb.toString();
+      final int end = SyntaxTree.comment(input, p);
+      if(input[p + 2] == '~') doc = string(substring(input, p + 3, end - 2));
+      p = end;
       // the last comment is adopted by the declaration, the first one by the module
       if(moduleDoc.isEmpty() && !(decl && ws(substring(input, p, node.start)))) {
         moduleDoc = doc.trim();
@@ -668,12 +647,9 @@ final class ModuleBuilder extends ExprBuilder implements ModuleImporter {
   private void importModules() throws QueryException {
     for(final ModInfo mi : modules) {
       final String uri = string(mi.uri);
-      if(mi.paths.isEmpty()) {
-        // no paths specified: skip statically available modules; try to resolve module URI
-        if(!Functions.staticURI(mi.uri) && !qc.resources.modules().addImport(uri, this, mi.info)) {
-          throw WHICHMOD_X.get(mi.info, uri);
-        }
-      }
+      // no paths specified: skip statically available modules; try to resolve module URI
+      if(mi.paths.isEmpty() && !Functions.staticURI(mi.uri) &&
+          !qc.resources.modules().addImport(uri, this, mi.info)) throw WHICHMOD_X.get(mi.info, uri);
       // parse supplied paths
       for(final byte[] pth : mi.paths) {
         // modules pre-declared by the caller require no permissions, unless the code is untrusted
@@ -779,8 +755,8 @@ final class ModuleBuilder extends ExprBuilder implements ModuleImporter {
    * @throws QueryException query exception
    */
   private void varDecl(final SyntaxNode node) throws QueryException {
-    final int n = annCount(node);
-    final AnnList anns = annotations(node, n);
+    final AnnList anns = annotations(node);
+    final int n = anns.size();
     // variables cannot be updating
     if(anns.contains(Annotation.UPDATING)) throw error(UPDATINGVAR, node.child(n));
     anns.check(true, true);
@@ -805,8 +781,8 @@ final class ModuleBuilder extends ExprBuilder implements ModuleImporter {
    * @throws QueryException query exception
    */
   private void functionDecl(final SyntaxNode node) throws QueryException {
-    final int n = annCount(node);
-    final AnnList anns = annotations(node, n).check(false, true);
+    final AnnList anns = annotations(node).check(false, true);
+    final int n = anns.size();
     final SyntaxNode nm = node.child(n), body = node.last();
     final InputInfo ii = info(nm);
     final QNm name = qName(nm, sc.funcNS);
@@ -834,8 +810,8 @@ final class ModuleBuilder extends ExprBuilder implements ModuleImporter {
    * @throws QueryException query exception
    */
   private void typeDecl(final SyntaxNode node) throws QueryException {
-    final int n = annCount(node);
-    final AnnList anns = annotations(node, n);
+    final AnnList anns = annotations(node);
+    final int n = anns.size();
     final SyntaxNode nm = node.child(n);
     // types cannot be updating
     if(anns.contains(Annotation.UPDATING)) throw error(UPDATINGTYPE, nm);
@@ -872,8 +848,8 @@ final class ModuleBuilder extends ExprBuilder implements ModuleImporter {
    * @throws QueryException query exception
    */
   private void recordDecl(final SyntaxNode node) throws QueryException {
-    int n = annCount(node);
-    final AnnList anns = annotations(node, n);
+    final AnnList anns = annotations(node);
+    int n = anns.size();
     final SyntaxNode nm = node.child(n++);
     // types cannot be updating
     if(anns.contains(Annotation.UPDATING)) throw error(UPDATINGTYPE, nm);
@@ -920,8 +896,9 @@ final class ModuleBuilder extends ExprBuilder implements ModuleImporter {
       constraint = qc.vars.declareField(new Var(vn, null, qc, info(where)), func,
           localVars.popContext());
     }
-    final RecordDecl rd = new RecordDecl(qn, base, fields, untyped, anns, constraint, doc, ii);
-    if(base != null) derived.put(qn, new DerivedRecord(this, rd));
+    final RecordDecl rd = new RecordDecl(this, qn, base, fields, untyped, anns, constraint, doc,
+        ii);
+    if(base != null) derived.put(qn, rd);
     else declareRecord(rd, fields, null);
   }
 
@@ -931,43 +908,41 @@ final class ModuleBuilder extends ExprBuilder implements ModuleImporter {
    * @param defer defer declarations whose base types are unknown
    * @throws QueryException query exception
    */
-  private static void declareDerived(final QNmMap<DerivedRecord> exts, final boolean defer)
+  private static void declareDerived(final QNmMap<RecordDecl> exts, final boolean defer)
       throws QueryException {
     if(exts.isEmpty()) return;
-    final Cycles<DerivedRecord> cycles = new Cycles<>() {
+    final Cycles<RecordDecl> cycles = new Cycles<>() {
       @Override
-      protected Iterable<DerivedRecord> next(final DerivedRecord ext) {
-        final DerivedRecord base = exts.get(ext.decl.base);
+      protected Iterable<RecordDecl> next(final RecordDecl ext) {
+        final RecordDecl base = exts.get(ext.base);
         return base != null ? Collections.singletonList(base) : Collections.emptyList();
       }
       @Override
-      protected void finish(final DerivedRecord ext) throws QueryException {
+      protected void finish(final RecordDecl ext) throws QueryException {
         ext.builder.declareDerived(ext, defer);
       }
       @Override
-      protected QueryException error(final DerivedRecord ext) {
-        return RECORDBASE_X.get(ext.decl.info, ext.decl.base.prefixString());
+      protected QueryException error(final RecordDecl ext) {
+        return RECORDBASE_X.get(ext.info, ext.base.prefixString());
       }
     };
-    for(final DerivedRecord ext : exts.values()) cycles.visit(ext);
+    for(final RecordDecl ext : exts.values()) cycles.visit(ext);
   }
 
   /**
    * Declares a derived record type.
-   * @param dr derived record type
+   * @param rd derived record type
    * @param defer defer the declaration if the base type is unknown
    * @throws QueryException query exception
    */
-  private void declareDerived(final DerivedRecord dr, final boolean defer)
-      throws QueryException {
-    final RecordDecl rd = dr.decl;
+  private void declareDerived(final RecordDecl rd, final boolean defer) throws QueryException {
     // references in item type declarations are resolved later
     Type tp = sc.type(rd.base);
     for(final QNmSet names = new QNmSet(); tp instanceof final TypeRef ref && !ref.resolved() &&
         names.add(ref.name());) tp = sc.type(ref.name());
     // the base type may be declared by a module that is still being processed (cyclic imports)
     if(defer && (tp == null || TypeRef.unresolved(tp))) {
-      state.derived.put(rd.name, dr);
+      state.derived.put(rd.name, rd);
       return;
     }
     if(!(tp != null && tp.deref() instanceof final RecordType ext) || ext.any()) {
@@ -1053,24 +1028,20 @@ final class ModuleBuilder extends ExprBuilder implements ModuleImporter {
     // fixed fields are no parameters
     final TokenObjectMap<ShapeField> fields = rt.fields();
     final int fs = fields.size();
-    final int[] indexes = new int[fs + 1];
     localVars.pushContext(false);
     final Params params = new Params();
     for(int f = 1; f <= fs; f++) {
       final ShapeField rf = fields.value(f);
-      if(!rf.isFixed()) {
-        indexes[f] = params.size();
-        params.add(new QNm(fields.key(f)), rf.seqType(), rf.init(), ii);
-      }
+      if(!rf.isFixed()) params.add(new QNm(fields.key(f)), rf.seqType(), rf.init(), ii);
     }
     params.seqType(rt.seqType()).finish(qc, localVars);
 
     // fixed fields are assigned the values of their initializing expressions
     final Var[] pv = params.vars();
     final Expr[] args = new Expr[fs];
-    for(int f = 1; f <= fs; f++) {
+    for(int f = 1, p = 0; f <= fs; f++) {
       final ShapeField rf = fields.value(f);
-      args[f - 1] = rf.isFixed() ? rf.init() : new VarRef(null, pv[indexes[f]]);
+      args[f - 1] = rf.isFixed() ? rf.init() : new VarRef(null, pv[p++]);
     }
     final Expr expr = ShapeConstructor.get(ii, rt, args);
     final VarScope vs = localVars.popContext();

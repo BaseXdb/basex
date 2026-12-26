@@ -3,9 +3,12 @@ package org.basex.gui.view.project;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.io.*;
+import java.nio.charset.*;
 import java.nio.file.*;
 import java.util.*;
+import java.util.regex.*;
 
+import org.basex.io.*;
 import org.junit.jupiter.api.*;
 
 /**
@@ -86,6 +89,24 @@ public final class ProjectFilesTest {
             "search \"" + search + "\" in \"" + text + '"');
       }
     }
+  }
+
+  /**
+   * Replacements: files with an invalid encoding are not changed.
+   * @throws IOException I/O exception
+   */
+  @Test public void replace() throws IOException {
+    final IOFile io = new IOFile(file.toFile());
+    final Pattern pattern = Pattern.compile("a");
+    write("aäa");
+    assertEquals(2, ProjectFiles.replace(io, pattern, "b", null));
+    assertEquals("bäb", Files.readString(file));
+
+    final byte[] contents = "aäa".getBytes(StandardCharsets.ISO_8859_1);
+    Files.write(file, contents);
+    assertEquals(2, ProjectFiles.count(io, pattern));
+    assertEquals(-1, ProjectFiles.replace(io, pattern, "b", null));
+    assertArrayEquals(contents, Files.readAllBytes(file));
   }
 
   /**
