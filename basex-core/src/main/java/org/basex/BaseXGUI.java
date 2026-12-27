@@ -6,6 +6,7 @@ import java.awt.*;
 import java.awt.event.*;
 import java.util.*;
 
+import javax.imageio.*;
 import javax.swing.*;
 
 import org.basex.core.*;
@@ -14,6 +15,7 @@ import org.basex.gui.*;
 import org.basex.gui.dialog.*;
 import org.basex.gui.layout.*;
 import org.basex.io.*;
+import org.basex.query.func.*;
 import org.basex.util.*;
 import org.basex.util.list.*;
 
@@ -55,6 +57,9 @@ public final class BaseXGUI extends Main {
     final String[] paths = files.finish();
     if(paths.length > 0 && GUIInstance.delegate(paths)) return;
 
+    // do not create temporary files when reading images
+    ImageIO.setUseCache(false);
+
     // initialize scaling and look and feel
     final GUIOptions gopts = new GUIOptions();
     scale(gopts);
@@ -90,6 +95,9 @@ public final class BaseXGUI extends Main {
 
     // guarantee correct shutdown of database context
     Runtime.getRuntime().addShutdownHook(new Thread(context::close));
+
+    // initialize built-in functions while the main window is created (required for highlighting)
+    Functions.staticURI(Token.EMPTY);
   }
 
   /**

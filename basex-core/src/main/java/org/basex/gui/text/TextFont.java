@@ -5,7 +5,6 @@ import static java.awt.Font.*;
 import java.awt.*;
 import java.util.*;
 import java.util.List;
-import java.util.function.*;
 
 import javax.swing.*;
 
@@ -22,9 +21,11 @@ import org.basex.util.list.*;
  */
 final class TextFont {
   /** Default variable fonts. */
-  private static final StringList VARS = new StringList();
-  /** Default monospaced fonts. */
-  private static final StringList MONO = new StringList();
+  private static final StringList VARS = new StringList("Noto Sans", "DejaVu Sans",
+      "Arial Unicode MS", SANS_SERIF);
+  /** Default monospaced fonts, followed by variable fonts. */
+  private static final StringList MONO = new StringList("Noto Mono", "DejaVu Sans Mono",
+      MONOSPACED).add(VARS);
   /** Names of fallback fonts for already visited codepoints. */
   private static final IntObjectMap<String> FALLBACK = new IntObjectMap<>();
   /** Fonts sorted in descending order by number of glyphs (can be {@code null}). */
@@ -49,18 +50,6 @@ final class TextFont {
 
   /** Current style. */
   private int style;
-
-  static {
-    final Set<String> set = new HashSet<>(Arrays.asList(GUIConstants.fonts()));
-    final BiConsumer<StringList, String[]> add = (list, fonts) -> {
-      for(final String font : fonts) {
-        if(set.contains(font)) list.add(font);
-      }
-    };
-    add.accept(VARS, new String[] { "Noto Sans", "DejaVu Sans", "Arial Unicode MS", SANS_SERIF });
-    add.accept(MONO, new String[] { "Noto Mono", "DejaVu Sans Mono", MONOSPACED });
-    MONO.add(VARS);
-  }
 
   /**
    * Constructor.
@@ -285,8 +274,11 @@ final class TextFont {
    */
   private FontFamily fallback(final int cp) {
     if(fallbacks.isEmpty()) {
-      final StringList fonts = cell != 0 ? MONO : VARS;
-      for(final String name : fonts) fallback(name);
+      // retrieving the available fonts is expensive: delay until the first fallback is required
+      final Set<String> fonts = new HashSet<>(Arrays.asList(GUIConstants.fonts()));
+      for(final String name : cell != 0 ? MONO : VARS) {
+        if(fonts.contains(name)) fallback(name);
+      }
     }
 
     // check if a fallback has already been registered
