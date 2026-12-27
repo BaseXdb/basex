@@ -104,10 +104,20 @@ final class SyntaxXQuery extends SyntaxMarkup {
 
   @Override
   Indent indent(final byte[] text, final int pos, final int start, final int newlines,
-      final Indent previous) {
+      final TreeMap<Integer, Indent> indents) {
     // the attributes of a tag are indented, as in XML
-    return tag() ? super.indent(text, pos, start, newlines, previous) :
-      new XQueryIndent(xquery(text).tree).indent(pos, start, newlines, previous);
+    return tag() ? super.indent(text, pos, start, newlines, indents) :
+      new XQueryIndent(xquery(text).tree).indent(pos, start, newlines, indents);
+  }
+
+  @Override
+  int next(final byte[] text, final int pos) {
+    int p = pos;
+    while(Token.startsWith(text, commentOpen(), p)) {
+      final int end = SyntaxTree.comment(text, p);
+      p = end == -1 ? text.length : Token.skipWs(text, end);
+    }
+    return p;
   }
 
   @Override
@@ -123,15 +133,31 @@ final class SyntaxXQuery extends SyntaxMarkup {
   }
 
   @Override
-  boolean padded(final byte[] text, final int pos) {
-    if(text[pos] != '[') return false;
-    final SyntaxKind kind = new SyntaxScope(xquery(text).tree, pos).parent().kind;
-    return kind == SyntaxKind.ARRAY || kind == SyntaxKind.LET_STRUCT;
+  boolean wrappable(final byte[] text, final int pos, final boolean spans) {
+    return new XQueryIndent(xquery(text).tree).wrappable(pos, spans);
   }
 
   @Override
-  boolean wrappable(final byte[] text, final int pos, final boolean spans) {
-    return new XQueryIndent(xquery(text).tree).wrappable(pos, spans);
+  boolean separates(final byte[] text, final int pos, final boolean fits) {
+    return new XQueryIndent(xquery(text).tree).separates(pos, fits);
+  }
+
+  @Override
+  boolean body(final byte[] text, final int pos) {
+    return text[pos] == '{' && new XQueryIndent(xquery(text).tree).body(pos);
+  }
+
+  @Override
+  int spaces(final byte[] text, final int pos, final int count) {
+    // spaces are only added next to equals signs and the brackets of arrays
+    return count == 0 && (!codeBefore() || "=]".indexOf(text[pos]) == -1 &&
+      "=[".indexOf(text[pos - 1]) == -1) ? 0 :
+      new XQueryIndent(xquery(text).tree).spaces(pos, count);
+  }
+
+  @Override
+  boolean section(final byte[] text, final int pos) {
+    return new XQueryIndent(xquery(text).tree).section(pos);
   }
 
   @Override

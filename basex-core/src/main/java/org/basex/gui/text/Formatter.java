@@ -23,27 +23,39 @@ final class Formatter {
   /**
    * State of a bracketed expression that is currently open.
    * @param broken expression is placed on several lines
-   * @param separated all operands of the expression are placed on separate lines
+   * @param separated operands of the expression are placed on separate lines
+   * @param spans operands of the expression span several lines
    * @param indent indentation of the line with the opening bracket
-   * @param padded non-empty content is enclosed in spaces
    * @param inline expression is enclosed in a string or an attribute value
+   * @param indents indentations of the lines before the opening bracket
    */
-  private record Bracket(boolean broken, boolean separated, Syntax.Indent indent,
-      boolean padded, boolean inline) { }
+  private record Bracket(boolean broken, boolean separated, boolean spans, Syntax.Indent indent,
+      boolean inline, TreeMap<Integer, Syntax.Indent> indents) { }
 
   /**
    * State of an element that is currently open.
    * @param mixed content of the element contains text
    * @param level nesting depth of the enclosing content
    * @param indent indentation of the line with the start tag
+   * @param indents indentations of the lines before the start tag
    */
-  private record Element(boolean mixed, int level, Syntax.Indent indent) { }
+  private record Element(boolean mixed, int level, Syntax.Indent indent,
+      TreeMap<Integer, Syntax.Indent> indents) { }
+
+  /**
+   * Comment that starts a line and has been moved.
+   * @param start start of the line in the text
+   * @param length length of the original indentation
+   * @param line start of the line in the formatted text
+   * @param indent length of the new indentation
+   */
+  private record Comment(int start, int length, int line, int indent) { }
 
   /** Syntax highlighter: supplies the modes of the formatted text. */
   private final Syntax syntax;
   /** Separators: preceded by no space, followed by a single space. */
   private final String separators;
-  /** Brackets of lists: if a list is broken, all its operands are placed on separate lines. */
+  /** Brackets of lists: if a list is broken, its operands are placed on separate lines. */
   private final String lists;
   /** Indentation of a single level. */
   private final byte[] spaces;
@@ -62,8 +74,6 @@ final class Formatter {
   private int level;
   /** Indicates if a line break must be inserted before the next character. */
   private boolean wrap;
-  /** Indicates if the last character opened a constructor whose content is enclosed in spaces. */
-  private boolean pad;
   /** Indicates if the current line contains comments only. */
   private boolean comment;
   /** Start of the whitespace that precedes the current character ({@code -1}: none). */
@@ -82,8 +92,10 @@ final class Formatter {
   private boolean lastContent;
   /** Indicates if boundary whitespace may be indented. */
   private boolean boundary;
-  /** Indentation of the last line. */
-  private Syntax.Indent lastIndent = Syntax.Indent.NONE;
+  /** Indentations of the previous lines in the current bracket, and where they start to apply. */
+  private TreeMap<Integer, Syntax.Indent> indents = new TreeMap<>();
+  /** Comment that starts a line and has been moved ({@code null}: none). */
+  private Comment moved;
 
   /**
    * Constructor.
@@ -117,15 +129,15 @@ final class Formatter {
 
     final ArrayDeque<Bracket> brackets = new ArrayDeque<>();
     final ArrayDeque<Element> elements = new ArrayDeque<>();
-    elements.push(new Element(mixed.get(0), 0, Syntax.Indent.NONE));
-    int index = 0, element = 0;
+    elements.push(new Element(mixed.get(0), 0, Syntax.Indent.NONE, indents));
+    int index = 0, element = 0, eol = -1;
     // the preceding text supplies the mode and the open elements
     for(int p = 0; p < start;) {
       final int cl = cl(text, p);
       syntax.color(text, p, p + cl);
       if(boundary) {
         if(syntax.elementOpen(text, p)) {
-          elements.push(new Element(mixed.get(++element), 0, Syntax.Indent.NONE));
+          elements.push(new Element(mixed.get(++element), 0, Syntax.Indent.NONE, indents));
         } else if(syntax.elementClose() && elements.size() > 1) {
           elements.pop();
         }
@@ -135,6 +147,7 @@ final class Formatter {
     for(int p = start; p < end;) {
       final int cl = cl(text, p), ch = cp(text, p);
       syntax.color(text, p, p + cl);
+      if(syntax.codeBefore()) moved = null;
 
       // whitespace in code and in element content: discarded, replaced by a line break, or adopted
       final boolean code = syntax.code(), content = syntax.content();
@@ -150,33 +163,37 @@ final class Formatter {
       }
 
       // closing bracket or end tag: leave the current level
-      boolean brk = false, padding = pad;
+      boolean brk = false;
       Syntax.Indent close = null;
       if(closing(ch) && !brackets.isEmpty()) {
         // the closing bracket is indented like the line that contains the opening one
         final Bracket bracket = brackets.pop();
         brk = bracket.broken();
         close = bracket.indent();
-        padding = bracket.padded();
+        indents = bracket.indents();
         if(brk) level = Math.max(0, level - 1 - close.extra());
       } else if(boundary && syntax.elementClose() && elements.size() > 1) {
         // the end tag and the rest of the enclosing content are indented like the start tag
         final Element elem = elements.pop();
         level = elem.level();
         close = elem.indent();
+        indents = elem.indents();
       }
-      // the content of a padded constructor is enclosed in spaces
-      if(padding && wsStart == -1 && !empty(ch)) wsStart = p;
       whitespace(text, p, brk, close, ch);
-      pad = false;
 
       // the expression continues after the closing bracket: restore the state of its first line
-      if(close != null) lastIndent = close;
+      if(close != null) indents.put(p, close);
 
       // opening bracket or start tag: enter a new level
       final int column = tb.size() - line;
       add(text, p, p + cl);
+      if(ch == '\n' && moved != null) {
+        // skip the characters that have been replaced
+        for(int s = commentIndent(text, p + cl, end); s > 0; s--) syntax.color(text, ++p, p + 1);
+      }
       if(opening(ch)) {
+        // the body of a declaration is not affected by the indentation of the header
+        if(syntax.body(text, p)) indents.put(p + cl, Syntax.Indent.NONE);
         // an expression is broken if its own operands span several lines, or if its line is too
         // long; expressions in strings and attribute values and short expressions are not wrapped
         final boolean known = index < lengths.size(), spans = known && direct.get(index);
@@ -187,22 +204,25 @@ final class Formatter {
           (length == MULTILINE || length >= margin / 4) && column + segments.get(index) > margin) &&
           syntax.wrappable(text, p, spans);
         index++;
-        pad = syntax.padded(text, p);
-        brackets.push(new Bracket(wrap, wrap && lists.indexOf(ch) != -1, lastIndent, pad, inline));
+        brackets.push(new Bracket(wrap, wrap && lists.indexOf(ch) != -1, spans, lastIndent(),
+          inline, indents));
         // the indentation of the line with the opening bracket is adopted by the enclosed lines
         if(wrap) {
-          level += 1 + lastIndent.extra();
-          lastIndent = Syntax.Indent.NONE;
+          level += 1 + lastIndent().extra();
+          indents = new TreeMap<>();
         }
-      } else if(ch == LIST_SEPARATOR && code && lastIndent.separates() && !brackets.isEmpty() &&
+      } else if(ch == LIST_SEPARATOR && code && !brackets.isEmpty() &&
           brackets.peek().separated()) {
-        wrap = true;
+        // lines with several operands are retained if they fit into the margin
+        if(eol < p) eol = TextEditor.eol(text, p);
+        wrap = syntax.separates(text, p, brackets.peek().spans() &&
+          (margin == 0 || tb.size() - line + eol - p <= margin));
       } else if(boundary && syntax.elementOpen(text, p)) {
         // the content of an element is only indented if it starts in the next line
-        elements.push(new Element(mixed.get(++element), level, lastIndent));
+        elements.push(new Element(mixed.get(++element), level, lastIndent(), indents));
         if(Syntax.newline(text, p + cl)) {
-          level += 1 + lastIndent.extra();
-          lastIndent = Syntax.Indent.NONE;
+          level += 1 + lastIndent().extra();
+          indents = new TreeMap<>();
         }
       }
       lastChar = ch;
@@ -239,6 +259,7 @@ final class Formatter {
     // expressions whose line has not ended yet: indexes, nesting depths, positions
     final IntList open = new IntList(), depths = new IntList(), starts = new IntList();
     int pending = -1;
+    boolean spans = false;
     for(int p = start; p < end;) {
       final int cl = cl(text, p), ch = cp(text, p);
       syntax.color(text, p, p + cl);
@@ -255,13 +276,15 @@ final class Formatter {
         }
       }
       if(ch == '\n' && code) {
+        if(pending == -1) spans = depth > 0 && lengths.get(indexes.peek()) == MULTILINE;
         for(int i = indexes.size() - 1; i >= 0; i--) lengths.set(indexes.get(i), MULTILINE);
         // a line break in a tag is nested in a constructor: it breaks no enclosing expression
         if(!indexes.isEmpty() && !syntax.tag()) pending = indexes.peek();
       } else if(!ws(ch)) {
-        // a line break that is only followed by the closing bracket separates no operands
+        // a line break that is only followed by the closing bracket separates no operands, unless
+        // they already span lines
         if(pending != -1) {
-          if(!closes || indexes.peek() != pending) direct.set(pending, true);
+          if(!closes || indexes.peek() != pending || spans) direct.set(pending, true);
           pending = -1;
         }
         if(opening(ch)) {
@@ -346,38 +369,52 @@ final class Formatter {
       if(boundary && !wsMixed && wsLines > 0 && lastContent && syntax.contentEnd()) {
         lineBreaks(wsLines);
         indent(close != null ? close.extra() : 0);
-        lastIndent = Syntax.Indent.NONE;
+        indents.put(end, Syntax.Indent.NONE);
       } else if(wsStart != -1) {
         add(text, wsStart, end);
         // the indentation of mixed content is the reference for its nested lines, but not its last
-        if(wsMixed && wsLines > 0 && !syntax.elementClose()) level = levels(text, wsStart, end);
+        if(wsMixed && wsLines > 0 && !syntax.elementClose()) {
+          level = levels(text, wsStart, end);
+          indents.put(end, Syntax.Indent.NONE);
+        }
       }
-    } else if(wsLines > 0) {
-      // the indentation rules of the syntax are only applied if the line opens no expression
-      lineBreaks(wsLines);
+    } else if(wsLines > 0 && !(lastCode && syntax.body(text, end))) {
+      // the brace of a declaration body is moved to the header, unless a comment precedes
       // a line with comments is transparent: it is indented like the next line of code
-      final int next = close == null ? comment(text, end) : -1;
-      comment = next != -1;
+      final int next = close == null ? syntax.next(text, end) : end;
+      comment = next != end && (TextEditor.eol(text, end) < next || next == text.length);
+      int lines = 0;
+      for(int p = next - 1; p >= end && ws(text[p]); p--) if(text[p] == '\n') lines++;
+      // comments belong to a section, unless they are followed by an empty line
+      lineBreaks(lines < 2 && syntax.section(text, end) ? 2 : wsLines);
+      if(lines == 0) lines = wsLines;
+      // the indentation rules of the syntax are only applied if the line closes no expression
       final Syntax.Indent ind = close != null ? close :
-        syntax.indent(text, comment ? next : end, first, wsLines, lastIndent);
+        syntax.indent(text, next, first, lines, indents);
       indent(ind.extra());
       // the attributes of a tag are indented, but the line with the tag name stays the reference
-      if(!syntax.tag() && !comment) lastIndent = ind;
+      if(!syntax.tag() && !comment) indents.put(end, ind);
+      // the further lines of a comment are moved along with its first line
+      if(next != end) {
+        final int bol = TextEditor.bol(text, end), length = end - bol, size = tb.size() - line;
+        if(length != size) moved = new Comment(bol, length, line, size);
+      }
     } else if(wrap || brk) {
       // line breaks are only inserted if the character is not the first one of a line
       if(tb.size() > line) {
         add('\n');
         indent(brk ? close.extra() : 0);
       }
-    } else if(tb.size() == line) {
+    } else if(tb.isEmpty()) {
       // indentation of the first line: it is retained, but it may start a clause
       if(wsStart != -1) add(text, wsStart, end);
-      lastIndent = syntax.indent(text, end, -1, 0, Syntax.Indent.NONE);
+      indents.put(end, syntax.indent(text, end, -1, 0, indents));
       first = end;
-    } else if(!empty(ch) && separators.indexOf(ch) == -1 && (wsStart != -1 ||
-        lastCode && separators.indexOf(lastChar) != -1)) {
+    } else if(!empty(ch) && separators.indexOf(ch) == -1) {
       // whitespace is collapsed, and a single space is added after a separator
-      add(' ');
+      final int spcs = wsStart != -1 ? end - wsStart :
+        lastCode && separators.indexOf(lastChar) != -1 ? 1 : 0;
+      tb.repeat(' ', syntax.spaces(text, end, spcs));
     }
     if(line != ln && !comment) first = end;
     wrap = false;
@@ -388,21 +425,30 @@ final class Formatter {
   }
 
   /**
-   * Checks if a line contains comments only.
-   * @param text text
-   * @param pos start of the line
-   * @return position of the next code ({@code -1}: the line contains code)
+   * Returns the indentation of the last line.
+   * @return indentation
    */
-  private int comment(final byte[] text, final int pos) {
-    // skip whitespace and comments
-    final byte[] open = syntax.commentOpen(), close = syntax.commentEnd();
-    int p = pos;
-    while(open.length > 0 && startsWith(text, open, p)) {
-      final int e = indexOf(text, close, p + open.length);
-      p = e == -1 ? text.length : skipWs(text, e + close.length);
-    }
-    final int nl = indexOf(text, '\n', pos);
-    return p != pos && (nl != -1 && nl < p || p == text.length) ? p : -1;
+  private Syntax.Indent lastIndent() {
+    return Syntax.Indent.last(indents);
+  }
+
+  /**
+   * Indents a further line of a moved comment relative to its first line.
+   * @param text text
+   * @param start start of the line
+   * @param end end of the formatted range
+   * @return number of characters of the original indentation that have been replaced
+   */
+  private int commentIndent(final byte[] text, final int start, final int end) {
+    int p = start;
+    while(p < end && (text[p] == ' ' || text[p] == '\t')) p++;
+    if(p == end || text[p] == '\n') return 0;
+
+    // lines that are indented with other characters are not moved
+    final int old = Math.min(p - start, moved.length);
+    if(!Arrays.equals(text, start, start + old, text, moved.start, moved.start + old)) return 0;
+    for(int c = 0; c < moved.indent - moved.length + old; c++) add(tb.get(moved.line + c));
+    return old;
   }
 
   /**

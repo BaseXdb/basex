@@ -29,14 +29,19 @@ abstract class Syntax {
    * Indentation of a line of code.
    * @param extra additional levels this line is indented by
    * @param reference additional levels of the expression this line belongs to
-   * @param type syntax-specific type of the line (XQuery: type of its FLWOR clause)
-   * @param separates separators of the line separate the operands of the enclosing list
-   * @param branches additional levels of the branches of an enclosing expression
-   *   ({@code -1}: none)
    */
-  record Indent(int extra, int reference, int type, boolean separates, int branches) {
+  record Indent(int extra, int reference) {
     /** Line that is not indented. */
-    static final Indent NONE = new Indent(0, 0, 0, true, -1);
+    static final Indent NONE = new Indent(0, 0);
+
+    /**
+     * Returns the indentation of the last line.
+     * @param indents indentations and the positions they start to apply
+     * @return indentation
+     */
+    static Indent last(final TreeMap<Integer, Indent> indents) {
+      return indents.isEmpty() ? NONE : indents.lastEntry().getValue();
+    }
   }
 
   /** State index: current mode. */
@@ -453,14 +458,26 @@ abstract class Syntax {
    * @param pos start of the line (first character that is no whitespace)
    * @param start position of the first character of the previous line ({@code -1}: none)
    * @param newlines number of line breaks between the two lines
-   * @param previous indentation of the previous line
+   * @param indents indentations of the previous lines in the current bracket, and the positions
+   *   they start to apply
    * @return indentation
    */
   @SuppressWarnings("unused")
   Indent indent(final byte[] text, final int pos, final int start, final int newlines,
-      final Indent previous) {
+      final TreeMap<Integer, Indent> indents) {
     // the attributes of a tag are indented
-    return tag() ? new Indent(1, 1, 0, true, -1) : Indent.NONE;
+    return tag() ? new Indent(1, 1) : Indent.NONE;
+  }
+
+  /**
+   * Returns the position of the next code, skipping comments and the whitespace behind them.
+   * @param text text
+   * @param pos start position (no whitespace)
+   * @return position
+   */
+  @SuppressWarnings("unused")
+  int next(final byte[] text, final int pos) {
+    return pos;
   }
 
   /**
@@ -473,6 +490,52 @@ abstract class Syntax {
   @SuppressWarnings("unused")
   boolean wrappable(final byte[] text, final int pos, final boolean spans) {
     return true;
+  }
+
+  /**
+   * Indicates if a separator of a broken list is followed by a new line.
+   * @param text text
+   * @param pos position of the separator
+   * @param fits the current line can be retained
+   * @return result of check
+   */
+  @SuppressWarnings("unused")
+  boolean separates(final byte[] text, final int pos, final boolean fits) {
+    return true;
+  }
+
+  /**
+   * Returns the number of spaces that are placed before a character.
+   * @param text text
+   * @param pos position of the character
+   * @param count number of existing or required spaces
+   * @return number of spaces
+   */
+  @SuppressWarnings("unused")
+  int spaces(final byte[] text, final int pos, final int count) {
+    return Math.min(1, count);
+  }
+
+  /**
+   * Indicates if a line starts a new section and must be preceded by an empty line.
+   * @param text text
+   * @param pos start of the line
+   * @return result of check
+   */
+  @SuppressWarnings("unused")
+  boolean section(final byte[] text, final int pos) {
+    return false;
+  }
+
+  /**
+   * Indicates if a character opens the body of a declaration.
+   * @param text text
+   * @param pos position of the character
+   * @return result of check
+   */
+  @SuppressWarnings("unused")
+  boolean body(final byte[] text, final int pos) {
+    return false;
   }
 
   /**
@@ -544,17 +607,6 @@ abstract class Syntax {
    */
   String lists() {
     return "";
-  }
-
-  /**
-   * Checks if the non-empty content of a constructor is enclosed in spaces.
-   * @param text text
-   * @param pos position of the opening bracket
-   * @return result of check
-   */
-  @SuppressWarnings("unused")
-  boolean padded(final byte[] text, final int pos) {
-    return false;
   }
 
   /**

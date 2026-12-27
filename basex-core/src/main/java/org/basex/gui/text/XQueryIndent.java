@@ -6,7 +6,7 @@ import org.basex.query.parse.*;
 import org.basex.util.*;
 
 /**
- * Indentation rules for XQuery files.
+ * Formatting rules for XQuery files: indentation, line breaks, spaces.
  *
  * @author BaseX Team, BSD License
  * @author Christian Gruen
@@ -20,34 +20,30 @@ final class XQueryIndent {
   /** Branches of switch expressions. */
   private static final Set<SyntaxKind> BRANCHES = EnumSet.of(SyntaxKind.SWITCH_CASE,
     SyntaxKind.SWITCH_DEFAULT, SyntaxKind.TYPESWITCH_CASE, SyntaxKind.TYPESWITCH_DEFAULT);
-  /** Expressions with operators, and operands that are followed by predicates or arguments. */
-  private static final Set<SyntaxKind> OPERATIONS = EnumSet.of(SyntaxKind.OR, SyntaxKind.AND,
+  /** Bindings, map entries, further operations, operands with predicates or arguments. */
+  private static final Set<SyntaxKind> OPERATIONS = EnumSet.of(SyntaxKind.BUT_WITH,
+    SyntaxKind.INSTANCE, SyntaxKind.TREAT, SyntaxKind.COERCE, SyntaxKind.CASTABLE, SyntaxKind.CAST,
+    SyntaxKind.TRANSFORM_WITH, SyntaxKind.PIPELINE, SyntaxKind.ARROWS, SyntaxKind.UNARY,
+    SyntaxKind.SIMPLE_MAP, SyntaxKind.PATH, SyntaxKind.STEP, SyntaxKind.POSTFIX,
+    SyntaxKind.FT_CONTAINS, SyntaxKind.FT_OR, SyntaxKind.FT_AND, SyntaxKind.FT_MILD_NOT,
+    SyntaxKind.FOR_BINDING, SyntaxKind.LET_BINDING, SyntaxKind.GROUP_SPEC, SyntaxKind.ORDER_SPEC,
+    SyntaxKind.WINDOW_START, SyntaxKind.WINDOW_END, SyntaxKind.VARIABLE, SyntaxKind.MAP_ENTRY,
+    SyntaxKind.RECORD_WHERE, SyntaxKind.INSERT, SyntaxKind.DELETE, SyntaxKind.REPLACE,
+    SyntaxKind.RENAME);
+  /** Expressions whose operands are aligned. */
+  private static final Set<SyntaxKind> BINARY = EnumSet.of(SyntaxKind.OR, SyntaxKind.AND,
     SyntaxKind.COMPARISON, SyntaxKind.OTHERWISE, SyntaxKind.CONCAT, SyntaxKind.RANGE,
-    SyntaxKind.ADDITIVE, SyntaxKind.MULTIPLICATIVE, SyntaxKind.UNION, SyntaxKind.INTERSECT_EXCEPT,
-    SyntaxKind.BUT_WITH, SyntaxKind.INSTANCE, SyntaxKind.TREAT, SyntaxKind.COERCE,
-    SyntaxKind.CASTABLE, SyntaxKind.CAST, SyntaxKind.TRANSFORM_WITH, SyntaxKind.PIPELINE,
-    SyntaxKind.ARROWS, SyntaxKind.UNARY, SyntaxKind.SIMPLE_MAP, SyntaxKind.PATH, SyntaxKind.STEP,
-    SyntaxKind.POSTFIX, SyntaxKind.FT_CONTAINS, SyntaxKind.FT_OR, SyntaxKind.FT_AND,
-    SyntaxKind.FT_MILD_NOT);
-  /** Opening brackets. */
-  private static final Set<SyntaxKind> OPENINGS = EnumSet.of(SyntaxKind.LPAREN, SyntaxKind.LBRACKET,
-    SyntaxKind.LBRACE);
-  /** Closing brackets. */
-  private static final Set<SyntaxKind> CLOSINGS = EnumSet.of(SyntaxKind.RPAREN, SyntaxKind.RBRACKET,
-    SyntaxKind.RBRACE);
-  /** Keywords that are followed by an expression or type. */
+    SyntaxKind.ADDITIVE, SyntaxKind.MULTIPLICATIVE, SyntaxKind.UNION, SyntaxKind.INTERSECT_EXCEPT);
+  /** Operators of a chain. */
+  private static final Set<SyntaxKind> CHAINS = EnumSet.of(SyntaxKind.THIN_ARROW,
+    SyntaxKind.FAT_ARROW, SyntaxKind.MAPPING_ARROW, SyntaxKind.BANG);
+  /** Parts of an expression whose further lines are indented by one more level. */
+  private static final Set<SyntaxKind> PARTS = EnumSet.of(SyntaxKind.FOR_BINDING,
+    SyntaxKind.LET_BINDING, SyntaxKind.LET_STRUCT, SyntaxKind.GROUP_SPEC, SyntaxKind.ORDER_SPEC);
+  /** Keywords that are followed by a binding, an expression or a type. */
   private static final Set<Keyword> DANGLING = EnumSet.of(Keyword.AS, Keyword.CASE, Keyword.DEFAULT,
-    Keyword.ELSE, Keyword.IN, Keyword.OF, Keyword.RETURN, Keyword.SATISFIES, Keyword.THEN,
-    Keyword.WHERE, Keyword.WITH);
-
-  /** Line type: no clause. */
-  private static final int NONE = 0;
-  /** Line type: clause that is followed by further clauses. */
-  private static final int CLAUSE = 1;
-  /** Line type: last clause of a FLWOR expression ({@code return}). */
-  private static final int FINAL = 2;
-  /** Line type: branch of a switch expression whose result starts in the next line. */
-  private static final int BRANCH = 3;
+    Keyword.ELSE, Keyword.EVERY, Keyword.OF, Keyword.RETURN, Keyword.SATISFIES, Keyword.SOME,
+    Keyword.THEN, Keyword.WITH);
 
   /**
    * Start of a line in the syntax tree.
@@ -56,10 +52,7 @@ final class XQueryIndent {
    * @param token first token of the line (can be {@code null})
    * @param before last token before the line (can be {@code null})
    */
-  private record Line(SyntaxNode node, SyntaxNode parent, SyntaxNode token, SyntaxNode before) {
-    /** No line. */
-    static final Line NOLINE = new Line(null, null, null, null);
-  }
+  private record Line(SyntaxNode node, SyntaxNode parent, SyntaxNode token, SyntaxNode before) { }
 
   /** Syntax tree. */
   private final SyntaxTree tree;
@@ -77,58 +70,43 @@ final class XQueryIndent {
    * @param pos start of the line (first character that is no whitespace)
    * @param start position of the first character of the previous line ({@code -1}: none)
    * @param newlines number of line breaks between the two lines
-   * @param previous indentation of the previous line
+   * @param indents indentations of the previous lines in the current bracket, and the positions
+   *   they start to apply
    * @return indentation
    */
   Syntax.Indent indent(final int pos, final int start, final int newlines,
-      final Syntax.Indent previous) {
-    final Line line = line(pos), prev = start == -1 ? Line.NOLINE : line(start);
-    final int eol = TextEditor.eol(tree.input, pos);
-    final int type = is(line.token, Keyword.RETURN) ? FINAL : clause(line, eol) ? CLAUSE : NONE;
-    final int ref = previous.reference(), branches = previous.branches();
-    // the commas of a clause separate its own operands, not the operands of an enclosing list
-    final boolean separates = type != CLAUSE;
-    // the branches of a switch expression are indented alike, their results by one more level
-    // (a line may also start with a further case of the same branch)
-    final SyntaxNode branch = is(line.node, Keyword.CASE) ? line.parent : line.node;
-    if(branch != null && BRANCHES.contains(branch.kind)) {
-      final int level = firstBranch(line) ? line.parent.child(SyntaxKind.LBRACE) != null ? 0 :
-        previous.extra() + 1 : branches;
-      if(level != -1)
-        return new Syntax.Indent(level, level, returns(branch, eol) ? NONE : BRANCH, true, level);
+      final TreeMap<Integer, Syntax.Indent> indents) {
+    final Syntax.Indent previous = Syntax.Indent.last(indents);
+    final Line line = line(pos);
+    final SyntaxNode node = line.node, parent = line.parent;
+    final int extra = previous.extra(), ref = previous.reference();
+    // indentation of the line in which the enclosing expression starts, and of nested lines (no
+    // indentation if the expression starts before the current bracket or the formatted text)
+    final Syntax.Indent outer = indent(indents, parent.start);
+    final int base = outer != null ? outer.extra() : 0, nested = outer != null ? base + 1 : 0;
+
+    // branches of a switch expression and their results, further operands of a clause
+    if(node != null && BRANCHES.contains(node.kind) ||
+        is(node, Keyword.RETURN) && BRANCHES.contains(parent.kind) ||
+        is(line.before, SyntaxKind.COMMA) && bindings(parent))
+      return new Syntax.Indent(nested, nested);
+    if(is(node, Keyword.THEN) || is(node, Keyword.ELSE) && parent.kind == SyntaxKind.IF)
+      return branch(line, indents);
+    if(aligned(line, pos)) return outer != null ? outer : Syntax.Indent.NONE;
+    if(continued(line, start, newlines)) {
+      // the operand of a conditional branch is indented relative to the line with the keyword; the
+      // lines that continue this operand are indented like the line it starts in
+      final boolean operand = is(line.before, Keyword.THEN, Keyword.ELSE);
+      final Syntax.Indent anchor = outer != null && continuable(parent) ? outer : previous;
+      final int level = operand ? (alternative(line) ? ref : extra) + 1 :
+        Math.max(Math.min(base, extra), anchor.reference() + 1);
+      // a line keeps the reference, unless its further lines are indented by one more level
+      final boolean part = clause(line, TextEditor.eol(tree.input, pos)) ||
+        parent.kind == SyntaxKind.MAP_ENTRY || node != null && PARTS.contains(node.kind);
+      return new Syntax.Indent(level, part ? level : operand ? level - 1 : ref);
     }
-    if(type == FINAL && previous.type() == BRANCH)
-      return indent(branches + 1, branches + 1, FINAL, true, branches);
-    // a conditional branch is aligned with a preceding branch or condition that starts a line
-    // (or closes its operand); otherwise, it continues the preceding line, unless that line
-    // continues a branch
-    if(newlines == 1 && is(line.token, Keyword.THEN, Keyword.ELSE)) {
-      final boolean aligned = is(prev.token, Keyword.IF) && is(line.token, Keyword.ELSE) ||
-        is(prev.token, Keyword.THEN, Keyword.ELSE) ||
-        prev.token != null && CLOSINGS.contains(prev.token.kind);
-      final int extra = previous.extra();
-      return indent(aligned ? extra : extra > ref ? ref : ref + 1, ref, previous.type(), separates,
-        branches);
-    }
-    // the operands of a logical expression that starts in the first line of a bracket are aligned
-    if(newlines == 1 && previous.extra() <= ref && is(line.before, Keyword.AND, Keyword.OR) &&
-        (is(prev.before, Keyword.AND, Keyword.OR) || prev.before != null && prev.node != null &&
-        OPENINGS.contains(prev.before.kind) && line.parent.start == prev.node.start))
-      return indent(previous.extra(), ref, previous.type(), separates, branches);
-    // a clause continuation opens a new baseline; a non-clause continuation is transparent and
-    // preserves the clause context, so that a following clause stays aligned with the continued one
-    if(continued(line, prev, newlines)) return type != NONE ?
-      indent(ref + 1, ref + 1, type, separates, branches) :
-      indent(ref + 1, ref, previous.type(), separates, branches);
-    // consecutive clauses are indented alike
-    if(type != NONE && previous.type() == CLAUSE)
-      return indent(ref, ref, type, separates, branches);
-    // further operands of a clause are indented; the clause remains the reference
-    if(previous.type() == CLAUSE && line.before != null && line.before.kind == SyntaxKind.COMMA &&
-        (CLAUSES.contains(line.parent.kind) || line.parent.kind == SyntaxKind.QUANTIFIED ||
-        line.parent.kind == SyntaxKind.COPY_MODIFY))
-      return indent(ref + 1, ref, CLAUSE, false, branches);
-    return indent(0, 0, type, separates, branches);
+    // the parts of an expression are aligned with the line in which it starts
+    return new Syntax.Indent(base, base);
   }
 
   /**
@@ -147,17 +125,77 @@ final class XQueryIndent {
   }
 
   /**
-   * Creates an indentation; the branches of a switch expression end with a lower indentation.
-   * @param extra additional levels this line is indented by
-   * @param reference additional levels of the expression this line belongs to
-   * @param type type of the line
-   * @param separates separators of the line separate the operands of the enclosing list
-   * @param branches additional levels of the branches of the previous line ({@code -1}: none)
-   * @return indentation
+   * Indicates if a comma is followed by a new line.
+   * @param pos position of the comma
+   * @param fits the current line can be retained
+   * @return result of check
    */
-  private static Syntax.Indent indent(final int extra, final int reference, final int type,
-      final boolean separates, final int branches) {
-    return new Syntax.Indent(extra, reference, type, separates, extra > branches ? branches : -1);
+  boolean separates(final int pos, final boolean fits) {
+    final SyntaxNode parent = line(pos).parent;
+    return switch(parent.kind) {
+      // parameters and record fields are always placed on separate lines
+      case PARAMETERS, RECORD_DECL, RECORD_TYPE -> true;
+      // the commas of a clause do not separate the operands of the enclosing list
+      default -> !fits && !bindings(parent);
+    };
+  }
+
+  /**
+   * Indicates if a bracket opens the body of a function declaration.
+   * @param pos position of the opening bracket
+   * @return result of check
+   */
+  boolean body(final int pos) {
+    final Line line = line(pos);
+    return line.parent.kind == SyntaxKind.FUNCTION_DECL && is(line.node, SyntaxKind.ENCLOSED);
+  }
+
+  /**
+   * Returns the number of spaces that are placed before a character.
+   * @param pos position of the character
+   * @param count number of existing or required spaces
+   * @return number of spaces
+   */
+  int spaces(final int pos, final int count) {
+    final Line line = line(pos);
+    final SyntaxNode node = line.node, token = line.token, before = line.before;
+    final SyntaxKind kind = line.parent.kind;
+    // the variables of a destructuring binding are not enclosed in spaces
+    if(kind == SyntaxKind.LET_STRUCT && (closes(node) ||
+      is(node, SyntaxKind.VARIABLE) && !is(before, SyntaxKind.COMMA))) return 0;
+    // aligned columns are retained
+    if(count > 1) return is(token, Keyword.AS) || is(token, SyntaxKind.ASSIGN, SyntaxKind.COLON) ||
+      is(before, SyntaxKind.COLON) ? count : 1;
+    // the members of an array and the equals sign of a declaration are enclosed in spaces
+    return count == 1 || kind == SyntaxKind.ARRAY || kind != SyntaxKind.COMPARISON &&
+      (is(token, SyntaxKind.EQUAL) || is(before, SyntaxKind.EQUAL)) ? 1 : 0;
+  }
+
+  /**
+   * Indicates if a line is the first one behind the prolog of a main module.
+   * @param pos start of the line
+   * @return result of check
+   */
+  boolean section(final int pos) {
+    final Line line = line(pos);
+    final SyntaxNode before = line.before, root = line.parent;
+    // a version declaration is no prolog
+    return root.kind == SyntaxKind.MAIN_MODULE && is(before, SyntaxKind.SEMICOLON) &&
+      line.node == root.last() &&
+      (root.child(0).kind != SyntaxKind.VERSION_DECL || root.index(before.start) > 1) &&
+      Token.skipWs(tree.input, TextEditor.eol(tree.input, before.end)) == pos;
+  }
+
+  /**
+   * Returns the indentation of the line that contains a position.
+   * @param indents indentations of the previous lines, and the positions they start to apply
+   * @param pos position
+   * @return indentation (can be {@code null})
+   */
+  private static Syntax.Indent indent(final TreeMap<Integer, Syntax.Indent> indents,
+      final int pos) {
+    final Map.Entry<Integer, Syntax.Indent> entry = indents.floorEntry(pos);
+    return entry != null ? entry.getValue() : null;
   }
 
   /**
@@ -186,6 +224,86 @@ final class XQueryIndent {
   }
 
   /**
+   * Returns the indentation of a line that starts with a conditional branch.
+   * @param line line that starts with 'then' or 'else'
+   * @param indents indentations of the previous lines, and the positions they start to apply
+   * @return indentation
+   */
+  private Syntax.Indent branch(final Line line, final TreeMap<Integer, Syntax.Indent> indents) {
+    // a branch is aligned if the condition or the preceding branch starts or spans lines;
+    // otherwise, it continues the line of the condition
+    final SyntaxNode parent = line.parent;
+    final boolean aligned;
+    int pos = parent.start;
+    if(is(line.token, Keyword.THEN)) {
+      aligned = closes(first(line.before.start)) || is(first(pos), Keyword.ELSE);
+    } else {
+      final SyntaxNode branch = parent.child(parent.index(line.token.start) - 1);
+      final SyntaxNode operand = branch.last();
+      pos = operand.start;
+      for(final SyntaxNode child : branch.children) {
+        if(child.is(Keyword.THEN)) pos = child.start;
+      }
+      aligned = closes(first(pos)) || TextEditor.bol(tree.input, operand.end) > pos ||
+        is(first(branch.start), Keyword.IF, Keyword.ELSE);
+    }
+    final Syntax.Indent indent = indent(indents, pos);
+    return indent == null ? Syntax.Indent.NONE : aligned || starts(pos) ? indent :
+      new Syntax.Indent(indent.extra() + 1, indent.reference());
+  }
+
+  /**
+   * Checks if a line follows an 'else' keyword (or 'else if') at the end of the preceding operand.
+   * @param line line that follows 'then' or 'else'
+   * @return result of check
+   */
+  private boolean alternative(final Line line) {
+    SyntaxNode parent = line.parent, token = line.before;
+    if(is(token, Keyword.THEN)) {
+      token = tree.before(parent.start);
+      parent = line(parent.start).parent;
+    }
+    if(!is(token, Keyword.ELSE) || parent.kind != SyntaxKind.IF) return false;
+
+    final SyntaxNode operand = parent.child(parent.index(token.start) - 1).last();
+    final SyntaxNode first = first(token.start);
+    return first != null && first.start >= operand.start && first.start < token.start &&
+      (!closes(first) || starts(operand.start));
+  }
+
+  /**
+   * Checks if a line is aligned with the expression it belongs to.
+   * @param line line
+   * @param pos start of the line
+   * @return result of check
+   */
+  private boolean aligned(final Line line, final int pos) {
+    final SyntaxNode node = line.node, parent = line.parent;
+    // operators and operands alternate
+    return node != null && (CHAINS.contains(node.kind) || BINARY.contains(parent.kind) &&
+      parent.index(pos) % 2 == 0) && starts(parent.start);
+  }
+
+  /**
+   * Checks if a line starts at a position.
+   * @param pos position
+   * @return result of check
+   */
+  private boolean starts(final int pos) {
+    final SyntaxNode first = first(pos);
+    return first != null && first.start == pos;
+  }
+
+  /**
+   * Returns the first token of the line that contains a position.
+   * @param pos position
+   * @return token (can be {@code null})
+   */
+  private SyntaxNode first(final int pos) {
+    return line(Token.skipWs(tree.input, TextEditor.bol(tree.input, pos))).token;
+  }
+
+  /**
    * Checks if a token is one of the specified keywords.
    * @param token token (can be {@code null})
    * @param keywords keywords
@@ -196,22 +314,56 @@ final class XQueryIndent {
   }
 
   /**
-   * Checks if a line starts with a clause that is followed by further clauses.
+   * Checks if a token is a closing bracket.
+   * @param token token (can be {@code null})
+   * @return result of check
+   */
+  private static boolean closes(final SyntaxNode token) {
+    return is(token, SyntaxKind.RPAREN, SyntaxKind.RBRACKET, SyntaxKind.RBRACE);
+  }
+
+  /**
+   * Checks if a node is of one of the specified kinds.
+   * @param node node (can be {@code null})
+   * @param kinds kinds
+   * @return result of check
+   */
+  private static boolean is(final SyntaxNode node, final SyntaxKind... kinds) {
+    return node != null && Enums.oneOf(node.kind, kinds);
+  }
+
+  /**
+   * Checks if the parts of a node continue its first line.
+   * @param node node
+   * @return result of check
+   */
+  private static boolean continuable(final SyntaxNode node) {
+    return BINARY.contains(node.kind) || OPERATIONS.contains(node.kind) ||
+      CLAUSES.contains(node.kind);
+  }
+
+  /**
+   * Checks if the commas of a node separate the operands of a clause.
+   * @param node node
+   * @return result of check
+   */
+  private static boolean bindings(final SyntaxNode node) {
+    return CLAUSES.contains(node.kind) || node.kind == SyntaxKind.QUANTIFIED ||
+      node.kind == SyntaxKind.COPY_MODIFY;
+  }
+
+  /**
+   * Checks if a line starts with a FLWOR expression that is not completed in the same line.
    * @param line line
    * @param eol end of the line
    * @return result of check
    */
   private static boolean clause(final Line line, final int eol) {
-    // the line starts with a clause, or with the FLWOR expression itself
     SyntaxNode flwor = line.node;
     if(flwor == null) return false;
-    if(CLAUSES.contains(flwor.kind)) {
-      flwor = line.parent;
-    } else {
-      while(flwor.kind != SyntaxKind.FLWOR) {
-        if(flwor.size() == 0 || flwor.child(0).start != flwor.start) return false;
-        flwor = flwor.child(0);
-      }
+    while(flwor.kind != SyntaxKind.FLWOR) {
+      if(flwor.size() == 0 || flwor.child(0).start != flwor.start) return false;
+      flwor = flwor.child(0);
     }
     // the last FLWOR expression of the line is not completed in the same line
     while(flwor.kind == SyntaxKind.FLWOR && returns(flwor, eol)) flwor = flwor.last();
@@ -220,7 +372,7 @@ final class XQueryIndent {
 
   /**
    * Checks if the return keyword of a node precedes the end of a line.
-   * @param node FLWOR expression or branch of a switch expression
+   * @param node FLWOR expression
    * @param eol end of the line
    * @return result of check
    */
@@ -232,41 +384,25 @@ final class XQueryIndent {
   }
 
   /**
-   * Checks if a line starts with the first branch of a switch expression.
-   * @param line line that starts with a branch
-   * @return result of check
-   */
-  private static boolean firstBranch(final Line line) {
-    for(final SyntaxNode child : line.parent.children) {
-      if(BRANCHES.contains(child.kind)) return child == line.node;
-    }
-    return false;
-  }
-
-  /**
    * Checks if a line continues the expression of the previous one.
    * @param line line
-   * @param prev previous line
+   * @param start position of the first character of the previous line ({@code -1}: none)
    * @param newlines number of line breaks between the two lines
    * @return result of check
    */
-  private static boolean continued(final Line line, final Line prev, final int newlines) {
+  private boolean continued(final Line line, final int start, final int newlines) {
     // annotations continue a declaration
     final SyntaxNode node = line.node, before = line.before;
-    if(node != null && node.kind == SyntaxKind.ANNOTATION) return true;
+    if(is(node, SyntaxKind.ANNOTATION)) return true;
     if(newlines != 1 || before == null) return false;
-    if(node != null) {
-      // the conditions of a window clause continue the clause
-      if(node.kind == SyntaxKind.WINDOW_START || node.kind == SyntaxKind.WINDOW_END) return true;
-      // an operator, an operand or a predicate continues the preceding operand
-      if(OPERATIONS.contains(line.parent.kind) && node != line.parent.child(0)) return true;
-      // alternative types, values of declarations
-      if(node.kind == SyntaxKind.PIPE || node.kind == SyntaxKind.EQUAL) return true;
-    }
-    if(before.kind == SyntaxKind.PIPE || before.kind == SyntaxKind.EQUAL ||
-        before.kind == SyntaxKind.ASSIGN) return true;
+    // a part of a clause, an operator, an operand or a predicate continues the preceding one
+    if(node != null && continuable(line.parent)) return true;
+    // alternative types, further parts of declarations
+    if(is(node, SyntaxKind.PIPE, SyntaxKind.EQUAL, SyntaxKind.ASSIGN, SyntaxKind.RECORD_WHERE) ||
+        is(node, Keyword.AT) || is(node, Keyword.AS) && line.parent.kind == SyntaxKind.TYPE_DECL ||
+        is(before, SyntaxKind.PIPE, SyntaxKind.EQUAL, SyntaxKind.ASSIGN)) return true;
     // a conditional expression that ends with 'else' is a guard: the alternative is not indented
-    if(before.is(Keyword.ELSE) && is(prev.token, Keyword.IF)) return false;
+    if(before.is(Keyword.ELSE) && start != -1 && is(line(start).token, Keyword.IF)) return false;
     return DANGLING.contains(before.keyword);
   }
 }
