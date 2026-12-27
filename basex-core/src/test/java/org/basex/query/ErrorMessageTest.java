@@ -33,6 +33,8 @@ public final class ErrorMessageTest extends SandboxTest {
     unknownName("fold-(1)", WHICHFUNC_X, "fold-left");
     // no hint for inputs that cover less than half of the closest name
     noHint("x()", WHICHFUNC_X);
+    // functions of other namespaces are ignored
+    noHint("null()", WHICHFUNC_X);
     // prefix fallback for user-defined function (local: prefix is preserved)
     unknownName("declare function local:abcde($john) { }; local:abc()",
         WHICHFUNC_X, "local:abcde");

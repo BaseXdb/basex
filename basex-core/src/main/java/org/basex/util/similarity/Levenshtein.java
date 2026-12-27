@@ -69,9 +69,9 @@ public final class Levenshtein {
     T similar = null;
     int err = Integer.MAX_VALUE;
     for(final T obj : objects) {
-      final byte[] compare = token(prepare.apply(obj));
-      if(compare != null) {
-        final int d = distance(token, compare, -1);
+      final Object prepared = prepare.apply(obj);
+      if(prepared != null) {
+        final int d = distance(token, token(prepared), -1);
         if(d < err) {
           similar = obj;
           err = d;
@@ -110,7 +110,8 @@ public final class Levenshtein {
     // accept names that are at most twice as long as the input
     int min = lc.length * 2 + 1;
     for(final T obj : objects) {
-      final byte[] compare = token(prepare.apply(obj));
+      final Object prepared = prepare.apply(obj);
+      final byte[] compare = prepared != null ? token(prepared) : null;
       if(compare != null && compare.length < min && startsWith(lc(compare), lc)) {
         best = obj;
         min = compare.length;
