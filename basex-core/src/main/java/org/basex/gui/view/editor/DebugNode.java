@@ -8,11 +8,13 @@ import java.util.function.*;
 import javax.swing.tree.*;
 
 import org.basex.core.*;
+import org.basex.data.*;
 import org.basex.query.*;
 import org.basex.query.util.list.*;
 import org.basex.query.value.*;
 import org.basex.query.value.item.*;
 import org.basex.query.value.node.*;
+import org.basex.query.value.seq.*;
 import org.basex.query.value.type.*;
 import org.basex.util.*;
 import org.basex.util.list.*;
@@ -143,18 +145,26 @@ final class DebugNode extends DefaultMutableTreeNode {
    * @param node node
    */
   private void children(final XNode node) {
-    final ItemList nodes = new ItemList();
-    for(final GNode attribute : node.attributeIter()) nodes.add(attribute);
-    final int attributes = nodes.size();
-    for(final GNode child : node.childIter()) nodes.add(child);
+    // children of database nodes are cached as PRE values
+    final Data data = node.data();
+    final ItemList items = new ItemList();
+    final IntList pres = new IntList();
+    final Consumer<GNode> cache = nd -> {
+      if(data != null) pres.add(((DBNode) nd).pre());
+      else items.add(nd);
+    };
+    for(final GNode attribute : node.attributeIter()) cache.accept(attribute);
+    final int attributes = items.size() + pres.size();
+    for(final GNode child : node.childIter()) cache.accept(child);
+    final Value nodes = data != null ? DBNodeSeq.get(pres, data, false, false) : items.value();
     // positions of children with the same name or kind, computed on demand
     final IntList positions = new IntList();
     final HashMap<String, Integer> counts = new HashMap<>();
     add(0, nodes.size(), i -> {
       for(int c = attributes + positions.size(); c <= i; c++) {
-        positions.add(counts.merge(name((XNode) nodes.get(c), true), 1, Integer::sum));
+        positions.add(counts.merge(name((XNode) nodes.itemAt(c), true), 1, Integer::sum));
       }
-      final XNode nd = (XNode) nodes.get((int) i);
+      final XNode nd = (XNode) nodes.itemAt(i);
       final String test = name(nd, true);
       return new DebugNode(name(nd, false), nd, path(i < attributes ? "/@" + test :
         "/" + test + '[' + positions.get((int) i - attributes) + ']'));

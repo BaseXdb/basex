@@ -442,6 +442,7 @@ user_renamed_%_%     = Pengguna '%' berganti nama menjadi '%'.
 username             = Nama pengguna
 users_%              = % pengguna
 value                = Nilai
+value_too_large_%    = Nilai terlalu besar (maksimum: %)
 version              = Versi
 via_shortcut         = Melalui pintasan
 view                 = Lihat

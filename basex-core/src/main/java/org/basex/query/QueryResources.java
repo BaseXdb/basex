@@ -5,6 +5,7 @@ import static org.basex.query.QueryError.*;
 import java.io.*;
 import java.nio.file.*;
 import java.util.*;
+import java.util.List;
 
 import org.basex.build.*;
 import org.basex.build.xml.SAXHandler.*;
@@ -130,6 +131,14 @@ public final class QueryResources {
    */
   Data globalData() {
     return globalData ? datas.getFirst() : null;
+  }
+
+  /**
+   * Returns all databases that are currently opened.
+   * @return databases (both temporary and persistent ones)
+   */
+  public synchronized List<Data> databases() {
+    return List.copyOf(datas);
   }
 
   /**

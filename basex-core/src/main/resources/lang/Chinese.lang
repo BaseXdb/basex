@@ -442,6 +442,7 @@ user_renamed_%_%     = '%' 用户被重命名为 '%'
 username             = 用户名
 users_%              = %用户
 value                = 值
+value_too_large_%    = 值过大（最大：%）
 version              = 版本
 via_shortcut         = 通过快捷键
 view                 = 视图

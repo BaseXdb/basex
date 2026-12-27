@@ -335,6 +335,22 @@ public final class DebugSession {
   }
 
   /**
+   * Stops an evaluated query before its updates are applied, unless it has been resumed.
+   * @param qc query context
+   * @throws QueryException query exception
+   */
+  public void finish(final QueryContext qc) throws QueryException {
+    final boolean step = command != null && command != Command.RESUME;
+    if(!step && !pause || !(qc.code.main.expr instanceof final Checkpoint cp) ||
+        qc.updates().isEmpty() && qc.updates().output(false, qc).isEmpty()) return;
+
+    run(call(cp, qc), false, () -> {
+      stop(pause ? Reason.PAUSE : Reason.STEP, null, qc);
+      return null;
+    });
+  }
+
+  /**
    * Creates a call for a checkpoint.
    * @param cp checkpoint
    * @param qc query context
@@ -460,7 +476,8 @@ public final class DebugSession {
       targetPos = null;
     }
     final Stop stop = new Stop(reason, frames, returnedDepth == calls.size() ? returned : null, ex,
-        qc.updates().pending(), qc.jc().locks);
+        qc.updates().pending(), qc.updates().output(false, qc), qc.resources.databases(),
+        qc.jc().locks);
     returned = null;
     try {
       command = Job.run(() -> debugger.stop(stop));

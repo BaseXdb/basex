@@ -442,6 +442,7 @@ user_renamed_%_%     = '%' felhasználót átnevezték. Új neve: '%'.
 username             = Felhasználónév
 users_%              = % felhasználó
 value                = Érték
+value_too_large_%    = Az érték túl nagy (maximum: %)
 version              = Verzió
 via_shortcut         = Gyorsbillentyűvel
 view                 = Nézet

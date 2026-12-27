@@ -442,6 +442,7 @@ user_renamed_%_%     = 사용자 '%'의 이름이 '%'(으)로 변경되었습니
 username             = 사용자 이름
 users_%              = 사용자 %명
 value                = 값
+value_too_large_%    = 값이 너무 큽니다 (최대: %)
 version              = 버전
 via_shortcut         = 단축키로
 view                 = 보기

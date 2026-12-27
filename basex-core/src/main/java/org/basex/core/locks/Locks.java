@@ -78,7 +78,7 @@ public final class Locks {
     final LockList held = caller.reads, written = caller.writes;
     if(locks.reads.global()) return !held.global() || written.locking();
     for(final String lock : locks.reads) {
-      if(!held.global() && !held.contains(lock) || written.contains(lock)) return true;
+      if(!held.covers(lock) || written.contains(lock)) return true;
     }
     return false;
   }
@@ -99,7 +99,7 @@ public final class Locks {
    * @return result of check
    */
   public boolean covers(final String lock) {
-    return reads.global() || writes.global() || reads.contains(lock) || writes.contains(lock);
+    return reads.covers(lock) || writes.covers(lock);
   }
 
   @Override

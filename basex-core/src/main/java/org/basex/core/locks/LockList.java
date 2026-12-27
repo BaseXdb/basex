@@ -97,6 +97,15 @@ public final class LockList implements Iterable<String> {
   }
 
   /**
+   * Checks if the specified lock is covered by a local or global lock.
+   * @param lock lock to be found
+   * @return result of check
+   */
+  public boolean covers(final String lock) {
+    return global || contains(lock);
+  }
+
+  /**
    * Finishes the lock list.
    * Locks of type {@link Locking#COLLECTION} and {@link Locking#CONTEXT} will be replaced with the
    * name of the current database, if it exists, or deleted otherwise.

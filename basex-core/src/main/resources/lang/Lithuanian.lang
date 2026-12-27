@@ -442,6 +442,7 @@ user_renamed_%_%     = Naudotojas „%“ pervadintas į „%“.
 username             = Naudotojo vardas
 users_%              = % naudotojas (-ų)
 value                = Reikšmė
+value_too_large_%    = Reikšmė per didelė (daugiausia: %)
 version              = Versija
 via_shortcut         = Sparčiaisiais klavišais
 view                 = Rodinys

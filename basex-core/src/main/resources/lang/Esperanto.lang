@@ -442,6 +442,7 @@ user_renamed_%_%     = Uzanto '%' estis alinomita al '%'.
 username             = Uzantnomo
 users_%              = % uzanto(j)
 value                = Valoro
+value_too_large_%    = Valoro estas tro granda (maksimumo: %)
 version              = Versio
 via_shortcut         = Per klavkombino
 view                 = Rigardo

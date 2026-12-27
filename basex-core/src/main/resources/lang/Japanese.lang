@@ -442,6 +442,7 @@ user_renamed_%_%     = ユーザー '%' は '%' にリネームされました�
 username             = ユーザー名
 users_%              = % ユーザー
 value                = 値
+value_too_large_%    = 値が大きすぎます (最大: %)
 version              = バージョン
 via_shortcut         = ショートカットで
 view                 = ビュー

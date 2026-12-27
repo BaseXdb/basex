@@ -1235,6 +1235,8 @@ public interface Text {
   String COMMENT = lang("comment");
   /** Insert value. */
   String VALUE = lang("value");
+  /** Value is too large. */
+  String VALUE_TOO_LARGE_X = lang("value_too_large_%");
 
   /** Color schema information. */
   String RED = lang("red");

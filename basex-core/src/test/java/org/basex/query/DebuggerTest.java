@@ -1026,7 +1026,7 @@ public final class DebuggerTest extends SandboxTest {
     execute(new org.basex.core.cmd.Close());
     try {
       updates("for $n in db:get('" + NAME + "')/x/*\nreturn\ndelete node $n",
-        "", "[DeleteNode: <a/>]");
+        "", "[DeleteNode: <a/>, DeleteNode: <b/>]");
       query("db:get('" + NAME + "')", "<x/>");
 
       // updates of a nested list and its outer list; other operations; applied to no database
@@ -1052,6 +1052,69 @@ public final class DebuggerTest extends SandboxTest {
     // updates of a copied node
     updates("<a><b/><c/></a> update {\nfor $n in *\nreturn\ndelete node $n\n}",
       "<a/>", "[DeleteNode: <b/>]");
+  }
+
+  /** Opened databases. */
+  @Test public void databases() {
+    execute(new org.basex.core.cmd.CreateDB(NAME, "<x/>"));
+    execute(new org.basex.core.cmd.CreateDB(NAME + 2, "<y/>"));
+    execute(new org.basex.core.cmd.Close());
+    try {
+      final Script script = new Script(all(Command.OVER));
+      run("for $n in ('" + NAME + "', '" + NAME + "2')\nlet $d := db:get($n)\nreturn name($d/*)",
+        new DebugSession(script, Command.INTO), "x\ny");
+      final StringJoiner sj = new StringJoiner(" ");
+      for(final Stop stop : script.stops) {
+        final String names = stop.databases().stream().map(data -> data.meta.name).
+            collect(Collectors.joining(","));
+        sj.add(stop.frames().getFirst().position().info.line() + ":" + names);
+      }
+      assertEquals("1: 2: 3:" + NAME + " 2:" + NAME + " 3:" + NAME + ',' + NAME + 2, sj.toString());
+    } finally {
+      execute(new org.basex.core.cmd.DropDB(NAME));
+      execute(new org.basex.core.cmd.DropDB(NAME + 2));
+    }
+  }
+
+  /** Final stop before updates are applied. */
+  @Test public void updatesFinish() {
+    final String delete = "update:output('1'),\ndelete node <a><b/></a>/b";
+    assertEquals("[0 (), 0 \"1\", 1 \"1\"]", pending(debug(delete, "@1\n@2\n@1", "1",
+        all(Command.OVER))));
+    assertEquals("[0 (), 0 \"1\", 0 \"1\", 1 \"1\"]", pending(debug(delete, "@1\n@2\n@2\n@1", "1",
+        all(Command.INTO))));
+    // output without updates
+    assertEquals("[0 (), 0 \"1\"]", pending(debug("update:output('1')", "@1\n@1", "1",
+        all(Command.OVER))));
+    // no final stop: resumed query, no updates
+    debug(delete, "@1\n@2", "1", Command.OVER);
+    debug("if(<a/> = 'b') then delete node <a/> else ()", "@1\n@1", "", all(Command.OVER));
+  }
+
+  /** Updates are not applied if the query is stopped. */
+  @Test public void updatesStop() {
+    execute(new org.basex.core.cmd.CreateDB(NAME, "<x/>"));
+    execute(new org.basex.core.cmd.Close());
+    try {
+      final String query = "delete node db:get('" + NAME + "')/x";
+      assertThrows(JobException.class, () -> value(query, new DebugSession(stop -> {
+        if(!stop.updates().isEmpty()) throw new JobException("");
+        return Command.OVER;
+      }, Command.INTO)));
+      query("db:get('" + NAME + "')", "<x/>");
+    } finally {
+      execute(new org.basex.core.cmd.DropDB(NAME));
+    }
+  }
+
+  /**
+   * Returns the number of pending updates and the cached output of all stops.
+   * @param script debugger
+   * @return string
+   */
+  private static String pending(final Script script) {
+    return script.stops.stream().map(stop -> stop.updates().size() + " " + stop.output()).
+      toList().toString();
   }
 
   /** Stops a query that is waiting for a command. */

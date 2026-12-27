@@ -976,6 +976,9 @@ public final class QueryContext extends Job implements Closeable {
 
     final ValueBuilder vb = new ValueBuilder(this);
     try {
+      final DebugSession debug = debug();
+      if(debug != null) debug.finish(this);
+
       // create copies of results that will be modified by an update operation
       final HashSet<Data> datas = updates.prepare(this);
       final StringList dbs = updates.databases();

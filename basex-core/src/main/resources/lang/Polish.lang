@@ -442,6 +442,7 @@ user_renamed_%_%     = Zmieniono nazwę użytkownika '%' na '%'.
 username             = Nazwa użytkownika
 users_%              = % użytkowników
 value                = Wartość
+value_too_large_%    = Wartość jest zbyt duża (maksimum: %)
 version              = Wersja
 via_shortcut         = Skrótem klawiszowym
 view                 = Widok

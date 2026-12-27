@@ -442,6 +442,7 @@ user_renamed_%_%     = Gebruik '%' is hernoemd tot '%'.
 username             = Gebruikersnaam
 users_%               = % Gebruiker(s)
 value                = Waarde
+value_too_large_%    = Waarde is te groot (maximum: %)
 version              = Versie
 via_shortcut         = Via sneltoets
 view                 = Beeld

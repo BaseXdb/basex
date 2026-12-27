@@ -442,6 +442,7 @@ user_renamed_%_%     = Utilizatorul '%' a fost redenumit in '%'.
 username             = Nume utilizator
 users_%              = % utilizator(i)
 value                = Valoare
+value_too_large_%    = Valoarea este prea mare (maximum: %)
 version              = Versiune
 via_shortcut         = Prin scurtătură
 view                 = Vizualizare

@@ -4,7 +4,9 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import org.basex.*;
 import org.basex.query.*;
+import org.basex.query.value.*;
 import org.basex.query.value.item.*;
+import org.basex.query.value.node.*;
 import org.basex.util.*;
 import org.junit.jupiter.api.*;
 
@@ -15,16 +17,29 @@ import org.junit.jupiter.api.*;
  * @author Christian Gruen
  */
 public final class DebugNodeTest extends SandboxTest {
+  /** Update that turns a constructed element into a database node. */
+  private static final String DBNODE = " update { rename node . as node-name(.) }";
+
   /**
    * Paths return the nodes they have been created for.
    * @throws Exception exception
    */
   @Test public void paths() throws Exception {
     for(final String prolog : new String[] { "", "declare default element namespace 'u'; " }) {
-      paths(prolog, "<a b='1' xml:c='2' xmlns=''><b>3</b>4<b>5</b>6<!--7--></a>");
-      paths(prolog, "<a xmlns='u' xmlns:p='v' p:b='1' b='2'><b>3</b><p:b>4</p:b>" +
-        "<b xmlns=''>5</b></a>");
+      for(final String update : new String[] { "", DBNODE }) {
+        paths(prolog, "<a b='1' xml:c='2' xmlns=''><b>3</b>4<b>5</b>6<!--7--></a>" + update, 7);
+        paths(prolog, "<a xmlns='u' xmlns:p='v' p:b='1' b='2'><b>3</b><p:b>4</p:b>" +
+          "<b xmlns=''>5</b></a>" + update, 5);
+      }
     }
+  }
+
+  /**
+   * Constructed elements can have database nodes as children.
+   * @throws Exception exception
+   */
+  @Test public void mixedChildren() throws Exception {
+    paths("", "<a><b>1</b>{ <c>{ (2 to 200) ! <d>{ . }</d> }</c>" + DBNODE + " }<b>3</b></a>", 3);
   }
 
   /**
@@ -32,14 +47,18 @@ public final class DebugNodeTest extends SandboxTest {
    * @throws Exception exception
    */
   @Test public void groupedPaths() throws Exception {
-    final String query = "<a c='0'>{ (1 to 150) ! element { 'b' || . mod 2 } { . } }</a>";
-    try(QueryProcessor qp = new QueryProcessor(query, context)) {
-      final DebugNode root = new DebugNode("", qp.value(), '(' + query + ')');
-      assertEquals(2, root.getChildCount());
-      for(final int g : new int[] { 1, 0 }) {
-        final DebugNode group = (DebugNode) root.getChildAt(g);
-        final DebugNode child = (DebugNode) group.getChildAt(group.getChildCount() - 1);
-        query("string(" + child.path + ')', g == 1 ? 150 : 99);
+    final String node = "<a c='0'>{ (1 to 150) ! element { 'b' || . mod 2 } { . } }</a>";
+    for(final String query : new String[] { node, node + DBNODE }) {
+      try(QueryProcessor qp = new QueryProcessor(query, context)) {
+        final Value value = qp.value();
+        assertEquals(query.endsWith(DBNODE), value instanceof DBNode);
+        final DebugNode root = new DebugNode("", value, '(' + query + ')');
+        assertEquals(2, root.getChildCount());
+        for(final int g : new int[] { 1, 0 }) {
+          final DebugNode group = (DebugNode) root.getChildAt(g);
+          final DebugNode child = (DebugNode) group.getChildAt(group.getChildCount() - 1);
+          query("string(" + child.path + ')', g == 1 ? 150 : 99);
+        }
       }
     }
   }
@@ -87,13 +106,14 @@ public final class DebugNodeTest extends SandboxTest {
    * Checks the paths of all attributes and children of an element with distinct string values.
    * @param prolog prolog of the query in which the paths are evaluated
    * @param query query that returns the element
+   * @param size expected number of attributes and children
    * @throws Exception exception
    */
-  private static void paths(final String prolog, final String query) throws Exception {
+  private static void paths(final String prolog, final String query, final int size)
+      throws Exception {
     try(QueryProcessor qp = new QueryProcessor(query, context)) {
       final DebugNode root = new DebugNode("", qp.value(), '(' + query + ')');
-      final int size = root.getChildCount();
-      assertTrue(size > 0);
+      assertEquals(size, root.getChildCount());
       for(int c = 0; c < size; c++) {
         final DebugNode child = (DebugNode) root.getChildAt(c);
         query(prolog + "string-join(" + child.path + ", '|')",

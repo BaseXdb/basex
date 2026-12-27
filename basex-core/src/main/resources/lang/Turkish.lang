@@ -442,6 +442,7 @@ user_renamed_%_%     = Kullanıcı '%' '%'
 username             = Kullanıcı adı
 users_%              = % kullanıcı
 value                = Değer
+value_too_large_%    = Değer çok büyük (en fazla: %)
 version              = Sürüm
 via_shortcut         = Kısayol ile
 view                 = Görünüm

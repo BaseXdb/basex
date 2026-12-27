@@ -3,6 +3,7 @@ package org.basex.gui.view.editor;
 import static org.basex.core.Text.*;
 
 import java.awt.*;
+import java.io.*;
 import java.util.*;
 import java.util.List;
 import java.util.concurrent.*;
@@ -14,14 +15,22 @@ import javax.swing.event.*;
 import javax.swing.text.StyleContext;
 import javax.swing.tree.*;
 
+import org.basex.core.locks.*;
+import org.basex.core.users.*;
+import org.basex.data.*;
 import org.basex.gui.*;
 import org.basex.gui.layout.*;
 import org.basex.gui.listener.*;
 import org.basex.io.*;
+import org.basex.io.out.*;
+import org.basex.io.serial.*;
 import org.basex.query.*;
 import org.basex.query.debug.*;
+import org.basex.query.func.Function;
 import org.basex.query.up.primitives.*;
+import org.basex.query.value.*;
 import org.basex.query.value.item.*;
+import org.basex.query.value.seq.*;
 import org.basex.util.*;
 
 /**
@@ -203,15 +212,24 @@ public final class DebugPanel extends BaseXBack implements QueryDebugger {
       @Override
       public void execute() {
         final DebugNode node = entry();
+        final int max = gui.gopts.get(GUIOptions.MAXTEXT);
         tasks.add(() -> {
+          final ArrayOutput output = new ArrayOutput();
+          output.setLimit(max);
           String string = node.string;
           try {
-            string = node.value.serialize().toString();
-          } catch(final QueryIOException ex) {
+            node.value.serialize(Serializer.get(output, null));
+            if(!output.finished()) string = output.toString();
+          } catch(final IOException ex) {
             // value cannot be serialized
             Util.debug(ex);
           }
-          BaseXLayout.toClipboard(string);
+          if(output.finished()) {
+            final String info = Util.info(VALUE_TOO_LARGE_X, Performance.formatHuman(max));
+            SwingUtilities.invokeLater(() -> gui.status.setText(info, false));
+          } else {
+            BaseXLayout.toClipboard(string);
+          }
           return null;
         });
       }
@@ -587,8 +605,8 @@ public final class DebugPanel extends BaseXBack implements QueryDebugger {
       sources.put(path, session.source(path));
     }
     // the exception is dropped, as it may refer to values
-    return new Failure(new Stop(stop.reason(), frames, null, null, List.of(), stop.locks()),
-        locals, globals, sources);
+    return new Failure(new Stop(stop.reason(), frames, null, null, List.of(), Empty.VALUE,
+        List.of(), stop.locks()), locals, globals, sources);
   }
 
   /**
@@ -657,12 +675,29 @@ public final class DebugPanel extends BaseXBack implements QueryDebugger {
       }
       if(!globals.isLeaf()) root.add(globals);
       final List<Update> updates = stop.updates();
-      if(!updates.isEmpty()) {
-        root.add(mark(new DebugNode(PENDING_UPDATES, updates.size(), i -> {
+      final Value output = stop.output();
+      final int us = updates.size(), size = us + (output.isEmpty() ? 0 : 1);
+      if(size > 0) {
+        root.add(mark(new DebugNode(PENDING_UPDATES, size, i -> {
+          if(i == us) return new DebugNode(
+              Token.string(Function._UPDATE_OUTPUT.definition().name.string()), output, null);
           final Update up = updates.get((int) i);
           final InputInfo info = up.info();
           return new DebugNode(Util.className(up) + (info != null ? ", " + info.line() : ""),
               up.target(), null);
+        }), strings, current));
+      }
+      final List<Data> databases = stop.databases();
+      if(!databases.isEmpty()) {
+        final LockList writes = stop.locks().writes;
+        root.add(mark(new DebugNode(DATABASES, databases.size(), i -> {
+          final Data data = databases.get((int) i);
+          final String name = data.meta.name;
+          // main-memory instances are not locked
+          final String perm = data.inMemory() ? "" :
+            ", " + (writes.covers(name) ? Perm.WRITE : Perm.READ);
+          return new DebugNode(name + perm, DBNodeSeq.get(data.resources.docs(), data, true, true),
+              null);
         }), strings, current));
       }
       if(current) values.put(func, strings);

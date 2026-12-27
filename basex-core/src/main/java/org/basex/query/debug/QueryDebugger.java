@@ -4,6 +4,7 @@ import java.util.*;
 
 import org.basex.core.*;
 import org.basex.core.locks.*;
+import org.basex.data.*;
 import org.basex.io.*;
 import org.basex.query.*;
 import org.basex.query.up.primitives.*;
@@ -50,10 +51,12 @@ public interface QueryDebugger {
    * @param returned last function called by the current one and its result (can be {@code null})
    * @param error error of the query or the condition of a breakpoint (can be {@code null})
    * @param updates pending updates
+   * @param output cached output of the updating query (can be empty)
+   * @param databases opened databases
    * @param locks locks of the job
    */
   record Stop(Reason reason, List<Frame> frames, Variable returned, QueryException error,
-      List<Update> updates, Locks locks) { }
+      List<Update> updates, Value output, List<Data> databases, Locks locks) { }
 
   /**
    * Call of a function.

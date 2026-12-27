@@ -442,6 +442,7 @@ user_renamed_%_%     = Usuario '%' nombrado en '%'.
 username             = Nombre de usuario
 users_%              = % usuario(s)
 value                = Valor
+value_too_large_%    = El valor es demasiado grande (máximo: %)
 version              = Versión
 via_shortcut         = Mediante atajo
 view                 = Vista
