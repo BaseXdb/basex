@@ -11,6 +11,7 @@ import org.basex.gui.text.SearchBar.*;
 import org.basex.query.QueryInfo.*;
 import org.basex.query.debug.*;
 import org.basex.query.edit.*;
+import org.basex.query.parse.*;
 import org.basex.util.*;
 import org.basex.util.list.*;
 
@@ -1031,33 +1032,33 @@ public final class TextEditor {
         closeElem(sb);
         move = 1;
       } else if(ch == ':') {
-        // closes XQuery comments
-        if(prev == '(') {
+        // closes XQuery comments, unless they are already closed
+        if(prev == '(' && (curr == ')' || SyntaxTree.comment(text, pos - 2) == -1)) {
           sb.append(':');
           if(curr != ')') sb.append(')');
           move = 1;
         }
       } else if(ch == '~') {
-        // closes XQuery comments
+        // closes XQuery comments, unless they are already closed
         if(prev == ':' && pprv == '(') {
-          sb.append(" ");
-          if(curr != ':') {
-            sb.append(':');
+          if(SyntaxTree.comment(text, pos - 2) == -1) {
+            sb.append(" :");
             if(curr != ')') sb.append(')');
-          } else if(next != ')') {
-            sb.append(')');
+          } else if(curr == ':') {
+            sb.append(' ');
           }
           move = 1;
         }
       } else if(ch == '-') {
-        // closes XML comments
-        if(prev == '-' && pprv == '!' && pos > 2 && text[pos - 3] == '<') {
+        // closes XML comments, unless they are already closed
+        if(prev == '-' && pprv == '!' && pos > 2 && text[pos - 3] == '<' &&
+            !closed("<!--", "-->")) {
           sb.append("  -->");
           move = 2;
         }
       } else if(ch == '?') {
-        // closes XML processing instructions
-        if(prev == '<') {
+        // closes XML processing instructions, unless they are already closed
+        if(prev == '<' && !closed("<?", "?>")) {
           sb.append(" ?>");
           move = 1;
         }
@@ -1125,6 +1126,17 @@ public final class TextEditor {
    */
   private static boolean name(final int b) {
     return b < 0 || XMLToken.isNCChar(b);
+  }
+
+  /**
+   * Indicates if the markup at the caret is closed before the next one is opened.
+   * @param open opening delimiter
+   * @param close closing delimiter
+   * @return result of check
+   */
+  private boolean closed(final String open, final String close) {
+    final int o = indexOf(text, token(open), pos), c = indexOf(text, token(close), pos);
+    return c != -1 && (o == -1 || c < o);
   }
 
   /**

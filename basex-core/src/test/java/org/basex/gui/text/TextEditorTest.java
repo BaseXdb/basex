@@ -951,6 +951,38 @@ public final class TextEditorTest {
     assertEquals("$a < 1 >|", type("$a < 1 ", 7, '>'));
   }
 
+  /** Typing the last character of an opening delimiter closes markup if it is still open. */
+  @Test public void closeMarkup() {
+    // XQuery comments
+    assertEquals("(:|:)", type("()", 1, ':'));
+    assertEquals("(:|:)", type("(", 1, ':'));
+    assertEquals("(:| abcde :)", type("( abcde :)", 1, ':'));
+    assertEquals("(:|:)\n(: a :)", type("(\n(: a :)", 1, ':'));
+    assertEquals("(: a (:|:) b :)", type("(: a () b :)", 6, ':'));
+    // XML comments
+    assertEquals("<!-- | -->", type("<!-", 3, '-'));
+    assertEquals("<!--| a -->", type("<!- a -->", 3, '-'));
+    assertEquals("<!-- | --><!-- a -->", type("<!-<!-- a -->", 3, '-'));
+    // XML processing instructions
+    assertEquals("<?| ?>", type("<", 1, '?'));
+    assertEquals("<?|a b?>", type("<a b?>", 1, '?'));
+    assertEquals("<?| ?><?a b?>", type("<<?a b?>", 1, '?'));
+  }
+
+  /** Typing {@code ~} closes an XQuery comment if it is still open. */
+  @Test public void closeComment() {
+    assertEquals("(:~| :)", type("(::)", 2, '~'));
+    // comment is already closed
+    assertEquals("(:~| abcde :)", type("(: abcde :)", 2, '~'));
+    assertEquals("(:~|\n : a (: b :)\n :)", type("(:\n : a (: b :)\n :)", 2, '~'));
+    // comment is open
+    assertEquals("(:~| :)", type("(:", 2, '~'));
+    assertEquals("(:~| :)", type("(:)", 2, '~'));
+    assertEquals("(:~| :)\n(: a :)", type("(:\n(: a :)", 2, '~'));
+    // no comment
+    assertEquals(":~|", type(":", 1, '~'));
+  }
+
   /** Deleting an opening quote or bracket removes the closing one. */
   @Test public void deletePair() {
     assertEquals("|", backspace("\"\"", 1));
