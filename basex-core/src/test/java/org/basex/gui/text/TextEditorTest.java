@@ -667,6 +667,27 @@ public final class TextEditorTest {
     nextError("1, a()", 3, 3, -1, 3);
   }
 
+  /** Jumps to the previous error. */
+  @Test public void previousError() {
+    previousError("1, 2", -1, 0, -1, -1);
+    // errors at positions 4 and 12
+    final String string = "(1 +, 2, 3 *), 4";
+    previousError(string, -1, string.length(), 12, 12);
+    previousError(string, -1, 13, 12, 12);
+    previousError(string, -1, 12, 4, 4);
+    previousError(string, -1, 5, 4, 4);
+    // caret is placed on the first error
+    previousError(string, -1, 4, -1, 12);
+    // no error precedes: continue with the last one
+    previousError(string, -1, 0, 12, 12);
+    // single error
+    previousError("(1 +, 2)", -1, 4, -1, 4);
+    // error of the engine
+    previousError("1, a()", 3, 0, 3, 3);
+    previousError("1, a()", 3, 6, 3, 3);
+    previousError("1, a()", 3, 3, -1, 3);
+  }
+
   /**
    * Compares the positions of the next error with the expected ones.
    * @param string text
@@ -677,11 +698,38 @@ public final class TextEditorTest {
    */
   private static void nextError(final String string, final int error, final int pos,
       final int expected, final int wrapped) {
+    error(string, error, pos, true, expected, wrapped);
+  }
+
+  /**
+   * Compares the positions of the previous error with the expected ones.
+   * @param string text
+   * @param error error of the engine ({@code -1} for no error)
+   * @param pos caret position
+   * @param expected expected position
+   * @param wrapped expected position if the search continues with the last error
+   */
+  private static void previousError(final String string, final int error, final int pos,
+      final int expected, final int wrapped) {
+    error(string, error, pos, false, expected, wrapped);
+  }
+
+  /**
+   * Compares the positions of the next or previous error with the expected ones.
+   * @param string text
+   * @param error error of the engine ({@code -1} for no error)
+   * @param pos caret position
+   * @param next next/previous flag
+   * @param expected expected position
+   * @param wrapped expected position if the search continues at the other end
+   */
+  private static void error(final String string, final int error, final int pos,
+      final boolean next, final int expected, final int wrapped) {
     final TextEditor editor = editor(string);
     editor.error(error, new XQueryCode(editor.text()).errors());
     editor.pos(pos);
-    assertEquals(expected, editor.nextError(false), string);
-    assertEquals(wrapped, editor.nextError(true), string);
+    assertEquals(expected, editor.error(next, false), string);
+    assertEquals(wrapped, editor.error(next, true), string);
   }
 
   /** Selected text is formatted in the context of the whole text. */

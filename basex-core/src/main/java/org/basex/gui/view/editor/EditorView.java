@@ -267,7 +267,7 @@ public final class EditorView extends View {
     info.addMouseListener((MouseClickedListener) e -> {
       if(!SwingUtilities.isLeftMouseButton(e)) return;
       if(inputInfo != null) markError(true);
-      else nextError();
+      else jumpToError(true);
     });
     declaration.addActionListener(e -> getEditor().gotoDeclaration());
     tabs.addChangeListener(e -> {
@@ -1231,36 +1231,41 @@ public final class EditorView extends View {
   }
 
   /**
-   * Jumps to the next error of the current editor, or to the next file with errors.
+   * Jumps to the next or previous error of the current editor or of another file with errors.
+   * @param next next/previous flag
    */
-  public void nextError() {
+  public void jumpToError(final boolean next) {
     final EditorArea edit = getEditor();
-    final boolean found = edit.nextError(false);
-    final InputInfo ii = found ? null : nextError(edit.file());
+    final boolean found = edit.jumpToError(next, false);
+    final InputInfo ii = found ? null : fileError(edit.file(), next);
     if(ii != null) {
       inputInfo(ii);
       markError(true);
-    } else if(found || edit.nextError(true)) {
+      // proceed from the first to the last error of the file
+      if(!next) getEditor().jumpToError(false, true);
+    } else if(found || edit.jumpToError(next, true)) {
       focusEditor();
     }
   }
 
   /**
-   * Returns the error of the next file with errors.
+   * Returns the error of the next or previous file with errors.
    * @param file current file
+   * @param next next/previous flag
    * @return input info (can be {@code null})
    */
-  private InputInfo nextError(final IOFile file) {
+  private InputInfo fileError(final IOFile file, final boolean next) {
     // errors of a file can be located in an imported module
     final TreeMap<String, InputInfo> errors = new TreeMap<>(IO.COMPARATOR);
     for(final InputInfo ii : project.errors().values()) {
       if(ii != null && ii.path() != null) errors.putIfAbsent(new IOFile(ii.path()).path(), ii);
     }
+    final NavigableMap<String, InputInfo> map = next ? errors : errors.descendingMap();
     // prefer the current error: it may be located in a file outside the project
     final ArrayList<InputInfo> candidates = new ArrayList<>();
     if(inputInfo != null && inputInfo.path() != null) candidates.add(inputInfo);
-    candidates.addAll(errors.tailMap(file.path()).values());
-    candidates.addAll(errors.headMap(file.path()).values());
+    candidates.addAll(map.tailMap(file.path()).values());
+    candidates.addAll(map.headMap(file.path()).values());
     for(final InputInfo ii : candidates) {
       final IOFile io = new IOFile(ii.path());
       if(!io.eq(file) && io.exists()) return ii;

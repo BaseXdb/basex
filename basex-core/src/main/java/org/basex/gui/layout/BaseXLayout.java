@@ -177,13 +177,9 @@ public final class BaseXLayout {
     final Object sc = cmd.shortcuts();
     if(sc == null) return null;
 
-    final String scut;
-    if(sc instanceof final BaseXKeys[] scs) {
-      if(scs.length == 0) return null;
-      scut = scs[0].shortCut();
-    } else {
-      scut = Util.info(sc, META);
-    }
+    if(sc instanceof final BaseXKeys[] scs) return scs.length == 0 ? null : scs[0].keyStroke();
+
+    final String scut = Util.info(sc, META);
     final KeyStroke ks = KeyStroke.getKeyStroke(scut);
     if(ks == null) Util.errln("Could not assign shortcut: " + sc + " / " + scut);
     return ks;

@@ -6,6 +6,8 @@ import static org.basex.util.Prop.*;
 
 import java.awt.event.*;
 
+import javax.swing.*;
+
 /**
  * This class offers system-dependent key mappings.
  *
@@ -218,21 +220,11 @@ public enum BaseXKeys {
   }
 
   /**
-   * Returns a shortcut string.
-   * @return shortcut string
+   * Returns a keystroke.
+   * @return keystroke
    */
-  String shortCut() {
-    final StringBuilder sb = new StringBuilder();
-    if((modifiers & InputEvent.META_DOWN_MASK) != 0) sb.append("meta").append(' ');
-    if((modifiers & InputEvent.CTRL_DOWN_MASK) != 0) sb.append("ctrl").append(' ');
-    if((modifiers & InputEvent.ALT_DOWN_MASK) != 0) sb.append("alt").append(' ');
-    if((modifiers & InputEvent.SHIFT_DOWN_MASK) != 0) sb.append("shift").append(' ');
-
-    if(key == VK_ENTER) sb.append("ENTER");
-    else if(key == VK_DELETE) sb.append("DELETE");
-    else if(key == VK_PERIOD) sb.append("PERIOD");
-    else sb.append(getKeyText(key));
-    return sb.toString();
+  KeyStroke keyStroke() {
+    return KeyStroke.getKeyStroke(key, modifiers);
   }
 }
 

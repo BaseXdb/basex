@@ -52,7 +52,11 @@ public final class GUIMenu extends JMenuBar {
         } else if(cmd != null) {
           // add a menu entry
           final JMenuItem item = newItem(cmd, gui, mnemCache);
-          item.setAccelerator(BaseXLayout.keyStroke(cmd));
+          final KeyStroke ks = BaseXLayout.keyStroke(cmd);
+          item.setAccelerator(ks);
+          // the shortcut is displayed, but not triggered by the menu
+          if(cmd instanceof final GUIMenuCmd mc && mc.focused())
+            item.getInputMap(WHEN_IN_FOCUSED_WINDOW).put(ks, "none");
           items[c++] = item;
           menu.add(item);
         }

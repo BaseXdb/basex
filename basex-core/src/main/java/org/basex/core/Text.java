@@ -895,8 +895,10 @@ public interface Text {
   String FIND_NEXT = lang("find_next");
   /** Find previous. */
   String FIND_PREVIOUS = lang("find_previous");
-  /** Jump to error. */
+  /** Jump to next error. */
   String NEXT_ERROR = lang("next_error");
+  /** Jump to previous error. */
+  String PREVIOUS_ERROR = lang("previous_error");
   /** Jump to file. */
   String JUMP_TO_FILE = lang("jump_to_file");
 
@@ -1036,6 +1038,14 @@ public interface Text {
   String TITLE_CASE = lang("title_case");
   /** Jump to bracket. */
   String JUMP_TO_BRACKET = lang("jump_to_bracket");
+  /** Duplicate lines. */
+  String DUPLICATE_LINES = lang("duplicate_lines");
+  /** Delete lines. */
+  String DELETE_LINES = lang("delete_lines");
+  /** Move lines up. */
+  String MOVE_LINES_UP = lang("move_lines_up");
+  /** Move lines down. */
+  String MOVE_LINES_DOWN = lang("move_lines_down");
   /** Join lines. */
   String JOIN_LINES = lang("join_lines");
   /** Split lines. */

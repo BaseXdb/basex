@@ -457,12 +457,13 @@ public class TextPanel extends BaseXPanel {
   }
 
   /**
-   * Jumps to the error that follows the caret, or to the first one.
-   * @param wrap return to the first error if the caret is placed on the last one
+   * Jumps to the next or previous error, starting from the caret.
+   * @param next next/previous flag
+   * @param wrap continue at the other end if the caret is placed on the last/first error
    * @return {@code false} if there is no error to jump to
    */
-  public final boolean nextError(final boolean wrap) {
-    final int pos = editor.nextError(wrap);
+  public final boolean jumpToError(final boolean next, final boolean wrap) {
+    final int pos = editor.error(next, wrap);
     if(pos == -1) return false;
     jumpTo(pos);
     return true;
@@ -501,6 +502,29 @@ public class TextPanel extends BaseXPanel {
    */
   public final void bracket() {
     setCaret(editor.bracket(rend.syntax()));
+  }
+
+  /**
+   * Duplicates the selected lines, or the line with the caret.
+   */
+  public final void duplicateLines() {
+    edit(true, editor::duplLines);
+  }
+
+  /**
+   * Deletes the selected lines, or the line with the caret.
+   */
+  public final void deleteLines() {
+    edit(true, editor::deleteLines);
+  }
+
+  /**
+   * Moves the selected lines, or the line with the caret, up or down.
+   * @param down down/up flag
+   */
+  public final void moveLines(final boolean down) {
+    editor.singleCaret();
+    edit(false, () -> editor.move(down));
   }
 
   /**

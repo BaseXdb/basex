@@ -2,6 +2,7 @@ package org.basex.gui.layout;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import org.basex.gui.*;
 import org.junit.jupiter.api.*;
 
 /**
@@ -50,5 +51,12 @@ public final class LayoutTest {
   @Test public void degenerate() {
     assertEquals(1.0, BaseXSplit.anchorFraction(TARGET, MIN, 80), DELTA);
     assertEquals(0.0, BaseXSplit.anchorFraction(TARGET, MIN, 0), DELTA);
+  }
+
+  /** Tests the shortcuts of the menu commands. */
+  @Test public void shortcuts() {
+    for(final GUIMenuCmd cmd : GUIMenuCmd.values()) {
+      if(cmd.shortcuts() != null) assertNotNull(BaseXLayout.keyStroke(cmd), cmd.name());
+    }
   }
 }

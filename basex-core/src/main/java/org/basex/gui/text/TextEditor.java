@@ -2544,16 +2544,19 @@ public final class TextEditor {
   }
 
   /**
-   * Returns the position of the error that follows the caret, or of the first one.
-   * @param wrap return to the first error if the caret is placed on the last one
+   * Returns the position of the next or previous error, starting from the caret.
+   * @param next next/previous flag
+   * @param wrap continue at the other end if the caret is placed on the last/first error
    * @return position ({@code -1} if there is no error)
    */
-  int nextError(final boolean wrap) {
+  int error(final boolean next, final boolean wrap) {
     // errors that are no syntax errors are only known to the engine
     final IntList list = errors.isEmpty() && error != -1 ? new IntList(1).add(error) : errors;
-    if(list.isEmpty() || !wrap && pos == list.peek()) return -1;
-    final int i = list.sortedIndexOf(pos + 1), e = i < 0 ? -i - 1 : i;
-    return list.get(e % list.size());
+    final int ls = list.size();
+    if(ls == 0 || !wrap && pos == list.get(next ? ls - 1 : 0)) return -1;
+    final int i = list.sortedIndexOf(next ? pos + 1 : pos - 1);
+    final int e = i >= 0 ? i : next ? -i - 1 : -i - 2;
+    return list.get((e + ls) % ls);
   }
 
   // SEARCH HIGHLIGHTING ==========================================================================

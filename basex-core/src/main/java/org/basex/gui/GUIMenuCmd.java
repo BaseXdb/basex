@@ -211,7 +211,7 @@ public enum GUIMenuCmd implements GUICommand {
       gui -> new DialogBreakpoints(gui)),
 
   /** Checks the XQuery files of the project. */
-  C_CHECK(CHECK_PROJECT + ELLIPSIS, "% shift PERIOD", Requires.VISIBLE_EDITOR,
+  C_CHECK(CHECK_PROJECT + ELLIPSIS, "% shift COMMA", Requires.VISIBLE_EDITOR,
       gui -> gui.editor.code.check()),
 
   /** Stops the current command, or closes the debug panel after a query has failed. */
@@ -241,7 +241,12 @@ public enum GUIMenuCmd implements GUICommand {
   },
 
   /** Jumps to the next error. */
-  C_NEXT_ERROR(NEXT_ERROR, "% PERIOD", Requires.VISIBLE_EDITOR, gui -> gui.editor.nextError()),
+  C_NEXT_ERROR(NEXT_ERROR, "% PERIOD", Requires.VISIBLE_EDITOR,
+      gui -> gui.editor.jumpToError(true)),
+
+  /** Jumps to the previous error. */
+  C_PREVIOUS_ERROR(PREVIOUS_ERROR, Prop.MAC ? "% shift PERIOD" : "% COMMA",
+      Requires.VISIBLE_EDITOR, gui -> gui.editor.jumpToError(false)),
 
   /** Wraps long lines. */
   C_WORD_WRAP(WORD_WRAP, null, Requires.VISIBLE_EDITOR, GUIOptions.WORDWRAP) {
@@ -279,6 +284,22 @@ public enum GUIMenuCmd implements GUICommand {
   /** Jump to matching bracket. */
   C_JUMP_TO_BRACKET(JUMP_TO_BRACKET, "% shift B", Requires.VISIBLE_EDITOR,
       gui -> gui.editor.getEditor().bracket()),
+
+  /** Duplicates lines. */
+  C_DUPLICATE_LINES(DUPLICATE_LINES, () -> BaseXKeys.DUPLLINES,
+      gui -> gui.editor.getEditor().duplicateLines()),
+
+  /** Deletes lines. */
+  C_DELETE_LINES(DELETE_LINES, () -> BaseXKeys.DELLINES,
+      gui -> gui.editor.getEditor().deleteLines()),
+
+  /** Moves lines up. */
+  C_MOVE_LINES_UP(MOVE_LINES_UP, () -> BaseXKeys.MOVEUP,
+      gui -> gui.editor.getEditor().moveLines(false)),
+
+  /** Moves lines down. */
+  C_MOVE_LINES_DOWN(MOVE_LINES_DOWN, () -> BaseXKeys.MOVEDOWN,
+      gui -> gui.editor.getEditor().moveLines(true)),
 
   /** Joins lines. */
   C_JOIN_LINES(JOIN_LINES, null, Requires.VISIBLE_EDITOR,
@@ -745,6 +766,17 @@ public enum GUIMenuCmd implements GUICommand {
   @Override
   public final Object shortcuts() {
     return textKey == null ? key : new BaseXKeys[] { textKey.get() };
+  }
+
+  /**
+   * Checks if the shortcut is only processed by the focused text panel.
+   * @return result of check
+   */
+  boolean focused() {
+    return switch(this) {
+      case C_DUPLICATE_LINES, C_DELETE_LINES, C_MOVE_LINES_UP, C_MOVE_LINES_DOWN -> true;
+      default -> false;
+    };
   }
 
   // STATIC METHODS ===============================================================================
