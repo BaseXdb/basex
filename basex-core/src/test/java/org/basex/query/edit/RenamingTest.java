@@ -86,6 +86,23 @@ public final class RenamingTest extends SandboxTest {
       "b.xq", "import module namespace m = 'a&amp;b&apos; c' at 'm.xqm'; m:g()"));
   }
 
+  /** Locations that are relative to a static base URI. */
+  @Test public void baseUri() {
+    write("lib/m.xqm", "module namespace m = 'm'; declare function m:f() { 1 };");
+    write("m.xqm", "module namespace m = 'm'; declare function m:f() { 2 };");
+    // the position of the declaration is irrelevant
+    final String query = "import module namespace m = 'm' at 'm.xqm'; " +
+      "declare base-uri 'lib/'; m:f()";
+    write("a.xq", query);
+    final Map<String, String> expected = Map.of(
+      "lib/m.xqm", "module namespace m = 'm'; declare function m:g() { 1 };",
+      "a.xq", query.replace("m:f", "m:g"));
+    rename("lib/m.xqm", "m:f", "g", expected);
+    rename("a.xq", "m:f", "g", expected);
+    rename("m.xqm", "m:f", "g", Map.of(
+      "m.xqm", "module namespace m = 'm'; declare function m:g() { 2 };"));
+  }
+
   /** Annotations with the local name of a standard annotation. */
   @Test public void annotations() {
     write("m.xqm", "module namespace m = 'm'; declare namespace x = 'x'; " +
@@ -217,10 +234,18 @@ public final class RenamingTest extends SandboxTest {
       final byte[] text = Token.token(Token.string(file.read()).replace("\r\n", "\n"));
       final int pos = Token.indexOf(text, Token.token(string));
       assertTrue(pos != -1, string);
-      return new XQueryRename(new XQueryCode(text)).renaming(pos, file, (uri, location) -> {
-        final ArrayList<IOFile> files = new ArrayList<>();
-        if(location != null) files.add((IOFile) file.merge(location));
-        return files;
+      return new XQueryRename(new XQueryCode(text)).renaming(pos, new ModuleResolver() {
+        @Override
+        public ArrayList<IOFile> apply(final String uri, final String location) {
+          final ArrayList<IOFile> files = new ArrayList<>();
+          if(location != null) files.add((IOFile) file.merge(location));
+          return files;
+        }
+
+        @Override
+        public IOFile file() {
+          return file;
+        }
       });
     } catch(final IOException ex) {
       throw Util.notExpected(ex);

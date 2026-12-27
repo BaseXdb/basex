@@ -80,6 +80,12 @@ public final class XQueryImportsTest extends SandboxTest {
     completions("declare namespace n = 'n'; n:func", "n:func");
     completions("import module namespace o = 'http://m'; m:func", "m:func");
     completions("module namespace m = 'http://m'; declare function m:f() { m:rec", "m:rec");
+    // locations are relative to the static base URI
+    final String nl = ni.replace("at 'n.xqm'", "at '../n.xqm'");
+    completions("declare base-uri 'lib/'; n:func", "n:func", "n:func()" + nl);
+    completions("declare base-uri 'lib/x.xq'; n:func", "n:func", "n:func()" + nl);
+    completions("declare base-uri 'lib/.'; n:func", "n:func", "n:func()" + nl);
+    completions("declare base-uri 'lib/..'; n:func", "n:func", "n:func()" + ni);
   }
 
   /**

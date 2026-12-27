@@ -28,12 +28,12 @@ public final class XQueryImports {
 
   /**
    * Returns the relative location of a module.
-   * @param file file that imports the module
+   * @param uri static base URI of the file that imports the module
    * @param module file of the module
    * @return relative path, or the full path if the files have no common root
    */
-  public static String location(final IOFile file, final IOFile module) {
-    final Path base = file.file().toPath().toAbsolutePath().getParent();
+  public static String location(final IO uri, final IOFile module) {
+    final Path base = uri instanceof IOFile ? Path.of(uri.dir()) : null;
     final Path path = module.file().toPath().toAbsolutePath();
     return base == null || !Objects.equals(base.getRoot(), path.getRoot()) ? module.path() :
       base.relativize(path).toString().replace('\\', '/');

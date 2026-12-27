@@ -92,7 +92,7 @@ public final class Renaming {
    */
   public boolean valid(final byte[] name) {
     if(eq(name, token(name()))) return true;
-    final Declaration renamed = decl.named(string(name));
+    final Declaration renamed = decl.named("", string(name));
     for(final Text text : texts.values()) {
       if(param == null && contains(text.file.input, name) &&
         !text.rename.code.usages(renamed).isEmpty() || !text.names.isEmpty() &&

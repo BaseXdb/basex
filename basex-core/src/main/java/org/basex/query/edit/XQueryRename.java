@@ -77,14 +77,14 @@ public final class XQueryRename {
   /**
    * Returns the renaming of a name that can be used in other files.
    * @param pos position
-   * @param file file with the text
    * @param modules resolver for imported modules (URI, optional location)
    * @return renaming (can be {@code null})
    */
-  public Renaming renaming(final int pos, final IOFile file, final ModuleResolver modules) {
+  public Renaming renaming(final int pos, final ModuleResolver modules) {
     final SyntaxName name = tree.errors.isEmpty() ? code.name(pos) : null;
     final SyntaxName decl = name != null ? name.decl() : null;
     if(decl != null) {
+      final IOFile file = modules.file();
       if(!decl.variable() || decl.global()) return renaming(decl, null, file);
       // parameters can be referenced by the keyword arguments of other modules
       final SyntaxNode func = decl.owner;
@@ -130,9 +130,10 @@ public final class XQueryRename {
    * @return result of check
    */
   boolean visible(final Renaming renaming, final IOFile file) {
+    final IO base = code.base(file);
     return file.eq(renaming.file) || Checks.any(tree.namespaces(), ns -> ns.imported() &&
       ns.uri().equals(renaming.decl.uri()) && (ns.locations().isEmpty() ||
-      Checks.any(ns.locations(), location -> renaming.file.eq(file.merge(location)))));
+      Checks.any(ns.locations(), location -> renaming.file.eq(base.merge(location)))));
   }
 
   /**

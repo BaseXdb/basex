@@ -135,7 +135,8 @@ public final class XQueryCode {
       hidden |= ann != null && ann.hides();
     }
     return new Declaration(name.kind, (variable ? "$" : "") + tree.name(name.node),
-      name.uri.intern(), name.signature, variable ? outline(name) : null, name.start, hidden);
+      name.local, name.uri.intern(), name.signature, variable ? outline(name) : null, name.start,
+      hidden);
   }
 
   /**
@@ -165,8 +166,8 @@ public final class XQueryCode {
         if(!old.name().equals(name)) continue;
         final Signature merged = old.signature().merge(declaration.signature());
         if(merged != null) {
-          list.set(d, new Declaration(old.kind(), name, old.uri(), merged, null, old.pos(),
-            old.hidden()));
+          list.set(d, new Declaration(old.kind(), name, old.local(), old.uri(), merged, null,
+            old.pos(), old.hidden()));
           continue next;
         }
       }
@@ -180,15 +181,16 @@ public final class XQueryCode {
   /**
    * Returns the declarations of the imported modules.
    * @param modules resolver for imported modules (URI, optional location)
-   * @return declarations, with the namespace prefixes of the imports
+   * @return declarations, with the namespace prefixes or URIs of the imports
    */
   public ArrayList<Declaration> imported(final ModuleResolver modules) {
     final ArrayList<Declaration> list = new ArrayList<>();
     for(final Namespace ns : tree.namespaces()) {
-      if(!ns.imported() || ns.prefix() == null) continue;
+      if(!ns.imported()) continue;
+      final String prefix = ns.prefix() == null ? QNm.eqName(ns.uri(), "") : ns.prefix() + ':';
       for(final IOFile file : files(ns, modules)) {
         for(final Declaration decl : ModuleCache.declarations(file)) {
-          if(!decl.hidden()) list.add(decl.named(ns.prefix() + ':' + decl.local()));
+          if(!decl.hidden()) list.add(decl.named(prefix, decl.local()));
         }
       }
     }
@@ -201,11 +203,28 @@ public final class XQueryCode {
    * @param modules resolver for imported modules (URI, optional location)
    * @return module files (empty if none exist)
    */
-  private static ArrayList<IOFile> files(final Namespace ns, final ModuleResolver modules) {
+  private ArrayList<IOFile> files(final Namespace ns, final ModuleResolver modules) {
     if(ns.locations().isEmpty()) return modules.apply(ns.uri(), null);
     final ArrayList<IOFile> files = new ArrayList<>();
-    for(final String location : ns.locations()) files.addAll(modules.apply(ns.uri(), location));
+    final IOFile file = modules.file();
+    final IO base = file == null ? null : base(file);
+    for(final String location : ns.locations()) files.addAll(modules.apply(ns.uri(),
+      base == file ? location : base.merge(location).path()));
     return files;
+  }
+
+  /**
+   * Returns the static base URI, against which the locations of modules are resolved.
+   * @param file file with this code
+   * @return declared base URI, or the supplied file
+   */
+  public IO base(final IOFile file) {
+    final SyntaxNode decl = tree.root.child(SyntaxKind.BASE_URI_DECL);
+    final SyntaxNode literal = decl == null ? null : decl.child(SyntaxKind.STRING);
+    if(literal == null) return file;
+    // a trailing dot indicates a directory
+    final String uri = tree.string(literal, true);
+    return file.merge(uri.endsWith(".") ? uri + '/' : uri);
   }
 
   /**
@@ -427,7 +446,7 @@ public final class XQueryCode {
     final Signature signature = file == null ? null : Declaration.find(
       ModuleCache.declarations(file), name.kind, name.local, name.arity).signature();
     return new Declaration(name.kind, (name.variable() ? "$" : "") + tree.name(name.node),
-      name.expandedUri(), signature, null, name.start, false);
+      name.local, name.expandedUri(), signature, null, name.start, false);
   }
 
   /**

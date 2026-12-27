@@ -1746,9 +1746,7 @@ public class TextPanel extends BaseXPanel {
    */
   public final Renaming renaming() {
     final XQueryCode code = xquery();
-    final ModuleResolver modules = modules();
-    return code == null ? null :
-      new XQueryRename(code).renaming(editor.pos(), modules.file(), modules);
+    return code == null ? null : new XQueryRename(code).renaming(editor.pos(), modules());
   }
 
   /**

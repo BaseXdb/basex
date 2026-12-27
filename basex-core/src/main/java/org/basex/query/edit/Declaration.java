@@ -13,14 +13,15 @@ import org.basex.util.*;
  * @author Christian Gruen
  * @param kind kind of the name
  * @param name lexical name (variables are prefixed with a dollar sign)
+ * @param local local name
  * @param uri namespace URI
  * @param signature signature of a function ({@code null}: variable, or unknown)
  * @param outline name and type of a variable ({@code null} for a function)
  * @param pos position of the name in the text
  * @param hidden private declaration or local variable
  */
-public record Declaration(Kind kind, String name, String uri, Signature signature, String outline,
-    int pos, boolean hidden) {
+public record Declaration(Kind kind, String name, String local, String uri, Signature signature,
+    String outline, int pos, boolean hidden) {
   /**
    * Returns the declaration with the specified local name.
    * @param declarations declarations
@@ -62,21 +63,14 @@ public record Declaration(Kind kind, String name, String uri, Signature signatur
   }
 
   /**
-   * Returns the local name.
-   * @return local name
-   */
-  public String local() {
-    return name.substring(Math.max(name.indexOf(':'), name.indexOf('$')) + 1);
-  }
-
-  /**
    * Returns this declaration with another name.
-   * @param lexical lexical name, without the dollar sign of a variable
+   * @param prefix prefix with colon, braced URI, or empty string
+   * @param ncname local name
    * @return declaration
    */
-  public Declaration named(final String lexical) {
-    return new Declaration(kind, (kind == Kind.VARIABLE ? "$" : "") + lexical, uri, signature,
-      outline, pos, hidden);
+  public Declaration named(final String prefix, final String ncname) {
+    return new Declaration(kind, (kind == Kind.VARIABLE ? "$" : "") + prefix + ncname, ncname, uri,
+      signature, outline, pos, hidden);
   }
 
   /**

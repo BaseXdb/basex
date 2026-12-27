@@ -28,6 +28,8 @@ public final class QuerySuggest {
 
   /** Data reference. */
   private final Data data;
+  /** Input. */
+  private final byte[] input;
   /** Syntax tree. */
   private final SyntaxTree tree;
   /** Suggestions. */
@@ -42,8 +44,10 @@ public final class QuerySuggest {
    */
   public QuerySuggest(final String query, final Data data) {
     this.data = data;
-    tree = QueryParser.parse(SyntaxTree.input(query));
-    valid = tree.input.length;
+    input = SyntaxTree.input(query);
+    // a prefix is only parsed as name if it is followed by a local name
+    tree = QueryParser.parse(endsWith(input, ':') ? concat(input, "_") : input);
+    valid = input.length;
   }
 
   /**
@@ -52,7 +56,7 @@ public final class QuerySuggest {
    */
   public StringList suggest() {
     visit(tree.root, data.paths().root());
-    return list.sort().add(string(tree.input, 0, valid));
+    return list.sort().add(string(input, 0, valid));
   }
 
   /**
@@ -72,12 +76,14 @@ public final class QuerySuggest {
       case PATH -> {
         final int end = child.size() - 1;
         final ArrayList<PathNode> nodes = path(child, context, end);
-        if(end == 0) add(data.paths().root(), null, child.end, EMPTY);
+        if(end == 0) add(data.paths().root(), null, child.end, child.end);
         else complete(child.child(end), nodes);
       }
       case STEP, POSTFIX -> complete(child, context);
       case MISSING -> {
-        if(node.kind == SyntaxKind.PREDICATE) complete(child, context);
+        // names of the root are only suggested in paths
+        if(node.kind == SyntaxKind.PREDICATE || OPERANDS.contains(node.kind) &&
+          !context.equals(data.paths().root())) complete(child, context);
       }
       case NAME, LOCAL_WILDCARD, KIND_TEST -> {
         if(OPERANDS.contains(node.kind)) complete(child, context);
@@ -115,23 +121,24 @@ public final class QuerySuggest {
    */
   private void complete(final SyntaxNode step, final ArrayList<PathNode> nodes) {
     final SyntaxNode last = step.size() == 0 ? step : step.last();
-    if(step.kind == SyntaxKind.KIND_TEST) {
+    final SyntaxNode test = step.kind == SyntaxKind.STEP ? last : step;
+    if(test.kind == SyntaxKind.KIND_TEST) {
       // name in an element or attribute test
-      final Keyword kw = step.child(0).keyword;
-      final boolean name = last.kind == SyntaxKind.NAME;
+      final Keyword kw = test.child(0).keyword, axis = step.child(0).keyword;
+      final SyntaxNode name = test.last();
+      final boolean named = name.kind == SyntaxKind.NAME;
       if((kw == Keyword.ELEMENT || kw == Keyword.ATTRIBUTE) &&
-          (name || last.kind == SyntaxKind.LPAREN)) {
-        add(nodes, kw, name ? last.start : last.end, name ? tree.text(last) : EMPTY);
+          (named || name.kind == SyntaxKind.LPAREN)) {
+        add(nodes, axis != null ? axis : kw, named ? name.start : name.end, name.end);
       }
     } else if(last.kind == SyntaxKind.PREDICATE || step.kind == SyntaxKind.POSTFIX) {
       visit(step, step(step, nodes));
     } else if(last == step || step.kind == SyntaxKind.STEP) {
-      final boolean missing = last.kind == SyntaxKind.MISSING;
-      if(missing || last.kind == SyntaxKind.NAME || last.kind == SyntaxKind.LOCAL_WILDCARD) {
+      if(last.kind == SyntaxKind.MISSING || last.kind == SyntaxKind.NAME ||
+          last.kind == SyntaxKind.LOCAL_WILDCARD) {
         final boolean at = last != step && step.child(0).kind == SyntaxKind.AT;
         final Keyword axis = last == step ? null : at ? Keyword.AT : step.child(0).keyword;
-        final int start = at ? step.start : missing ? last.end : last.start;
-        add(nodes, axis, start, missing ? EMPTY : tree.text(last));
+        add(nodes, axis, at ? step.start : last.start, last.end);
       }
     } else {
       visit(step, nodes);
@@ -142,24 +149,24 @@ public final class QuerySuggest {
    * Adds suggestions for a name at the end of the input.
    * @param context context nodes
    * @param axis axis, {@link Keyword#AT} for an abbreviated attribute step (can be {@code null})
-   * @param start start of the name
-   * @param name prefix of the name
+   * @param start start of the name, or of the at sign
+   * @param end end of the name
    */
   private void add(final ArrayList<PathNode> context, final Keyword axis, final int start,
-      final byte[] name) {
+      final int end) {
 
     // only complete names at the end of the input
-    final byte[] input = tree.input;
-    if(!ws(substring(input, start + (axis == Keyword.AT ? 1 : 0) + name.length)) ||
-        name.length != 0 && ws(input[input.length - 1])) return;
+    final boolean at = axis == Keyword.AT;
+    final byte[] name = substring(input, at ? start + 1 : start, end);
+    if(name.length == 0 ? !ws(substring(input, end)) : end < input.length) return;
 
     final boolean local = startsWith(name, token("*:"));
     final byte[] prefix = local ? local(name) : name;
     boolean more = prefix.length == 0;
     for(final PathNode node : axis(context, axis)) {
       byte[] token = node.token(data);
-      if(axis != null && axis != Keyword.AT && startsWith(token, '@')) token = substring(token, 1);
-      final byte[] nm = axis == Keyword.AT ? substring(token, 1) : local ? local(token) : token;
+      if(axis != null && !at && startsWith(token, '@')) token = substring(token, 1);
+      final byte[] nm = at ? substring(token, 1) : local ? local(token) : token;
       if(token.length != 0 && startsWith(nm, prefix)) {
         list.addUnique(string(token));
         more |= nm.length > prefix.length;
@@ -167,7 +174,7 @@ public final class QuerySuggest {
     }
     // no suggestions if the name is complete
     if(!more) list.reset();
-    if(!list.isEmpty()) valid = start;
+    if(!list.isEmpty() && start != end) valid = start;
   }
 
   /**

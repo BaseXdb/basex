@@ -85,6 +85,7 @@ final class CompletionPopup extends TextPopup {
   void show(final ArrayList<Completion> candidates, final String word, final int strt,
       final Point point) {
     hide();
+    model.clear();
     start = strt;
     update(candidates, word);
     open(point);
@@ -109,6 +110,8 @@ final class CompletionPopup extends TextPopup {
    * @param word completed string
    */
   void update(final ArrayList<Completion> candidates, final String word) {
+    // a candidate that was selected by the user is preserved
+    final Completion selected = list.getSelectedIndex() > 0 ? list.getSelectedValue() : null;
     input = word.toLowerCase(Locale.ENGLISH);
     final ArrayList<Completion> values = new ArrayList<>(candidates.size());
     groups = new BoolList(candidates.size());
@@ -130,9 +133,11 @@ final class CompletionPopup extends TextPopup {
     boldFont = f.deriveFont(Font.BOLD);
     list.setFont(f);
     list.setFixedCellHeight(list.getFontMetrics(f).getHeight());
-    list.setSelectedIndex(0);
+    final int index = Math.max(0, values.indexOf(selected));
+    list.setSelectedIndex(index);
     final int[] size = panel.gui.gopts.get(GUIOptions.COMPLETIONSIZE);
     resize(size[0], size[1]);
+    list.ensureIndexIsVisible(index);
   }
 
   /**

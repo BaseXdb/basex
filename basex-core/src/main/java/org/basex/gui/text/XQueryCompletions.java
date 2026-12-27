@@ -49,6 +49,8 @@ final class XQueryCompletions {
   private static final String PLACEHOLDER = "~";
   /** Pattern for abbreviating names: hyphens and colons separate the words of a name. */
   private static final Pattern ABBR = Pattern.compile("(:?.)[^-:]*-?");
+  /** Pattern for the URI of an EQName. */
+  private static final Pattern BRACED = Pattern.compile("Q\\{.*}");
 
   static {
     final ArrayList<Completion> abbrs = new ArrayList<>(), names = new ArrayList<>(),
@@ -243,6 +245,7 @@ final class XQueryCompletions {
     final ArrayList<ArrayList<Completion>> lists = new ArrayList<>();
     final IOFile file = modules.file();
     if(file == null) return lists;
+    final IO base = code.base(file);
 
     // prefixes and URIs that are already in use
     final HashSet<String> prefixes = new HashSet<>(), uris = new HashSet<>();
@@ -257,7 +260,7 @@ final class XQueryCompletions {
       if(module != null && module.uri() != null && !prefixes.contains(module.prefix()) &&
         !uris.contains(module.uri())) {
         final IOFile target = new IOFile(path);
-        libraries.add(new Library(module, target, XQueryImports.location(file, target)));
+        libraries.add(new Library(module, target, XQueryImports.location(base, target)));
       }
     }
     // the number of path segments indicates the distance of a module
@@ -272,7 +275,7 @@ final class XQueryCompletions {
         BaseXLayout.reversePath(library.file);
       final ArrayList<Declaration> declarations = new ArrayList<>();
       for(final Declaration decl : module.declarations()) {
-        if(!decl.hidden()) declarations.add(decl.named(prefix + ':' + decl.local()));
+        if(!decl.hidden()) declarations.add(decl.named(prefix + ':', decl.local()));
       }
       final ArrayList<Completion> list = new ArrayList<>();
       for(final Declaration decl : XQueryCode.merge(declarations)) {
@@ -292,7 +295,9 @@ final class XQueryCompletions {
    */
   private static Completion completion(final Declaration decl, final String info,
       final String imprt) {
-    final String name = decl.name(), match = name.toLowerCase(Locale.ENGLISH);
+    // the URI of an EQName is not matched
+    final String name = decl.name();
+    final String match = BRACED.matcher(name).replaceAll("").toLowerCase(Locale.ENGLISH);
     final Signature signature = decl.signature();
     final String args = signature == null ? "" : signature.toString();
     // the cursor is placed inside the parentheses if a function has parameters

@@ -1213,6 +1213,9 @@ public final class SyntaxXQueryTest extends SyntaxTest {
       final XQueryCode decl = code("declare %private function f($a) { }; f(1)");
       assertNull(decl.outline(decl.name(26), modules));
       assertEquals("f(a)", decl.outline(decl.name(37), modules));
+      // imports without prefix
+      completion("import module 'x' at 'm.xqm'; h_", "hello", "Q{x}hello(|)");
+      completion("import module 'x' at 'm.xqm'; $v_", "$v", "$Q{x}v");
       // modules without location are ignored
       completion("import module namespace m = 'x'; _", "m:hello", null);
       // modules with several locations
