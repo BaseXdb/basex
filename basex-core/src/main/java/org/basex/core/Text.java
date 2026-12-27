@@ -1028,6 +1028,22 @@ public interface Text {
 
   /** Format. */
   String FORMAT = lang("format");
+  /** Clean up. */
+  String CLEAN_UP = lang("clean_up");
+  /** Number of changes. */
+  String CHANGES_X = lang("changes_%");
+  /** Add missing imports. */
+  String ADD_MISSING_IMPORTS = lang("add_missing_imports");
+  /** Normalize quotes. */
+  String NORMALIZE_QUOTES = lang("normalize_quotes");
+  /** Update XQDoc. */
+  String UPDATE_XQDOC = lang("update_xqdoc");
+  /** Remove unused code. */
+  String REMOVE_UNUSED_CODE = lang("remove_unused_code");
+  /** Organize imports. */
+  String ORGANIZE_IMPORTS = lang("organize_imports");
+  /** Remove unused namespaces. */
+  String REMOVE_UNUSED_NS = lang("remove_unused_ns");
   /** Sort. */
   String SORT = lang("sort");
   /** Lowercase. */

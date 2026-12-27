@@ -266,6 +266,10 @@ public enum GUIMenuCmd implements GUICommand {
   C_RENAME(RENAME + ELLIPSIS, "% shift R", Requires.XQUERY_EDITOR,
       gui -> gui.editor.getEditor().rename()),
 
+  /** Cleans up XQuery code. */
+  C_CLEAN_UP(CLEAN_UP + ELLIPSIS, null, Requires.XQUERY_EDITOR,
+      gui -> gui.editor.getEditor().cleanUp()),
+
   /** Sorts text. */
   C_SORT(SORT + ELLIPSIS, "% U", Requires.VISIBLE_EDITOR, gui -> gui.editor.getEditor().sort()),
 

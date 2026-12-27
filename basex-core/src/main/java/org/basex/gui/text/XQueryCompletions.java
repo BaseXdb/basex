@@ -9,14 +9,13 @@ import java.util.regex.*;
 import org.basex.core.*;
 import org.basex.data.*;
 import org.basex.gui.layout.*;
-import org.basex.io.*;
 import org.basex.query.*;
 import org.basex.query.ann.*;
 import org.basex.query.edit.*;
+import org.basex.query.edit.XQueryImports.*;
 import org.basex.query.func.*;
 import org.basex.query.func.inspect.*;
 import org.basex.query.parse.*;
-import org.basex.query.parse.SyntaxTree.*;
 import org.basex.query.value.type.*;
 import org.basex.util.*;
 import org.basex.util.hash.*;
@@ -165,10 +164,15 @@ final class XQueryCompletions {
     }
     // a sequence type follows the 'as' and 'instance of' keywords
     final SyntaxNode token = tree.before(pos);
+    final ArrayList<Declaration> declarations = code.declarations();
+    declarations.addAll(code.imported(modules));
     if(XQueryIndent.is(token, Keyword.AS, Keyword.OF)) {
-      final ArrayList<ArrayList<Completion>> lists = Syntax.single(
-        Syntax.candidates(names(SyntaxKind.TYPE_DECL, SyntaxKind.RECORD_DECL), ""));
+      final ArrayList<ArrayList<Completion>> lists = Syntax.single(new ArrayList<>());
+      for(final Declaration decl : declarations) {
+        if(decl.type()) lists.getFirst().add(completion(decl, true, "", null));
+      }
       lists.add(TYPES);
+      lists.addAll(importable(modules, true));
       return lists;
     }
     // snippets adopt the namespace prefix of a library module
@@ -180,8 +184,8 @@ final class XQueryCompletions {
     if(keywords != null && !keywords.isEmpty())
       return Syntax.single(resolve(continuations(keywords + ' '), prefix));
 
-    final ArrayList<Declaration> declarations = code.declarations();
-    declarations.addAll(code.imported(modules));
+    // types without constructor are no expressions
+    declarations.removeIf(decl -> decl.type() && decl.signature() == null);
     final SyntaxScope scope = new SyntaxScope(tree, pos);
 
     final ArrayList<ArrayList<Completion>> lists = new ArrayList<>();
@@ -199,7 +203,7 @@ final class XQueryCompletions {
     if("".equals(keywords)) lists.add(resolve(DECLARATIONS, prefix));
     lists.add(resolve(SNIPPETS, prefix));
     lists.addAll(COMPLETIONS);
-    lists.addAll(importable(modules));
+    lists.addAll(importable(modules, false));
     return lists;
   }
 
@@ -239,47 +243,25 @@ final class XQueryCompletions {
   /**
    * Returns the declarations of modules that have not been imported yet.
    * @param modules resolver for modules
+   * @param types return names of records and types
    * @return candidates, closest modules first
    */
-  private ArrayList<ArrayList<Completion>> importable(final ModuleResolver modules) {
+  private ArrayList<ArrayList<Completion>> importable(final ModuleResolver modules,
+      final boolean types) {
     final ArrayList<ArrayList<Completion>> lists = new ArrayList<>();
-    final IOFile file = modules.file();
-    if(file == null) return lists;
-    final IO base = code.base(file);
-
-    // prefixes and URIs that are already in use
-    final HashSet<String> prefixes = new HashSet<>(), uris = new HashSet<>();
-    for(final Namespace ns : tree.namespaces()) {
-      if(ns.prefix() != null) prefixes.add(ns.prefix());
-      if(ns.imported() || ns.node().kind == SyntaxKind.MODULE_DECL) uris.add(ns.uri());
-    }
-    final ArrayList<Library> libraries = new ArrayList<>();
-    for(final String path : modules.libraries()) {
-      final ModuleCache.Module module = IO.equals(path, file.path()) ? null :
-        ModuleCache.cached(path);
-      if(module != null && module.uri() != null && !prefixes.contains(module.prefix()) &&
-        !uris.contains(module.uri())) {
-        final IOFile target = new IOFile(path);
-        libraries.add(new Library(module, target, XQueryImports.location(base, target)));
-      }
-    }
-    // the number of path segments indicates the distance of a module
-    libraries.sort(Comparator.comparingLong(library -> library.location.chars().
-      filter(ch -> ch == '/').count()));
-
-    for(final Library library : libraries) {
-      final ModuleCache.Module module = library.module;
-      final String prefix = module.prefix();
-      final String imprt = XQueryImports.declaration(prefix, module.uri(), library.location);
-      final String info = Text.MIDDOT + library.file.name() + Text.MIDDOT +
-        BaseXLayout.reversePath(library.file);
+    for(final Library library : code.importable(modules)) {
+      final ModuleCache.Module module = library.module();
+      final String imprt = library.imprt();
+      final String info = Text.MIDDOT + library.file().name() + Text.MIDDOT +
+        BaseXLayout.reversePath(library.file());
       final ArrayList<Declaration> declarations = new ArrayList<>();
       for(final Declaration decl : module.declarations()) {
-        if(!decl.hidden()) declarations.add(decl.named(prefix + ':', decl.local()));
+        if(!decl.hidden() && (types ? decl.type() : !decl.type() || decl.signature() != null))
+          declarations.add(decl.named(module.prefix() + ':', decl.local()));
       }
       final ArrayList<Completion> list = new ArrayList<>();
       for(final Declaration decl : XQueryCode.merge(declarations)) {
-        list.add(completion(decl, info, imprt));
+        list.add(completion(decl, types, info, imprt));
       }
       if(!list.isEmpty()) lists.add(list);
     }
@@ -289,16 +271,17 @@ final class XQueryCompletions {
   /**
    * Returns the completion for a declaration.
    * @param decl declaration
+   * @param type return the name of a record or type
    * @param info additional information to be displayed after the label
    * @param imprt required module import (can be {@code null})
    * @return candidate
    */
-  private static Completion completion(final Declaration decl, final String info,
-      final String imprt) {
+  private static Completion completion(final Declaration decl, final boolean type,
+      final String info, final String imprt) {
     // the URI of an EQName is not matched
     final String name = decl.name();
     final String match = BRACED.matcher(name).replaceAll("").toLowerCase(Locale.ENGLISH);
-    final Signature signature = decl.signature();
+    final Signature signature = type ? null : decl.signature();
     final String args = signature == null ? "" : signature.toString();
     // the cursor is placed inside the parentheses if a function has parameters
     final String call = signature == null ? "" : signature.params().length > 0 ? "(|)" : "()";
@@ -315,7 +298,7 @@ final class XQueryCompletions {
       final ArrayList<Declaration> declarations) {
     final ArrayList<Completion> list = new ArrayList<>();
     // variables are in scope in the whole module
-    for(final Declaration decl : declarations) list.add(completion(decl, "", null));
+    for(final Declaration decl : declarations) list.add(completion(decl, false, "", null));
     final TokenSet variables = new TokenSet();
     for(final SyntaxNode variable : scope.variables()) {
       if(variable.name() != null) variables.add(token('$' + tree.name(variable.name())));
@@ -351,27 +334,27 @@ final class XQueryCompletions {
   }
 
   /**
-   * Returns the names of all nodes of the specified kinds.
-   * @param kinds kinds
+   * Returns the names of all nodes of the specified kind.
+   * @param kind kind
    * @return names
    */
-  private TokenSet names(final SyntaxKind... kinds) {
+  private TokenSet names(final SyntaxKind kind) {
     final TokenSet names = new TokenSet();
-    names(tree.root, Set.of(kinds), names);
+    names(tree.root, kind, names);
     return names;
   }
 
   /**
-   * Collects the names of all nodes of the specified kinds.
+   * Collects the names of all nodes of the specified kind.
    * @param node node
-   * @param kinds kinds
+   * @param kind kind
    * @param names names
    */
-  private void names(final SyntaxNode node, final Set<SyntaxKind> kinds, final TokenSet names) {
-    final SyntaxNode name = kinds.contains(node.kind) ? node.name() : null;
+  private void names(final SyntaxNode node, final SyntaxKind kind, final TokenSet names) {
+    final SyntaxNode name = node.kind == kind ? node.name() : null;
     if(name != null && name.end > name.start) names.add(token(tree.name(name)));
     for(final SyntaxNode child : node.children) {
-      if(child.size() != 0) names(child, kinds, names);
+      if(child.size() != 0) names(child, kind, names);
     }
   }
 
@@ -477,12 +460,4 @@ final class XQueryCompletions {
       label, insert, alias));
     names.add(new Completion(name.toLowerCase(Locale.ENGLISH), label, insert, alias));
   }
-
-  /**
-   * Library module that can be imported.
-   * @param module module
-   * @param file file of the module
-   * @param location location of the module
-   */
-  private record Library(ModuleCache.Module module, IOFile file, String location) { }
 }

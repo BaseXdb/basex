@@ -7,6 +7,7 @@ import static org.basex.util.Token.*;
 import java.awt.*;
 import java.awt.event.*;
 import java.util.*;
+import java.util.List;
 import java.util.function.*;
 
 import javax.swing.*;
@@ -27,6 +28,7 @@ import org.basex.query.parse.*;
 import org.basex.query.value.item.*;
 import org.basex.util.*;
 import org.basex.util.list.*;
+import org.basex.util.options.*;
 
 /**
  * Renders and provides edit capabilities for text.
@@ -706,6 +708,70 @@ public class TextPanel extends BaseXPanel {
     final XQueryRename rename = new XQueryRename(xquery());
     final ArrayList<int[]> names = rename.renames(renaming, modules().file());
     finish(editor.pos(), editor.apply(rename.rename(names, name)));
+  }
+
+  /**
+   * Cleans up XQuery code.
+   */
+  public final void cleanUp() {
+    final XQueryCode code = xquery();
+    if(code == null) return;
+    if(!code.tree.errors.isEmpty()) {
+      error(editor.error());
+      return;
+    }
+    final int caret = editor.pos();
+    // the text may have been reloaded while the dialog was open
+    if(!new DialogCleanUp(gui).ok() || editor.text() != code.text) return;
+
+    // unused code may contain the only references to a module or a namespace
+    int changes = cleanUp(GUIOptions.CLEANMISSING, cleanup -> cleanup.missing(modules())) +
+      cleanUp(GUIOptions.CLEANCODE, XQueryCleanup::code) +
+      cleanUp(GUIOptions.CLEANIMPORTS, XQueryCleanup::imports) +
+      cleanUp(GUIOptions.CLEANNS, XQueryCleanup::namespaces) +
+      cleanUp(GUIOptions.CLEANQUOTES, XQueryCleanup::quotes) +
+      cleanUp(GUIOptions.CLEANDOC, XQueryCleanup::docs);
+    if(gui.gopts.get(GUIOptions.CLEANFORMAT)) {
+      editor.resetSelection();
+      if(editor.format(rend.syntax())) changes++;
+    }
+    finish(caret, editor.text() != code.text);
+    gui.status.setText(Text.CLEAN_UP + Text.COLS + Util.info(Text.CHANGES_X, changes), true);
+  }
+
+  /**
+   * Repeats a cleanup until the text does not change anymore.
+   * @param option option that enables the cleanup
+   * @param cleanup cleanup
+   * @return number of changes
+   */
+  private int cleanUp(final BooleanOption option,
+      final Function<XQueryCleanup, List<Edit>> cleanup) {
+    int changes = 0;
+    if(gui.gopts.get(option)) {
+      for(List<Edit> edits; !(edits = cleanup.apply(new XQueryCleanup(xquery()))).isEmpty();) {
+        // single edits preserve the breakpoints and bookmarks between them
+        for(final Edit edit : edits.reversed()) editor.apply(List.of(edit));
+        changes += edits.size();
+      }
+    }
+    return changes;
+  }
+
+  /**
+   * Completes an empty documentation comment if the caret is placed behind its opening characters.
+   * @return {@code true} if the comment was completed
+   */
+  private boolean document() {
+    // parse the text only if a comment has been opened
+    final int pos = editor.pos();
+    final XQueryCode code = pos > 2 && startsWith(editor.text(), "(:~", pos - 3) ? xquery() : null;
+    final Edit edit = code != null ? new XQueryCleanup(code).comment(pos) : null;
+    if(edit == null) return false;
+    editor.apply(List.of(edit));
+    // place the caret behind the first line prefix
+    editor.pos(edit.start() + indexOf(edit.text(), token(" : ")) + 3);
+    return true;
   }
 
   /**
@@ -1418,8 +1484,8 @@ public class TextPanel extends BaseXPanel {
       if(!editor.surround(ch)) {
         final boolean selected = editor.isSelected() && !indent;
         if(selected) editor.delete();
-        if(enter) editor.enter(sb);
-        else editor.add(sb, selected);
+        if(!enter) editor.add(sb, selected);
+        else if(editor.multiple() || !document()) editor.enter(sb);
       }
     };
     // lines are indented or unindented once

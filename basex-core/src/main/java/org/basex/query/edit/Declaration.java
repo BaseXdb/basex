@@ -15,13 +15,15 @@ import org.basex.util.*;
  * @param name lexical name (variables are prefixed with a dollar sign)
  * @param local local name
  * @param uri namespace URI
- * @param signature signature of a function ({@code null}: variable, or unknown)
+ * @param signature signature of a function ({@code null}: variable, type without constructor, or
+ *   unknown)
  * @param outline name and type of a variable ({@code null} for a function)
  * @param pos position of the name in the text
  * @param hidden private declaration or local variable
+ * @param type declaration of a record or type
  */
 public record Declaration(Kind kind, String name, String local, String uri, Signature signature,
-    String outline, int pos, boolean hidden) {
+    String outline, int pos, boolean hidden, boolean type) {
   /**
    * Returns the declaration with the specified local name.
    * @param declarations declarations
@@ -70,7 +72,7 @@ public record Declaration(Kind kind, String name, String local, String uri, Sign
    */
   public Declaration named(final String prefix, final String ncname) {
     return new Declaration(kind, (kind == Kind.VARIABLE ? "$" : "") + prefix + ncname, ncname, uri,
-      signature, outline, pos, hidden);
+      signature, outline, pos, hidden, type);
   }
 
   /**

@@ -6,6 +6,7 @@ import static org.basex.util.Token.*;
 import java.util.*;
 
 import org.basex.io.*;
+import org.basex.query.edit.XQueryImports.*;
 import org.basex.query.func.*;
 import org.basex.query.parse.*;
 import org.basex.query.parse.SyntaxName.*;
@@ -109,14 +110,14 @@ public final class XQueryCode {
   // DECLARATIONS =================================================================================
 
   /**
-   * Returns the declarations of functions, records and variables.
+   * Returns the declarations of functions, records, types and variables.
    * @return declarations
    */
   public ArrayList<Declaration> declarations() {
     final ArrayList<Declaration> declarations = new ArrayList<>();
     for(final SyntaxName name : tree.names().list) {
-      if(name.declares() && name.parent.kind != SyntaxKind.TYPE_DECL && (!name.variable() ||
-        name.global())) declarations.add(declaration(name));
+      if(name.declares() && (!name.variable() || name.global()))
+        declarations.add(declaration(name));
     }
     return declarations;
   }
@@ -134,9 +135,24 @@ public final class XQueryCode {
         tree.names().get(child.name()) : null;
       hidden |= ann != null && ann.hides();
     }
+    final boolean type = name.parent.kind == SyntaxKind.TYPE_DECL;
     return new Declaration(name.kind, (variable ? "$" : "") + tree.name(name.node),
-      name.local, name.uri.intern(), name.signature, variable ? outline(name) : null, name.start,
-      hidden);
+      name.local, name.uri.intern(), type && !atomic(name.parent.last()) ? null : name.signature,
+      variable ? outline(name) : null, name.start, hidden,
+      type || name.parent.kind == SyntaxKind.RECORD_DECL);
+  }
+
+  /**
+   * Checks if a type may be atomic, in which case it has a constructor function.
+   * @param type item type
+   * @return result of check
+   */
+  private boolean atomic(final SyntaxNode type) {
+    if(!type.kind.eqName())
+      return type.kind == SyntaxKind.CHOICE_TYPE || type.kind == SyntaxKind.ENUM_TYPE;
+    final SyntaxName name = tree.names().get(type);
+    return name == null || name.decl() == null ||
+      name.decl().parent.kind != SyntaxKind.RECORD_DECL;
   }
 
   /**
@@ -163,11 +179,11 @@ public final class XQueryCode {
       final String name = declaration.name();
       for(int d = list.size() - 1; d >= 0 && declaration.signature() != null; d--) {
         final Declaration old = list.get(d);
-        if(!old.name().equals(name)) continue;
+        if(!old.name().equals(name) || old.signature() == null) continue;
         final Signature merged = old.signature().merge(declaration.signature());
         if(merged != null) {
           list.set(d, new Declaration(old.kind(), name, old.local(), old.uri(), merged, null,
-            old.pos(), old.hidden()));
+            old.pos(), old.hidden(), old.type()));
           continue next;
         }
       }
@@ -239,6 +255,38 @@ public final class XQueryCode {
       if(ns.imported() && ns.uri().equals(uri)) files.addAll(files(ns, modules));
     }
     return files;
+  }
+
+  /**
+   * Returns the library modules that have not been imported yet.
+   * @param modules resolver for modules
+   * @return modules, closest ones first
+   */
+  public ArrayList<Library> importable(final ModuleResolver modules) {
+    final ArrayList<Library> libraries = new ArrayList<>();
+    final IOFile file = modules.file();
+    if(file == null) return libraries;
+    final IO base = base(file);
+
+    // prefixes and URIs that are already in use
+    final HashSet<String> prefixes = new HashSet<>(), uris = new HashSet<>();
+    for(final Namespace ns : tree.namespaces()) {
+      if(ns.prefix() != null) prefixes.add(ns.prefix());
+      if(ns.imported() || ns.node().kind == SyntaxKind.MODULE_DECL) uris.add(ns.uri());
+    }
+    for(final String path : modules.libraries()) {
+      final ModuleCache.Module module = IO.equals(path, file.path()) ? null :
+        ModuleCache.cached(path);
+      if(module != null && module.uri() != null && !prefixes.contains(module.prefix()) &&
+        !uris.contains(module.uri())) {
+        final IOFile target = new IOFile(path);
+        libraries.add(new Library(module, target, XQueryImports.location(base, target)));
+      }
+    }
+    // the number of path segments indicates the distance of a module
+    libraries.sort(Comparator.comparingLong(library -> library.location().chars().
+      filter(ch -> ch == '/').count()));
+    return libraries;
   }
 
   // SIGNATURES ===================================================================================
@@ -425,7 +473,7 @@ public final class XQueryCode {
    * @param start start of a name that is no variable
    * @return start and end position
    */
-  private static int[] range(final SyntaxName name, final int start) {
+  static int[] range(final SyntaxName name, final int start) {
     return new int[] { name.variable() ? name.parent.start : start, name.node.end };
   }
 
@@ -446,7 +494,7 @@ public final class XQueryCode {
     final Signature signature = file == null ? null : Declaration.find(
       ModuleCache.declarations(file), name.kind, name.local, name.arity).signature();
     return new Declaration(name.kind, (name.variable() ? "$" : "") + tree.name(name.node),
-      name.local, name.expandedUri(), signature, null, name.start, false);
+      name.local, name.expandedUri(), signature, null, name.start, false, false);
   }
 
   /**

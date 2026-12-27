@@ -147,13 +147,22 @@ public final class SyntaxTree {
    * @return trimmed contents of the last documentation comment (empty if there is none)
    */
   public byte[] documentation(final SyntaxNode decl) {
-    final SyntaxNode before = before(decl.start);
+    final int[] doc = doc(decl.start);
+    return doc == null ? Token.EMPTY : Token.trim(Token.substring(input, doc[0] + 3, doc[1] - 2));
+  }
+
+  /**
+   * Returns the last documentation comment between an offset and the preceding token.
+   * @param offset offset
+   * @return start and end offset (can be {@code null})
+   */
+  public int[] doc(final int offset) {
+    final SyntaxNode before = before(offset);
     final int start = before != null ? before.end : 0;
-    byte[] doc = Token.EMPTY;
+    int[] doc = null;
     for(final int[] comment : comments()) {
-      final int s = comment[0], e = comment[1];
-      if(s >= start && e <= decl.start && input[s + 2] == '~')
-        doc = Token.trim(Token.substring(input, s + 3, e - 2));
+      if(comment[0] >= start && comment[1] <= offset && input[comment[0] + 2] == '~')
+        doc = comment;
     }
     return doc;
   }

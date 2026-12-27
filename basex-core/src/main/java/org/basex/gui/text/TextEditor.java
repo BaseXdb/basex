@@ -214,7 +214,7 @@ public final class TextEditor {
    * @param edits edits in ascending order
    * @return {@code true} if text has changed
    */
-  boolean apply(final ArrayList<Edit> edits) {
+  boolean apply(final List<Edit> edits) {
     // a caret inside an edit is moved to its end
     int p = pos;
     for(final Edit edit : edits) {

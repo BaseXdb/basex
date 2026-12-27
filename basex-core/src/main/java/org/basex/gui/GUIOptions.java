@@ -128,6 +128,21 @@ public final class GUIOptions extends Options {
   /** Unicode order. */
   public static final BooleanOption UNICODE = new BooleanOption("UNICODE", true);
 
+  /** Clean up: add missing imports. */
+  public static final BooleanOption CLEANMISSING = new BooleanOption("CLEANMISSING", true);
+  /** Clean up: remove unused code. */
+  public static final BooleanOption CLEANCODE = new BooleanOption("CLEANCODE", true);
+  /** Clean up: organize imports. */
+  public static final BooleanOption CLEANIMPORTS = new BooleanOption("CLEANIMPORTS", true);
+  /** Clean up: remove unused namespaces. */
+  public static final BooleanOption CLEANNS = new BooleanOption("CLEANNS", true);
+  /** Clean up: normalize quotes. */
+  public static final BooleanOption CLEANQUOTES = new BooleanOption("CLEANQUOTES", false);
+  /** Clean up: update XQDoc. */
+  public static final BooleanOption CLEANDOC = new BooleanOption("CLEANDOC", false);
+  /** Clean up: format text. */
+  public static final BooleanOption CLEANFORMAT = new BooleanOption("CLEANFORMAT", false);
+
   /** Wrap long lines. */
   public static final BooleanOption WORDWRAP = new BooleanOption("WORDWRAP", true);
   /** Show line margin. */

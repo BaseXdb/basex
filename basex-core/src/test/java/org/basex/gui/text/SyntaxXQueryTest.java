@@ -472,6 +472,13 @@ public final class SyntaxXQueryTest extends SyntaxTest {
     unused("import module namespace n = 'n'; xs:QName(`n:{ 1 }`)");
     unused("import module namespace n = 'n'; <a xmlns:p='n'>{ p:f() }</a>");
 
+    // namespaces, records, types
+    unused("~declare namespace n = 'n'~; declare namespace o = 'o'; o:f()");
+    unused("~declare namespace map = 'http://www.w3.org/2005/xpath-functions/map'~; map:size({})");
+    unused("declare record ~r~(a); declare type ~t~ as xs:string; 1");
+    unused("declare record r(a); declare type t as r; 1 instance of t");
+    unused(module + "declare record m:r(a); declare %private type ~m:t~ as xs:string;");
+
     // syntax errors
     unused("let $x := 1 return 1 +");
   }
@@ -1089,6 +1096,17 @@ public final class SyntaxXQueryTest extends SyntaxTest {
   @Test public void declaredTypes() {
     completion("declare record person(name, age); declare variable $p as _", "person", "person");
     completion("declare type my-type as xs:string; let $v as _", "my-type", "my-type");
+    // constructors of named types
+    for(final String type : new String[] { "xs:string", "enum('a')", "(xs:string | xs:integer)" }) {
+      completion("declare type my-type as " + type + "; _", "my-type", "my-type(|)");
+    }
+    for(final String type : new String[] { "map(*)", "fn(*)", "node()", "item()", "r" }) {
+      final String decl = "declare record r(a); declare type my-type as " + type + "; ";
+      completion(decl + '_', "my-type", null);
+      completion(decl + "let $v as _", "my-type", "my-type");
+    }
+    completion("declare type my-type as map(*); declare function my-type($a) { 1 }; _", "my-type",
+      "my-type(|)");
     completion("declare record person(name, age as xs:integer); $p?_", "age", "age");
     completion("declare record person(name, age); $p?_", "name", "name");
   }
@@ -1196,6 +1214,8 @@ public final class SyntaxXQueryTest extends SyntaxTest {
     dir.md();
     module.write("module namespace x = 'x';\n" +
       "declare variable $x:v := 1;\n" +
+      "declare record x:rec(a); declare type x:type as xs:string;\n" +
+      "declare %private type x:priv as xs:string;\n" +
       "declare function x:hello($a) { $a };");
     try {
       final String imprt = "import module namespace m = 'x' at 'm.xqm'; ";
@@ -1213,6 +1233,12 @@ public final class SyntaxXQueryTest extends SyntaxTest {
       final XQueryCode decl = code("declare %private function f($a) { }; f(1)");
       assertNull(decl.outline(decl.name(26), modules));
       assertEquals("f(a)", decl.outline(decl.name(37), modules));
+      // records and types
+      completion(imprt + "1 instance of _", "m:rec", "m:rec");
+      completion(imprt + "declare variable $v as _", "m:type", "m:type");
+      completion(imprt + "1 instance of _", "m:priv", null);
+      completion(imprt + "1 instance of _", "m:hello", null);
+      completion("import module 'x' at 'm.xqm'; 1 instance of _", "type", "Q{x}type");
       // imports without prefix
       completion("import module 'x' at 'm.xqm'; h_", "hello", "Q{x}hello(|)");
       completion("import module 'x' at 'm.xqm'; $v_", "$v", "$Q{x}v");
