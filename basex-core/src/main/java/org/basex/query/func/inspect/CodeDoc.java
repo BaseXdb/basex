@@ -118,17 +118,19 @@ final class CodeDoc extends Inspect {
     position(elem, tree.start(name));
 
     final TokenObjectMap<TokenList> doc = StaticScope.doc(tree.documentation(node));
-    if(function) {
-      for(final SyntaxNode param : node.child(SyntaxKind.PARAMETERS).children) {
-        final SyntaxNode var = param.child(SyntaxKind.VARIABLE);
-        if(param.kind != SyntaxKind.PARAMETER || var == null || var.name() == null) continue;
-        final FBuilder argument = element("argument").attr(Q_NAME, tree.name(var.name()));
-        type(var, argument);
-        argument.attr(Q_REQUIRED, param.child(SyntaxKind.ASSIGN) == null);
-        final byte[] text = doc(doc, token(tree.name(var.name())));
-        if(text != null) add(text, argument);
-        elem.node(argument);
-      }
+    for(final SyntaxNode param : (function ? node.child(SyntaxKind.PARAMETERS) : node).children) {
+      final boolean field = param.kind == SyntaxKind.RECORD_FIELD;
+      final SyntaxNode var = field ? param : param.kind == SyntaxKind.PARAMETER ?
+        param.child(SyntaxKind.VARIABLE) : null;
+      if(var == null || var.name() == null) continue;
+      final String string = tree.name(var.name());
+      final FBuilder argument = element(field ? "field" : "argument").attr(Q_NAME, string);
+      final SyntaxNode type = field ? param.child(SyntaxKind.AS_TYPE) : var;
+      if(type != null) type(type, argument);
+      argument.attr(Q_REQUIRED, param.child(SyntaxKind.ASSIGN) == null);
+      final byte[] text = doc(doc, token(string));
+      if(text != null) add(text, argument);
+      elem.node(argument);
     }
     for(final SyntaxNode child : node.children) {
       if(child.kind == SyntaxKind.ANNOTATION) annotation(child, elem);

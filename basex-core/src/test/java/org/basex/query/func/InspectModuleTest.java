@@ -80,6 +80,10 @@ public final class InspectModuleTest extends SandboxTest {
     // records and types
     refs("(record, type)/@name/string()", "declare record r(a); declare type t as r; 1",
       "r\nt");
+    refs("record/field/(@name || '|' || @type || @occurrence || '|' || @required || '|' || .)",
+      "(:~\n : R.\n : @param a  A\n : @param $c C\n :)\n" +
+      "declare record r(a as xs:string?, b, c := 1, %fixed d := 2); 1",
+      "a|xs:string?|true|A\nb||true|\nc||false|C\nd||false|");
     // errors: remaining code is still analyzed
     refs("error/(@line || '/' || @column || ' ' || @code), .//reference/@name/string()",
       "declare function local:f() { 1 + };\nlocal:f()", "1/34 XPST0003\nlocal:f");
