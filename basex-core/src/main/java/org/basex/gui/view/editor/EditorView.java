@@ -10,6 +10,7 @@ import java.util.*;
 import java.util.List;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.*;
+import java.util.function.BinaryOperator;
 import java.util.regex.*;
 
 import javax.swing.*;
@@ -119,6 +120,8 @@ public final class EditorView extends View {
   private final AtomicReference<QueryContext> parsing = new AtomicReference<>();
   /** Current input info (can be {@code null}). */
   private InputInfo inputInfo;
+  /** Errors of the last parse run or evaluation. */
+  private volatile List<QueryException> exceptions = List.of();
 
   /** Visited editor positions. */
   private final ArrayList<Visit> visits = new ArrayList<>();
@@ -1077,16 +1080,17 @@ public final class EditorView extends View {
    */
   private void parse(final String input, final IO file) {
     final int id = cancelParse();
+    exceptions = List.of();
     PARSER.schedule(() -> {
       // parse (and compile) query, and show the outcome in the event dispatch thread
-      Exception error = null;
+      final ArrayList<QueryException> errors = new ArrayList<>();
       List<Remark> remarks = null;
       try(QueryContext qc = new QueryContext(gui.context); Binding bound = qc.bind()) {
         // check if the run is obsolete
         parsing.set(qc);
         if(id != parseID.get()) return;
-        qc.parse(input, file.path());
-        if(gui.gopts.get(GUIOptions.COMPILERT)) {
+        errors.addAll(qc.check(input, file.path()));
+        if(errors.isEmpty() && gui.gopts.get(GUIOptions.COMPILERT)) {
           qc.info.detailed = gui.gopts.get(GUIOptions.ALLOPTS);
           qc.compile();
           remarks = qc.info.remarks();
@@ -1095,7 +1099,7 @@ public final class EditorView extends View {
           if(ex != null) throw ex;
         }
       } catch(final QueryException ex) {
-        error = ex;
+        errors.add(ex);
       } catch(final JobException ex) {
         // run has been superseded
         Util.debug(ex);
@@ -1103,12 +1107,12 @@ public final class EditorView extends View {
       } finally {
         parsing.set(null);
       }
-      final Exception result = error;
       final List<Remark> list = remarks;
       SwingUtilities.invokeLater(() -> {
         // discard the outcome of a parse run that has been superseded
         if(id != parseID.get()) return;
-        info(result);
+        exceptions = errors;
+        info(errors.isEmpty() ? null : errors.getFirst());
         if(list != null) remarks(list);
       });
     }, SEARCH_DELAY, TimeUnit.MILLISECONDS);
@@ -1149,6 +1153,7 @@ public final class EditorView extends View {
     }
 
     if(stopped || th == null) {
+      exceptions = List.of();
       status(stopped ? INTERRUPTED : OK);
     } else {
       final String msg = Util.message(th), local = th.getLocalizedMessage();
@@ -1157,16 +1162,37 @@ public final class EditorView extends View {
         replaceAll("\r?\n", "<br/>").replaceAll("(<br/>.*?)<br/>.*", "$1");
       info.setToolTipText("<html>" + tt + "</html>");
 
-      inputInfo(switch(th) {
-        case final QueryIOException ex -> ex.getCause().info();
-        case final QueryException ex -> ex.info();
-        case final SAXParseException ex -> new InputInfo(path, ex.getLineNumber(),
-          ex.getColumnNumber());
-        // no error position (failed tests, commands)
+      final QueryException error = switch(th) {
+        case final QueryIOException ex -> ex.getCause();
+        case final QueryException ex -> ex;
         default -> null;
-      });
+      };
+      // other errors have no position (failed tests, commands)
+      final InputInfo ii = error != null ? error.info() : th instanceof final SAXParseException ex ?
+        new InputInfo(path, ex.getLineNumber(), ex.getColumnNumber()) : null;
+      inputInfo(ii);
+      // an evaluated query raises the first error of the last parse run
+      if(!Checks.any(exceptions, ex -> Objects.equals(ex.info(), ii)))
+        exceptions = error != null ? List.of(error) : List.of();
+      // the first error may be located in another file
+      if(editor != null) editor.error(-1, errors(editor, exceptions));
       markError(false);
+      // the caret may have been moved to another error
+      if(!refresh && editor != null) showError();
     }
+  }
+
+  /**
+   * Shows the message of the error that starts at the caret.
+   */
+  private void showError() {
+    final EditorArea edit = getEditor();
+    final String message = edit.errorMessage();
+    if(message == null) return;
+    info.setText(message, Msg.ERROR);
+    info.setToolTipText(message);
+    final int[] caret = edit.caretPos();
+    inputInfo(new InputInfo(edit.file().path(), caret[0], caret[1]));
   }
 
   /**
@@ -1246,6 +1272,7 @@ public final class EditorView extends View {
     } else if(found || edit.jumpToError(next, true)) {
       focusEditor();
     }
+    showError();
   }
 
   /**
@@ -1257,12 +1284,12 @@ public final class EditorView extends View {
   private InputInfo fileError(final IOFile file, final boolean next) {
     // errors of a file can be located in an imported module
     final TreeMap<String, InputInfo> errors = new TreeMap<>(IO.COMPARATOR);
-    for(final InputInfo ii : project.errors().values()) {
-      if(ii != null && ii.path() != null) errors.putIfAbsent(new IOFile(ii.path()).path(), ii);
-    }
+    for(final ArrayList<QueryException> list : project.errors().values()) firstErrors(list, errors);
+    final TreeMap<String, InputInfo> current = new TreeMap<>(IO.COMPARATOR);
+    firstErrors(exceptions, current);
     final NavigableMap<String, InputInfo> map = next ? errors : errors.descendingMap();
-    // prefer the current error: it may be located in a file outside the project
-    final ArrayList<InputInfo> candidates = new ArrayList<>();
+    // prefer the current errors: they may be located in files outside the project
+    final ArrayList<InputInfo> candidates = new ArrayList<>(current.values());
     if(inputInfo != null && inputInfo.path() != null) candidates.add(inputInfo);
     candidates.addAll(map.tailMap(file.path()).values());
     candidates.addAll(map.headMap(file.path()).values());
@@ -1271,6 +1298,20 @@ public final class EditorView extends View {
       if(!io.eq(file) && io.exists()) return ii;
     }
     return null;
+  }
+
+  /**
+   * Collects the first error of each file.
+   * @param list errors
+   * @param errors first errors, indexed by file paths
+   */
+  private static void firstErrors(final List<QueryException> list,
+      final TreeMap<String, InputInfo> errors) {
+    for(final QueryException ex : list) {
+      if(ex.path() != null) errors.merge(new IOFile(ex.path()).path(), ex.info(),
+        BinaryOperator.minBy(Comparator.comparingInt(InputInfo::line).
+          thenComparingInt(InputInfo::column)));
+    }
   }
 
   /**
@@ -1289,8 +1330,13 @@ public final class EditorView extends View {
     if(opened == null) return;
 
     // mark error, jump to error position
-    final int ep = pos(opened.last, ii.line(), ii.column());
-    opened.error(ep);
+    final TreeMap<Integer, QueryException> errors = errors(opened, exceptions);
+    // the opened file has not been parsed yet
+    if(errors.isEmpty() && !opened.modified()) {
+      for(final ArrayList<QueryException> list : project.errors().values())
+        errors.putAll(errors(opened, list));
+    }
+    final int ep = opened.error(pos(opened.getText(), ii.line(), ii.column()), errors);
 
     if(jump) {
       opened.setCaret(ep);
@@ -1298,6 +1344,22 @@ public final class EditorView extends View {
       // jump to file in project view if file was opened by this function call
       if(found == null) project.jumpTo(opened.file(), false);
     }
+  }
+
+  /**
+   * Returns the errors that are located in the text of an editor.
+   * @param edit editor
+   * @param list errors
+   * @return errors, indexed by their positions
+   */
+  private static TreeMap<Integer, QueryException> errors(final EditorArea edit,
+      final List<QueryException> list) {
+    final TreeMap<Integer, QueryException> errors = new TreeMap<>();
+    for(final QueryException ex : list) {
+      if(ex.path() != null && new IOFile(ex.path()).eq(edit.file()))
+        errors.putIfAbsent(pos(edit.getText(), ex.line(), ex.column()), ex);
+    }
+    return errors;
   }
 
   /**

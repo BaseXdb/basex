@@ -41,8 +41,8 @@ final class ProjectFiles {
   /** Project view. */
   private final ProjectView view;
 
-  /** Files with errors. */
-  private TreeMap<String, InputInfo> errors = new TreeMap<>(IO.COMPARATOR);
+  /** Errors, indexed by file paths. */
+  private TreeMap<String, ArrayList<QueryException>> errors = new TreeMap<>(IO.COMPARATOR);
   /** Paths of the parsed XQuery files. */
   private volatile TreeSet<String> parsed = new TreeSet<>(IO.COMPARATOR);
   /** Current file cache (can be {@code null}). */
@@ -67,10 +67,10 @@ final class ProjectFiles {
   }
 
   /**
-   * Returns paths to files with errors.
-   * @return file list
+   * Returns the errors of all erroneous files.
+   * @return errors, indexed by file paths
    */
-  TreeMap<String, InputInfo> errors() {
+  TreeMap<String, ArrayList<QueryException>> errors() {
     return errors;
   }
 
@@ -145,7 +145,7 @@ final class ProjectFiles {
   void parse(final IOFile root, final Context ctx) throws InterruptedException {
     final long id = ++parseId;
     final TreeSet<String> all = new TreeSet<>(IO.COMPARATOR), skip = new TreeSet<>(IO.COMPARATOR);
-    final TreeMap<String, InputInfo> errs = new TreeMap<>(IO.COMPARATOR);
+    final TreeMap<String, ArrayList<QueryException>> errs = new TreeMap<>(IO.COMPARATOR);
 
     // collect files to be parsed (parse main modules first)
     final StringList paths = new StringList(), libs = new StringList();
@@ -192,21 +192,27 @@ final class ProjectFiles {
    * Parses a single file.
    * @param path file path
    * @param ctx database context
-   * @param errors files with errors
+   * @param errors errors, indexed by file paths
    * @return paths of the parsed modules (can be {@code null})
    */
   private static Iterable<byte[]> parse(final String path, final Context ctx,
-      final TreeMap<String, InputInfo> errors) {
+      final TreeMap<String, ArrayList<QueryException>> errors) {
 
     try(TextInput ti = new TextInput(new IOFile(path))) {
       final String input = ti.cache().toString();
       // parse query
       try(QueryContext qc = new QueryContext(ctx)) {
-        qc.parse(input, path);
-        errors.remove(path);
-        return qc.modules.paths();
-      } catch(final QueryException ex) {
-        errors.put(path, ex.info());
+        final ArrayList<QueryException> list = qc.check(input, path);
+        if(list.isEmpty()) {
+          errors.remove(path);
+          return qc.modules.paths();
+        }
+        // do not reference the static context
+        for(final QueryException ex : list) {
+          final InputInfo ii = ex.info();
+          if(ii != null) ex.info(new InputInfo(ii.path(), ii.line(), ii.column()));
+        }
+        errors.put(path, list);
       }
     } catch(final IOException ex) {
       // file may not be accessible

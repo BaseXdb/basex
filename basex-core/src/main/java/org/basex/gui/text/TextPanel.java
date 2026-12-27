@@ -21,6 +21,7 @@ import org.basex.gui.listener.*;
 import org.basex.gui.text.SearchBar.*;
 import org.basex.gui.text.TextEditor.*;
 import org.basex.io.*;
+import org.basex.query.*;
 import org.basex.query.QueryInfo.*;
 import org.basex.query.debug.*;
 import org.basex.query.edit.*;
@@ -444,18 +445,31 @@ public class TextPanel extends BaseXPanel {
    * Removes the error markers.
    */
   public final void resetError() {
-    editor.error(-1, new IntList(0));
+    editor.error(-1, List.of());
     rend.repaint();
   }
 
   /**
-   * Sets the error marker, and marks all other syntax errors of the text.
+   * Sets the error marker, and marks all syntax errors or, if there are none, the supplied errors.
    * @param pos start of optional error mark
+   * @param exceptions exceptions, indexed by their positions
+   * @return start of the marked code
    */
-  public final void error(final int pos) {
+  public final int error(final int pos, final TreeMap<Integer, QueryException> exceptions) {
     final XQueryCode code = xquery();
-    editor.error(pos, code != null ? code.errors() : new IntList(0));
+    final ArrayList<CodeError> errors = code != null ? code.errors() : new ArrayList<>();
+    int start = pos;
+    if(code != null && errors.isEmpty()) {
+      for(final Map.Entry<Integer, QueryException> entry : exceptions.entrySet()) {
+        final CodeError error = code.error(entry.getKey(), entry.getValue());
+        errors.add(error);
+        // the name of a function is preceded by the arrow operator
+        if(entry.getKey() == pos) start = error.start();
+      }
+    }
+    editor.error(start, errors);
     rend.repaint();
+    return start;
   }
 
   /**
@@ -469,6 +483,25 @@ public class TextPanel extends BaseXPanel {
     if(pos == -1) return false;
     jumpTo(pos);
     return true;
+  }
+
+  /**
+   * Returns the message of the error that starts at the caret.
+   * @return message (can be {@code null})
+   */
+  public final String errorMessage() {
+    return editor.errorMessage();
+  }
+
+  /**
+   * Corrects the error at the caret: inserts the suggested name, or adds a missing import.
+   */
+  public final void quickFix() {
+    final XQueryCode code = xquery();
+    if(code == null) return;
+    final int caret = editor.pos();
+    final Edit edit = editor.fix();
+    finish(caret, editor.apply(edit != null ? List.of(edit) : code.missing(caret, modules())));
   }
 
   /**
@@ -688,7 +721,7 @@ public class TextPanel extends BaseXPanel {
     final ArrayList<int[]> names = rename.renames(caret);
     if(names == null) {
       // syntax errors prevent a renaming
-      error(editor.error());
+      if(!code.tree.errors.isEmpty()) error(editor.error(), new TreeMap<>());
       return;
     }
     final int[] first = names.getFirst();
@@ -717,7 +750,7 @@ public class TextPanel extends BaseXPanel {
     final XQueryCode code = xquery();
     if(code == null) return;
     if(!code.tree.errors.isEmpty()) {
-      error(editor.error());
+      error(editor.error(), new TreeMap<>());
       return;
     }
     final int caret = editor.pos();
@@ -785,7 +818,6 @@ public class TextPanel extends BaseXPanel {
     if(!editor.tidy(trim, nl)) return false;
     // no edit notification: the tidied text is written to disk right afterwards
     hist.store(editor.text(), caret, editor.pos());
-    resetError();
     update(Align.CENTER);
     caret(true);
     return true;
@@ -934,7 +966,7 @@ public class TextPanel extends BaseXPanel {
    * @return {@code true} if a remark is available
    */
   private boolean remark() {
-    final int start = editor.hasRemarks() && rend.gutter(mouse) ?
+    final int start = editor.hasMessages() && rend.gutter(mouse) ?
       editor.bol(rend.jump(mouse).pos()) : -1;
     final Remark remark = editor.remark(start);
     final boolean show = remark != null && remarked != start;

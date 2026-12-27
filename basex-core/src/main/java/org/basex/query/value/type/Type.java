@@ -447,7 +447,7 @@ public interface Type {
    * @param qname name of the unknown type
    * @return info string
    */
-  static String similar(final QNm qname) {
+  static Similar similar(final QNm qname) {
     final TokenList list = new TokenList();
     list.add(QueryText.ITEM).add(QueryText.FUNCTION).add(QueryText.FN);
     list.add(QueryText.MAP).add(QueryText.ARRAY);

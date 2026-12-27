@@ -50,8 +50,6 @@ final class DialogEditorPrefs extends BaseXBack {
   private final BaseXCheckBox finalNl;
   /** Code completion. */
   private final BaseXCombo completion;
-  /** Parse project files. */
-  private final BaseXCheckBox parseproj;
   /** Automatically add characters. */
   private final BaseXCheckBox auto;
   /** Default file filter. */
@@ -92,7 +90,6 @@ final class DialogEditorPrefs extends BaseXBack {
     trimLines = new BaseXCheckBox(dialog, TRIM_LINES, GUIOptions.TRIMLINES, gopts);
     finalNl = new BaseXCheckBox(dialog, FINAL_NEWLINE, GUIOptions.FINALNL, gopts);
     completion = new BaseXCombo(dialog, GUIOptions.COMPLETION, gopts, COMPLETIONS);
-    parseproj = new BaseXCheckBox(dialog, PARSE_PROJECT_FILES, GUIOptions.PARSEPROJ, gopts);
     files = new BaseXTextField(dialog, GUIOptions.FILES, gopts);
     showHidden = new BaseXCheckBox(dialog, SHOW_HIDDEN_FILES, GUIOptions.SHOWHIDDEN, gopts);
     maxFiles = new BaseXSlider(dialog, 0, MAXFILES.length - 1,
@@ -143,7 +140,6 @@ final class DialogEditorPrefs extends BaseXBack {
 
     p = new BaseXBack().layout(new RowLayout());
     p.add(new BaseXLabel(PROJECT + COL, true, true));
-    p.add(parseproj);
     p.add(showHidden);
     p.add(new BaseXLabel(FILE_FILTER + COL).border(6, 0, 2, 0));
     p.add(files);
@@ -182,7 +178,6 @@ final class DialogEditorPrefs extends BaseXBack {
     trimLines.assign();
     finalNl.assign();
     completion.assign();
-    parseproj.assign();
     showHidden.assign();
 
     final int mf = MAXFILES[maxFiles.getValue()];

@@ -8,6 +8,7 @@ import java.util.*;
 import org.basex.query.parse.*;
 import org.basex.query.parse.SyntaxTree.*;
 import org.basex.query.util.*;
+import org.basex.query.value.item.*;
 import org.basex.util.*;
 
 /**
@@ -71,7 +72,7 @@ final class XQueryUnused {
     for(final SyntaxName name : names) {
       // an underscore indicates that a variable is ignored; calls of extended records are unknown
       if(name.declares() && !used.contains(name) && tree.input[name.start] != '_' &&
-        (name.variable() ? removable(name) : !dynamic && internal(name.parent) &&
+        (name.variable() ? removable(name) : !dynamic && internal(name) &&
         name.parent.child(SyntaxKind.RECORD_EXTENDS) == null)) list.add(name);
     }
     return list;
@@ -134,8 +135,8 @@ final class XQueryUnused {
           final byte[] prefix = prefix(tree.text(child));
           if(prefix.length != 0) namespaces.add(string(prefix));
         }
-        case URI_NAME -> namespaces.add("Q{" +
-          new SyntaxScope(tree, child.start).uri(child, false) + '}');
+        case URI_NAME -> namespaces.add(
+          QNm.eqName(new SyntaxScope(tree, child.start).uri(child, false), ""));
         case URI_WILDCARD -> {
           final String name = string(tree.text(child));
           namespaces.add(name.substring(0, name.lastIndexOf('}') + 1));
@@ -167,7 +168,7 @@ final class XQueryUnused {
    * @return result of check
    */
   private boolean used(final String uri) {
-    if(namespaces.contains("Q{" + uri + '}')) return true;
+    if(namespaces.contains(QNm.eqName(uri, ""))) return true;
     // the namespace may be bound by an attribute of an element constructor
     final byte[] value = token(uri);
     if(Checks.any(strings, string -> eq(string, value))) return true;
@@ -199,19 +200,16 @@ final class XQueryUnused {
 
   /**
    * Checks if a declaration can only be referenced in this text.
-   * @param decl function or variable declaration
+   * @param name name of a function, type or variable declaration
    * @return result of check
    */
-  private boolean internal(final SyntaxNode decl) {
-    boolean internal = tree.root.child(SyntaxKind.MODULE_DECL) == null;
-    for(final SyntaxNode node : decl.children) {
-      if(node.kind == SyntaxKind.EXTERNAL) return false;
-      if(node.kind != SyntaxKind.ANNOTATION) continue;
-      // functions with other annotations may be called by the processor
-      if(!tree.names().get(node.name()).hides()) return false;
-      internal = true;
-    }
-    return internal;
+  private boolean internal(final SyntaxName name) {
+    final SyntaxNode decl = name.variable() ? name.binding : name.parent;
+    if(decl.child(SyntaxKind.EXTERNAL) != null) return false;
+    // functions with other annotations may be called by the processor
+    final List<SyntaxName> anns = tree.names().annotations(name);
+    return anns.isEmpty() ? tree.root.child(SyntaxKind.MODULE_DECL) == null :
+      Checks.all(anns, SyntaxName::hides);
   }
 
   /**
@@ -222,7 +220,7 @@ final class XQueryUnused {
   private boolean removable(final SyntaxName name) {
     final SyntaxNode binding = name.binding;
     return switch(binding.kind) {
-      case VAR_DECL -> internal(binding);
+      case VAR_DECL -> internal(name);
       case LET_BINDING -> name.owner.kind != SyntaxKind.COPY_MODIFY;
       // other variables are bound by their position
       case LET_STRUCT -> binding.child(SyntaxKind.LBRACE) != null;

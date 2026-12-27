@@ -20,6 +20,7 @@ import org.basex.gui.listener.*;
 import org.basex.gui.text.*;
 import org.basex.gui.view.editor.*;
 import org.basex.io.*;
+import org.basex.query.*;
 import org.basex.query.edit.*;
 import org.basex.util.*;
 
@@ -170,10 +171,10 @@ public final class ProjectView extends BaseXPanel {
   }
 
   /**
-   * Returns the list of erroneous files.
-   * @return files
+   * Returns the errors of all erroneous files.
+   * @return errors, indexed by file paths
    */
-  public TreeMap<String, InputInfo> errors() {
+  public TreeMap<String, ArrayList<QueryException>> errors() {
     return files.errors();
   }
 
@@ -182,7 +183,7 @@ public final class ProjectView extends BaseXPanel {
    * @return paths
    */
   public ArrayList<String> modules() {
-    return gui.gopts.get(GUIOptions.PARSEPROJ) ? files.modules() : new ArrayList<>();
+    return files.modules();
   }
 
   /**
@@ -278,7 +279,7 @@ public final class ProjectView extends BaseXPanel {
    */
   private void parse(final boolean enforce, final boolean report) {
     // do not parse if project view is not visible, or if it has already been parsed
-    if(!gui.gopts.get(GUIOptions.PARSEPROJ) || getWidth() == 0 || parsed && !enforce) return;
+    if(getWidth() == 0 || parsed && !enforce) return;
 
     parsed = false;
     GUIWorker.run(() -> {

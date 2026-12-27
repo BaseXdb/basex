@@ -63,9 +63,8 @@ public final class XQueryCleanup {
 
     final ArrayList<Library> libraries = code.importable(modules);
     for(final Map.Entry<String, ArrayList<SyntaxName>> entry : unbound.entrySet()) {
-      final List<Library> list = libraries.stream().filter(library ->
-        Checks.all(entry.getValue(), name -> library.declares(name, entry.getKey()))).toList();
-      if(list.size() == 1) return imports.add(list.getFirst().imprt());
+      final List<Edit> edits = imports.add(libraries, entry.getValue(), entry.getKey());
+      if(!edits.isEmpty()) return edits;
     }
     return List.of();
   }

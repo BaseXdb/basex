@@ -238,8 +238,9 @@ public final class Strings {
    * @param similar similar string (can be {@code null})
    * @return info message
    */
-  public static String similar(final Object string, final Object similar) {
-    return similar == null ? Util.info(string) : Util.info("% (maybe: %)", string, similar);
+  public static Similar similar(final Object string, final Object similar) {
+    return new Similar(Token.string(Token.token(string)),
+      similar == null ? null : Token.string(Token.token(similar)));
   }
 
   /**
@@ -250,7 +251,7 @@ public final class Strings {
    * @param display function for displaying the similar entry
    * @return info message
    */
-  public static <T> String similar(final Object string, final T similar,
+  public static <T> Similar similar(final Object string, final T similar,
       final Function<? super T, ?> display) {
     return similar(string, similar != null ? display.apply(similar) : null);
   }

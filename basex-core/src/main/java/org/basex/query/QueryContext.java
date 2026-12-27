@@ -120,6 +120,8 @@ public final class QueryContext extends Job implements Closeable {
 
   /** Error of compilation or optimization, raised again on retries (can be {@code null}). */
   private QueryException error;
+  /** Collected errors of unresolved names, raised if no list is assigned (can be {@code null}). */
+  private ArrayList<QueryException> errors;
   /** Indicates if the query has been compiled. */
   private boolean compiled;
   /** Indicates if the query has been optimized. */
@@ -199,6 +201,51 @@ public final class QueryContext extends Job implements Closeable {
       final ModuleBuilder builder = builder(query, uri, sc);
       return builder.isLibrary() ? builder.libraryModule(true) : main(builder);
     });
+  }
+
+  /**
+   * Parses the specified query and returns all unresolved names and the first other error.
+   * @param query query string
+   * @param uri base URI (can be {@code null})
+   * @return errors
+   */
+  public ArrayList<QueryException> check(final String query, final String uri) {
+    final ArrayList<QueryException> list = new ArrayList<>();
+    errors = list;
+    try {
+      parse(query, uri);
+    } catch(final QueryException ex) {
+      if(!list.contains(ex)) list.add(ex);
+    } finally {
+      errors = null;
+    }
+    return list;
+  }
+
+  /**
+   * Indicates if the errors of unresolved names are collected.
+   * @return result of check
+   */
+  public boolean collecting() {
+    return errors != null;
+  }
+
+  /**
+   * Raises or collects the error of an unresolved name.
+   * @param ex error
+   * @throws QueryException query exception
+   */
+  public void unresolved(final QueryException ex) throws QueryException {
+    if(errors == null) throw ex;
+    errors.add(ex);
+  }
+
+  /**
+   * Raises the first collected error.
+   * @throws QueryException query exception
+   */
+  void raiseUnresolved() throws QueryException {
+    if(errors != null && !errors.isEmpty()) throw errors.getFirst();
   }
 
   /**

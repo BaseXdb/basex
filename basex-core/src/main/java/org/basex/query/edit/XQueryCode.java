@@ -6,13 +6,16 @@ import static org.basex.util.Token.*;
 import java.util.*;
 
 import org.basex.io.*;
+import org.basex.query.*;
 import org.basex.query.edit.XQueryImports.*;
 import org.basex.query.func.*;
 import org.basex.query.parse.*;
 import org.basex.query.parse.SyntaxName.*;
 import org.basex.query.parse.SyntaxTree.*;
+import org.basex.query.util.*;
 import org.basex.query.value.item.*;
-import org.basex.util.list.*;
+import org.basex.util.*;
+import org.basex.util.similarity.*;
 
 /**
  * Code of an XQuery text: declarations, references, signatures and imports.
@@ -23,6 +26,10 @@ import org.basex.util.list.*;
 public final class XQueryCode {
   /** Signatures of the built-in functions, with and without namespace prefix. */
   public static final HashMap<String, Signature> SIGNATURES = new HashMap<>();
+  /** Errors whose suggestions refer to the name at the error position. */
+  private static final Set<QueryError> NAME_ERRORS = EnumSet.of(QueryError.VARUNDEF_X,
+    QueryError.GVARNOTDEFINED_X, QueryError.TYPEUNDEF_X, QueryError.TYPEUNKNOWN_X,
+    QueryError.WHICHTYPE_X, QueryError.WHICHFUNC_X);
   /** Namespace URI of local functions. */
   static final String LOCAL = string(LOCAL_URI);
   /** Maximum size of a text that is analyzed while it is rendered. */
@@ -67,15 +74,86 @@ public final class XQueryCode {
     tree = QueryParser.parse(text);
   }
 
+  // ERRORS =======================================================================================
+
   /**
-   * Returns the positions of the syntax errors.
-   * @return positions in ascending order
+   * Returns the syntax errors.
+   * @return errors in ascending order
    */
-  public IntList errors() {
-    final IntList list = new IntList();
-    for(final SyntaxError error : tree.errors) list.add(error.offset());
+  public ArrayList<CodeError> errors() {
+    final ArrayList<CodeError> list = new ArrayList<>();
+    for(final SyntaxError error : tree.errors) {
+      final int offset = error.offset();
+      list.add(new CodeError(offset, offset + 1, error.message(), null));
+    }
     return list;
   }
+
+  /**
+   * Returns the error for an exception.
+   * @param pos position of the exception
+   * @param ex exception
+   * @return error, covering the name at the position
+   */
+  public CodeError error(final int pos, final QueryException ex) {
+    final int[] range = erroneous(pos);
+    final Similar similar = ex.similar();
+    final int start = range[0], end = range[1];
+    // suggestions of other errors refer to parameters or values
+    return new CodeError(start, end, ex.getLocalizedMessage(), similar != null &&
+      NAME_ERRORS.contains(ex.error()) && end <= text.length &&
+      similar.string().equals(string(text, start, end - start)) && bound(similar.similar()) ?
+      similar.similar() : null);
+  }
+
+  /**
+   * Checks if the prefix of a suggested name is bound.
+   * @param name name (can be {@code null})
+   * @return result of check
+   */
+  private boolean bound(final String name) {
+    final String prefix = name == null ? "" : string(prefix(token(name.replace("$", ""))));
+    return prefix.isEmpty() || NSGlobal.uri(token(prefix)) != null ||
+      Checks.any(tree.namespaces(), ns -> prefix.equals(ns.prefix()));
+  }
+
+  /**
+   * Returns the range of the name to which an error position refers.
+   * @param pos position
+   * @return start and end position
+   */
+  private int[] erroneous(final int pos) {
+    final SyntaxScope scope = new SyntaxScope(tree, pos);
+    // the arrow operator precedes the name of a function
+    for(final SyntaxNode node : scope.path) {
+      if(node.start == pos && node.function() != null)
+        return new int[] { node.function().start, node.function().end };
+    }
+    final SyntaxName name = name(pos);
+    if(name != null) {
+      final int[] range = range(name, name.node.start);
+      if(range[0] <= pos && pos < range[1]) return range;
+    }
+    final SyntaxNode node = scope.node();
+    return node.kind.eqName() && node.start <= pos && pos < node.end ?
+      new int[] { node.start, node.end } : new int[] { pos, pos + 1 };
+  }
+
+  /**
+   * Adds the import of the module that declares the name at a position.
+   * @param pos position
+   * @param modules resolver for modules
+   * @return edits (empty if there is no such module, or more than one)
+   */
+  public List<Edit> missing(final int pos, final ModuleResolver modules) {
+    final SyntaxName name = name(pos);
+    if(name == null || name.decl() != null || !tree.errors.isEmpty()) return List.of();
+    final String prefix = string(prefix(tree.text(name.node)));
+    return name.uri.equals(prefix + ':') ? new XQueryImports(tree).add(importable(modules),
+      List.of(name), prefix) : List.of();
+  }
+
+  // UNUSED CODE ==================================================================================
 
   /**
    * Returns variables, functions and imports that are not used.
@@ -129,12 +207,8 @@ public final class XQueryCode {
    */
   Declaration declaration(final SyntaxName name) {
     final boolean variable = name.variable();
-    boolean hidden = variable && !name.global();
-    for(final SyntaxNode child : (variable ? name.binding : name.parent).children) {
-      final SyntaxName ann = child.kind == SyntaxKind.ANNOTATION ?
-        tree.names().get(child.name()) : null;
-      hidden |= ann != null && ann.hides();
-    }
+    final boolean hidden = variable && !name.global() ||
+      Checks.any(tree.names().annotations(name), SyntaxName::hides);
     final boolean type = name.parent.kind == SyntaxKind.TYPE_DECL;
     return new Declaration(name.kind, (variable ? "$" : "") + tree.name(name.node),
       name.local, name.uri.intern(), type && !atomic(name.parent.last()) ? null : name.signature,
@@ -223,24 +297,10 @@ public final class XQueryCode {
     if(ns.locations().isEmpty()) return modules.apply(ns.uri(), null);
     final ArrayList<IOFile> files = new ArrayList<>();
     final IOFile file = modules.file();
-    final IO base = file == null ? null : base(file);
+    final IO base = file == null ? null : tree.base(file);
     for(final String location : ns.locations()) files.addAll(modules.apply(ns.uri(),
       base == file ? location : base.merge(location).path()));
     return files;
-  }
-
-  /**
-   * Returns the static base URI, against which the locations of modules are resolved.
-   * @param file file with this code
-   * @return declared base URI, or the supplied file
-   */
-  public IO base(final IOFile file) {
-    final SyntaxNode decl = tree.root.child(SyntaxKind.BASE_URI_DECL);
-    final SyntaxNode literal = decl == null ? null : decl.child(SyntaxKind.STRING);
-    if(literal == null) return file;
-    // a trailing dot indicates a directory
-    final String uri = tree.string(literal, true);
-    return file.merge(uri.endsWith(".") ? uri + '/' : uri);
   }
 
   /**
@@ -266,7 +326,7 @@ public final class XQueryCode {
     final ArrayList<Library> libraries = new ArrayList<>();
     final IOFile file = modules.file();
     if(file == null) return libraries;
-    final IO base = base(file);
+    final IO base = tree.base(file);
 
     // prefixes and URIs that are already in use
     final HashSet<String> prefixes = new HashSet<>(), uris = new HashSet<>();

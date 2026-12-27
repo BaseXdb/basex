@@ -322,8 +322,13 @@ final class ModuleBuilder extends ExprBuilder implements ModuleImporter {
   private void resolveDeferredTypeRefs() throws QueryException {
     for(final TypeRef ref : state.typeRefs) {
       if(ref.resolved()) continue;
-      final Type type = ref.info().sc().type(ref.name());
-      if(type == null) throw TYPEUNKNOWN_X.get(ref.info(), BasicType.similar(ref.name()));
+      Type type = ref.info().sc().type(ref.name());
+      if(type == null) {
+        for(final InputInfo ii : ref.infos())
+          qc.unresolved(TYPEUNKNOWN_X.get(ii, BasicType.similar(ref.name())));
+        // valid as map key and cast target: prevents subsequent errors
+        type = BasicType.STRING;
+      }
       ref.resolve(type);
     }
   }
@@ -361,9 +366,10 @@ final class ModuleBuilder extends ExprBuilder implements ModuleImporter {
       if(cnstrType(tc.decl.seqType.type)) declareTypeCnstr(tc);
     }
     // resolve function calls
-    qc.funcs.resolve();
+    qc.funcs.resolve(qc);
     // resolve variable references
-    qc.vars.resolve();
+    qc.vars.resolve(qc);
+    qc.raiseUnresolved();
     // check memoized functions (checkpoints are nondeterministic)
     if(debug == null) qc.funcs.checkMemo();
 

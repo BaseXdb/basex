@@ -30,8 +30,8 @@ final class TextIterator {
   private final int end;
   /** Start position of an error highlighting. */
   private final int errPos;
-  /** Start positions of all syntax errors in ascending order. */
-  private final IntList errors;
+  /** All syntax or static errors in ascending order. */
+  private final List<CodeError> errors;
   /** Start and end positions of search terms. */
   private final IntList[] searchResults;
   /** Search results of the current token. */
@@ -65,6 +65,8 @@ final class TextIterator {
   private boolean requested;
   /** Index of the first reference that may be placed in the current token. */
   private int referenceIndex;
+  /** Index of the first error that may be placed in the current token. */
+  private int errorIndex;
   /** Index of the first unused code that may be placed in the current token. */
   private int unusedIndex;
   /** Indicates if current token is part of a link. */
@@ -325,12 +327,13 @@ final class TextIterator {
   }
 
   /**
-   * Tests if a syntax error starts in the current token, or at the end of the text.
+   * Tests if the current token is part of an error, or if an error exists at the end of the text.
    * @return result of check
    */
-  boolean syntaxError() {
-    final int i = errors.sortedIndexOf(pos), e = i < 0 ? -i - 1 : i;
-    return e < errors.size() && (errors.get(e) < posEnd || pos == length);
+  boolean erroneous() {
+    final int es = errors.size();
+    while(errorIndex < es && errors.get(errorIndex).end() <= pos) errorIndex++;
+    return errorIndex < es && (errors.get(errorIndex).start() < posEnd || pos == length);
   }
 
   /**

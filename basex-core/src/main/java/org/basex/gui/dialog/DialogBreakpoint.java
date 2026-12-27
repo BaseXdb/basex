@@ -113,8 +113,6 @@ public final class DialogBreakpoint extends BaseXDialog {
    */
   private static String error(final String expr) {
     final SyntaxTree tree = QueryParser.parse(SyntaxTree.input(expr), false, false);
-    if(expr.isEmpty() || tree.errors.isEmpty()) return null;
-    final SyntaxError error = tree.errors.getFirst();
-    return error.error().get(null, error.args()).getLocalizedMessage();
+    return expr.isEmpty() || tree.errors.isEmpty() ? null : tree.errors.getFirst().message();
   }
 }

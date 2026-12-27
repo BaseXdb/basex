@@ -127,11 +127,22 @@ public final class StaticFuncs extends ExprInfo implements Iterable<StaticFunc> 
 
   /**
    * Resolves all function calls.
+   * @param qc query context
    * @throws QueryException query exception
    */
-  public void resolve() throws QueryException {
-    for(final Unresolved ur : unresolvedRefs) ur.ref.expr = ur.resolve.get();
+  public void resolve(final QueryContext qc) throws QueryException {
+    boolean resolved = true;
+    for(final Unresolved ur : unresolvedRefs) {
+      try {
+        ur.ref.expr = ur.resolve.get();
+      } catch(final QueryException ex) {
+        qc.unresolved(ex);
+        ur.ref.expr = Empty.VALUE;
+        resolved = false;
+      }
+    }
     unresolvedRefs.clear();
+    if(!resolved) return;
 
     // reject circular default values before assigning them
     final Cycles<Default> cycles = new Cycles<>() {

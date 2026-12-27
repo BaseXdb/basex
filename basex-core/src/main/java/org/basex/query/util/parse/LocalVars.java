@@ -96,10 +96,11 @@ public final class LocalVars {
     // local variable
     final VarRef ref = resolveLocal(name, info);
     if(ref != null) return ref;
-    // take the in-scope snapshot only for the first reference to an undeclared static variable
+    // unless all errors are collected, only the first reference to an undeclared static variable
+    // requires the in-scope snapshot
     final Variables vr = qc.vars;
-    return vr.newRef(name, info, sc.imports,
-        vr.declared(name) || !recorded.add(name) ? null : inScopeNames());
+    return vr.newRef(name, info, sc.imports, vr.declared(name) ||
+        !recorded.add(name) && !qc.collecting() ? null : inScopeNames());
   }
 
   /**

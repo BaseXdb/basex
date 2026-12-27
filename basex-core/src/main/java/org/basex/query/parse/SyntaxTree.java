@@ -2,6 +2,7 @@ package org.basex.query.parse;
 
 import java.util.*;
 
+import org.basex.io.*;
 import org.basex.util.*;
 import org.basex.util.list.*;
 
@@ -130,6 +131,20 @@ public final class SyntaxTree {
       }
     }
     return namespaces;
+  }
+
+  /**
+   * Returns the static base URI, against which the locations of modules are resolved.
+   * @param file file with this code
+   * @return declared base URI, or the supplied file
+   */
+  public IO base(final IOFile file) {
+    final SyntaxNode decl = root.child(SyntaxKind.BASE_URI_DECL);
+    final SyntaxNode literal = decl == null ? null : decl.child(SyntaxKind.STRING);
+    if(literal == null) return file;
+    // a trailing dot indicates a directory
+    final String uri = string(literal, true);
+    return file.merge(uri.endsWith(".") ? uri + '/' : uri);
   }
 
   /**
@@ -337,7 +352,8 @@ public final class SyntaxTree {
    * @return number of arguments, or {@code -1} if it is unknown
    */
   public int arity(final SyntaxNode call) {
-    if(call.kind == SyntaxKind.FUNCTION_REF) return Token.toInt(text(call.last()));
+    if(call.kind == SyntaxKind.FUNCTION_REF)
+      return Math.max(-1, Token.toInt(Token.delete(text(call.last()), '_')));
     if(call.kind == SyntaxKind.RECORD_EXTENDS) return -1;
     // arguments are separated by commas; the arrow operator supplies the first one
     int arity = call.kind == SyntaxKind.FUNCTION_CALL ? 0 : 1;

@@ -86,36 +86,52 @@ public final class Variables extends ExprInfo implements Iterable<StaticVar> {
 
   /**
    * Resolves all references and checks for existing and visible declarations.
+   * @param qc query context
    * @throws QueryException query exception
    */
-  public void resolve() throws QueryException {
+  public void resolve(final QueryContext qc) throws QueryException {
     for(final UnresolvedRef ur : unresolvedRefs) {
-      final StaticVarRef ref = ur.ref;
-
-      // try to resolve the reference within the local module
-      final StaticContext sc = ref.sc();
-      final byte[] modUri = QNm.uri(sc.module);
-      StaticVar var = get(ref.name, modUri, sc);
-
-      if(var == null) {
-        // try to resolve the reference from a module
-        final byte[] refUri = ref.name.uri();
-        var = get(ref.name, refUri, sc);
-        if(var == null) {
-          if(get(ref.name, modUri, null) != null || get(ref.name, refUri, null) != null) {
-            throw VARPRIVATE_X.get(ref.info(), ref);
-          }
-          throw VARUNDEF_X.get(ref.info(),
-              Strings.similar(ref, similarName(ref.name, ur.localNames, sc),
-                  n -> Util.info("$%", n.prefixString())));
-        }
-        if(!Token.eq(modUri, refUri) && !ur.hasImport) {
-          throw INVISIBLEVAR_X.get(ref.info(), ref.name.varString());
-        }
+      try {
+        ur.ref.init(resolve(ur));
+      } catch(final QueryException ex) {
+        qc.unresolved(ex);
       }
-      ref.init(var);
     }
     unresolvedRefs.clear();
+  }
+
+  /**
+   * Returns the variable of an unresolved reference.
+   * @param ur unresolved reference
+   * @return variable
+   * @throws QueryException query exception
+   */
+  private StaticVar resolve(final UnresolvedRef ur) throws QueryException {
+    final StaticVarRef ref = ur.ref;
+
+    // try to resolve the reference within the local module
+    final StaticContext sc = ref.sc();
+    final byte[] modUri = QNm.uri(sc.module);
+    StaticVar var = get(ref.name, modUri, sc);
+
+    if(var == null) {
+      // try to resolve the reference from a module
+      final byte[] refUri = ref.name.uri();
+      var = get(ref.name, refUri, sc);
+      if(var == null) {
+        if(get(ref.name, modUri, null) != null || get(ref.name, refUri, null) != null) {
+          throw VARPRIVATE_X.get(ref.info(), ref);
+        }
+        throw VARUNDEF_X.get(ref.info(),
+            Strings.similar(ref, similarName(ref.name, ur.localNames, sc),
+                n -> Util.info("$%", ref.name.hasPrefix() && n.eqUri(ref.name) ?
+                  ref.name.withLocal(n.local()) : n.prefixString())));
+      }
+      if(!Token.eq(modUri, refUri) && !ur.hasImport) {
+        throw INVISIBLEVAR_X.get(ref.info(), ref.name.varString());
+      }
+    }
+    return var;
   }
 
   /**

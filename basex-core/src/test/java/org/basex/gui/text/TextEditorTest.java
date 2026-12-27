@@ -641,77 +641,69 @@ public final class TextEditorTest {
     final TextIterator iter = new TextIterator(editor);
     final IntList positions = new IntList();
     while(iter.moreStrings(Integer.MAX_VALUE >> 1)) {
-      if(iter.syntaxError()) positions.add(iter.pos());
+      if(iter.erroneous()) positions.add(iter.pos());
     }
-    if(iter.syntaxError()) positions.add(iter.pos());
+    if(iter.erroneous()) positions.add(iter.pos());
     assertArrayEquals(expected, positions.toArray(), string);
   }
 
   /** Jumps to the next error. */
   @Test public void nextError() {
-    nextError("1, 2", -1, 0, -1, -1);
+    error("1, 2", -1, 0, true, -1, -1);
     // errors at positions 4 and 12
     final String string = "(1 +, 2, 3 *), 4";
-    nextError(string, -1, 0, 4, 4);
-    nextError(string, -1, 4, 12, 12);
-    nextError(string, -1, 5, 12, 12);
+    error(string, -1, 0, true, 4, 4);
+    error(string, -1, 4, true, 12, 12);
+    error(string, -1, 5, true, 12, 12);
     // caret is placed on the last error
-    nextError(string, -1, 12, -1, 4);
+    error(string, -1, 12, true, -1, 4);
     // no error follows: return to the first one
-    nextError(string, -1, string.length(), 4, 4);
+    error(string, -1, string.length(), true, 4, 4);
     // single error
-    nextError("(1 +, 2)", -1, 4, -1, 4);
+    error("(1 +, 2)", -1, 4, true, -1, 4);
     // error of the engine
-    nextError("1, a()", 3, 0, 3, 3);
-    nextError("1, a()", 3, 6, 3, 3);
-    nextError("1, a()", 3, 3, -1, 3);
+    error("1, a()", 3, 0, true, 3, 3);
+    error("1, a()", 3, 6, true, 3, 3);
+    error("1, a()", 3, 3, true, -1, 3);
+  }
+
+  /** Message of the error at the caret. */
+  @Test public void errorMessage() {
+    final TextEditor editor = editor("1, a, b");
+    editor.error(3, List.of(new CodeError(3, 4, "A", null), new CodeError(6, 7, "B", null)));
+    assertNull(editor.errorMessage());
+    for(final String message : new String[] { "A", "B" }) {
+      editor.pos(editor.error(true, false));
+      assertEquals(message, editor.errorMessage());
+    }
+    // the errors refer to the previous text
+    editor.text(Token.token("1, 2, b"));
+    editor.pos(6);
+    assertNull(editor.errorMessage());
+    assertEquals(-1, editor.error(true, true));
+    assertEquals(-1, editor.error());
+    assertEquals(List.of(), editor.errors());
   }
 
   /** Jumps to the previous error. */
   @Test public void previousError() {
-    previousError("1, 2", -1, 0, -1, -1);
+    error("1, 2", -1, 0, false, -1, -1);
     // errors at positions 4 and 12
     final String string = "(1 +, 2, 3 *), 4";
-    previousError(string, -1, string.length(), 12, 12);
-    previousError(string, -1, 13, 12, 12);
-    previousError(string, -1, 12, 4, 4);
-    previousError(string, -1, 5, 4, 4);
+    error(string, -1, string.length(), false, 12, 12);
+    error(string, -1, 13, false, 12, 12);
+    error(string, -1, 12, false, 4, 4);
+    error(string, -1, 5, false, 4, 4);
     // caret is placed on the first error
-    previousError(string, -1, 4, -1, 12);
+    error(string, -1, 4, false, -1, 12);
     // no error precedes: continue with the last one
-    previousError(string, -1, 0, 12, 12);
+    error(string, -1, 0, false, 12, 12);
     // single error
-    previousError("(1 +, 2)", -1, 4, -1, 4);
+    error("(1 +, 2)", -1, 4, false, -1, 4);
     // error of the engine
-    previousError("1, a()", 3, 0, 3, 3);
-    previousError("1, a()", 3, 6, 3, 3);
-    previousError("1, a()", 3, 3, -1, 3);
-  }
-
-  /**
-   * Compares the positions of the next error with the expected ones.
-   * @param string text
-   * @param error error of the engine ({@code -1} for no error)
-   * @param pos caret position
-   * @param expected expected position
-   * @param wrapped expected position if the search returns to the first error
-   */
-  private static void nextError(final String string, final int error, final int pos,
-      final int expected, final int wrapped) {
-    error(string, error, pos, true, expected, wrapped);
-  }
-
-  /**
-   * Compares the positions of the previous error with the expected ones.
-   * @param string text
-   * @param error error of the engine ({@code -1} for no error)
-   * @param pos caret position
-   * @param expected expected position
-   * @param wrapped expected position if the search continues with the last error
-   */
-  private static void previousError(final String string, final int error, final int pos,
-      final int expected, final int wrapped) {
-    error(string, error, pos, false, expected, wrapped);
+    error("1, a()", 3, 0, false, 3, 3);
+    error("1, a()", 3, 6, false, 3, 3);
+    error("1, a()", 3, 3, false, -1, 3);
   }
 
   /**
@@ -756,6 +748,11 @@ public final class TextEditorTest {
     // trailing whitespace is only discarded at the end of a line
     formatSelection("1 |to |5", "to ");
     formatSelection("1 |+   |\n2", "+");
+    // a comment is only moved in the selection
+    formatSelection("|f(\n(: a\n|   b :)\n1\n)", "f(\n  (: a\n");
+    // the brace of a function body is only moved if the header is selected
+    formatSelection("declare function a:b()\n|{\n1\n};|", "{\n  1\n};");
+    formatSelection("declare function a:b()|\n{\n1\n};|", "\n{\n  1\n};");
   }
 
   /**

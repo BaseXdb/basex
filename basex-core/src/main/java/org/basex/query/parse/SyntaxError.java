@@ -12,4 +12,12 @@ import org.basex.query.*;
  * @param offset offset
  * @param args error arguments
  */
-public record SyntaxError(QueryError error, int offset, Object... args) { }
+public record SyntaxError(QueryError error, int offset, Object... args) {
+  /**
+   * Returns the error message.
+   * @return message
+   */
+  public String message() {
+    return error.get(null, args).getLocalizedMessage();
+  }
+}

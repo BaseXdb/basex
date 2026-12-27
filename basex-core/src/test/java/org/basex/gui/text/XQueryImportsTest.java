@@ -132,6 +132,12 @@ public final class XQueryImportsTest extends SandboxTest {
         "import module namespace o = 'http://m'; m:f(1)" }) {
       missing(query, query);
     }
+    // name at a position: known function, unknown function, wrong arity, bound prefix
+    for(final String query : new String[] { "m:f(1)", "m:g(1)", "m:f()", "fn:f(1)" }) {
+      final byte[] text = Token.token(query);
+      assertEquals(query.equals("m:f(1)") ? m + "\n\n" + query : query, Token.string(
+        Edit.apply(text, new XQueryCode(text).missing(0, new Resolver()))), query);
+    }
     // several modules
     write("main.xq", "module namespace m = 'm2'; declare function m:f($a) { 1 }; " +
       "declare function m:g() { 1 };");

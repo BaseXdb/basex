@@ -899,6 +899,8 @@ public interface Text {
   String NEXT_ERROR = lang("next_error");
   /** Jump to previous error. */
   String PREVIOUS_ERROR = lang("previous_error");
+  /** Command. */
+  String QUICK_FIX = lang("quick_fix");
   /** Jump to file. */
   String JUMP_TO_FILE = lang("jump_to_file");
 
@@ -1238,8 +1240,6 @@ public interface Text {
   String SHOW_INDENT_GUIDES = lang("show_indent_guides");
   /** Save before executing file. */
   String SAVE_BEFORE_EXECUTE = lang("save_before_execute");
-  /** Parse project files. */
-  String PARSE_PROJECT_FILES = lang("parse_project_files");
   /** Automatically add characters. */
   String AUTO_ADD_CHARS = lang("auto_add_chars");
   /** Default file filter. */

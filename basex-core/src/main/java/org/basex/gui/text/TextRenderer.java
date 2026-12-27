@@ -171,7 +171,7 @@ final class TextRenderer extends BaseXBack {
         if(c.pos() == s) drawCaret(g, layout.x, layout.lineY, false);
       }
     }
-    if(iter.error() || iter.syntaxError()) drawError(layout, g);
+    if(iter.error() || iter.erroneous()) drawError(layout, g);
 
     clipAll(g);
     drawLinesSep(g);
@@ -868,7 +868,7 @@ final class TextRenderer extends BaseXBack {
       for(final int[] sr : iter.searchResults()) mark(sr, layout, g, GUIConstants.color2A);
 
       // mark erroneous text; only the reported error marks the line
-      if(iter.error() || iter.syntaxError() || syntax.erroneous()) drawError(layout, g);
+      if(iter.error() || iter.erroneous() || syntax.erroneous()) drawError(layout, g);
 
       if(showNL && cp == TokenBuilder.NLINE) {
         // draw newline character

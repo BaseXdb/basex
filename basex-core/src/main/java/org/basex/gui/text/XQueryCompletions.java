@@ -70,11 +70,16 @@ final class XQueryCompletions {
         value.replaceAll("[^a-z -].*", "").strip(), value, value, true));
     }
     // add the keywords of clauses and operators, ordered by relevance
-    for(final String keyword : new String[] { "return", "where", "order by", "group by",
-      "stable order by", "then", "else", "in", "at", "as", "satisfies", "case", "default",
-      "ascending", "descending", "and", "or", "otherwise", "to", "div", "idiv", "mod", "union",
-      "intersect", "except", "instance of", "treat as", "castable as", "cast as" }) {
-      FOLLOWERS.add(new Completion(keyword, keyword, keyword + ' ', false));
+    final String orderBy = Keyword.ORDER + " " + Keyword.BY;
+    for(final Object keyword : new Object[] { Keyword.RETURN, Keyword.WHERE, orderBy,
+      Keyword.GROUP + " " + Keyword.BY, Keyword.STABLE + " " + orderBy, Keyword.THEN, Keyword.ELSE,
+      Keyword.IN, Keyword.AT, Keyword.AS, Keyword.SATISFIES, Keyword.CASE, Keyword.DEFAULT,
+      Keyword.ASCENDING, Keyword.DESCENDING, Keyword.AND, Keyword.OR, Keyword.OTHERWISE, Keyword.TO,
+      Keyword.DIV, Keyword.IDIV, Keyword.MOD, Keyword.UNION, Keyword.INTERSECT, Keyword.EXCEPT,
+      Keyword.INSTANCE + " " + Keyword.OF, Keyword.TREAT + " " + Keyword.AS,
+      Keyword.CASTABLE + " " + Keyword.AS, Keyword.CAST + " " + Keyword.AS }) {
+      final String name = keyword.toString();
+      FOLLOWERS.add(new Completion(name, name, name + ' ', false));
     }
     // add node kinds and atomic types
     for(final Kind kind : Kind.values()) TYPES.add(Completion.get(kind.toString()));
@@ -108,10 +113,11 @@ final class XQueryCompletions {
     }
     TAGS.sort(Comparator.comparing(Completion::match));
     // add the variables of a catch clause
+    final byte[] err = concat("$", ERR_PREFIX, ":");
     for(final byte[] field : Records.ERROR_DETAILS.get().fields()) {
-      CATCH_VARS.add(concat("$err:", field));
+      CATCH_VARS.add(concat(err, field));
     }
-    CATCH_VARS.add("$err:map");
+    CATCH_VARS.add(concat(err, MAP));
 
     Collections.addAll(COMPLETIONS, TYPES, abbrs, names, prefixedAbbrs, prefixedNames);
     Collections.addAll(ANNOTATIONS, annAbbrs, annNames);

@@ -21,6 +21,7 @@ import org.basex.query.var.*;
 import org.basex.util.*;
 import org.basex.util.hash.*;
 import org.basex.util.list.*;
+import org.basex.util.similarity.*;
 
 /**
  * Thrown to indicate an exception during the parsing or evaluation of a query.
@@ -47,6 +48,8 @@ public class QueryException extends Exception {
   private SerializerOptions output;
   /** Error reference ({@code null} for dynamic error messages). */
   private QueryError error;
+  /** Unknown name and suggestion (can be {@code null}). */
+  private Similar similar;
   /** Error line and column (can be {@code null}). */
   private InputInfo info;
   /** Marks if this exception is catchable by a {@code try/catch} expression. */
@@ -91,6 +94,7 @@ public class QueryException extends Exception {
     if(info != null) info(info);
     for(final Object o : ext) {
       if(o instanceof final Throwable th) cause(th);
+      else if(o instanceof final Similar smlr) similar = smlr;
     }
   }
 
@@ -105,6 +109,7 @@ public class QueryException extends Exception {
     value = ex.value;
     output = ex.output;
     error = ex.error;
+    similar = ex.similar;
     info = ex.info;
     catchable = ex.catchable;
     initializer = ex.initializer;
@@ -228,6 +233,14 @@ public class QueryException extends Exception {
    */
   public final QueryError error() {
     return error;
+  }
+
+  /**
+   * Returns the unknown name and a suggestion.
+   * @return unknown name and suggestion (can be {@code null})
+   */
+  public final Similar similar() {
+    return similar;
   }
 
   /**

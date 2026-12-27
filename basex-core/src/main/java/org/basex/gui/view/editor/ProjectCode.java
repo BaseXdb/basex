@@ -14,9 +14,9 @@ import org.basex.gui.dialog.DialogJump.*;
 import org.basex.gui.layout.*;
 import org.basex.io.*;
 import org.basex.io.in.*;
+import org.basex.query.QueryInfo.*;
 import org.basex.query.edit.*;
 import org.basex.query.func.inspect.*;
-import org.basex.query.func.inspect.CodeCheck.*;
 import org.basex.util.*;
 
 /**
@@ -143,20 +143,22 @@ public final class ProjectCode {
     run(() -> {
       paths.addAll(view.project.scan(true));
       // problems of the current file are shown first, errors precede other problems
-      final ArrayList<Problem> problems = CodeCheck.check(paths, gui.context);
-      problems.sort(Comparator.comparing((Problem problem) -> !problem.path().equals(current)).
-        thenComparing(problem -> List.of("error", "warning", "info").indexOf(problem.level())));
+      final ArrayList<Remark> problems = CodeCheck.check(paths, gui.context);
+      problems.sort(Comparator.comparing((Remark problem) ->
+        !problem.info().path().equals(current)).
+        thenComparing(Remark::severity, Comparator.reverseOrder()));
 
       final ArrayList<Target> targets = new ArrayList<>();
       final HashMap<String, byte[]> texts = new HashMap<>();
       texts.put(current, text);
-      for(final Problem problem : problems) {
-        final String path = problem.path();
+      for(final Remark problem : problems) {
+        final InputInfo ii = problem.info();
+        final String path = ii.path();
         final IOFile file = new IOFile(path);
         final byte[] contents = texts.computeIfAbsent(path, p -> contents(file));
-        targets.add(new Target(path.equals(current) ? null : file, '[' + problem.level() + "] " +
-          problem.message(), problem.line(),
-          EditorView.pos(contents, problem.line(), problem.column()), null));
+        targets.add(new Target(path.equals(current) ? null : file, '[' +
+          Enums.string(problem.severity()) + "] " + problem.message(), ii.line(),
+          EditorView.pos(contents, ii.line(), ii.column()), null));
       }
       return targets;
     }, targets -> {

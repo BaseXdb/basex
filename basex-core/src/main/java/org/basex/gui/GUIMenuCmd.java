@@ -248,6 +248,10 @@ public enum GUIMenuCmd implements GUICommand {
   C_PREVIOUS_ERROR(PREVIOUS_ERROR, Prop.MAC ? "% shift PERIOD" : "% COMMA",
       Requires.VISIBLE_EDITOR, gui -> gui.editor.jumpToError(false)),
 
+  /** Corrects the error at the caret. */
+  C_QUICK_FIX(QUICK_FIX, Prop.MAC ? "% alt PERIOD" : "% shift PERIOD", Requires.XQUERY_EDITOR,
+      gui -> gui.editor.getEditor().quickFix()),
+
   /** Wraps long lines. */
   C_WORD_WRAP(WORD_WRAP, null, Requires.VISIBLE_EDITOR, GUIOptions.WORDWRAP) {
     @Override
@@ -777,10 +781,8 @@ public enum GUIMenuCmd implements GUICommand {
    * @return result of check
    */
   boolean focused() {
-    return switch(this) {
-      case C_DUPLICATE_LINES, C_DELETE_LINES, C_MOVE_LINES_UP, C_MOVE_LINES_DOWN -> true;
-      default -> false;
-    };
+    return Enums.oneOf(this, C_DUPLICATE_LINES, C_DELETE_LINES, C_MOVE_LINES_UP,
+      C_MOVE_LINES_DOWN);
   }
 
   // STATIC METHODS ===============================================================================

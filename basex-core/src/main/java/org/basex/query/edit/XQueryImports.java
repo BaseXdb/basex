@@ -80,6 +80,19 @@ public final class XQueryImports {
   }
 
   /**
+   * Adds the import of a library module if it is the only one that declares all names.
+   * @param libraries library modules
+   * @param names names
+   * @param prefix prefix of the names
+   * @return edits (empty if there is no such module, or more than one)
+   */
+  List<Edit> add(final List<Library> libraries, final List<SyntaxName> names, final String prefix) {
+    final List<Library> list = libraries.stream().filter(library ->
+      Checks.all(names, name -> library.declares(name, prefix))).toList();
+    return list.size() == 1 ? add(list.getFirst().imprt()) : List.of();
+  }
+
+  /**
    * Adds an import after the existing ones.
    * @param imprt import with trailing semicolon
    * @return edits

@@ -149,6 +149,17 @@ public final class SyntaxNames {
   }
 
   /**
+   * Returns the annotations of a declaration.
+   * @param decl declaration
+   * @return annotations
+   */
+  public List<SyntaxName> annotations(final SyntaxName decl) {
+    final SyntaxNode node = decl.variable() ? decl.binding : decl.parent;
+    return Arrays.stream(node.children).filter(child -> child.kind == SyntaxKind.ANNOTATION).
+      map(child -> get(child.name())).filter(Objects::nonNull).toList();
+  }
+
+  /**
    * Returns the declarations of functions, records and types, or variables of the prolog.
    * @param variable variables
    * @param local local name

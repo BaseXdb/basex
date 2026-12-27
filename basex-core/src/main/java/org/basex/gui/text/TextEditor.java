@@ -6,8 +6,10 @@ import java.text.*;
 import java.util.*;
 import java.util.function.*;
 
+import org.basex.core.*;
 import org.basex.gui.*;
 import org.basex.gui.text.SearchBar.*;
+import org.basex.query.*;
 import org.basex.query.QueryInfo.*;
 import org.basex.query.debug.*;
 import org.basex.query.edit.*;
@@ -40,8 +42,12 @@ public final class TextEditor {
   private int end = -1;
   /** Start position of an error highlighting ({@code -1} for no error). */
   private int error = -1;
-  /** Start positions of all syntax errors in ascending order. */
-  private IntList errors = new IntList(0);
+  /** All syntax or static errors in ascending order. */
+  private List<CodeError> errors = List.of();
+  /** Error messages, indexed by the start positions of their lines. */
+  private Map<Integer, Remark> messages = Map.of();
+  /** Text to which the errors refer (can be {@code null}). */
+  private byte[] erroneous;
   /** Text array to be written. */
   private byte[] text = EMPTY;
   /** Number of lines. Required for displaying line numbers. */
@@ -2514,29 +2520,43 @@ public final class TextEditor {
    * Checks if the current text has remarks.
    * @return result of check
    */
-  boolean hasRemarks() {
+  private boolean hasRemarks() {
     return remarked == text && !remarks.isEmpty();
   }
 
   /**
-   * Returns the remark for a line.
+   * Checks if the current text has errors or remarks.
+   * @return result of check
+   */
+  boolean hasMessages() {
+    return hasRemarks() || !errors().isEmpty();
+  }
+
+  /**
+   * Returns the error messages and the remark for a line.
    * @param p start of the line
    * @return remark (can be {@code null})
    */
   Remark remark(final int p) {
-    return remarked == text ? remarks.get(p) : null;
+    final Remark message = erroneous == text ? messages.get(p) : null;
+    final Remark remark = remarked == text ? remarks.get(p) : null;
+    return message == null ? remark : remark == null ? message : message.merge(remark);
   }
 
   // ERROR HIGHLIGHTING ===========================================================================
 
   /**
-   * Sets the error positions.
+   * Sets the errors.
    * @param s start position ({@code -1} for no error)
-   * @param list start positions of all syntax errors in ascending order
+   * @param list all syntax or static errors in ascending order
    */
-  void error(final int s, final IntList list) {
+  void error(final int s, final List<CodeError> list) {
     error = s;
     errors = list;
+    erroneous = text;
+    messages = new HashMap<>();
+    for(final CodeError err : list) messages.merge(bol(err.start()), new Remark(null,
+      Text.LI + err.message(), Severity.ERROR), Remark::merge);
   }
 
   /**
@@ -2544,15 +2564,38 @@ public final class TextEditor {
    * @return position ({@code -1} if there is no error)
    */
   int error() {
-    return error;
+    return erroneous == text ? error : -1;
   }
 
   /**
-   * Returns the positions of all syntax errors.
-   * @return positions in ascending order
+   * Returns all syntax or static errors of the current text.
+   * @return errors in ascending order
    */
-  IntList errors() {
-    return errors;
+  List<CodeError> errors() {
+    return erroneous == text ? errors : List.of();
+  }
+
+  /**
+   * Returns the correction of the error at the caret.
+   * @return edit (can be {@code null})
+   */
+  Edit fix() {
+    for(final CodeError err : errors()) {
+      if(err.fix() != null && pos >= err.start() && pos <= err.end())
+        return new Edit(err.start(), err.end(), token(err.fix()));
+    }
+    return null;
+  }
+
+  /**
+   * Returns the message of the error that starts at the caret.
+   * @return message (can be {@code null})
+   */
+  String errorMessage() {
+    for(final CodeError err : errors()) {
+      if(err.start() == pos) return err.message();
+    }
+    return null;
   }
 
   /**
@@ -2562,13 +2605,14 @@ public final class TextEditor {
    * @return position ({@code -1} if there is no error)
    */
   int error(final boolean next, final boolean wrap) {
-    // errors that are no syntax errors are only known to the engine
-    final IntList list = errors.isEmpty() && error != -1 ? new IntList(1).add(error) : errors;
-    final int ls = list.size();
-    if(ls == 0 || !wrap && pos == list.get(next ? ls - 1 : 0)) return -1;
-    final int i = list.sortedIndexOf(next ? pos + 1 : pos - 1);
-    final int e = i >= 0 ? i : next ? -i - 1 : -i - 2;
-    return list.get((e + ls) % ls);
+    final TreeSet<Integer> starts = new TreeSet<>();
+    for(final CodeError err : errors()) starts.add(err.start());
+    // errors of other languages have no description
+    if(starts.isEmpty() && error() != -1) starts.add(error);
+    final NavigableSet<Integer> set = next ? starts : starts.descendingSet();
+    if(set.isEmpty() || !wrap && pos == set.last()) return -1;
+    final Integer higher = set.higher(pos);
+    return higher != null ? higher : set.first();
   }
 
   // SEARCH HIGHLIGHTING ==========================================================================

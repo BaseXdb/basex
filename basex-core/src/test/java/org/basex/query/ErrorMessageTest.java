@@ -43,6 +43,38 @@ public final class ErrorMessageTest extends SandboxTest {
         + " subsequenc(1, 2, 3)", WHICHFUNC_X, "subsequence");
   }
 
+  /** All unresolved names are collected. */
+  @Test public void unresolvedNames() {
+    // type annotations, variables
+    unresolved("typeswitch($c/a) { case $a as element(*, U) return $a case element(*, V) " +
+        "return 1 default return $d }", TYPEUNDEF_X, TYPEUNDEF_X, VARUNDEF_X, VARUNDEF_X);
+    // named types, map keys, cast targets
+    unresolved("1 instance of a, 2 instance of map(b, c), 3 cast as d",
+        TYPEUNKNOWN_X, TYPEUNKNOWN_X, TYPEUNKNOWN_X, TYPEUNKNOWN_X);
+    // repeated types
+    unresolved("declare type t as a; 1 instance of a, 2 instance of t, 3 cast as a",
+        TYPEUNKNOWN_X, TYPEUNKNOWN_X, TYPEUNKNOWN_X);
+    // nested function calls, function references, default values
+    unresolved("declare function local:f($a := local:x()) { $a }; local:f(), local:y(local:z()), " +
+        "local:g#1", WHICHFUNC_X, WHICHFUNC_X, WHICHFUNC_X, WHICHFUNC_X);
+    // other errors are raised after the collected ones
+    unresolved("1 instance of element(*, U), <a b='' b=''/>", TYPEUNDEF_X, ATTDUPL_X);
+    unresolved("true(", INCOMPLETE);
+    unresolved("1 + count(2)");
+  }
+
+  /**
+   * Compares the errors of a query.
+   * @param query query
+   * @param errors expected errors
+   */
+  private static void unresolved(final String query, final QueryError... errors) {
+    try(QueryContext qc = new QueryContext(context)) {
+      assertArrayEquals(errors, qc.check(query, null).stream().map(QueryException::error).
+        toArray(QueryError[]::new), query);
+    }
+  }
+
   /** Incomplete argument list: report the missing token instead of a missing argument. */
   @Test public void incompleteArgumentList() {
     error("true(", INCOMPLETE);

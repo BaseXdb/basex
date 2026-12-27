@@ -130,7 +130,7 @@ public final class XQueryRename {
    * @return result of check
    */
   boolean visible(final Renaming renaming, final IOFile file) {
-    final IO base = code.base(file);
+    final IO base = tree.base(file);
     return file.eq(renaming.file) || Checks.any(tree.namespaces(), ns -> ns.imported() &&
       ns.uri().equals(renaming.decl.uri()) && (ns.locations().isEmpty() ||
       Checks.any(ns.locations(), location -> renaming.file.eq(base.merge(location)))));
@@ -187,18 +187,17 @@ public final class XQueryRename {
    * @param names start and end positions of the names
    */
   private void tests(final SyntaxNode func, final Declaration decl, final ArrayList<int[]> names) {
-    for(final SyntaxNode ann : func.children) {
-      if(ann.kind != SyntaxKind.ANNOTATION) continue;
-      final SyntaxName name = tree.names().get(ann.name());
-      final SyntaxNode string = ann.child(SyntaxKind.STRING);
-      if(name == null || string == null || !name.uri.equals(string(UNIT_URI)) ||
+    final SyntaxName function = tree.names().get(func.name());
+    for(final SyntaxName name : tree.names().annotations(function)) {
+      final SyntaxNode string = name.parent.child(SyntaxKind.STRING);
+      if(string == null || !name.uri.equals(string(UNIT_URI)) ||
         !Strings.eq(name.local, "before", "after")) continue;
       final byte[] value = token(tree.string(string, true)), prefix = prefix(value);
       final byte[][] expanded = QNm.parseExpanded(value, false);
       if(!eq(expanded != null ? expanded[0] : local(value), token(decl.local()))) continue;
       // unprefixed names are in the namespace of the annotated function
       final String uri = expanded != null ? string(expanded[1]) : prefix.length != 0 ?
-        new SyntaxScope(tree, func.name().start).uri(prefix) : tree.names().get(func.name()).uri;
+        new SyntaxScope(tree, func.name().start).uri(prefix) : function.uri;
       if(uri.equals(decl.uri())) names.add(range(string.end - 1, decl.local()));
     }
   }

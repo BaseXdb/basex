@@ -2265,7 +2265,10 @@ class ExprBuilder {
    * @return type reference
    */
   private TypeRef typeRef(final QNm name, final SyntaxNode node) {
-    return typeRefs.computeIfAbsent(name, () -> new TypeRef(name, info(node)));
+    final InputInfo ii = info(node);
+    final TypeRef ref = typeRefs.computeIfAbsent(name, () -> new TypeRef(name, ii));
+    if(ref.info() != ii) ref.add(ii);
+    return ref;
   }
 
   /**
@@ -2401,7 +2404,10 @@ class ExprBuilder {
       final QNm name = qName(last.child(0), nsScope.elemNS());
       Type ann = ListType.get(name);
       if(ann == null) ann = BasicType.get(name, true);
-      if(ann == null) throw error(TYPEUNDEF_X, last, BasicType.similar(name));
+      if(ann == null) {
+        qc.unresolved(error(TYPEUNDEF_X, last, BasicType.similar(name)));
+        return test;
+      }
       // nodes are untyped: elements are annotated with xs:untyped, attributes with xs:untypedAtomic
       if(!(kind == Kind.ELEMENT ? ann.oneOf(BasicType.ANY_TYPE, BasicType.UNTYPED) :
         ann.oneOf(BasicType.ANY_TYPE, BasicType.ANY_SIMPLE_TYPE, BasicType.ANY_ATOMIC_TYPE,

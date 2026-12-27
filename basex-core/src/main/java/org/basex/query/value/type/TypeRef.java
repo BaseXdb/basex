@@ -1,6 +1,7 @@
 package org.basex.query.value.type;
 
 import java.io.*;
+import java.util.*;
 
 import org.basex.io.in.DataInput;
 import org.basex.query.*;
@@ -17,8 +18,8 @@ import org.basex.util.*;
 public final class TypeRef implements Type {
   /** Referenced type name. */
   private final QNm name;
-  /** Input info, absent once this reference has been resolved (can be {@code null}). */
-  private InputInfo info;
+  /** Positions, absent once this reference has been resolved (can be {@code null}). */
+  private ArrayList<InputInfo> infos = new ArrayList<>(1);
   /** Referenced type (initially {@code item()}, may itself be a {@code TypeRef}). */
   private Type type = BasicType.ITEM;
   /** Sequence types. */
@@ -31,7 +32,15 @@ public final class TypeRef implements Type {
    */
   public TypeRef(final QNm name, final InputInfo info) {
     this.name = name;
-    this.info = info;
+    infos.add(info);
+  }
+
+  /**
+   * Adds the position of another use of this reference.
+   * @param info input info
+   */
+  public void add(final InputInfo info) {
+    if(infos != null) infos.add(info);
   }
 
   /**
@@ -40,7 +49,7 @@ public final class TypeRef implements Type {
    */
   public void resolve(final Type tp) {
     type = tp;
-    info = null;
+    infos = null;
   }
 
   /**
@@ -48,7 +57,7 @@ public final class TypeRef implements Type {
    * @return result of check
    */
   public boolean resolved() {
-    return info == null;
+    return infos == null;
   }
 
   /**
@@ -91,7 +100,15 @@ public final class TypeRef implements Type {
    * @return input info (can be {@code null})
    */
   public InputInfo info() {
-    return info;
+    return infos == null ? null : infos.getFirst();
+  }
+
+  /**
+   * Returns the positions of all uses if this reference is unresolved.
+   * @return input infos (can be {@code null})
+   */
+  public List<InputInfo> infos() {
+    return infos;
   }
 
   @Override
