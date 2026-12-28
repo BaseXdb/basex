@@ -25,8 +25,6 @@ public final class QueryCache {
   private static final int MAX_QUERIES = 256;
   /** Maximum number of expressions of all cached queries (exceeded by single, larger queries). */
   private static final int MAX_EXPRS = 500_000;
-  /** Maximum number of remembered queries that have been requested once. */
-  private static final int MAX_SEEN = 1024;
   /** Maximum length of cached queries. */
   private static final int MAX_LENGTH = 1 << 16;
 
@@ -87,7 +85,8 @@ public final class QueryCache {
   private final LinkedHashMap<Integer, Boolean> seen = new LinkedHashMap<>(16, 0.75f, true) {
     @Override
     protected boolean removeEldestEntry(final Map.Entry<Integer, Boolean> eldest) {
-      return size() > MAX_SEEN;
+      // with a higher limit, templates could be evicted before they are reused
+      return size() > MAX_QUERIES;
     }
   };
 

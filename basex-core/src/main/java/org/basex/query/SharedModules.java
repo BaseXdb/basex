@@ -5,6 +5,7 @@ import java.util.*;
 
 import org.basex.core.*;
 import org.basex.io.*;
+import org.basex.query.parse.*;
 import org.basex.query.scope.*;
 import org.basex.util.*;
 
@@ -54,6 +55,28 @@ public final class SharedModules implements Closeable {
     // files with different paths have their own errors
     try(SharedModules shared = new SharedModules(context)) {
       return shared.get(file, null);
+    }
+  }
+
+  /**
+   * Parses a module, or adopts its code if it is a library module that can be shared.
+   * @param io module reference
+   * @param query query string
+   * @param target query context
+   * @return module
+   * @throws QueryException query exception
+   */
+  public AModule parse(final IO io, final String query, final QueryContext target)
+      throws QueryException {
+    try {
+      final LibraryModule library = QueryParser.isLibrary(Token.token(query)) ?
+        library(io, target) : null;
+      if(library == null) return target.parse(query, io.path());
+      target.modules.uri(registry.path(io), library.sc.module.uri());
+      target.info.query = query;
+      return library;
+    } catch(final IOException ex) {
+      throw QueryError.WHICHMODFILE_X.get(null, io).cause(ex);
     }
   }
 

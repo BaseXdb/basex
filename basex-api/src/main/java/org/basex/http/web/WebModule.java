@@ -83,7 +83,7 @@ public final class WebModule {
       // new lists are assigned: requests may still iterate the old ones
       final ArrayList<RestXqFunction> funcs = new ArrayList<>();
       final ArrayList<WsFunction> wsFuncs = new ArrayList<>();
-      // the parsed code is only copied: imported modules can be shared
+      // the parsed code is only copied: libraries can be shared
       qc.modules.shared = shared;
       final AModule module = parse(qc, mf);
       for(final StaticFunc sf : module.funcs) {
@@ -271,7 +271,8 @@ public final class WebModule {
     qc.access = true;
     qc.modules.realPaths(realPaths);
     try {
-      return qc.parse(content, file.path());
+      final SharedModules shared = qc.modules.shared;
+      return shared != null ? shared.parse(file, content, qc) : qc.parse(content, file.path());
     } finally {
       qc.access = false;
       // record imported modules, even if parsing failed
