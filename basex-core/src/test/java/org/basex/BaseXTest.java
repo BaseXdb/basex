@@ -18,7 +18,7 @@ import org.junit.jupiter.api.*;
  */
 public abstract class BaseXTest extends SandboxTest {
   /** Input file. */
-  static final IOFile INPUT = new IOFile(Prop.TEMPDIR + NAME + ".in");
+  static final IOFile INPUT = new IOFile(sandbox() + NAME + ".in");
 
   /**
    * Deletes the test files.

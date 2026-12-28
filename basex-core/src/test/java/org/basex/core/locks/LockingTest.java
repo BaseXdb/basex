@@ -620,7 +620,7 @@ public final class LockingTest extends SandboxTest {
             th.start();
             try {
               sleep(HOLD_TIME);
-              if(!latch.await(FUZZING_THREADS * HOLD_TIME + WAIT, TimeUnit.MILLISECONDS))
+              if(!latch.await(5000, TimeUnit.MILLISECONDS))
                 throw new RuntimeException("Looks like thread is stuck in a deadlock.");
             } catch(final InterruptedException ex) {
               throw new RuntimeException(ex);
@@ -632,8 +632,7 @@ public final class LockingTest extends SandboxTest {
       };
       threads[i].start();
     }
-    assertTrue(
-      allDone.await(FUZZING_THREADS * FUZZING_REPEATS * HOLD_TIME, TimeUnit.MILLISECONDS),
+    assertTrue(allDone.await(5000, TimeUnit.MILLISECONDS),
       "Looks like thread is stuck in a deadlock.");
   }
 

@@ -19,14 +19,6 @@ import org.junit.jupiter.api.*;
  * @author Christian Gruen
  */
 public final class LogTest extends SandboxTest {
-  /** Log directory. */
-  private static final IOFile DIR = new IOFile(Prop.TEMPDIR, NAME + "-log");
-
-  /** Removes the log directory. */
-  @AfterEach public void delete() {
-    DIR.delete();
-  }
-
   /**
    * Excluded requests: the concluding entries of other clients and later requests are kept.
    * @throws IOException I/O exception
@@ -85,14 +77,14 @@ public final class LogTest extends SandboxTest {
   }
 
   /**
-   * Creates a logger that writes to the log directory.
+   * Creates a logger that writes to a directory of the sandbox.
    * @param exclude pattern of excluded entries
    * @param name name of the database directory
    * @return logger
    */
   private static Log log(final String exclude, final String name) {
     final StaticOptions sopts = new StaticOptions(false);
-    sopts.set(StaticOptions.DBPATH, new IOFile(DIR, name).path());
+    sopts.set(StaticOptions.DBPATH, new IOFile(sandbox(), name).path());
     sopts.set(StaticOptions.LOG, "data");
     sopts.set(StaticOptions.LOGEXCLUDE, exclude);
     return new Log(sopts);

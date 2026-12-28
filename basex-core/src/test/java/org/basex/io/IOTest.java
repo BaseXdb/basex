@@ -134,7 +134,7 @@ public final class IOTest {
    * @throws IOException I/O exception
    */
   @Test public void replaceOpened() throws IOException {
-    final IOFile file = new IOFile(Prop.TEMPDIR, NAME + ".txt");
+    final IOFile file = new IOFile(File.createTempFile(NAME, ".txt"));
     file.write("old");
     try(InputStream in = file.inputStream()) {
       file.writeAtomic(Token.token("new"));
@@ -153,10 +153,9 @@ public final class IOTest {
    * @throws IOException I/O exception
    */
   @Test public void writeAtomicLink() throws IOException {
-    final IOFile target = new IOFile(Prop.TEMPDIR, NAME + "-target.txt");
-    final IOFile link = new IOFile(Prop.TEMPDIR, NAME + "-link.txt");
+    final IOFile target = new IOFile(File.createTempFile(NAME, "-target.txt"));
+    final IOFile link = target.tmp();
     target.write("old");
-    link.delete();
     try {
       Files.createSymbolicLink(link.file().toPath(), target.file().toPath());
     } catch(final IOException | UnsupportedOperationException ex) {
@@ -179,7 +178,7 @@ public final class IOTest {
    * @throws IOException I/O exception
    */
   @Test public void parentStep() throws IOException {
-    final IOFile file = new IOFile(Prop.TEMPDIR, NAME + ".txt");
+    final IOFile file = new IOFile(File.createTempFile(NAME, ".txt"));
     file.write("content");
     try {
       final IOFile io = new IOFile(file.path() + "/../" + file.name());

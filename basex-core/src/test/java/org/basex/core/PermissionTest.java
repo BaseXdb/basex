@@ -53,7 +53,6 @@ public final class PermissionTest extends SandboxTest {
    */
   @AfterAll public static void stop() throws IOException {
     stopServer(server);
-    new IOFile(Prop.TEMPDIR, NAME + "-export").delete();
   }
 
   /** Set up method. */

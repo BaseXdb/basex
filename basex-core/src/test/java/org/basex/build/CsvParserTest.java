@@ -12,7 +12,6 @@ import org.basex.core.MainOptions.MainParser;
 import org.basex.core.cmd.*;
 import org.basex.io.*;
 import org.basex.query.value.item.*;
-import org.basex.util.*;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.Test;
 
@@ -29,20 +28,13 @@ public final class CsvParserTest extends SandboxTest {
   /** Test CSV file. */
   private static final String FILE = "src/test/resources/input.csv";
   /** Temporary CSV file. */
-  private static final String TEMP = Prop.TEMPDIR + NAME + IO.CSVSUFFIX;
+  private static final String TEMP = sandbox() + NAME + IO.CSVSUFFIX;
 
   /**
    * Creates the initial database.
    */
   @BeforeAll public static void before() {
     set(MainOptions.PARSER, MainParser.CSV);
-  }
-
-  /**
-   * Removes the temporary CSV file.
-   */
-  @AfterAll public static void after() {
-    new IOFile(TEMP).delete();
   }
 
   /**

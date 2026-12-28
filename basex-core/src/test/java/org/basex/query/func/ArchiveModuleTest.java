@@ -157,14 +157,12 @@ public final class ArchiveModuleTest extends SandboxTest {
         _ARCHIVE_EXTRACT_TEXT.args(), "A\nB\nC");
 
     // file access
-    final String tmp = Prop.TEMPDIR + NAME + "tar", dir = tmp + "-dir";
+    final String tmp = sandbox() + NAME + "tar", dir = tmp + "-dir";
     query(_ARCHIVE_WRITE.args(tmp, " ('a', 'b')", " ('A', 'B')", tgz));
     query(_ARCHIVE_OPTIONS.args(tmp) + "?algorithm", "deflate");
     query(_ARCHIVE_EXTRACT_TEXT.args(tmp, "b"), "B");
     query(_ARCHIVE_EXTRACT_TO.args(dir, tmp));
     query(_FILE_READ_TEXT.args(dir + "/a"), "A");
-    query(_FILE_DELETE.args(tmp));
-    query(_FILE_DELETE.args(dir, true));
     error(_ARCHIVE_REFRESH.args(TAR, "x", "x"), ARCHIVE_ZIP_X);
   }
 
@@ -256,13 +254,9 @@ public final class ArchiveModuleTest extends SandboxTest {
   @Test public void tarChecksum() throws IOException {
     final byte[] bytes = new IOFile(TAR).read();
     bytes[0]++;
-    final IOFile tar = new IOFile(Prop.TEMPDIR + NAME + "_corrupt.tar");
-    try {
-      tar.write(bytes);
-      error(_ARCHIVE_ENTRIES.args(tar.path()), ARCHIVE_ERROR_X);
-    } finally {
-      tar.delete();
-    }
+    final IOFile tar = new IOFile(sandbox() + NAME + "_corrupt.tar");
+    tar.write(bytes);
+    error(_ARCHIVE_ENTRIES.args(tar.path()), ARCHIVE_ERROR_X);
   }
 
   /** Test method. */
@@ -288,12 +282,11 @@ public final class ArchiveModuleTest extends SandboxTest {
         f -> f.getName().startsWith(Prop.NAME + '-') && f.getName().endsWith(IO.TMPSUFFIX)).length);
 
     // write directly to file (streaming path, no temp file and no in-memory accumulation)
-    final String tmp = Prop.TEMPDIR + NAME + "createFrom";
+    final String tmp = sandbox() + NAME + "createFrom";
     query(_FILE_WRITE_BINARY.args(tmp, func.args(DIR)));
     countEntries(tmp, 5);
     query("parse-xml(" + _ARCHIVE_EXTRACT_TEXT.args(tmp, "input.xml") +
         ") instance of document-node()", true);
-    query(_FILE_DELETE.args(tmp));
 
     // errors
     error(func.args("UNUNUNKNOWN"), FILE_NO_DIR_X);
@@ -459,7 +452,7 @@ public final class ArchiveModuleTest extends SandboxTest {
   /** Test method. */
   @Test public void extractTo() {
     final Function func = _ARCHIVE_EXTRACT_TO;
-    final String tmp = Prop.TEMPDIR + NAME + "extractTo";
+    final String tmp = sandbox() + NAME + "extractTo";
     // write archive and count number of entries
     query(func.args(tmp, ZIP));
     countEntries(ZIP, 5);
@@ -489,14 +482,12 @@ public final class ArchiveModuleTest extends SandboxTest {
 
     // last-modified is preserved on the extracted file
     final String mtime = "2024-06-01T12:00:00Z";
-    final String src = Prop.TEMPDIR + NAME + "extractTo_mtime.zip";
-    final String dst = Prop.TEMPDIR + NAME + "extractTo_mtime";
+    final String src = sandbox() + NAME + "extractTo_mtime.zip";
+    final String dst = sandbox() + NAME + "extractTo_mtime";
     query(_ARCHIVE_WRITE.args(src,
         " <archive:entry last-modified='" + mtime + "'>doc</archive:entry>", "DOC"));
     query(func.args(dst, src));
     query(_FILE_LAST_MODIFIED.args(dst + "/doc"), mtime);
-    query(_FILE_DELETE.args(src));
-    query(_FILE_DELETE.args(dst, true));
   }
 
   /** Test method. */
@@ -536,7 +527,7 @@ public final class ArchiveModuleTest extends SandboxTest {
     final Function func = _ARCHIVE_REFRESH;
 
     // refresh temporary file
-    final String tmp = Prop.TEMPDIR + NAME + "refresh";
+    final String tmp = sandbox() + NAME + "refresh";
     query(_FILE_COPY.args(ZIP, tmp));
 
     query(func.args(tmp, "binary", " xs:hexBinary('414243')"));
@@ -588,18 +579,17 @@ public final class ArchiveModuleTest extends SandboxTest {
 
     // updated archive, streamed to a file: must not be routed through the
     // archive:create optimization (different argument layout)
-    final String tmp = Prop.TEMPDIR + NAME + "update";
+    final String tmp = sandbox() + NAME + "update";
     query(_FILE_WRITE_BINARY.args(tmp, _ARCHIVE_CREATE.args(
         " <archive:entry>X</archive:entry>", "X") + " => " +
         func.args(" <archive:entry>Y</archive:entry>", "Y")));
     query(_ARCHIVE_EXTRACT_TEXT.args(tmp), "X\nY");
-    query(_FILE_DELETE.args(tmp));
   }
 
   /** Test method. */
   @Test public void write() {
     final Function func = _ARCHIVE_WRITE;
-    final String tmp = Prop.TEMPDIR + NAME + "write";
+    final String tmp = sandbox() + NAME + "write";
 
     // string content
     query(func.args(tmp, "file", "123"));
@@ -626,8 +616,6 @@ public final class ArchiveModuleTest extends SandboxTest {
     error(func.args(tmp, " ('a', 'b')", "X"), ARCHIVE_NUMBER_X_X);
     error(func.args(tmp, " <archive:entry/>", ""), ARCHIVE_NAME);
     error(func.args(tmp, " ('a', 'a')", " ('1', '2')"), ARCHIVE_DUPL_X);
-
-    query(_FILE_DELETE.args(tmp));
   }
 
   /**
@@ -637,28 +625,23 @@ public final class ArchiveModuleTest extends SandboxTest {
    * legitimate subdirectory structure is preserved.
    */
   @Test public void extractToZipSlip() {
-    final IOFile safe = new IOFile(Prop.TEMPDIR + NAME + "_safe");
-    final IOFile outside = new IOFile(Prop.TEMPDIR + NAME + "_escapee.txt");
-    try {
-      // leading "..": stripped, file lands inside target — outside path is not touched
-      query(_ARCHIVE_EXTRACT_TO.args(safe.path(),
-          " " + _ARCHIVE_CREATE.args("../" + NAME + "_escapee.txt", "pwn")));
-      assertFalse(outside.exists(), "zip-slip wrote outside target dir: " + outside);
-      query(_FILE_READ_TEXT.args(safe.path() + "/" + NAME + "_escapee.txt"), "pwn");
+    final IOFile safe = new IOFile(sandbox() + NAME + "_safe");
+    final IOFile outside = new IOFile(sandbox() + NAME + "_escapee.txt");
+    // leading "..": stripped, file lands inside target — outside path is not touched
+    query(_ARCHIVE_EXTRACT_TO.args(safe.path(),
+        " " + _ARCHIVE_CREATE.args("../" + NAME + "_escapee.txt", "pwn")));
+    assertFalse(outside.exists(), "zip-slip wrote outside target dir: " + outside);
+    query(_FILE_READ_TEXT.args(safe.path() + "/" + NAME + "_escapee.txt"), "pwn");
 
-      // "..": stripped, remaining subdir structure preserved
-      query(_ARCHIVE_EXTRACT_TO.args(safe.path(),
-          " " + _ARCHIVE_CREATE.args("../deep/sub/x.txt", "deep")));
-      query(_FILE_READ_TEXT.args(safe.path() + "/deep/sub/x.txt"), "deep");
+    // "..": stripped, remaining subdir structure preserved
+    query(_ARCHIVE_EXTRACT_TO.args(safe.path(),
+        " " + _ARCHIVE_CREATE.args("../deep/sub/x.txt", "deep")));
+    query(_FILE_READ_TEXT.args(safe.path() + "/deep/sub/x.txt"), "deep");
 
-      // legitimate subdirectory extraction still works
-      query(_ARCHIVE_EXTRACT_TO.args(safe.path(),
-          " " + _ARCHIVE_CREATE.args("a/b/c.txt", "ok")));
-      query(_FILE_READ_TEXT.args(safe.path() + "/a/b/c.txt"), "ok");
-    } finally {
-      safe.delete();
-      outside.delete();
-    }
+    // legitimate subdirectory extraction still works
+    query(_ARCHIVE_EXTRACT_TO.args(safe.path(),
+        " " + _ARCHIVE_CREATE.args("a/b/c.txt", "ok")));
+    query(_FILE_READ_TEXT.args(safe.path() + "/a/b/c.txt"), "ok");
   }
 
   /**
@@ -671,44 +654,38 @@ public final class ArchiveModuleTest extends SandboxTest {
    * @throws IOException I/O exception
    */
   @Test public void storedWithDataDescriptor() throws IOException {
-    final IOFile zip = new IOFile(Prop.TEMPDIR + NAME + "_stored_dd.zip");
-    final IOFile dir = new IOFile(Prop.TEMPDIR + NAME + "_stored_dd_dir");
-    final IOFile copy = new IOFile(Prop.TEMPDIR + NAME + "_stored_dd_refresh.zip");
-    try {
-      zip.write(storedWithDescriptorZip());
-      final String path = zip.path();
+    final IOFile zip = new IOFile(sandbox() + NAME + "_stored_dd.zip");
+    final IOFile dir = new IOFile(sandbox() + NAME + "_stored_dd_dir");
+    final IOFile copy = new IOFile(sandbox() + NAME + "_stored_dd_refresh.zip");
+    zip.write(storedWithDescriptorZip());
+    final String path = zip.path();
 
-      // read-side operations: local-file path uses ZipFile (tolerant)
-      query(_ARCHIVE_ENTRIES.args(path) + "/text()", "x");
-      query(_ARCHIVE_OPTIONS.args(path) + "?format", "zip");
-      query(_ARCHIVE_EXTRACT_TEXT.args(path, "x"), "hello");
-      query(_BIN_DECODE_STRING.args(" " + _ARCHIVE_EXTRACT_BINARY.args(path, "x")),
-          "hello");
+    // read-side operations: local-file path uses ZipFile (tolerant)
+    query(_ARCHIVE_ENTRIES.args(path) + "/text()", "x");
+    query(_ARCHIVE_OPTIONS.args(path) + "?format", "zip");
+    query(_ARCHIVE_EXTRACT_TEXT.args(path, "x"), "hello");
+    query(_BIN_DECODE_STRING.args(" " + _ARCHIVE_EXTRACT_BINARY.args(path, "x")),
+        "hello");
 
-      // extract-to: writes to the filesystem
-      query(_ARCHIVE_EXTRACT_TO.args(dir.path(), path));
-      query(_FILE_READ_TEXT.args(dir.path() + "/x"), "hello");
+    // extract-to: writes to the filesystem
+    query(_ARCHIVE_EXTRACT_TO.args(dir.path(), path));
+    query(_FILE_READ_TEXT.args(dir.path() + "/x"), "hello");
 
-      // write-side operations producing fresh archives
-      query(COUNT.args(_ARCHIVE_ENTRIES.args(_ARCHIVE_DELETE.args(path, "x"))), 0);
-      query(COUNT.args(_ARCHIVE_ENTRIES.args(_ARCHIVE_UPDATE.args(path, "y", "world"))), 2);
+    // write-side operations producing fresh archives
+    query(COUNT.args(_ARCHIVE_ENTRIES.args(_ARCHIVE_DELETE.args(path, "x"))), 0);
+    query(COUNT.args(_ARCHIVE_ENTRIES.args(_ARCHIVE_UPDATE.args(path, "y", "world"))), 2);
 
-      // refresh: in-place modification via java.nio.file zipfs (also central-directory-based)
-      copy.write(storedWithDescriptorZip());
-      query(_ARCHIVE_REFRESH.args(copy.path(), "x", "world"));
-      query(_ARCHIVE_EXTRACT_TEXT.args(copy.path(), "x"), "world");
+    // refresh: in-place modification via java.nio.file zipfs (also central-directory-based)
+    copy.write(storedWithDescriptorZip());
+    query(_ARCHIVE_REFRESH.args(copy.path(), "x", "world"));
+    query(_ARCHIVE_EXTRACT_TEXT.args(copy.path(), "x"), "world");
 
-      // eager binary input bypasses the localZip detour and takes the streaming
-      // path — still rejected by ZipInputStream (file:read-binary's 3-arg form returns
-      // an eager B64 instead of a B64Lazy with a local-file backing)
-      final String p = "'" + path + "'";
-      error(_ARCHIVE_ENTRIES.args(
-          " file:read-binary(" + p + ", 0, file:size(" + p + "))"), ARCHIVE_ERROR_X);
-    } finally {
-      zip.delete();
-      dir.delete();
-      copy.delete();
-    }
+    // eager binary input bypasses the localZip detour and takes the streaming
+    // path — still rejected by ZipInputStream (file:read-binary's 3-arg form returns
+    // an eager B64 instead of a B64Lazy with a local-file backing)
+    final String p = "'" + path + "'";
+    error(_ARCHIVE_ENTRIES.args(
+        " file:read-binary(" + p + ", 0, file:size(" + p + "))"), ARCHIVE_ERROR_X);
   }
 
   /**
