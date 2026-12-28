@@ -36,16 +36,16 @@ public final class Put extends DBUpdate {
 
   /**
    * Constructor.
-   * @param id target node ID
+   * @param pre target node PRE value
    * @param data target data reference
    * @param path target path
    * @param sopts serializer options
    * @param info input info (can be {@code null})
    */
-  public Put(final int id, final Data data, final String path, final SerializerOptions sopts,
+  public Put(final int pre, final Data data, final String path, final SerializerOptions sopts,
       final InputInfo info) {
     super(UpdateType.FNPUT, data, info);
-    this.id = id;
+    id = data.id(pre);
     paths.add(path);
     options.add(sopts);
   }

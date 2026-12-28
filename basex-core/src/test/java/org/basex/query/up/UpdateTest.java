@@ -1210,6 +1210,15 @@ public final class UpdateTest extends SandboxTest {
     query(_FILE_EXISTS.args(sandbox() + "test.xml"), true);
   }
 
+  /** Test nodes with different PRE values and IDs. */
+  @Test public void putId() {
+    final String path = sandbox() + "put-id.xml";
+    createDB("<a><b/><c/><d/></a>");
+    query("delete node //b");
+    query(PUT.args(" //c", path));
+    query(_FILE_READ_TEXT.args(path), "<c/>");
+  }
+
   /** Test a single node that is written to multiple output paths. */
   @Test public void putMerge() {
     query("declare base-uri \"" + sandbox() + "\"; let $node := <a/> return ("
