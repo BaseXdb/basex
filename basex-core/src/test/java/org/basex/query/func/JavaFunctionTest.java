@@ -53,6 +53,15 @@ public final class JavaFunctionTest extends SandboxTest {
   @Test public void field() {
     query("declare namespace Point = 'java:java.awt.Point'; " +
         "Point:new() => Point:x()", 0);
+    error("Q{java.awt.Point}x('a')", JAVANOINSTANCE_X_X);
+    error("Q{java:java.awt.Point}x·int(Q{java.awt.Point}new())", JAVAARGS_X_X);
+
+    // static method with the same name
+    final String ns = "declare namespace n = 'java:org.basex.query.func.JavaFunctionExample'; ";
+    query(ns + "n:shared(n:new())", "field");
+    query(ns + "n:shared('method')", "method");
+    query(ns + "n:shared·String('method')", "method");
+    error(ns + "n:shared(<a/>, <b/>)", INVNARGS_X_X);
   }
 
   /** Tests calling some Java static methods from XQuery. */

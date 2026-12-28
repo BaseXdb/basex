@@ -27,7 +27,7 @@ final class DynJavaFunc extends DynJavaCall {
   private final String name;
   /** Signatures of the method candidates. */
   private ArrayList<JavaSignature> methods;
-  /** Indicates if one of the method candidates is an instance method. */
+  /** Indicates if one of the field and method candidates is not static. */
   private boolean instances;
   /** Field candidate (can be {@code null}). */
   private Field field;
@@ -56,17 +56,21 @@ final class DynJavaFunc extends DynJavaCall {
     final IntList arities = new IntList();
     final int arity = exprs.length;
 
-    // field candidate
-    try {
-      final Field f = clazz.getField(name);
-      final int al = isStatic(f) ? 0 : 1;
-      if(arity == al) {
-        field = f;
-      } else {
-        arities.add(al);
+    // field candidate (parameter types can only refer to methods)
+    if(types == null) {
+      try {
+        final Field f = clazz.getField(name);
+        final boolean stat = isStatic(f);
+        final int al = stat ? 0 : 1;
+        if(arity == al) {
+          field = f;
+          instances = !stat;
+        } else {
+          arities.add(al);
+        }
+      } catch(final NoSuchFieldException ignore) {
+        // field not found
       }
-    } catch(final NoSuchFieldException ignore) {
-      // field not found
     }
 
     // method candidates
@@ -88,7 +92,11 @@ final class DynJavaFunc extends DynJavaCall {
 
   @Override
   protected Value eval(final QueryContext qc, final WrapOptions wrap) throws QueryException {
-    final Object[] array = field != null ? field(qc) : method(qc);
+    final Value[] values = values(qc);
+    final Object receiver = instances ? receiver(values) : null;
+    // instance field: prefer methods if the first argument is no class instance
+    final boolean fld = field != null && (!instances || receiver != null || methods.isEmpty());
+    final Object[] array = fld ? field(values, receiver) : method(values, receiver, qc);
     if(wrap == WrapOptions.INSTANCE && array[1] != null) return new XQJava(array[1]);
     if(wrap == WrapOptions.VOID) return Empty.VALUE;
     return toValue(array[0], qc, info, wrap);
@@ -96,17 +104,15 @@ final class DynJavaFunc extends DynJavaCall {
 
   /**
    * Returns the value of a field.
-   * @param qc query context
+   * @param values argument values
+   * @param receiver class instance (can be {@code null})
    * @return result and class instance (instance can be {@code null})
    * @throws QueryException query exception
    */
-  private Object[] field(final QueryContext qc) throws QueryException {
-    final Value[] values = values(qc);
-    final boolean stat = isStatic(field);
-    final Object instance = stat ? null : receiver(values);
-    if(!stat && instance == null) throw instanceExpected(values[0]);
+  private Object[] field(final Value[] values, final Object receiver) throws QueryException {
+    if(receiver == null && !isStatic(field)) throw instanceExpected(values[0]);
     try {
-      return new Object[] { field.get(instance), instance };
+      return new Object[] { field.get(receiver), receiver };
     } catch(final Throwable th) {
       throw executionError(th, null);
     }
@@ -114,13 +120,14 @@ final class DynJavaFunc extends DynJavaCall {
 
   /**
    * Returns the result of a method invocation.
+   * @param values argument values
+   * @param receiver class instance (can be {@code null})
    * @param qc query context
    * @return result and class instance (instance can be {@code null})
    * @throws QueryException query exception
    */
-  private Object[] method(final QueryContext qc) throws QueryException {
-    final Value[] values = values(qc);
-    final Object receiver = instances ? receiver(values) : null;
+  private Object[] method(final Value[] values, final Object receiver, final QueryContext qc)
+      throws QueryException {
     final JavaCandidate jc = candidate(values, methods, receiver != null);
 
     final Method method = (Method) jc.signature().executable;

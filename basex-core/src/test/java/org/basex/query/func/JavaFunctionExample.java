@@ -19,6 +19,8 @@ import org.xml.sax.*;
 public final class JavaFunctionExample {
   /** Value. */
   Boolean var;
+  /** Field that shares its name with a static method. */
+  public final String shared = "field";
 
   /**
    * Constructor.
@@ -40,6 +42,15 @@ public final class JavaFunctionExample {
    */
   public JavaFunctionExample(final Boolean var) {
     this.var = var;
+  }
+
+  /**
+   * Returns a string.
+   * @param string argument
+   * @return parameter
+   */
+  public static String shared(final String string) {
+    return string;
   }
 
   /**
