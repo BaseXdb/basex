@@ -139,17 +139,8 @@ public final class EditorArea extends TextPanel {
       e.consume();
       return;
     }
-    final byte[] text = editor.text();
     super.keyPressed(e);
-    if(text != editor.text()) resetError();
     view.posCode.invokeLater();
-  }
-
-  @Override
-  public void keyTyped(final KeyEvent e) {
-    final byte[] text = editor.text();
-    super.keyTyped(e);
-    if(text != editor.text()) resetError();
   }
 
   @Override
@@ -275,11 +266,8 @@ public final class EditorArea extends TextPanel {
    */
   private boolean write(final IOFile io, final boolean rename) {
     try {
-      final byte[] text = getText();
-      final boolean xquery = io.hasSuffix(IO.XQSUFFIXES);
-      final boolean library = xquery && QueryParser.isLibrary(text);
-      io.write(text);
-      view.project.save(io, rename, xquery, library);
+      io.write(getText());
+      view.project.save(io, rename);
       view.gui.saveOptions();
       return true;
     } catch(final Exception ex) {

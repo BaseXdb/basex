@@ -33,16 +33,22 @@ final class ProjectFiles {
   static final long MAXBYTES = 100L << 20;
   /** Regex characters. */
   private static final String REGEX_META = "\\.[]{}()*+?^$|";
-  /** Parse ID. */
-  private static long parseId;
   /** Filter ID. */
   private static long filterId;
 
   /** Project view. */
   private final ProjectView view;
+  /** Lock for parse runs. */
+  private final Object lock = new Object();
+  /** Paths of saved XQuery files that have not been checked yet. */
+  private final TreeSet<String> changed = new TreeSet<>(IO.COMPARATOR);
 
-  /** Errors, indexed by file paths. */
-  private TreeMap<String, ArrayList<QueryException>> errors = new TreeMap<>(IO.COMPARATOR);
+  /** Indicates if all files of the project need to be checked. */
+  private volatile boolean full;
+  /** Parse ID. */
+  private volatile long parseId;
+  /** Results of the last check. */
+  private volatile ProjectChecks checks = new ProjectChecks(List.of());
   /** Paths of the parsed XQuery files. */
   private volatile TreeSet<String> parsed = new TreeSet<>(IO.COMPARATOR);
   /** Current file cache (can be {@code null}). */
@@ -61,9 +67,8 @@ final class ProjectFiles {
    */
   void reset() {
     cache = null;
-    // stop currently running operations
+    // stop currently running search
     ++filterId;
-    ++parseId;
   }
 
   /**
@@ -71,7 +76,7 @@ final class ProjectFiles {
    * @return errors, indexed by file paths
    */
   TreeMap<String, ArrayList<QueryException>> errors() {
-    return errors;
+    return checks.errors;
   }
 
   /**
@@ -137,91 +142,77 @@ final class ProjectFiles {
   }
 
   /**
-   * Parses the XQuery files of the project.
+   * Stops the current parse run and starts a new one.
+   * @param all parse all files (otherwise, only if a complete run has not been finished yet)
+   * @return parse ID
+   */
+  synchronized long start(final boolean all) {
+    full |= all;
+    return ++parseId;
+  }
+
+  /**
+   * Stops the current parse run and starts a new one for a saved file of the project.
+   * @param file XQuery file
+   * @return parse ID
+   */
+  synchronized long start(final IOFile file) {
+    changed.add(file.path());
+    parsed.add(file.path());
+    return start(false);
+  }
+
+  /**
+   * Parses all XQuery files of the project, or saved files and all files that import them.
+   * @param id parse ID
    * @param root root directory
    * @param ctx database context
+   * @return {@code false} if the run was superseded (the next run will parse the remaining files)
    * @throws InterruptedException interrupted exception
    */
-  void parse(final IOFile root, final Context ctx) throws InterruptedException {
-    final long id = ++parseId;
-    final TreeSet<String> all = new TreeSet<>(IO.COMPARATOR), skip = new TreeSet<>(IO.COMPARATOR);
-    final TreeMap<String, ArrayList<QueryException>> errs = new TreeMap<>(IO.COMPARATOR);
-
-    // collect files to be parsed (parse main modules first)
-    final StringList paths = new StringList(), libs = new StringList();
-    for(final String path : cache(root)) {
-      final IOFile file = new IOFile(path);
-      if(file.hasSuffix(IO.XQSUFFIXES)) {
-        (file.hasSuffix(IO.XQMSUFFIX) ? libs : paths).add(path);
+  boolean parse(final long id, final IOFile root, final Context ctx) throws InterruptedException {
+    // superseded runs are finished first, as their results are adopted
+    synchronized(lock) {
+      final TreeSet<String> paths = full ? paths(id, root) : null;
+      final ArrayList<String> saved;
+      final ProjectChecks old;
+      synchronized(this) {
+        if(id != parseId) throw new InterruptedException();
+        // paths of saved files may be added after the assignment
+        old = paths != null ? new ProjectChecks(paths) : checks;
+        if(paths != null) parsed = paths;
+        // files that are saved later start a new run
+        saved = new ArrayList<>(changed);
+        changed.clear();
+        full = false;
       }
+      saved.removeIf(path -> !root.contains(new IOFile(path).normalize()));
+      checks = old.update(saved, ctx, () -> id != parseId);
+      return id == parseId;
     }
-    paths.add(libs);
-
-    // cache declarations
-    for(final String path : paths) {
-      if(id != parseId) throw new InterruptedException();
-      ModuleCache.declarations(new IOFile(path));
-      all.add(path);
-    }
-    parsed = all;
-
-    // parse modules
-    for(final String path : paths) {
-      if(id != parseId) throw new InterruptedException();
-      if(skip.contains(path)) continue;
-
-      final Iterable<byte[]> modules = parse(path, ctx, errs);
-      if(modules != null) {
-        for(final byte[] mod : modules) skip.add(Token.string(mod));
-      }
-    }
-    errors = errs;
-  }
-
-  /**
-   * Parses a single file of the project.
-   * @param path file path
-   * @param ctx database context
-   */
-  void parse(final String path, final Context ctx) {
-    parse(path, ctx, errors);
-    parsed.add(path);
-  }
-
-  /**
-   * Parses a single file.
-   * @param path file path
-   * @param ctx database context
-   * @param errors errors, indexed by file paths
-   * @return paths of the parsed modules (can be {@code null})
-   */
-  private static Iterable<byte[]> parse(final String path, final Context ctx,
-      final TreeMap<String, ArrayList<QueryException>> errors) {
-
-    try(TextInput ti = new TextInput(new IOFile(path))) {
-      final String input = ti.cache().toString();
-      // parse query
-      try(QueryContext qc = new QueryContext(ctx)) {
-        final ArrayList<QueryException> list = qc.check(input, path);
-        if(list.isEmpty()) {
-          errors.remove(path);
-          return qc.modules.paths();
-        }
-        // do not reference the static context
-        for(final QueryException ex : list) {
-          final InputInfo ii = ex.info();
-          if(ii != null) ex.info(new InputInfo(ii.path(), ii.line(), ii.column()));
-        }
-        errors.put(path, list);
-      }
-    } catch(final IOException ex) {
-      // file may not be accessible
-      Util.debug(ex);
-    }
-    return null;
   }
 
   // PRIVATE METHODS ==============================================================================
+
+  /**
+   * Returns the paths of all XQuery files of the project, and caches their declarations.
+   * @param id parse ID
+   * @param root root directory
+   * @return paths
+   * @throws InterruptedException interrupted exception
+   */
+  private TreeSet<String> paths(final long id, final IOFile root) throws InterruptedException {
+    final TreeSet<String> paths = new TreeSet<>(IO.COMPARATOR);
+    for(final String path : cache(root)) {
+      if(id != parseId) throw new InterruptedException();
+      final IOFile file = new IOFile(path);
+      if(file.hasSuffix(IO.XQSUFFIXES)) {
+        ModuleCache.declarations(file);
+        paths.add(path);
+      }
+    }
+    return paths;
+  }
 
   /**
    * Returns the current file cache.

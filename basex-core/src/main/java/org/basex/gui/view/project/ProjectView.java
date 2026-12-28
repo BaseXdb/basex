@@ -49,8 +49,8 @@ public final class ProjectView extends BaseXPanel {
 
   /** Last focused component. */
   private Component last;
-  /** Indicates if the current project files have been parsed. */
-  private boolean parsed;
+  /** Indicates if the project files will be parsed as soon as the view is visible. */
+  private boolean pending = true;
   /** Indicates if the root path combo box is being reset. */
   private boolean resetting;
 
@@ -134,8 +134,8 @@ public final class ProjectView extends BaseXPanel {
     addComponentListener(new ComponentAdapter() {
       @Override
       public void componentResized(final ComponentEvent e) {
-        // trigger parsing of project files; the filter must not be refreshed
-        parse(false, false);
+        // parse project files as soon as the view is visible; the filter must not be refreshed
+        if(pending) parseAll();
       }
     });
 
@@ -154,19 +154,17 @@ public final class ProjectView extends BaseXPanel {
    * Refreshes the view after a file has been saved.
    * @param file file to be opened
    * @param rename file has been renamed
-   * @param xquery file is XQuery module
-   * @param enforce enforce parsing of XQuery files
    */
-  public void save(final IOFile file, final boolean rename, final boolean xquery,
-      final boolean enforce) {
-
+  public void save(final IOFile file, final boolean rename) {
+    final boolean xquery = file.hasSuffix(IO.XQSUFFIXES);
     SwingUtilities.invokeLater(() -> {
       final IOFile io = file.normalize();
-      if(root.file.contains(io)) {
-        if(xquery) files.parse(file.path(), gui.context);
-        refreshTree(io);
-      }
-      refresh(rename, enforce, false);
+      final boolean own = root.file.contains(io);
+      if(own) refreshTree(io);
+      if(rename) files.reset();
+      filter.refresh(true);
+      // unfinished runs are restarted, as the reset of the file cache may have stopped them
+      if(xquery || rename) parse(xquery && own ? files.start(file) : files.start(false));
     });
   }
 
@@ -230,64 +228,45 @@ public final class ProjectView extends BaseXPanel {
    * @param node node to start from
    */
   void refreshHighlight(final ProjectNode node) {
+    final TreeMap<String, ArrayList<QueryException>> errors = errors();
     // loop through all tree nodes
-    final Set<String> errPaths = errors().keySet();
     for(final TreeNode tn : Collections.list(node.depthFirstEnumeration())) {
       final ProjectNode child = (ProjectNode) tn;
       final IOFile file = child.file;
-      if(file != null) child.error = find(errPaths, file);
+      if(file == null) continue;
+      // the paths of all files in a directory succeed the directory path
+      final String key = errors.ceilingKey(file.path());
+      child.error = key != null && file.contains(new IOFile(key));
     }
     repaint();
-  }
-
-  /**
-   * Checks if the specified file is an error path.
-   * @param errPaths error paths
-   * @param file file to be found
-   * @return result of check
-   */
-  private static boolean find(final Set<String> errPaths, final IOFile file) {
-    for(final String errPath : errPaths) {
-      if(file.contains(new IOFile(errPath))) return true;
-    }
-    return false;
   }
 
   /**
    * Refreshes the project view.
    */
   void refresh() {
-    refresh(true, true, true);
-  }
-
-  /**
-   * Refreshes the project view.
-   * @param reset   invalidate the file cache
-   * @param enforce enforce parsing of XQuery files
-   * @param report  report the parsing time in the status bar
-   */
-  private void refresh(final boolean reset, final boolean enforce, final boolean report) {
-    if(reset) files.reset();
+    files.reset();
     filter.refresh(true);
-    parse(enforce, report);
+    parseAll();
   }
 
   /**
-   * Parses the project files in the background.
-   * @param enforce enforce parsing of XQuery files
-   * @param report  report the parsing time in the status bar
+   * Parses all project files, or defers parsing until the view is visible.
    */
-  private void parse(final boolean enforce, final boolean report) {
-    // do not parse if project view is not visible, or if it has already been parsed
-    if(getWidth() == 0 || parsed && !enforce) return;
+  private void parseAll() {
+    pending = getWidth() == 0;
+    if(!pending) parse(files.start(true));
+  }
 
-    parsed = false;
+  /**
+   * Parses the project files in the background and reports the parsing time in the status bar.
+   * @param id parse ID
+   */
+  private void parse(final long id) {
     GUIWorker.run(() -> {
       final Performance perf = new Performance();
-      files.parse(root.file, gui.context);
-      parsed = true;
-      // background parsing must not replace the status of the last query
-      if(report) gui.status.setText(PARSING_CC + perf.formatRuntime(), true);
+      if(files.parse(id, root.file, gui.context))
+        gui.status.setText(PARSING_CC + perf.formatRuntime(), true);
       return root;
     }, this::refreshHighlight, Util::stack);
   }
@@ -419,7 +398,7 @@ public final class ProjectView extends BaseXPanel {
    */
   private void changeRoot() {
     final String text = rootPath.getText();
-    final IOFile path = new IOFile(text);
+    final IOFile path = new IOFile(text).normalize();
     if(resetting || root.file.eq(path)) return;
 
     if(!path.isDir()) {
