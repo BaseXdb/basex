@@ -4,7 +4,6 @@ import static org.basex.core.Text.*;
 import static org.basex.data.DataText.*;
 
 import java.io.*;
-import java.util.*;
 
 import org.basex.io.*;
 import org.basex.io.in.DataInput;
@@ -19,6 +18,10 @@ import org.basex.util.list.*;
  * The namespaces of a database that has not been updated yet are kept in a compressed, read-only
  * structure (see {@link NSEntries}). The first update inflates this structure to a tree of
  * {@link NSNode} instances, which is written back in compressed form when the database is closed.
+ *
+ * In a series of updates, the nodes behind the current position store their distance to the end of
+ * the table (see {@link NSNode#gap}). The costs of an update depend on the distance to the previous
+ * one, and not on the number of subsequent nodes.
  *
  * @author BaseX Team, BSD License
  * @author Christian Gruen
@@ -414,35 +417,24 @@ public final class Namespaces {
     current = nd;
   }
 
-  /**
-   * Caches and returns all namespace nodes in the namespace structure with a minimum PRE value.
-   * @param pre minimum PRE value of a namespace node
-   * @return list of namespace nodes
-   */
-  ArrayList<NSNode> cache(final int pre) {
-    final ArrayList<NSNode> list = new ArrayList<>();
-    addNodes(tree(), list, pre);
-    return list;
-  }
-
-  /**
-   * Recursively adds namespace nodes to a list, starting with the children of a node.
-   * @param node current namespace node
-   * @param list list with namespace nodes
-   * @param pre PRE value
-   */
-  private static void addNodes(final NSNode node, final List<NSNode> list, final int pre) {
-    final int size = node.children();
-    int n = Math.max(0, node.find(pre));
-    while(n > 0 && node.child(n).pre() >= pre) n--;
-    for(; n < size; n++) {
-      final NSNode child = node.child(n);
-      if(child.pre() >= pre) list.add(child);
-      addNodes(child, list, pre);
-    }
-  }
-
   // Updating Namespaces ==========================================================================
+
+  /**
+   * Prepares the namespace nodes for a table update.
+   * @param pre PRE value of the first node behind the update
+   * @param data data reference
+   */
+  void prepare(final int pre, final Data data) {
+    tree().gap(pre, data.nodes() + 1);
+  }
+
+  /**
+   * Adjusts the namespace nodes after a series of table updates.
+   * @param data data reference
+   */
+  public void finish(final Data data) {
+    if(root != null) root.gap(Integer.MAX_VALUE, data.nodes() + 1);
+  }
 
   /**
    * Sets a namespace cursor.
@@ -552,14 +544,13 @@ public final class Namespaces {
    */
   void delete(final int pre, final int size, final Data data) {
     cachedDocs = -1;
-    tree();
+    prepare(pre + size, data);
     NSNode nd = current.find(pre, data);
     if(nd.pre() == pre) nd = nd.parent();
     while(nd != null) {
       nd.delete(pre, size);
       nd = nd.parent();
     }
-    root.decrementPre(pre, size);
   }
 
   // Printing Namespaces ==========================================================================

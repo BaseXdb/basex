@@ -275,6 +275,7 @@ public final class AtomicUpdateCache {
     adjustDistances();
     if(mergeTexts) resolveTextAdjacency();
     data.updateDists = true;
+    data.nspaces.finish(data);
     clear();
   }
 

@@ -37,13 +37,17 @@ public class IdPreMap {
   private int[] incs;
   /** ID values for the PRE, before inserting/deleting a record. */
   private int[] oids;
-  /** Deleted base IDs: sorted, disjoint ranges of first and last IDs (can be {@code null}). */
-  private int[] deleted;
+  /** Deleted base IDs. */
+  private IdRanges deleted = new IdRanges(new int[0]);
   /** Indexes of the inserted ID intervals, ordered by first ID (can be {@code null}). */
   private int[] order;
 
   /** Number of records in the table. */
   private int rows;
+  /** Number of tuples before the gap. */
+  private int front;
+  /** Value to be added to the PRE values and increments behind the gap. */
+  private int shift;
   /** Operations since the last write, three arguments each ({@code null}: write completely). */
   private IntList changes;
   /** File size of the last complete write. */
@@ -77,9 +81,9 @@ public class IdPreMap {
       incs = in.readNums();
       oids = in.readNums();
       // trailing block; missing in files written by older versions
-      final int[] ranges = in.readNums();
-      if(ranges.length != 0) deleted = ranges;
+      deleted = new IdRanges(in.readNums());
     }
+    front = rows;
     written = f.length();
     changes = new IntList();
   }
@@ -176,15 +180,15 @@ public class IdPreMap {
    * @throws IOException I/O exception
    */
   public final void write(final IOFile file) throws IOException {
+    // close the gap
+    move(Integer.MAX_VALUE, 0);
     try(DataOutput out = new DataOutput(file)) {
       out.writeNum(baseid);
       out.writeNum(rows);
-      out.writeNums(pres);
-      out.writeNums(fids);
-      out.writeNums(nids);
-      out.writeNums(incs);
-      out.writeNums(oids);
-      out.writeNums(deleted == null ? new int[0] : deleted);
+      for(final int[] values : new int[][] { pres, fids, nids, incs, oids }) {
+        out.writeNums(Arrays.copyOf(values, rows));
+      }
+      out.writeNums(deleted.toArray());
     }
   }
 
@@ -203,9 +207,9 @@ public class IdPreMap {
    */
   public int pre(final int id) {
     // deleted base ID
-    if(deleted != null && deleted(id)) return -1;
+    if(deleted.contains(id)) return -1;
     // no updates or ID is not affected by updates
-    if(rows == 0 || id < pres[0]) return id;
+    if(rows == 0 || id < pres[index(0)] + shift(index(0))) return id;
 
     if(id > baseid) {
       // ID was inserted by update: binary search in the intervals ordered by first ID
@@ -215,13 +219,37 @@ public class IdPreMap {
         final int mid = low + high >>> 1, i = ord[mid];
         if(nids[i] < id) low = mid + 1;
         else if(fids[i] > id) high = mid - 1;
-        else return pres[i] + id - fids[i];
+        else return pres[i] + shift(i) + id - fids[i];
       }
       return -1;
     }
-    // ID is affected by updates
-    final int i = sortedLastIndexOf(oids, id);
-    return id + incs[i < 0 ? -i - 2 : i];
+    // ID is affected by updates: find last tuple with an original ID that is not larger
+    int low = 0, high = rows - 1;
+    while(low <= high) {
+      final int mid = low + high >>> 1;
+      if(oids[index(mid)] <= id) low = mid + 1;
+      else high = mid - 1;
+    }
+    final int i = index(high);
+    return id + incs[i] + shift(i);
+  }
+
+  /**
+   * Returns the array index of a tuple.
+   * @param r number of the tuple
+   * @return index
+   */
+  private int index(final int r) {
+    return r < front ? r : r + pres.length - rows;
+  }
+
+  /**
+   * Returns the value to be added to the PRE value and the increment of a tuple.
+   * @param i array index of the tuple
+   * @return value
+   */
+  private int shift(final int i) {
+    return i < front ? 0 : shift;
   }
 
   /**
@@ -231,7 +259,8 @@ public class IdPreMap {
   private int[] order() {
     if(order == null) {
       final IntList indexes = new IntList(rows), keys = new IntList(rows);
-      for(int i = 0; i < rows; i++) {
+      for(int r = 0; r < rows; r++) {
+        final int i = index(r);
         if(fids[i] != INV) {
           indexes.add(i);
           keys.add(fids[i]);
@@ -253,55 +282,38 @@ public class IdPreMap {
    */
   public void insert(final int pre, final int id, final int c) {
     log(INSERT, pre, id, c);
-    order = null;
     if(rows == 0 && pre == id && id == baseid + 1) {
       // no mapping, and we append at the end => nothing to do
       baseid += c;
       return;
     }
 
-    int pos = 0;
+    move(pre, c);
     int inc = c;
     int oid = pre;
 
-    if(rows > 0) {
-      pos = Arrays.binarySearch(pres, 0, rows, pre);
-      if(pos < 0) {
-        pos = -pos - 1;
-        if(pos != 0) {
-          // check if inserting into an existing ID interval
-          final int prev = pos - 1;
-          final int prevcnt = nids[prev] - fids[prev] + 1;
-          final int prevpre = pres[prev];
+    if(front > 0) {
+      final int prev = front - 1;
+      final int prevcnt = nids[prev] - fids[prev] + 1;
+      final int split = pre - pres[prev];
 
-          if(pre < prevpre + prevcnt) {
-            // split the ID interval
-            final int split = pre - prevpre;
-            final int fid = fids[prev] + split;
-
-            // add a new next interval
-            add(pos, pre, fid, nids[prev], incs[prev], oids[prev]);
-
-            // shrink the previous interval
-            nids[prev] = fid - 1;
-            incs[prev] -= prevcnt - split;
-
-            oid = oids[prev];
-          } else {
-            oid = pre - incs[prev];
-          }
-          inc += incs[prev];
-        }
-      } else if(pos > 0) {
-        oid = oids[pos];
-        inc += incs[pos - 1];
+      if(split < prevcnt) {
+        // split the ID interval: add the new interval between both parts
+        final int fid = fids[prev] + split, nid = nids[prev], previnc = incs[prev];
+        shrinkFromEnd(prev, pre, previnc - prevcnt + split);
+        add(pre, id, id + c - 1, incs[prev] + c, oids[prev]);
+        add(pre + c, fid, nid, previnc + c, oids[prev]);
+        return;
       }
 
-      increment(pos, c);
+      // adopt the original ID of an interval that started at the same position
+      final int next = index(front);
+      oid = front < rows && pres[next] + shift == pre + c ? oids[next] : pre - incs[prev];
+      inc += incs[prev];
     }
 
     // add the new interval
-    add(pos, pre, id, id + c - 1, inc, oid);
+    add(pre, id, id + c - 1, inc, oid);
   }
 
   /**
@@ -317,7 +329,7 @@ public class IdPreMap {
    * @return result of check
    */
   public final boolean isIdentity() {
-    return rows == 0 && deleted == null;
+    return rows == 0 && deleted.isEmpty();
   }
 
   /**
@@ -327,38 +339,8 @@ public class IdPreMap {
    */
   public final void markDeleted(final int first, final int last) {
     log(MARK, first, last, 0);
-    int f = first, l = Math.min(last, baseid);
-    if(f > l) return;
-
-    // merge with overlapping and adjacent ranges
-    final IntList list = new IntList();
-    final int dl = deleted == null ? 0 : deleted.length;
-    int d = 0;
-    for(; d < dl && deleted[d + 1] < f - 1; d += 2) list.add(deleted[d], deleted[d + 1]);
-    for(; d < dl && deleted[d] <= l + 1; d += 2) {
-      f = Math.min(f, deleted[d]);
-      l = Math.max(l, deleted[d + 1]);
-    }
-    list.add(f, l);
-    for(; d < dl; d += 2) list.add(deleted[d], deleted[d + 1]);
-    deleted = list.finish();
-  }
-
-  /**
-   * Checks if a base ID was deleted.
-   * @param id ID
-   * @return result of check
-   */
-  private boolean deleted(final int id) {
-    int low = 0;
-    int high = deleted.length / 2 - 1;
-    while(low <= high) {
-      final int mid = low + high >>> 1;
-      if(deleted[mid * 2 + 1] < id) low = mid + 1;
-      else if(deleted[mid * 2] > id) high = mid - 1;
-      else return true;
-    }
-    return false;
+    final int l = Math.min(last, baseid);
+    if(first <= l) deleted.add(first, l);
   }
 
   /**
@@ -369,83 +351,38 @@ public class IdPreMap {
    */
   public void delete(final int pre, final int id, final int c) {
     log(DELETE, pre, id, c);
-    order = null;
     if(rows == 0 && pre == id && id - c == baseid + 1) {
       // no mapping, and we delete at the end => nothing to do
       baseid += c;
       return;
     }
 
-    if(rows == 0) {
-      // no previous updates: add a new record
-      add(0, pre, INV, INV, c, id);
-      return;
-    }
-
-    final int end = pre - c - 1;
-    final int startIndex = findPre(pre);
-
-    // remove all updates which have affected records which now have to be deleted
-    final int removeStart = startIndex < rows && pres[startIndex] < pre ?
-      startIndex + 1 : startIndex;
-    int removeEnd = -1;
-    for(int i = startIndex; i < rows; i++) {
-      if(end < pres[i] + nids[i] - fids[i]) break;
-      removeEnd = i;
-    }
-
-    final int inc;
-    final int oid;
-    int endIndex;
-    if(removeEnd >= 0) {
-      inc = incs[removeEnd];
-      oid = oids[removeEnd];
-      endIndex = removeStart;
-      remove(removeStart, removeEnd);
-    } else {
-      inc = startIndex > 0 ? incs[startIndex - 1] : 0;
-      oid = id;
-      endIndex = startIndex;
-    }
-
-    if(rows <= startIndex) {
-      // the deletion does not affect previous updates
-      add(startIndex, pre, INV, INV, inc + c, oid);
-      return;
-    }
-
-    final int min = pres[startIndex];
-    if(startIndex < endIndex) {
-      if(endIndex < rows && pres[endIndex] <= end) {
-        shrinkFromStart(endIndex, pre, c);
-      } else {
-        --endIndex;     // endIndex is not processed, so we let the increment do that
+    final int end = pre - c;
+    move(end, c);
+    int inc = c, oid = id, fid = INV, nid = INV;
+    if(front > 0) {
+      final int last = front - 1, max = pres[last] + nids[last] - fids[last];
+      inc += incs[last];
+      if(max >= pre) oid = oids[last];
+      // only the last tuple can exceed the deleted records
+      if(max >= end) {
+        nid = nids[last];
+        fid = nid - max + end;
       }
-      shrinkFromEnd(startIndex, pre, inc + c);
-    } else if(min < pre) {
-      add(++endIndex, pres[startIndex], fids[startIndex], nids[startIndex],
-          incs[startIndex], oids[startIndex]);
-      shrinkFromStart(endIndex, pre, c);
-      shrinkFromEnd(startIndex, pre, inc + c);
-    } else if(end < min) {
-      add(endIndex, pre, INV, INV, inc + c, oid);
-    } else {
-      shrinkFromStart(startIndex, pre, c);
     }
 
-    increment(endIndex + 1, c);
-  }
-
-  /**
-   * Shrinks the given tuple from the start.
-   * @param i index of the tuple
-   * @param pre pre-value
-   * @param c number of deleted records (negative number)
-   */
-  private void shrinkFromStart(final int i, final int pre, final int c) {
-    incs[i] += c;
-    fids[i] += pre - c - pres[i];
-    pres[i] = pre;
+    // drop all tuples that start in the range of the deleted records
+    while(front > 0 && pres[front - 1] >= pre) {
+      --front;
+      --rows;
+    }
+    // shrink the previous tuple if it reaches the deleted records
+    final int prev = front - 1;
+    final boolean shrink = prev >= 0 && pres[prev] + nids[prev] - fids[prev] >= pre;
+    if(shrink) shrinkFromEnd(prev, pre, inc);
+    // add the remainder of the last tuple, or mark the deletion if no other tuple starts here
+    if(fid != INV || !shrink && (front == rows || pres[index(front)] + shift != pre))
+      add(pre, fid, nid, inc, oid);
   }
 
   /**
@@ -460,15 +397,44 @@ public class IdPreMap {
   }
 
   /**
-   * Increments the pre- and inc-values of all tuples starting from the given index.
-   * @param from start index
+   * Moves the gap before all tuples with the given or a larger PRE value, and shifts these tuples.
+   * @param pre PRE value
+   * @param with increment value for the tuples behind the gap
+   */
+  private void move(final int pre, final int with) {
+    order = null;
+    final int pl = pres.length;
+    int tail = index(front);
+    while(front > 0 && pres[front - 1] >= pre) move(--front, --tail, -shift);
+    while(tail < pl && pres[tail] + shift < pre) move(tail++, front++, shift);
+    shift = tail < pl ? shift + with : 0;
+  }
+
+  /**
+   * Moves a tuple.
+   * @param from source index
+   * @param to target index
    * @param with increment value
    */
-  private void increment(final int from, final int with) {
-    for(int i = from; i < rows; i++) {
-      pres[i] += with;
-      incs[i] += with;
-    }
+  private void move(final int from, final int to, final int with) {
+    pres[to] = pres[from] + with;
+    fids[to] = fids[from];
+    nids[to] = nids[from];
+    incs[to] = incs[from] + with;
+    oids[to] = oids[from];
+  }
+
+  /**
+   * Resizes an array and preserves the gap.
+   * @param array array
+   * @param length number of values behind the gap
+   * @param size new size
+   * @return new array
+   */
+  static int[] resize(final int[] array, final int length, final int size) {
+    final int[] tmp = Arrays.copyOf(array, size);
+    Array.copy(array, array.length - length, length, tmp, size - length);
+    return tmp;
   }
 
   /**
@@ -480,91 +446,29 @@ public class IdPreMap {
   }
 
   /**
-   * Searches for a given PRE value.
-   * @param pre PRE value
-   * @return index of the record where the PRE is found, or the insertion point if not found
-   */
-  private int findPre(final int pre) {
-    int low = 0;
-    int high = rows - 1;
-    while(low <= high) {
-      final int mid = low + high >>> 1;
-      final int midValMin = pres[mid];
-      final int midValMax = midValMin + nids[mid] - fids[mid];
-      if(midValMax < pre) low = mid + 1;
-      else if(midValMin > pre) high = mid - 1;
-      else return mid; // key found
-    }
-    return low; // key not found.
-  }
-
-  /**
-   * Binary search of a key in a list. If there are several hits the last one is returned.
-   * @param a array to search into
-   * @param e key to search for
-   * @return index of the found hit or where the key ought to be inserted
-   */
-  private int sortedLastIndexOf(final int[] a, final int e) {
-    int i = Arrays.binarySearch(a, 0, rows, e);
-    if(i >= 0) {
-      while(++i < rows && a[i] == e);
-      return i - 1;
-    }
-    return i;
-  }
-
-  /**
-   * Adds a record to the table and the ID index.
-   * @param i index in the table where the record should be inserted
+   * Adds a tuple before the gap.
    * @param pre PRE value
    * @param fid first ID value
    * @param nid last ID value
    * @param inc increment value
    * @param oid original ID value
    */
-  private void add(final int i, final int pre, final int fid, final int nid,
-      final int inc, final int oid) {
+  private void add(final int pre, final int fid, final int nid, final int inc, final int oid) {
     if(rows == pres.length) {
-      final int s = Array.newCapacity(rows);
-      pres = Arrays.copyOf(pres, s);
-      fids = Arrays.copyOf(fids, s);
-      nids = Arrays.copyOf(nids, s);
-      incs = Arrays.copyOf(incs, s);
-      oids = Arrays.copyOf(oids, s);
+      final int l = rows - front, s = Array.newCapacity(rows);
+      pres = resize(pres, l, s);
+      fids = resize(fids, l, s);
+      nids = resize(nids, l, s);
+      incs = resize(incs, l, s);
+      oids = resize(oids, l, s);
     }
-    if(i < rows) {
-      final int destPos = i + 1;
-      final int length = rows - i;
-      Array.copy(pres, i, length, pres, destPos);
-      Array.copy(fids, i, length, fids, destPos);
-      Array.copy(nids, i, length, nids, destPos);
-      Array.copy(incs, i, length, incs, destPos);
-      Array.copy(oids, i, length, oids, destPos);
-    }
-    pres[i] = pre;
-    fids[i] = fid;
-    nids[i] = nid;
-    incs[i] = inc;
-    oids[i] = oid;
+    pres[front] = pre;
+    fids[front] = fid;
+    nids[front] = nid;
+    incs[front] = inc;
+    oids[front] = oid;
+    ++front;
     ++rows;
-  }
-
-  /**
-   * Removes records from the table and the ID index.
-   * @param s start index of records in the table (inclusive)
-   * @param e end index of records in the table (inclusive)
-   */
-  private void remove(final int s, final int e) {
-    if(s <= e) {
-      final int last = e + 1;
-      final int length = rows - last;
-      Array.copy(pres, last, length, pres, s);
-      Array.copy(fids, last, length, fids, s);
-      Array.copy(nids, last, length, nids, s);
-      Array.copy(incs, last, length, incs, s);
-      Array.copy(oids, last, length, oids, s);
-      rows -= last - s;
-    }
   }
 
   @Override
@@ -572,11 +476,12 @@ public class IdPreMap {
     final Table t = new Table();
     t.header.add("PRE").add("FID").add("NID").add("INC").add("OID");
     for(int i = 0; i < 5; i++) t.align.add(true);
-    for(int i = 0; i < rows; i++) {
+    for(int r = 0; r < rows; r++) {
+      final int i = index(r), s = shift(i);
       final TokenList tl = new TokenList();
-      tl.add(pres[i]).add(fids[i]).add(nids[i]).add(incs[i]).add(oids[i]);
+      tl.add(pres[i] + s).add(fids[i]).add(nids[i]).add(incs[i] + s).add(oids[i]);
       t.contents.add(tl);
     }
-    return t + "\n- BaseID: " + baseid + "\n- Deleted: " + Arrays.toString(deleted) + '\n';
+    return t + "\n- BaseID: " + baseid + "\n- Deleted: " + deleted + '\n';
   }
 }

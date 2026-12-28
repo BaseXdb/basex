@@ -21,16 +21,12 @@ final class NSScope {
 
   /**
    * Default constructor.
-   * @param pre PRE value
-   * @param count number of nodes to be inserted
    * @param data data reference
    */
-  NSScope(final int pre, final int count, final Data data) {
+  NSScope(final Data data) {
     this.data = data;
     nspaces = data.nspaces;
     root = nspaces.cursor();
-    // move existing namespace nodes behind the inserted nodes
-    for(final NSNode node : nspaces.cache(pre)) node.incrementPre(count);
   }
 
   /**

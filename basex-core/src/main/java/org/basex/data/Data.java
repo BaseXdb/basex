@@ -122,7 +122,7 @@ public abstract class Data {
   /** Full-text index. */
   public ValueIndex ftIndex;
 
-  /** Indicates if distances are to be updated. */
+  /** Indicates if distances and namespace nodes are adjusted after each update. */
   public boolean updateDists = true;
   /** ID-PRE mapping. */
   public IdPreMap idmap;
@@ -912,7 +912,7 @@ public abstract class Data {
       kind = kind(par);
     }
 
-    // delete namespace nodes and propagate PRE value shifts (before node sizes are touched!)
+    // delete namespace nodes (before node sizes are touched!)
     nspaces.delete(pre, size, this);
 
     // reduce size of ancestors
@@ -972,7 +972,8 @@ public abstract class Data {
     bufferSize(bSize);
 
     // organize namespaces to avoid duplicate declarations
-    final NSScope nsScope = new NSScope(pre, sCount, this);
+    nspaces.prepare(pre, this);
+    final NSScope nsScope = new NSScope(this);
 
     final Data sData = source.data;
     // indicates if namespaces need to be considered
@@ -1075,13 +1076,14 @@ public abstract class Data {
   }
 
   /**
-   * This method updates the distance values of the specified PRE value
+   * Adjusts the namespace nodes, and the distance values of the specified PRE value
    * and the following siblings of all ancestor-or-self nodes.
    * @param pre root node
    * @param size size to be added/removed
    */
   private void updateDist(final int pre, final int size) {
     if(updateDists) {
+      nspaces.finish(this);
       int p = pre;
       while(p < nodes()) {
         final int k = kind(p);

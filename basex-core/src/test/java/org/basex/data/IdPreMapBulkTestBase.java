@@ -21,7 +21,7 @@ public abstract class IdPreMapBulkTestBase {
   /** ID-PRE map to compare to. */
   private DummyIdPreMap basemap;
   /** ID-PRE map to test. */
-  private IdPreMap testedmap;
+  IdPreMap testedmap;
   /** Sequence of performed operations and parameters. */
   private ArrayList<int[]> ops;
 

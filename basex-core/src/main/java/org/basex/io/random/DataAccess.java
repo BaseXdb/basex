@@ -13,8 +13,8 @@ import org.basex.util.*;
  * @author Christian Gruen
  */
 public final class DataAccess implements Closeable {
-  /** Number of file readers (must be 1 << n). */
-  private static final int READERS = 1 << 4;
+  /** Maximum number of file readers (must be 1 << n). */
+  private static final int READERS = 1 << 6;
   /** Maximum number of blocks to read ahead (must be 1 << n, at most half of the buffers). */
   private static final int AHEAD = 1 << 3;
 
@@ -22,6 +22,8 @@ public final class DataAccess implements Closeable {
   private final Reader[] readers = new Reader[READERS];
   /** Reader with write access; used for updates and if no other reader is available. */
   private final Reader master;
+  /** Pages shared by the additional readers (can be {@code null}). */
+  private PageCache cache;
   /** File reference. */
   private final IOFile file;
   /** Indicates if the file supports thread-confined readers. */
@@ -55,7 +57,7 @@ public final class DataAccess implements Closeable {
     pooled = poolable;
     Reader reader = null;
     try {
-      reader = new Reader(true, null);
+      reader = new Reader(null);
       master = reader;
       length = master.raf.length();
       master.cursor(0);
@@ -438,15 +440,21 @@ public final class DataAccess implements Closeable {
    * @return file reader
    */
   private Reader newReader(final Thread thread) {
+    final int start = (int) (thread.threadId() & READERS - 1);
+    // the reader may have been assigned to another position
+    for(int i = 1; i < READERS; i++) {
+      final Reader reader = readers[start + i & READERS - 1];
+      if(reader != null && reader.owner == thread) return reader;
+    }
     synchronized(readers) {
       if(!pooled) return master;
-      final int start = (int) (thread.threadId() & READERS - 1);
       for(int i = 0; i < READERS; i++) {
         final int r = start + i & READERS - 1;
         final Reader reader = readers[r];
         if(reader == null) {
           try {
-            final Reader rd = new Reader(false, thread);
+            if(cache == null) cache = new PageCache((length >>> IO.BLOCKPOWER) + 1);
+            final Reader rd = new Reader(thread);
             readers[r] = rd;
             return rd;
           } catch(final IOException ex) {
@@ -457,7 +465,7 @@ public final class DataAccess implements Closeable {
         }
         // adopt a reader that was released, or whose thread has terminated
         final Thread owner = reader.owner;
-        if(owner == null || owner == thread || !owner.isAlive()) {
+        if(owner == null || !owner.isAlive()) {
           reader.owner = thread;
           return reader;
         }
@@ -489,6 +497,10 @@ public final class DataAccess implements Closeable {
   private void drain() throws IOException {
     pooled = false;
     synchronized(readers) {
+      if(cache != null) {
+        cache.close();
+        cache = null;
+      }
       // no reader can be in flight: the caller holds the write lock of the database
       for(int r = 0; r < READERS; r++) {
         final Reader reader = readers[r];
@@ -509,6 +521,8 @@ public final class DataAccess implements Closeable {
     private final Buffers buffers = new Buffers();
     /** Reference to the data input stream. */
     private final RandomAccessFile raf;
+    /** Shared pages ({@code null} for the master reader). */
+    private final PageCache shared;
     /** Thread this reader is confined to (can be {@code null}). */
     private Thread owner;
     /** Indicates that the reader was closed by a concurrent update. */
@@ -524,13 +538,13 @@ public final class DataAccess implements Closeable {
 
     /**
      * Constructor.
-     * @param write open file for writing
-     * @param owner thread this reader is confined to (can be {@code null})
+     * @param owner thread this reader is confined to ({@code null} for the master reader)
      * @throws IOException I/O exception
      */
-    private Reader(final boolean write, final Thread owner) throws IOException {
-      raf = file.randomAccess(write);
+    private Reader(final Thread owner) throws IOException {
+      raf = file.randomAccess(owner == null);
       this.owner = owner;
+      shared = cache;
     }
 
     /**
@@ -698,17 +712,10 @@ public final class DataAccess implements Closeable {
         // blocks that continue a sequential run are fetched in a single request; the master
         // reader is excluded, as it may hold data that has not been written to disk yet
         ahead = owner != null && b == nextRead ? Math.min(ahead * 2, AHEAD) : 1;
-        final long end = end();
-        final int count = (int) Math.min(ahead, end - b >> IO.BLOCKPOWER);
+        final int count = (int) Math.min(ahead, length - b >> IO.BLOCKPOWER);
         nextRead = b + ((long) Math.max(count, 1) << IO.BLOCKPOWER);
-        if(count < 2) {
-          read(buffer, end);
-        } else if(readAhead(b, count)) {
-          // the requested block was evicted while reading ahead: fetch it again
-          final Buffer current = buffers.current();
-          current.pos = b;
-          read(current, end);
-        }
+        if(count < 2) read(buffer);
+        else readAhead(b, count);
       } catch(final IOException ex) {
         // queries are compiled before database locks are acquired: a concurrent update may
         // have closed this reader in the meantime
@@ -729,23 +736,21 @@ public final class DataAccess implements Closeable {
      * Reads consecutive blocks in a single request and caches them.
      * @param b first block position
      * @param count number of blocks
-     * @return flag indicating if the first block was evicted again
      * @throws IOException I/O exception
      */
-    private boolean readAhead(final long b, final int count) throws IOException {
+    private void readAhead(final long b, final int count) throws IOException {
       if(scratch == null) scratch = new byte[AHEAD << IO.BLOCKPOWER];
       raf.seek(b);
       raf.readFully(scratch, 0, count << IO.BLOCKPOWER);
-      Array.copyToStart(scratch, 0, IO.BLOCKSIZE, buffers.current().data);
-      for(int c = 1; c < count; c++) {
-        final long pos = b + ((long) c << IO.BLOCKPOWER);
+      // the first block is cached last: it must be the current one, and could be evicted by others
+      for(int c = 1; c <= count; c++) {
+        final int i = c % count;
+        final long pos = b + ((long) i << IO.BLOCKPOWER);
         buffers.cursor(pos);
         final Buffer buffer = buffers.current();
-        if(buffer.dirty) writeBlock(buffer);
         buffer.pos = pos;
-        Array.copyToStart(scratch, c << IO.BLOCKPOWER, IO.BLOCKSIZE, buffer.data);
+        Array.copyToStart(scratch, i << IO.BLOCKPOWER, IO.BLOCKSIZE, buffer.data);
       }
-      return buffers.cursor(b);
     }
 
     /**
@@ -755,7 +760,7 @@ public final class DataAccess implements Closeable {
     private void readMaster(final Buffer buffer) {
       synchronized(master) {
         try {
-          master.read(buffer, master.end());
+          master.read(buffer);
         } catch(final IOException ex) {
           Util.stack(ex);
         }
@@ -763,26 +768,20 @@ public final class DataAccess implements Closeable {
     }
 
     /**
-     * Reads a block from disk.
+     * Reads a block from the shared pages or from disk.
      * @param buffer target buffer
-     * @param end end of the readable data (see {@link #end()})
      * @throws IOException I/O exception
      */
-    private void read(final Buffer buffer, final long end) throws IOException {
-      // bytes that have not been written to disk yet are zero
+    private void read(final Buffer buffer) throws IOException {
+      final long page = buffer.pos >>> IO.BLOCKPOWER;
+      if(shared != null && shared.get(page, buffer.data)) return;
+      // master reader: bytes that have not been written to disk yet are zero
+      final long end = shared != null ? length : Math.min(length, raf.length());
       final int len = (int) Math.max(0, Math.min(end - buffer.pos, IO.BLOCKSIZE));
       raf.seek(buffer.pos);
       raf.readFully(buffer.data, 0, len);
       Arrays.fill(buffer.data, len, IO.BLOCKSIZE, (byte) 0);
-    }
-
-    /**
-     * Returns the end of the data that can be read from disk.
-     * @return file position
-     * @throws IOException I/O exception
-     */
-    private long end() throws IOException {
-      return Math.min(length, raf.length());
+      if(shared != null) shared.put(page, buffer.data);
     }
 
     /**

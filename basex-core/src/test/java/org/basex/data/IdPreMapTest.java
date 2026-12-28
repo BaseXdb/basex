@@ -19,6 +19,8 @@ import org.junit.jupiter.api.*;
  * @author Dimitar Popov
  */
 public final class IdPreMapTest {
+  /** Name of test files. */
+  private static final String NAME = Util.className(IdPreMapTest.class);
   /** Number of update operations to execute in each test. */
   private static final int ITERATIONS = 200;
   /** Initial number of records. */
@@ -136,6 +138,22 @@ public final class IdPreMapTest {
     }
   }
 
+  /** Deleted base IDs: random ranges. */
+  @Test public void deletedRandomRanges() {
+    for(int i = 0; i < ITERATIONS; i++) {
+      final IdPreMap map = new IdPreMap(BASEID);
+      final BitSet deleted = new BitSet();
+      for(int r = 0; r < 50; r++) {
+        final int first = RANDOM.nextInt(BASEID), last = first + RANDOM.nextInt(20);
+        map.markDeleted(first, last);
+        deleted.set(first, Math.min(last, BASEID) + 1);
+      }
+      for(int id = 0; id <= BASEID; id++) {
+        assertEquals(deleted.get(id) ? -1 : id, map.pre(id), "ID " + id);
+      }
+    }
+  }
+
   /** Deleted base IDs: last record, no other updates. */
   @Test public void deletedLastBaseId() {
     final IdPreMap map = new IdPreMap(10);
@@ -150,7 +168,7 @@ public final class IdPreMapTest {
    * @throws IOException I/O exception
    */
   @Test public void deletedBaseIdsIO() throws IOException {
-    final IOFile file = new IOFile(Prop.TEMPDIR, "IdPreMapTest.idp");
+    final IOFile file = new IOFile(File.createTempFile(NAME, ".idp"));
     try {
       final IdPreMap map = new IdPreMap(10);
       map.markDeleted(5, 5);
@@ -176,8 +194,8 @@ public final class IdPreMapTest {
    * @throws IOException I/O exception
    */
   @Test public void replay() throws IOException {
-    final IOFile file = new IOFile(Prop.TEMPDIR, "IdPreMapTest.idp");
-    final IOFile log = new IOFile(Prop.TEMPDIR, "IdPreMapTest.idpl");
+    final IOFile file = new IOFile(File.createTempFile(NAME, ".idp"));
+    final IOFile log = new IOFile(File.createTempFile(NAME, ".idpl"));
     try {
       final IntList ids = new IntList();
       for(int id = 0; id <= BASEID; id++) ids.add(id);
@@ -211,6 +229,8 @@ public final class IdPreMapTest {
             for(int n = 0; n < c; n++) ids.remove(pre);
           }
         }
+        // lookup before write: cached positions must remain valid
+        map.pre(lastid);
         length = map.write(file, log, length, false);
         if(length == 0) complete++;
         else appended++;

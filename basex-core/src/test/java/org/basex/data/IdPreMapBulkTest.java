@@ -1,5 +1,7 @@
 package org.basex.data;
 
+import static org.junit.jupiter.api.Assertions.*;
+
 import java.util.*;
 
 import org.junit.jupiter.api.*;
@@ -104,6 +106,58 @@ public final class IdPreMapBulkTest extends IdPreMapBulkTestBase {
         }
         check();
         n += c;
+      }
+    }
+  }
+
+  /** Repeated replacements at the same position do not increase the size of the map. */
+  @Test public void repeatedReplace() {
+    for(final int pre : new int[] { 0, baseid / 2, baseid - BULK }) {
+      setUp();
+      int c = RANDOM.nextInt(BULK) + 1;
+      for(int id = baseid + 1, i = 0; i < opcount; i++) {
+        delete(pre, -c);
+        check();
+        c = RANDOM.nextInt(BULK) + 1;
+        insert(pre, id, c);
+        check();
+        id += c;
+      }
+      assertTrue(testedmap.size() <= 2, testedmap.toString());
+    }
+  }
+
+  /** Deletions of neighboring records in descending order are represented by a single tuple. */
+  @Test public void descendingDelete() {
+    for(int pre = baseid - 1; pre > 0; pre--) {
+      delete(pre, -1);
+      check();
+      assertEquals(1, testedmap.size(), testedmap.toString());
+    }
+  }
+
+  /** Correctness: insert/delete values in ascending and descending order. */
+  @Test public void orderedCorrectness() {
+    for(int k = 0; k < ITER; k++) {
+      setUp();
+      int n = baseid + 1, id = n;
+      for(int pass = 0; pass < 6; pass++) {
+        final boolean desc = RANDOM.nextBoolean();
+        for(int pre = desc ? n : 0; pre >= 0 && pre <= n;) {
+          final int c;
+          if(RANDOM.nextBoolean() || pre == n) {
+            c = RANDOM.nextInt(5) + 1;
+            insert(pre, id, c);
+            id += c;
+          } else {
+            c = -Math.min(n - pre, RANDOM.nextInt(5) + 1);
+            delete(pre, c);
+          }
+          check();
+          n += c;
+          final int step = RANDOM.nextInt(10);
+          pre += desc ? -step : step;
+        }
       }
     }
   }

@@ -26,7 +26,7 @@ final class NSNode {
   private NSNode parent;
   /** ID of the set with the prefix/namespace URI pairs. */
   private int setId;
-  /** PRE value. */
+  /** PRE value, or negative distance to the end of the table (see {@link #gap}). */
   private int pre;
 
   /**
@@ -166,12 +166,13 @@ final class NSNode {
    * @param p PRE value
    * @return position of the child node
    */
-  int find(final int p) {
+  private int find(final int p) {
     int l = 0, h = size - 1;
     while(l <= h) { // binary search
       final int m = l + h >>> 1, v = nodes[m].pre;
       if(v == p) return m;
-      if(v < p) l = m + 1;
+      // nodes behind the gap have negative values
+      if(v >= 0 && v < p) l = m + 1;
       else h = m - 1;
     }
     return l - 1;
@@ -180,32 +181,26 @@ final class NSNode {
   // Updating Namespaces ==========================================================================
 
   /**
-   * Deletes nodes in the specified range (p .. p + s - 1) and updates the following PRE values.
+   * Deletes children in the specified range (p .. p + s - 1).
    * @param p PRE value
    * @param s size of the deleted node
    */
   void delete(final int p, final int s) {
-    final int sz = size;
-    // find the node to be deleted
-    int i = find(p);
-    // if the node is not directly contained as a child, either start at array index 0 or
-    // proceed with the next node in the child array to search for descendants of pre
-    if(i == -1 || nodes[i].pre != p) ++i;
-    // first PRE value which is not deleted
-    final int upper = p + s;
-    // number of nodes to be deleted
-    int num = 0;
-    // determine number of nodes to be deleted
-    for(int n = i; n < sz && nodes[n].pre < upper; n++, num++);
-    // new size of child array
-    size -= num;
+    remove(find(p - 1) + 1, find(p + s - 1) + 1);
+  }
 
+  /**
+   * Removes nodes from the child array.
+   * @param s index of the first node
+   * @param e index of the last node (exclusive)
+   */
+  private void remove(final int s, final int e) {
+    final int sz = size;
+    size -= e - s;
     if(size == 0) {
-      // if all nodes are deleted, just create an empty array
       nodes = EMPTY_NODES;
-    } else if(num > 0) {
-      // otherwise remove nodes from the child array
-      Array.remove(nodes, i, num, sz);
+    } else if(e > s) {
+      Array.remove(nodes, s, e - s, sz);
       Arrays.fill(nodes, size, sz, null);
     }
   }
@@ -235,13 +230,16 @@ final class NSNode {
     final int s = find(node.pre) + 1;
     if(s == size) return;
 
-    final int sz = data.size(node.pre, Data.ELEM), end = node.pre + sz;
+    final int end = node.pre + data.size(node.pre, Data.ELEM);
     int e = s;
-    while(e < size && nodes[e].pre < end) e++;
+    for(; e < size; e++) {
+      final int p = nodes[e].pre;
+      if((p < 0 ? p + data.nodes() + 1 : p) >= end) break;
+    }
     if(e == s) return;
 
     node.children(Arrays.copyOfRange(nodes, s, e));
-    delete(node.pre, sz);
+    remove(s, e);
   }
 
   /**
@@ -277,23 +275,23 @@ final class NSNode {
   }
 
   /**
-   * Recursive shifting of PRE values after delete operations.
-   * @param start update location
-   * @param diff value to subtract from PRE value
+   * Moves the gap: descendants with the specified or a larger PRE value store the negative distance
+   * to the end of the table, which is not changed by updates at smaller positions.
+   * @param p PRE value
+   * @param end number of table entries + 1 ({@code -1} is reserved for the root)
    */
-  void decrementPre(final int start, final int diff) {
-    final int end = start + diff;
-    if(pre >= end) pre -= diff;
-    // skip children whose subtrees precede the next child that is not shifted
-    for(int c = Math.max(0, find(end)); c < size; c++) nodes[c].decrementPre(start, diff);
-  }
-
-  /**
-   * Increments the PRE value by the specified size.
-   * @param diff value to add to PRE value
-   */
-  void incrementPre(final int diff) {
-    pre += diff;
+  void gap(final int p, final int end) {
+    // last child before the current gap
+    int c = find(Integer.MAX_VALUE);
+    for(; c >= 0 && nodes[c].pre >= p; c--) {
+      nodes[c].gap(0, end);
+      nodes[c].pre -= end;
+    }
+    if(c >= 0) nodes[c].gap(p, end);
+    while(c + 1 < size && nodes[c + 1].pre + end < p) {
+      nodes[++c].pre += end;
+      nodes[c].gap(p, end);
+    }
   }
 
   // Printing Namespaces ==========================================================================

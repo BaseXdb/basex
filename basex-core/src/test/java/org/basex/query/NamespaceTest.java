@@ -7,6 +7,7 @@ import static org.basex.util.Token.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.io.*;
+import java.util.*;
 
 import org.basex.*;
 import org.basex.core.*;
@@ -286,6 +287,49 @@ public final class NamespaceTest extends SandboxTest {
     create(16);
     query("delete node" + _DB_GET.args("d16") + "/a/b");
     assertTrue(context.data().nspaces.toString().isEmpty());
+  }
+
+  /** Bulk updates and single updates yield the same namespace nodes. */
+  @Test public void bulkUpdates() {
+    final String[] updates = {
+      "delete node $n",
+      "rename node $n as QName('N' || db:node-id($n), 'n' || db:node-id($n) || ':n')",
+      "replace node $n with <r xmlns:r='R'><s xmlns:s='S'/></r>",
+      "insert node <i:i xmlns:i='I'/> into $n",
+      "insert node (<j/>, <j xmlns:j='J'><k xmlns:k='K'/></j>) before $n",
+      "insert node (attribute { QName('A', 'a:a') } {}, attribute { QName('B', 'b:b') } {}) into $n"
+    };
+    final Random random = new Random(0);
+    for(int i = 0; i < 25; i++) {
+      // random document
+      final StringBuilder xml = new StringBuilder("<x>");
+      for(int n = 0, level = 0; n < 40 || level > 0; n++) {
+        final boolean open = n < 40 && (level == 0 || random.nextBoolean());
+        xml.append(!open ? "</e>" : random.nextBoolean() ? "<e xmlns:p='P'>" : "<e>");
+        level += open ? 1 : -1;
+      }
+      final String input = xml.append("</x>").toString();
+      final String bulk = NAME + "bulk", single = NAME + "single";
+      execute(new CreateDB(bulk, input));
+      execute(new CreateDB(single, input));
+
+      final ArrayList<String> list = new ArrayList<>();
+      for(final String id : query("tail(//*) ! db:node-id(.)").split("\n")) {
+        if(random.nextInt(3) == 0) continue;
+        list.add("for $n in" + _DB_GET_ID.args(single, " " + id) + " return " +
+            updates[random.nextInt(updates.length)]);
+      }
+      final String all = String.join(", ", list).replace(single, bulk);
+      query(all);
+      // descendants are updated before their ancestors
+      Collections.reverse(list);
+      for(final String update : list) query(update);
+
+      final String nodes = context.data().nspaces.toString(), result = query("/");
+      execute(new Open(bulk));
+      assertEquals(nodes, context.data().nspaces.toString(), input + '\n' + all);
+      assertEquals(result, query("/"), input + '\n' + all);
+    }
   }
 
   /**

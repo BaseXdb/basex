@@ -21,8 +21,8 @@ import org.basex.util.*;
  * @author Tim Petrowsky
  */
 public final class TableDiskAccess extends TableAccess {
-  /** Number of table readers (must be 1 << n). */
-  private static final int READERS = 1 << 4;
+  /** Maximum number of table readers (must be 1 << n). */
+  private static final int READERS = 1 << 6;
   /** Maximum number of pages to read ahead (must be 1 << n, at most half of the buffers). */
   private static final int AHEAD = 1 << 3;
 
@@ -30,6 +30,8 @@ public final class TableDiskAccess extends TableAccess {
   private final TableReader[] readers = new TableReader[READERS];
   /** Reader with write access; used for updates and if no other reader is available. */
   private final TableReader master;
+  /** Pages shared by the additional readers (can be {@code null}). */
+  private PageCache cache;
   /** Indicates if the table is read-locked and additional readers can be assigned. */
   private volatile boolean pooled;
   /** Bitmap storing free (=0) and used (=1) pages (can be {@code null}). */
@@ -77,7 +79,7 @@ public final class TableDiskAccess extends TableAccess {
     }
 
     // initialize data file
-    master = new TableReader(true, null);
+    master = new TableReader(null);
     if(!lock(write)) {
       master.close();
       throw new BaseXException(Text.DB_PINNED_X, meta.name);
@@ -511,15 +513,21 @@ public final class TableDiskAccess extends TableAccess {
    * @return table reader
    */
   private TableReader newReader(final Thread thread) {
+    final int start = (int) (thread.threadId() & READERS - 1);
+    // the reader may have been assigned to another position
+    for(int i = 1; i < READERS; i++) {
+      final TableReader reader = readers[start + i & READERS - 1];
+      if(reader != null && reader.owner == thread) return reader;
+    }
     synchronized(readers) {
       if(!pooled) return master;
-      final int start = (int) (thread.threadId() & READERS - 1);
       for(int i = 0; i < READERS; i++) {
         final int r = start + i & READERS - 1;
         final TableReader reader = readers[r];
         if(reader == null) {
           try {
-            final TableReader tr = new TableReader(false, thread);
+            if(cache == null) cache = new PageCache(pages);
+            final TableReader tr = new TableReader(thread);
             readers[r] = tr;
             return tr;
           } catch(final IOException ex) {
@@ -530,7 +538,7 @@ public final class TableDiskAccess extends TableAccess {
         }
         // adopt a reader that was released, or whose thread has terminated
         final Thread owner = reader.owner;
-        if(owner == null || owner == thread || !owner.isAlive()) {
+        if(owner == null || !owner.isAlive()) {
           reader.owner = thread;
           return reader;
         }
@@ -547,6 +555,10 @@ public final class TableDiskAccess extends TableAccess {
   private void drain() throws IOException {
     pooled = false;
     synchronized(readers) {
+      if(cache != null) {
+        cache.close();
+        cache = null;
+      }
       // no reader can be in flight: the caller holds, or is about to acquire, the write lock
       for(int r = 0; r < READERS; r++) {
         final TableReader reader = readers[r];
@@ -644,6 +656,8 @@ public final class TableDiskAccess extends TableAccess {
     private final Buffers buffers = new Buffers();
     /** File storing all pages. */
     private final RandomAccessFile file;
+    /** Shared pages ({@code null} for the master reader). */
+    private final PageCache shared;
     /** Thread this reader is confined to (can be {@code null}). */
     private Thread owner;
     /** Indicates that the reader was closed by a concurrent update. */
@@ -665,13 +679,13 @@ public final class TableDiskAccess extends TableAccess {
 
     /**
      * Constructor.
-     * @param write open file for writing
-     * @param owner thread this reader is confined to (can be {@code null})
+     * @param owner thread this reader is confined to ({@code null} for the master reader)
      * @throws IOException I/O exception
      */
-    private TableReader(final boolean write, final Thread owner) throws IOException {
-      file = meta.dbFile(DATATBL).randomAccess(write);
+    private TableReader(final Thread owner) throws IOException {
+      file = meta.dbFile(DATATBL).randomAccess(owner == null);
       this.owner = owner;
+      shared = cache;
     }
 
     /**
@@ -793,17 +807,8 @@ public final class TableDiskAccess extends TableAccess {
           ahead = owner != null && pre == nextRead ? Math.min(ahead * 2, AHEAD) : 1;
           final int count = Math.min(ahead, pages - pre);
           nextRead = pre + count;
-          file.seek((long) pre << IO.BLOCKPOWER);
-          if(count == 1) {
-            file.readFully(buffer.data);
-          } else if(readAhead(pre, count)) {
-            // the requested page was evicted while reading ahead: fetch it again
-            final Buffer current = buffers.current();
-            write(current);
-            current.pos = pre;
-            file.seek((long) pre << IO.BLOCKPOWER);
-            file.readFully(current.data);
-          }
+          if(count == 1) read(buffer);
+          else readAhead(pre, count);
         }
       } catch(final IOException ex) {
         // fall back to the master reader if this one was closed by a concurrent update
@@ -811,20 +816,30 @@ public final class TableDiskAccess extends TableAccess {
         buffers.cursor(pre);
         final Buffer current = buffers.current();
         current.pos = pre;
-        readMaster(pre, current);
+        readMaster(current);
       }
     }
 
     /**
+     * Reads a page from the shared pages or from disk.
+     * @param buffer target buffer
+     * @throws IOException I/O exception
+     */
+    private void read(final Buffer buffer) throws IOException {
+      if(shared != null && shared.get(buffer.pos, buffer.data)) return;
+      file.seek(buffer.pos << IO.BLOCKPOWER);
+      file.readFully(buffer.data);
+      if(shared != null) shared.put(buffer.pos, buffer.data);
+    }
+
+    /**
      * Reads a page through the master reader.
-     * @param pre page to fetch
      * @param buffer target buffer
      */
-    private void readMaster(final int pre, final Buffer buffer) {
+    private void readMaster(final Buffer buffer) {
       synchronized(master) {
         try {
-          master.file.seek((long) pre << IO.BLOCKPOWER);
-          master.file.readFully(buffer.data);
+          master.read(buffer);
         } catch(final IOException ex) {
           throw new RuntimeException(Util.info(ex));
         }
@@ -835,21 +850,20 @@ public final class TableDiskAccess extends TableAccess {
      * Reads consecutive pages in a single request and caches them.
      * @param pre first page
      * @param count number of pages
-     * @return flag indicating if the first page was evicted again
      * @throws IOException I/O exception
      */
-    private boolean readAhead(final int pre, final int count) throws IOException {
+    private void readAhead(final int pre, final int count) throws IOException {
       if(scratch == null) scratch = new byte[AHEAD << IO.BLOCKPOWER];
+      file.seek((long) pre << IO.BLOCKPOWER);
       file.readFully(scratch, 0, count << IO.BLOCKPOWER);
-      Array.copyToStart(scratch, 0, IO.BLOCKSIZE, buffers.current().data);
-      for(int c = 1; c < count; c++) {
-        buffers.cursor(pre + c);
+      // the first page is cached last: it must be the current one, and could be evicted by others
+      for(int c = 1; c <= count; c++) {
+        final int i = c % count;
+        buffers.cursor(pre + i);
         final Buffer buffer = buffers.current();
-        write(buffer);
-        buffer.pos = pre + c;
-        Array.copyToStart(scratch, c << IO.BLOCKPOWER, IO.BLOCKSIZE, buffer.data);
+        buffer.pos = pre + i;
+        Array.copyToStart(scratch, i << IO.BLOCKPOWER, IO.BLOCKSIZE, buffer.data);
       }
-      return buffers.cursor(pre);
     }
 
     /**
