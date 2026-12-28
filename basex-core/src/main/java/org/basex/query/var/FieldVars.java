@@ -51,6 +51,14 @@ public final class FieldVars implements Iterable<StaticVar> {
   }
 
   /**
+   * Adds the variables of a shared library module.
+   * @param fields variables of the library module
+   */
+  public void adopt(final FieldVars fields) {
+    vars.putAll(fields.vars);
+  }
+
+  /**
    * Indicates if no variables have been declared.
    * @return result of check
    */

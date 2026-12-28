@@ -83,9 +83,10 @@ final class Unit {
   /**
    * Runs all tests.
    * @param suites root element
+   * @param shared shared library modules (can be {@code null})
    * @throws IOException I/O exception
    */
-  public void test(final FBuilder suites) throws IOException {
+  public void test(final FBuilder suites, final SharedModules shared) throws IOException {
     final FBuilder suite = FElem.build(Q_TESTSUITE).attr(Q_NAME, file.url());
     final ArrayList<StaticFunc> beforeModule = new ArrayList<>(0);
     final ArrayList<StaticFunc> afterModule = new ArrayList<>(0);
@@ -96,12 +97,8 @@ final class Unit {
     final ArrayList<StaticFunc> test = new ArrayList<>(0);
     final Performance perf = new Performance();
 
-    try(QueryContext qc = new QueryContext(ctx, null, qi)) {
-      files = new ModuleFiles(ctx.queryCache);
-      input = file.readString();
-      qc.modules.files = files;
-      qc.parse(input, file.path());
-      files.add(qc);
+    input = file.readString();
+    try(QueryContext qc = parse(shared)) {
       // functions are also reported if no tests are run
       if(qc.option(MainOptions.PROFILE)) qc.funcs.profile(qi.profile);
 
@@ -136,8 +133,8 @@ final class Unit {
       }
 
       // the code is compiled once for all unit functions
-      if(files.cacheable()) template = QueryTemplate.create(qc, job, Stream.of(beforeModule,
-          afterModule, before, after, test).flatMap(List::stream).toList());
+      template = QueryTemplate.create(qc, job, Stream.of(beforeModule, afterModule, before, after,
+          test).flatMap(List::stream).toList());
 
       // call initializing functions before first test
       for(final StaticFunc sf : beforeModule) eval(sf, 0);
@@ -237,6 +234,32 @@ final class Unit {
       suites.node(suite.attr(Q_TIME, time(perf)).attr(Q_TESTS, tests).attr(Q_FAILURES, failures).
         attr(Q_ERRORS, errors).attr(Q_SKIPPED, skipped));
     }
+  }
+
+  /**
+   * Parses the module, whose code is only copied, but neither compiled nor evaluated.
+   * @param shared shared library modules (can be {@code null})
+   * @return query context
+   * @throws QueryException query exception
+   */
+  private QueryContext parse(final SharedModules shared) throws QueryException {
+    files = new ModuleFiles(ctx.queryCache);
+    final QueryContext qc = new QueryContext(ctx, null, qi);
+    boolean success = false;
+    try {
+      qc.modules.files = files;
+      qc.modules.shared = shared;
+      qc.parse(input, file.path());
+      files.add(qc);
+      // shared modules may have been changed by a unit function
+      success = !qc.code.shared || QueryTemplate.deferrable(qc) && files.current(file);
+    } catch(final QueryException ex) {
+      if(!qc.code.shared) throw ex;
+      Util.debug(ex);
+    } finally {
+      if(!success) qc.close();
+    }
+    return success ? qc : parse(null);
   }
 
   /**

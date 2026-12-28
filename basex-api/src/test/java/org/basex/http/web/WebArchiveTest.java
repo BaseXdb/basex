@@ -79,6 +79,40 @@ public final class WebArchiveTest extends HTTPTest {
   }
 
   /**
+   * Resolves URIs of the calling archive in a library that is shared with other applications.
+   * @throws IOException I/O exception
+   */
+  @Test public void shared() throws IOException {
+    final IOFile path = archive().parent();
+    final IOFile lib = new IOFile(path, "shared.xqm"), main = new IOFile(path, "main.xqm");
+    final String[] names = { "shared1", "shared2" };
+    final String imprt = "import module namespace s = 'shared' at ";
+    try {
+      lib.write("module namespace s = 'shared';" +
+        "declare function s:text($uri) { unparsed-text($uri) };");
+      // modules that have just been modified are not shared
+      assertTrue(lib.file().setLastModified(System.currentTimeMillis() - 60000));
+      main.write("module namespace m = 'main';" + imprt + "'shared.xqm';" +
+        "declare %rest:path('/main') %rest:GET function m:f() { s:text('shared.xqm') };");
+      for(final String name : names) {
+        new IOFile(path, name + IO.ZIPSUFFIX).write(archive(
+          "basex-web.xml", "<webapp name='" + name + "' version='1.0'/>",
+          "main.xqm", "module namespace m = '" + name + "';" + imprt + "'../shared.xqm';" +
+            "declare %rest:path('/" + name + "') %rest:GET function m:f() {" +
+            "  s:text(resolve-uri('data.txt', static-base-uri())) };",
+          "data.txt", name));
+      }
+      WebModules.get(HTTPContext.get().context()).init(false);
+      for(final String name : names) get(name, name);
+    } finally {
+      lib.delete();
+      main.delete();
+      for(final String name : names) new IOFile(path, name + IO.ZIPSUFFIX).delete();
+      WebModules.get(HTTPContext.get().context()).init(false);
+    }
+  }
+
+  /**
    * Never exposes archive contents over HTTP.
    * @throws IOException I/O exception
    */

@@ -21,8 +21,10 @@ public final class ModuleFiles {
   private final HashMap<String, String> links = new HashMap<>();
   /** Indicates if all recorded modules are local. */
   private boolean local = true;
+  /** Indicates if different timestamps have been recorded for a file. */
+  private boolean modified;
   /** Start time of parsing. */
-  private final long start = System.currentTimeMillis();
+  private long start = System.currentTimeMillis();
   /** Offset of the system timezone when parsing started. */
   private final int zone = DateTime.offset(start);
   /** Latest timestamp of all recorded files. */
@@ -30,7 +32,7 @@ public final class ModuleFiles {
   /** Query cache. */
   private final QueryCache cache;
   /** Generation of the query cache before parsing started. */
-  private final int generation;
+  private int generation;
 
   /**
    * Constructor.
@@ -68,7 +70,7 @@ public final class ModuleFiles {
    * @return result of check
    */
   public boolean stable() {
-    return latest < start;
+    return !modified && latest < start;
   }
 
   /**
@@ -83,8 +85,28 @@ public final class ModuleFiles {
       add(jar.parent());
     }
     qc.modules.realPaths().forEach((path, real) -> {
-      if(!path.equals(real)) links.putIfAbsent(path, real);
+      // the paths may be shared with other queries
+      if(!path.equals(real) && qc.modules.uri(Token.token(real)) != null)
+        links.putIfAbsent(path, real);
     });
+  }
+
+  /**
+   * Adds the module files of a library that was parsed earlier.
+   * @param library module files of the library
+   */
+  void adopt(final ModuleFiles library) {
+    // files may have been modified since the library was parsed
+    modified |= library.modified;
+    library.files.forEach((file, ts) -> {
+      final Long old = files.putIfAbsent(file, ts);
+      if(old != null && !old.equals(ts)) modified = true;
+    });
+    library.links.forEach(links::putIfAbsent);
+    latest = Math.max(latest, library.latest);
+    start = Math.min(start, library.start);
+    generation = Math.min(generation, library.generation);
+    local &= library.local;
   }
 
   /**
@@ -118,7 +140,7 @@ public final class ModuleFiles {
    */
   public boolean current(final IO ignore) {
     // files modified while parsing are checked again, unless their timestamps are in the future
-    return valid() && (stable() || latest > System.currentTimeMillis()) &&
+    return valid() && !modified && (stable() || latest > System.currentTimeMillis()) &&
       Checks.all(files.entrySet(), entry -> entry.getKey().equals(ignore) ||
         entry.getKey().timeStamp() == entry.getValue()) &&
       Checks.all(links.entrySet(),

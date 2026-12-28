@@ -1,5 +1,6 @@
 package org.basex.query;
 
+import java.io.*;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.stream.*;
@@ -80,8 +81,8 @@ public final class QueryCache {
   private final Set<Key> pending = ConcurrentHashMap.newKeySet();
   /** Number of times the cache has been cleared. */
   private volatile int generation;
-  /** Templates whose lifetime is managed by their owners (RESTXQ modules). */
-  private final Set<QueryTemplate> registered = Collections.newSetFromMap(new WeakHashMap<>());
+  /** Templates and parsed queries whose lifetime is managed by their owners (RESTXQ modules). */
+  private final Set<Closeable> registered = Collections.newSetFromMap(new WeakHashMap<>());
   /** Hash codes of the keys of queries that have been requested once, least recently used first. */
   private final LinkedHashMap<Integer, Boolean> seen = new LinkedHashMap<>(16, 0.75f, true) {
     @Override
@@ -128,7 +129,7 @@ public final class QueryCache {
     // nested queries do not output compile messages
     final boolean verbose = qc.parent == null && qc.info.verbose;
     final Key key = new Key(query, uri, path, qc.maxPerm, qc.user().has(Perm.ADMIN),
-        qc.parseResources, options.allowExternal(), qc.modules.resolver,
+        qc.access, options.allowExternal(), qc.modules.resolver,
         options.resolver().custom(), verbose,
         Stream.of(MainOptions.COMPILING).map(options::get).toList());
     // the query string is hashed outside the lock
@@ -156,7 +157,7 @@ public final class QueryCache {
       parsed.parseMain(query, null, sc);
       files.add(parsed);
       // no template is created if code changes cannot be detected; this decision is cached, too
-      final QueryTemplate template = files.cacheable() ? QueryTemplate.create(parsed, qc) : null;
+      final QueryTemplate template = QueryTemplate.create(parsed, qc);
       add(key, template, files);
       return template;
     } catch(final JobException ex) {
@@ -206,13 +207,25 @@ public final class QueryCache {
   }
 
   /**
-   * Registers a template whose lifetime is managed by its owner.
-   * @param template template
-   * @param files module files read by the template
+   * Registers a template or a parsed query whose lifetime is managed by its owner.
+   * @param code template or parsed query
+   * @param files module files read by the code
    */
-  public synchronized void register(final QueryTemplate template, final ModuleFiles files) {
-    if(files.cleared()) template.close();
-    else registered.add(template);
+  public synchronized void register(final Closeable code, final ModuleFiles files) {
+    if(files.cleared()) close(code);
+    else registered.add(code);
+  }
+
+  /**
+   * Closes a template or a parsed query.
+   * @param code template or parsed query
+   */
+  private static void close(final Closeable code) {
+    try {
+      code.close();
+    } catch(final IOException ex) {
+      throw Util.notExpected(ex);
+    }
   }
 
   /**
@@ -224,12 +237,12 @@ public final class QueryCache {
   }
 
   /**
-   * Closes and removes all templates.
+   * Closes and removes all templates and registered queries.
    */
   public synchronized void clear() {
     generation++;
     for(final Entry entry : entries.values()) entry.close();
-    for(final QueryTemplate template : registered) template.close();
+    for(final Closeable code : registered) close(code);
     entries.clear();
     registered.clear();
     seen.clear();

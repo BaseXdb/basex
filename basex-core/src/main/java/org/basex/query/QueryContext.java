@@ -86,7 +86,7 @@ public final class QueryContext extends Job implements Closeable {
   /** Update container (can be {@code null}; will be created for the first update). */
   public Updates updates;
   /** Indicates if parsed code may access static resources without ADMIN permission. */
-  public boolean parseResources;
+  public boolean access;
   /** Maximum permission of the parsed code. */
   public Perm maxPerm;
   /** Indicates if the values of the {@link MainOptions#BINDINGS} option will be bound. */
@@ -211,15 +211,27 @@ public final class QueryContext extends Job implements Closeable {
    */
   public ArrayList<QueryException> check(final String query, final String uri) {
     final ArrayList<QueryException> list = new ArrayList<>();
+    check(query, uri, list);
+    return list;
+  }
+
+  /**
+   * Parses the specified query and collects all unresolved names and the first other error.
+   * @param query query string
+   * @param uri base URI (can be {@code null})
+   * @param list list to which the errors are added
+   * @return module, or {@code null} if it has errors
+   */
+  AModule check(final String query, final String uri, final ArrayList<QueryException> list) {
     errors = list;
     try {
-      parse(query, uri);
+      return parse(query, uri);
     } catch(final QueryException ex) {
       if(!list.contains(ex)) list.add(ex);
+      return null;
     } finally {
       errors = null;
     }
-    return list;
   }
 
   /**
@@ -335,7 +347,7 @@ public final class QueryContext extends Job implements Closeable {
         new QueryInfo(context, verbose));
     qc.user = user;
     qc.maxPerm = maxPerm;
-    qc.parseResources = parseResources;
+    qc.access = access;
     // declared options must not depend on the query-local options of the caller
     qc.options.inherit(options);
     qc.modules.resolver = modules.resolver;
@@ -448,6 +460,8 @@ public final class QueryContext extends Job implements Closeable {
    * @throws QueryException query exception
    */
   public void compile(final boolean dynamic) throws QueryException {
+    // shared code must be copied first
+    if(code.shared) throw Util.notExpected();
     checkStop();
     if(profile != null) funcs.profile(info.profile);
 

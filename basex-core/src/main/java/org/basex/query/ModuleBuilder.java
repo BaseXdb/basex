@@ -417,7 +417,8 @@ final class ModuleBuilder extends ExprBuilder implements ModuleImporter {
     params.seqType(st).finish(qc, localVars);
     final Expr expr = new Cast(ii, new VarRef(null, params.vars()[0]), st);
     final VarScope vs = localVars.popContext();
-    tc.funcs.add(qc.funcs.declare(ii.sc(), td.name, params, expr, td.anns, tc.doc, vs, ii, st));
+    tc.funcs.add(qc.funcs.declare(new StaticFunc(td.name, params.seqType(), params.vars(),
+        params.defaults(), expr, td.anns, vs, ii, tc.doc, st)));
   }
 
   // PROLOG =======================================================================================
@@ -703,7 +704,7 @@ final class ModuleBuilder extends ExprBuilder implements ModuleImporter {
   @Override
   public void checkExternal(final String location, final InputInfo info) throws QueryException {
     if(!sc.maxPerm.has(Perm.ADMIN)) throw EXTERNALRESOURCE_X.get(info, location);
-    if(!qc.parseResources && !qc.user().has(Perm.ADMIN)) {
+    if(!qc.access && !qc.user().has(Perm.ADMIN)) {
       throw BASEX_PERMISSION_X_X.get(info, Perm.ADMIN, location);
     }
   }
@@ -723,18 +724,19 @@ final class ModuleBuilder extends ExprBuilder implements ModuleImporter {
     } else {
       qc.modules.uri(tPath, tUri);
 
-      // read module
+      // adopt shared module, or read and parse it
       if(qc.modules.files != null) qc.modules.files.add(IO.get(string(tPath)));
-      final String source;
+      final SharedModules shared = qc.modules.shared;
+      LibraryModule lib;
       try {
-        source = io.readString();
+        lib = shared != null ? shared.library(io, qc) : null;
+        if(lib == null) lib = new ModuleBuilder(io.readString(), io.path(), qc, null, state).
+            libraryModule(false);
       } catch(final IOException ex) {
         throw WHICHMODFILE_X.get(info, io).cause(ex);
       }
 
       // check if import and declaration URI match
-      final LibraryModule lib = new ModuleBuilder(source, io.path(), qc, null, state).
-          libraryModule(false);
       qc.modules.library(tPath, lib);
       final byte[] muri = lib.sc.module.uri();
       if(!uri.equals(string(muri))) throw WRONGMODULE_X_X_X.get(info, io.name(), uri, muri);
@@ -803,6 +805,10 @@ final class ModuleBuilder extends ExprBuilder implements ModuleImporter {
     anns.check(true, true);
 
     final Var var = newVar(node.child(n));
+    if(!anns.contains(Annotation.PRIVATE) && sc.module != null && !var.name.eqUri(sc.module)) {
+      throw MODULENS_X.get(var.info, var);
+    }
+
     localVars.pushContext(false);
     final boolean external = node.child(SyntaxKind.EXTERNAL) != null;
     final SyntaxNode value = node.last();
@@ -813,7 +819,7 @@ final class ModuleBuilder extends ExprBuilder implements ModuleImporter {
       declaration = null;
     }
     final VarScope vs = localVars.popContext();
-    vars.add(qc.vars.declare(var, sc.imports, expr, anns, external, vs, doc));
+    vars.add(qc.vars.declare(new StaticVar(var, expr, anns, external, vs, doc, false)));
   }
 
   /**
@@ -845,7 +851,8 @@ final class ModuleBuilder extends ExprBuilder implements ModuleImporter {
     if(NSGlobal.reserved(uri) || Functions.builtIn(name) != null) {
       throw FNRESERVED_X.get(ii, name.string());
     }
-    funcs.add(qc.funcs.declare(sc, name, params, expr, anns, doc, vs, ii, null));
+    funcs.add(qc.funcs.declare(new StaticFunc(name, params.seqType(), params.vars(),
+        params.defaults(), expr, anns, vs, ii, doc, null)));
   }
 
   /**
@@ -1048,11 +1055,6 @@ final class ModuleBuilder extends ExprBuilder implements ModuleImporter {
       final AnnList anns, final InputInfo ii) throws QueryException {
     final TypeDecl td = new TypeDecl(qn, st, refs, anns, ii);
     qc.modules.type(td);
-    if(!anns.contains(Annotation.PRIVATE) && sc.module != null) {
-      if(!qn.eqUri(sc.module)) throw MODULENS_X.get(ii, qn.prefixString());
-      // modules with the same URI must not declare the same type
-      if(!qc.modules.publicType(td)) throw DUPLTYPE_X.get(ii, qn.string());
-    }
     sc.types.put(qn, td);
     return td;
   }
@@ -1087,6 +1089,7 @@ final class ModuleBuilder extends ExprBuilder implements ModuleImporter {
     }
     final Expr expr = ShapeConstructor.get(ii, rt, args);
     final VarScope vs = localVars.popContext();
-    funcs.add(qc.funcs.declare(sc, rt.name(), params, expr, rt.anns(), xqdoc, vs, ii, null));
+    funcs.add(qc.funcs.declare(new StaticFunc(rt.name(), params.seqType(), pv, params.defaults(),
+        expr, rt.anns(), vs, ii, xqdoc, null)));
   }
 }

@@ -12,8 +12,6 @@ import org.basex.query.expr.*;
 import org.basex.query.func.java.*;
 import org.basex.query.util.*;
 import org.basex.query.util.hash.*;
-import org.basex.query.util.list.*;
-import org.basex.query.util.parse.*;
 import org.basex.query.value.*;
 import org.basex.query.value.item.*;
 import org.basex.query.value.seq.*;
@@ -49,34 +47,22 @@ public final class StaticFuncs extends ExprInfo implements Iterable<StaticFunc> 
   private boolean exposed;
 
   /**
-   * Declares a new user-defined function.
-   * @param sc static context
-   * @param name function name
-   * @param params parameters with variables and optional default values
-   * @param expr function body (can be {@code null})
-   * @param anns annotations
-   * @param doc xqdoc string
-   * @param vs variable scope
-   * @param info input info (can be {@code null})
-   * @param castType target type of a constructor function for a named item type
-   *   (can be {@code null})
-   * @return static function reference
+   * Declares a user-defined function.
+   * @param sf function
+   * @return specified function
    * @throws QueryException query exception
    */
-  public StaticFunc declare(final StaticContext sc, final QNm name, final Params params,
-      final Expr expr, final AnnList anns, final String doc, final VarScope vs,
-      final InputInfo info, final SeqType castType) throws QueryException {
-
-    final StaticFunc sf = new StaticFunc(name, params.seqType(), params.vars(), params.defaults(),
-        expr, anns, vs, info, doc, castType);
+  public StaticFunc declare(final StaticFunc sf) throws QueryException {
+    final StaticContext sc = sf.sc;
+    final QNm name = sf.name;
     final StaticFunc dupl = get(sc, name, sf.min, sf.arity(), false);
     // a private function only clashes with public functions of other modules if they are imported
-    if(dupl != null && (dupl.sc == sc || !anns.contains(Annotation.PRIVATE) ||
+    if(dupl != null && (dupl.sc == sc || !sf.anns.contains(Annotation.PRIVATE) ||
         sc.imports.contains(name.uri()))) {
       final boolean cnstr = sf.expr instanceof ShapeConstructor ||
           dupl.expr instanceof ShapeConstructor;
       final byte[] nm = name.prefixString();
-      throw DUPLFUNC_X.get(info, cnstr ? Token.concat(nm, " (record constructor)") : nm);
+      throw DUPLFUNC_X.get(sf.info, cnstr ? Token.concat(nm, " (record constructor)") : nm);
     }
 
     funcsByModule.computeIfAbsent(moduleUri(sc, name.uri()), QNmMap::new).

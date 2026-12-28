@@ -104,7 +104,7 @@ public final class QueryResources {
   /**
    * Finalizes data instances.
    */
-  void close() {
+  synchronized void close() {
     for(final Data data : datas) Close.close(data, context);
     datas.clear();
     originals.clear();

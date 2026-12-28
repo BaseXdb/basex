@@ -44,6 +44,8 @@ public final class WebModule {
   private String content;
   /** Error that occurred while parsing the module (can be {@code null}). */
   private volatile QueryException error;
+  /** Query with the parsed code of a future template (can be {@code null}). */
+  private QueryContext parsed;
   /** Template whose code is copied for each request (can be {@code null}). */
   private volatile QueryTemplate template;
   /** Indicates if the module has been closed. */
@@ -62,9 +64,10 @@ public final class WebModule {
   /**
    * Checks the module for relevant annotations.
    * @param ctx database context
+   * @param shared shared library modules
    * @throws IOException I/O exception
    */
-  void parse(final Context ctx) throws IOException {
+  void parse(final Context ctx, final SharedModules shared) throws IOException {
     // detect changed symbolic links and capitalizations
     realPaths = new ConcurrentHashMap<>();
     // modified archives are reloaded as a whole
@@ -74,10 +77,14 @@ public final class WebModule {
     mf.add(file);
     content = file.readString();
 
-    try(QueryContext qc = new QueryContext(ctx.parseContext())) {
+    QueryContext code = null;
+    final QueryContext qc = new QueryContext(ctx.parseContext());
+    try {
       // new lists are assigned: requests may still iterate the old ones
       final ArrayList<RestXqFunction> funcs = new ArrayList<>();
       final ArrayList<WsFunction> wsFuncs = new ArrayList<>();
+      // the parsed code is only copied: imported modules can be shared
+      qc.modules.shared = shared;
       final AModule module = parse(qc, mf);
       for(final StaticFunc sf : module.funcs) {
         if(sf.expr != null) {
@@ -101,6 +108,8 @@ public final class WebModule {
       wsFunctions = wsFuncs;
       options = module.options;
       error = null;
+      // keep the code until the module is called for the first time
+      if(!(funcs.isEmpty() && wsFuncs.isEmpty()) && QueryTemplate.deferrable(qc)) code = qc;
     } catch(final QueryException ex) {
       // skip modules that cannot be parsed; all other modules stay available
       functions = new ArrayList<>();
@@ -109,31 +118,40 @@ public final class WebModule {
       error = ex;
       ctx.log.writeServer(LogType.ERROR, Util.message(ex));
     } finally {
+      // do not keep the libraries of other modules
+      qc.modules.shared = null;
+      if(code == null) qc.close();
       // the module will be compiled by the next request
       synchronized(this) {
         parsedFiles = mf;
         compiledFiles = null;
-        assign(null);
+        assign(code, null);
       }
+      // the code is closed when the query cache is cleared
+      if(code != null) ctx.queryCache.register(code, mf);
     }
   }
 
   /**
-   * Closes the module and its template.
+   * Closes the module, its parsed code and its template.
    */
   synchronized void close() {
     closed = true;
-    assign(null);
+    assign(null, null);
   }
 
   /**
-   * Replaces the template and closes the old one.
+   * Replaces the parsed code and the template, and closes the old ones.
+   * @param code query with the parsed code (can be {@code null})
    * @param tmpl template (can be {@code null})
    */
-  private void assign(final QueryTemplate tmpl) {
-    final QueryTemplate old = template;
+  private void assign(final QueryContext code, final QueryTemplate tmpl) {
+    final QueryContext oldCode = parsed;
+    final QueryTemplate oldTmpl = template;
+    parsed = code;
     template = tmpl;
-    if(old != null) old.close();
+    if(oldCode != null) oldCode.close();
+    if(oldTmpl != null) oldTmpl.close();
   }
 
   /**
@@ -152,18 +170,22 @@ public final class WebModule {
       if(closed) return null;
       if(current(monitor)) return template;
 
-      // detect changed symbolic links
-      realPaths = new ConcurrentHashMap<>();
-      final ModuleFiles mf = new ModuleFiles(ctx.queryCache);
+      QueryContext code = parsed;
+      ModuleFiles mf = parsedFiles;
       QueryTemplate tmpl = null;
       try(QueryContext qc = new QueryContext(ctx.parseContext())) {
-        parse(qc, mf);
-        if(mf.cacheable()) {
-          tmpl = QueryTemplate.create(qc, qc, Stream.concat(functions.stream(),
-              wsFunctions.stream()).map(func -> func.function).toList());
+        // parse the module again if a file has been changed
+        if(code == null || !(monitor ? mf.current(file) : mf.valid())) {
+          // detect changed symbolic links
+          realPaths = new ConcurrentHashMap<>();
+          mf = new ModuleFiles(ctx.queryCache);
+          code = qc;
+          parse(qc, mf);
         }
+        tmpl = QueryTemplate.create(code, qc, Stream.concat(functions.stream(),
+            wsFunctions.stream()).map(func -> func.function).toList());
       } finally {
-        assign(tmpl);
+        assign(null, tmpl);
         compiledFiles = mf;
       }
       // templates are closed when the query cache is cleared
@@ -246,12 +268,12 @@ public final class WebModule {
     qc.modules.files = mf;
     qc.modules.resolver = archive;
     // modules of the web application may access external resources
-    qc.parseResources = true;
+    qc.access = true;
     qc.modules.realPaths(realPaths);
     try {
       return qc.parse(content, file.path());
     } finally {
-      qc.parseResources = false;
+      qc.access = false;
       // record imported modules, even if parsing failed
       if(mf != null) mf.add(qc);
     }

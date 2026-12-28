@@ -12,6 +12,8 @@ import org.basex.io.*;
 import org.basex.io.out.*;
 import org.basex.query.*;
 import org.basex.query.func.unit.*;
+import org.basex.query.util.pkg.*;
+import org.basex.util.list.*;
 import org.junit.jupiter.api.*;
 
 /**
@@ -284,6 +286,134 @@ public final class UnitSuiteTest extends SandboxTest {
 
     query("count(" + doc + "//testcase)", 1);
     query("count(" + doc + "//testcase/(failure | error))", 0);
+  }
+
+  /** Modules imported by several test modules. */
+  @Test public void sharedModules() {
+    final String imprt = "import module namespace lib = 'lib' at '../lib.xqm';";
+    final String test1 = imprt + "declare %unit:test function _:t1() { "
+      + "unit:assert-equals(lib:f(), 1) };", test2 = test1.replace("t1", "t2");
+    final String code = "declare variable $lib:v := 1; declare function lib:f() { $lib:v };";
+    suite("shared", 2, 0, "module namespace lib = 'lib';" + code, test1, test2);
+    // cyclic imports: the first module is also imported by the second one
+    suite("cyclic", 3, 0, "module namespace lib = 'lib';"
+      + "import module namespace _ = '_' at 'tests/a.xqm';" + code, test1, test2);
+    // errors in imported module
+    suite("errors", 0, 2, "module namespace lib = 'lib'; declare function lib:f() { + };",
+      test1, test2);
+  }
+
+  /**
+   * Modules that import a library with a JAR file.
+   * @throws QueryException query exception
+   */
+  @Test public void sharedJar() throws QueryException {
+    final RepoManager repo = new RepoManager(context);
+    repo.install("src/test/resources/repo/hello.jar");
+    final String test = "import module namespace lib = 'lib' at '../lib.xqm';"
+      + "declare %unit:test function _:t() { unit:assert-equals(lib:f(), 'Hello A') };";
+    suite("shared-jar", 2, 0, "module namespace lib = 'lib';"
+      + "import module namespace h = 'http://basex.org/modules/hello';"
+      + "declare function lib:f() { h:hello('A') };", test, test);
+    // the file can only be deleted if its class loaders have been closed
+    repo.delete("org.basex.modules.hello");
+    assertFalse(new IOFile(context.soptions.repoPath(), "org/basex/modules/Hello.jar").exists());
+  }
+
+  /** Modules that import a library with a Java module. */
+  @Test public void sharedJava() {
+    final String test = "import module namespace lib = 'lib' at '../lib.xqm';"
+      + "declare %unit:test function _:t() { unit:assert-equals(lib:f(), 1) };";
+    suite("shared-java", 2, 0, "module namespace lib = 'lib';"
+      + "import module namespace qm = 'java:org.basex.query.func.QueryModuleTest';"
+      + "declare function lib:f() { count(function-lookup(xs:QName('qm:fast'), 1)) };",
+      test, test);
+  }
+
+  /** Global variables of a library are evaluated once if the library cannot be shared. */
+  @Test public void sharedVariable() {
+    final IOFile root = new IOFile(sandbox(), "shared-variable");
+    // unknown function: declared by another module with the same URI
+    write(new IOFile(root, "b.xqm"), "module namespace b = 'b';"
+      + "import module namespace a = 'a' at 'a.xqm';"
+      + "declare variable $b:v := random:uuid(); declare function b:f() { a:k() };");
+    write(new IOFile(root, "a.xqm"), "module namespace a = 'a';");
+    write(new IOFile(root, "k.xqm"), "module namespace a = 'a'; declare function a:k() { 1 };");
+    for(final IOFile file : root.children()) assertTrue(file.file().setLastModified(1000000));
+
+    final String test = "import module namespace b = 'b' at '../b.xqm';"
+      + "import module namespace a = 'a' at '../k.xqm';"
+      + "import module namespace lib = 'lib' at '../lib.xqm';"
+      + "declare %unit:test function _:t() { unit:assert-equals(lib:v(), $b:v) };";
+    suite("shared-variable", 2, 0, "module namespace lib = 'lib';"
+      + "import module namespace b = 'b' at 'b.xqm'; import module namespace a = 'a' at 'k.xqm';"
+      + "declare function lib:v() { $b:v };", test, test);
+  }
+
+  /** Shared modules that are changed by a function are parsed again. */
+  @Test public void changedSharedModule() {
+    final String imprt = "import module namespace lib = 'lib' at '../lib.xqm';";
+    final String code = "module namespace lib = 'lib'; declare function lib:f() { 1 };";
+    final String changed = code.replace("function lib:f() { 1", "%unit:test function lib:g() { 2");
+    final IOFile lib = new IOFile(sandbox(), "changed-shared/lib.xqm");
+    // the moved file is newer or older than the original library
+    for(final int ts : new int[] { 2000000, 500000 }) {
+      final IOFile file = new IOFile(sandbox(), "changed.xqm");
+      write(file, changed);
+      assertTrue(file.file().setLastModified(ts));
+      // second module: calls a function that does not exist in the original library
+      // third module: can be parsed with the original library, which contains no tests
+      suite("changed-shared", 5, 0, code,
+        imprt + "declare %unit:test function _:t() { unit:assert-equals(lib:f(), 1) };"
+        + "declare %unit:after-module function _:am() { "
+        + Function._FILE_MOVE.args(file.path(), lib.path()) + " };",
+        imprt + "declare %unit:test function _:t() { unit:assert-equals(lib:g(), 2) };",
+        imprt + "declare %unit:test function _:t() { () };");
+    }
+  }
+
+  /** Base URIs of a library that is imported via different paths. */
+  @Test public void sharedPaths() {
+    // different spellings (identical on case-insensitive file systems)
+    final IOFile root = new IOFile(sandbox(), "shared-paths");
+    write(new IOFile(root, "lib.xqm"), "");
+    final String other = new IOFile(root, "LIB.xqm").exists() ? "LIB.xqm" : "lib.xqm";
+    final StringList tests = new StringList();
+    for(final String name : new String[] { "lib.xqm", other, "lib.xqm" }) {
+      tests.add("import module namespace lib = 'lib' at '../" + name + "';"
+        + "declare %unit:test function _:t() { "
+        + "unit:assert-equals(file:name(lib:uri()), '" + name + "') };");
+    }
+    suite("shared-paths", 3, 0, "module namespace lib = 'lib';"
+      + "declare function lib:uri() { static-base-uri() };", tests.finish());
+  }
+
+  /**
+   * Runs test modules that import the same library.
+   * @param name name of directory
+   * @param tests expected number of tests
+   * @param errors expected number of errors
+   * @param lib library module
+   * @param modules bodies of the test modules (without namespace declaration)
+   */
+  private static void suite(final String name, final int tests, final int errors, final String lib,
+      final String... modules) {
+    final IOFile root = new IOFile(sandbox(), name), dir = new IOFile(root, "tests");
+    final IOFile library = new IOFile(root, "lib.xqm");
+    write(library, lib);
+    assertTrue(library.file().setLastModified(1000000));
+    char file = 'a';
+    for(final String body : modules) {
+      final IOFile module = new IOFile(dir, file++ + ".xqm");
+      write(module, "module namespace _ = '_'; " + body);
+      assertTrue(module.file().setLastModified(1000000));
+    }
+    final org.basex.core.cmd.Test cmd = new org.basex.core.cmd.Test(dir.path());
+    cmd.run(context, new ArrayOutput());
+    final String remarks = cmd.suite.remarks.toString();
+    assertEquals(0, cmd.suite.failures, remarks);
+    assertEquals(errors, cmd.suite.errors, remarks);
+    assertEquals(tests, cmd.suite.tests, remarks);
   }
 
   /**

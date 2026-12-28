@@ -56,15 +56,19 @@ public final class Suite {
       files.add(root);
     }
 
-    for(final IOFile file : files) {
-      final Unit unit = new Unit(file, ctx, job, qi);
-      unit.test(suites);
-      errors += unit.errors;
-      failures += unit.failures;
-      skipped += unit.skipped;
-      tests += unit.tests;
-      remarks.addAll(unit.remarks);
-      differences.addAll(unit.differences);
+    // imported modules are shared by all files
+    try(SharedModules shared = files.size() > 1 && ctx.queryCache.enabled() ?
+      new SharedModules(ctx) : null) {
+      for(final IOFile file : files) {
+        final Unit unit = new Unit(file, ctx, job, qi);
+        unit.test(suites, shared);
+        errors += unit.errors;
+        failures += unit.failures;
+        skipped += unit.skipped;
+        tests += unit.tests;
+        remarks.addAll(unit.remarks);
+        differences.addAll(unit.differences);
+      }
     }
     remarks.addAll(qi.profile.remarks());
     return suites.attr(Q_TIME, Unit.time(perf)).finish();

@@ -33,6 +33,19 @@ public final class QueryTemplate implements Closeable {
   }
 
   /**
+   * Indicates if the parsed query can be kept to create a template later.
+   * @param parsed parsed query
+   * @return result of check
+   */
+  public static boolean deferrable(final QueryContext parsed) {
+    // changes of the code must be detectable
+    final ModuleFiles files = parsed.modules.files;
+    // record types are shared: their field initializers must not read bindings
+    return parsed.context.queryCache.enabled() && (files == null || files.cacheable()) &&
+        !parsed.modules.dependent && parsed.code.genericFields();
+  }
+
+  /**
    * Creates a template with the code that is reachable from the main module of a parsed query.
    * @param parsed parsed query
    * @param job job whose stop or timeout interrupts the compilation
@@ -52,7 +65,7 @@ public final class QueryTemplate implements Closeable {
   public static QueryTemplate create(final QueryContext parsed, final Job job,
       final List<StaticFunc> funcs) {
     final List<Scope> roots = funcs.stream().<Scope>map(parsed.code::func).toList();
-    return roots.contains(null) ? null : build(parsed, job, roots);
+    return roots.isEmpty() || roots.contains(null) ? null : build(parsed, job, roots);
   }
 
   /**
@@ -64,15 +77,13 @@ public final class QueryTemplate implements Closeable {
    */
   private static QueryTemplate build(final QueryContext parsed, final Job job,
       final List<Scope> roots) {
-    if(!parsed.context.queryCache.enabled() || parsed.debug() != null || job.jc().debug != null)
-      return null;
+    if(parsed.debug() != null || job.jc().debug != null) return null;
 
     // compile messages are collected if they are adopted by the queries
     final QueryContext qc = job.pushJob(parsed.parseContext(parsed.info.verbose));
     boolean success = false;
     try {
-      // record types are shared: their field initializers must not read bindings
-      if(!parsed.code.genericFields()) return null;
+      if(!deferrable(parsed)) return null;
       qc.resources.adopt(parsed.resources);
       copy(parsed, qc, roots);
       compile(qc, roots);

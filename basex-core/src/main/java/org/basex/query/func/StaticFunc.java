@@ -74,7 +74,7 @@ public final class StaticFunc extends StaticDecl implements XQFunction {
    * @param castType target type of a constructor function for a named item type
    *   (can be {@code null})
    */
-  StaticFunc(final QNm name, final SeqType declType, final Var[] params,
+  public StaticFunc(final QNm name, final SeqType declType, final Var[] params,
       final Expr[] defaults, final Expr expr, final AnnList anns, final VarScope vs,
       final InputInfo info, final String doc, final SeqType castType) {
     super(name, declType, anns, vs, info, doc);

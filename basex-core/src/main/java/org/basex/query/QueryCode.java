@@ -11,6 +11,7 @@ import org.basex.query.func.*;
 import org.basex.query.scope.*;
 import org.basex.query.util.*;
 import org.basex.query.util.index.*;
+import org.basex.query.util.parse.*;
 import org.basex.query.value.*;
 import org.basex.query.value.item.*;
 import org.basex.query.value.type.*;
@@ -59,8 +60,12 @@ public final class QueryCode {
   boolean finalCtx;
   /** Indicates if the code was copied and must be specialized before dynamic compilation. */
   boolean copied;
+  /** Indicates if the code includes shared library modules. */
+  public boolean shared;
   /** Indicates if the parsed main expression is vacuous. */
   public boolean vacuous;
+  /** Cached result of {@link #genericFields()} (can be {@code null}). */
+  private Boolean generic;
 
   /**
    * Constructor.
@@ -107,6 +112,26 @@ public final class QueryCode {
     if(reached.lookups) code.reset();
     code.copied = !reached.lookups;
     code.vacuous = vacuous;
+  }
+
+  /**
+   * Adds the declarations of a shared library module and its imported modules to this code.
+   * @param library library module
+   * @param code code of the library module
+   * @throws QueryException query exception
+   */
+  void adopt(final LibraryModule library, final QueryCode code) throws QueryException {
+    shared = true;
+    // imported modules are declared first
+    final ArrayList<LibraryModule> libraries = modules.adopt(code.modules);
+    libraries.add(library);
+    for(final LibraryModule lib : libraries) {
+      for(final TypeDecl type : lib.sc.types.values()) modules.type(type);
+      for(final StaticVar var : lib.vars) vars.declare(var);
+      for(final StaticFunc func : lib.funcs) funcs.declare(func);
+    }
+    fields.adopt(code.fields);
+    locks.add(code.locks);
   }
 
   /**
@@ -271,11 +296,15 @@ public final class QueryCode {
    * @return result of check
    */
   boolean genericFields() {
-    final List<Scope> scopes = new ArrayList<>();
-    fields.forEach(scopes::add);
-    final Set<StaticDecl> decls = new HashSet<>();
-    return collect(scopes, decls, null, false) && Checks.all(decls, decl ->
-      !(decl instanceof final StaticVar sv && (sv.external || sv.has(Flag.CTX))));
+    // properties of shared code must not be computed in parallel
+    if(generic == null) {
+      final List<Scope> scopes = new ArrayList<>();
+      fields.forEach(scopes::add);
+      final Set<StaticDecl> decls = new HashSet<>();
+      generic = collect(scopes, decls, null, false) && Checks.all(decls, decl ->
+        !(decl instanceof final StaticVar sv && (sv.external || sv.has(Flag.CTX))));
+    }
+    return generic;
   }
 
   /**

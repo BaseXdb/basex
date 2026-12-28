@@ -8,7 +8,6 @@ import org.basex.query.*;
 import org.basex.query.ann.*;
 import org.basex.query.expr.*;
 import org.basex.query.util.hash.*;
-import org.basex.query.util.list.*;
 import org.basex.query.value.*;
 import org.basex.query.value.item.*;
 import org.basex.util.*;
@@ -36,32 +35,19 @@ public final class Variables extends ExprInfo implements Iterable<StaticVar> {
       new TokenObjectMap<>();
 
   /**
-   * Declares a new static variable in a given module.
+   * Declares a static variable.
    * @param var variable
-   * @param imports imported module URIs
-   * @param expr bound expression (can be {@code null})
-   * @param anns annotations
-   * @param external {@code external} flag
-   * @param vs variable scope
-   * @param doc xqdoc string
-   * @return static variable
+   * @return specified variable
    * @throws QueryException query exception
    */
-  public StaticVar declare(final Var var, final TokenSet imports, final Expr expr,
-      final AnnList anns, final boolean external, final VarScope vs, final String doc)
-      throws QueryException {
-
-    final StaticContext sc = var.info.sc();
+  public StaticVar declare(final StaticVar var) throws QueryException {
+    final StaticContext sc = var.sc;
     final byte[] modUri = QNm.uri(sc.module);
     final byte[] varUri = var.name.uri();
-    final boolean priv = anns.contains(Annotation.PRIVATE);
-    if(!Token.eq(modUri, varUri)) {
-      if(modUri != Token.EMPTY && !priv) throw MODULENS_X.get(var.info, var);
-      if(imports.contains(varUri)) {
-        // variable already declared in imported module
-        if(get(var.name, varUri, sc) != null) throw VARDUPL_X.get(var.info, var.name.string());
-      }
-    }
+    final boolean priv = var.anns.contains(Annotation.PRIVATE);
+    // variable already declared in imported module
+    if(!Token.eq(modUri, varUri) && sc.imports.contains(varUri) &&
+        get(var.name, varUri, sc) != null) throw VARDUPL_X.get(var.info, var.name.string());
     final ArrayList<StaticVar> vars = varsByModule.computeIfAbsent(modUri, QNmMap::new).
         computeIfAbsent(var.name, ArrayList::new);
     for(final StaticVar sv : vars) {
@@ -71,9 +57,8 @@ public final class Variables extends ExprInfo implements Iterable<StaticVar> {
       }
     }
 
-    final StaticVar sv = new StaticVar(var, expr, anns, external, vs, doc, false);
-    vars.add(sv);
-    return sv;
+    vars.add(var);
+    return var;
   }
 
   /**

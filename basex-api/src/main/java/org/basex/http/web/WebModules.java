@@ -510,13 +510,16 @@ public final class WebModules {
       }
       map.put(archivePath, archive);
 
-      for(final IO module : archive.modules()) {
-        // a reloaded archive invalidates all of its modules
-        final String pth = module.path();
-        WebModule wm = reload ? null : old.get(pth);
-        if(wm == null) wm = new WebModule(module, archive);
-        wm.parse(ctx);
-        cache.put(pth, wm);
+      // libraries keep the resolver of the archive
+      try(SharedModules shared = new SharedModules(ctx.parseContext())) {
+        for(final IO module : archive.modules()) {
+          // a reloaded archive invalidates all of its modules
+          final String pth = module.path();
+          WebModule wm = reload ? null : old.get(pth);
+          if(wm == null) wm = new WebModule(module, archive);
+          wm.parse(ctx, shared);
+          cache.put(pth, wm);
+        }
       }
     }
     archives = map;
@@ -535,36 +538,38 @@ public final class WebModules {
       final HashMap<String, WebModule> cache, final HashMap<String, WebModule> old,
       final ArrayList<IOFile> archived) throws IOException {
 
-    IOFile.walk(root.file().toPath(), Integer.MAX_VALUE, new SimpleFileVisitor<>() {
-      @Override
-      public FileVisitResult preVisitDirectory(final Path dir, final BasicFileAttributes attrs) {
-        // skip directories with an ignore file
-        return Files.exists(dir.resolve(IO.IGNORESUFFIX)) ? FileVisitResult.SKIP_SUBTREE :
-          FileVisitResult.CONTINUE;
-      }
-      @Override
-      public FileVisitResult visitFile(final Path path, final BasicFileAttributes attrs)
-          throws IOException {
-        final IOFile file = new IOFile(path);
-        if(file.isArchive()) {
-          archived.add(file);
-        } else if(file.hasSuffix(IO.XQSUFFIXES)) {
-          // retrieve existing module or create new instance
-          final String pth = file.path();
-          WebModule module = old.get(pth);
-          if(module == null) module = new WebModule(file, null);
-
-          // parse updated module, add to cache
-          module.parse(ctx);
-          cache.put(pth, module);
+    try(SharedModules shared = new SharedModules(ctx.parseContext())) {
+      IOFile.walk(root.file().toPath(), Integer.MAX_VALUE, new SimpleFileVisitor<>() {
+        @Override
+        public FileVisitResult preVisitDirectory(final Path dir, final BasicFileAttributes attrs) {
+          // skip directories with an ignore file
+          return Files.exists(dir.resolve(IO.IGNORESUFFIX)) ? FileVisitResult.SKIP_SUBTREE :
+            FileVisitResult.CONTINUE;
         }
-        return FileVisitResult.CONTINUE;
-      }
-      @Override
-      public FileVisitResult visitFileFailed(final Path path, final IOException ex) {
-        Util.debug(ex);
-        return FileVisitResult.CONTINUE;
-      }
-    });
+        @Override
+        public FileVisitResult visitFile(final Path path, final BasicFileAttributes attrs)
+            throws IOException {
+          final IOFile file = new IOFile(path);
+          if(file.isArchive()) {
+            archived.add(file);
+          } else if(file.hasSuffix(IO.XQSUFFIXES)) {
+            // retrieve existing module or create new instance
+            final String pth = file.path();
+            WebModule module = old.get(pth);
+            if(module == null) module = new WebModule(file, null);
+
+            // parse updated module, add to cache
+            module.parse(ctx, shared);
+            cache.put(pth, module);
+          }
+          return FileVisitResult.CONTINUE;
+        }
+        @Override
+        public FileVisitResult visitFileFailed(final Path path, final IOException ex) {
+          Util.debug(ex);
+          return FileVisitResult.CONTINUE;
+        }
+      });
+    }
   }
 }

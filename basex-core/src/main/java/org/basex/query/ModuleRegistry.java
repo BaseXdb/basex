@@ -1,13 +1,17 @@
 package org.basex.query;
 
+import static org.basex.query.QueryError.*;
+
 import java.util.*;
 import java.util.concurrent.*;
 
 import org.basex.io.*;
+import org.basex.query.ann.*;
 import org.basex.query.scope.*;
 import org.basex.query.util.*;
 import org.basex.query.util.hash.*;
 import org.basex.query.util.parse.*;
+import org.basex.query.value.item.*;
 import org.basex.util.*;
 import org.basex.util.hash.*;
 import org.basex.util.list.*;
@@ -36,6 +40,10 @@ public final class ModuleRegistry {
   public UriResolver resolver;
   /** Module files, which are recorded before they are read (can be {@code null}). */
   public ModuleFiles files;
+  /** Shared library modules (can be {@code null}). */
+  public SharedModules shared;
+  /** Indicates if the code depends on different copies of a library. */
+  boolean dependent;
   /** Indicates if the root library module is supplied as string, without location. */
   public boolean inlineModule;
 
@@ -147,9 +155,18 @@ public final class ModuleRegistry {
   /**
    * Registers a type declaration.
    * @param type type declaration
+   * @throws QueryException query exception
    */
-  void type(final TypeDecl type) {
+  void type(final TypeDecl type) throws QueryException {
     types.add(type);
+    final QNm module = type.info.sc().module;
+    if(!type.anns.contains(Annotation.PRIVATE) && module != null) {
+      if(!type.name.eqUri(module)) throw MODULENS_X.get(type.info, type.name.prefixString());
+      // modules with the same URI must not declare the same type
+      if(publicTypes.put(type.name, type) != null) {
+        throw DUPLTYPE_X.get(type.info, type.name.string());
+      }
+    }
   }
 
   /**
@@ -158,17 +175,6 @@ public final class ModuleRegistry {
    */
   Iterable<TypeDecl> types() {
     return types;
-  }
-
-  /**
-   * Registers a public type declaration of a library module.
-   * @param type type declaration
-   * @return {@code false} if a public type with the same name has already been registered
-   */
-  boolean publicType(final TypeDecl type) {
-    if(publicTypes.contains(type.name)) return false;
-    publicTypes.put(type.name, type);
-    return true;
   }
 
   /**
@@ -214,6 +220,27 @@ public final class ModuleRegistry {
   }
 
   /**
+   * Registers the library modules of another registry that have not been registered yet.
+   * @param modules modules
+   * @return new library modules
+   */
+  ArrayList<LibraryModule> adopt(final ModuleRegistry modules) {
+    final ArrayList<LibraryModule> list = new ArrayList<>();
+    for(final byte[] path : modules.libraries) {
+      final LibraryModule library = modules.libraries.get(path);
+      if(!parsed.contains(path)) {
+        parsed.put(path, modules.parsed.get(path));
+        libraries.put(path, library);
+        list.add(library);
+      } else if(libraries.get(path) != library) {
+        // the adopted code refers to another copy of the library (cyclic imports, errors, links)
+        dependent = true;
+      }
+    }
+    return list;
+  }
+
+  /**
    * Adds the entries of this registry and copies of its libraries to the specified target.
    * @param target target registry
    * @param cc compilation context
@@ -222,7 +249,7 @@ public final class ModuleRegistry {
     for(final byte[] path : parsed) target.parsed.put(path, parsed.get(path));
     for(final byte[] path : libraries) target.libraries.put(path, libraries.get(path).copy(cc));
     target.types.addAll(types);
-    for(final TypeDecl type : publicTypes.values()) target.publicType(type);
+    for(final TypeDecl type : publicTypes.values()) target.publicTypes.put(type.name, type);
     target.resolver = resolver;
   }
 }
