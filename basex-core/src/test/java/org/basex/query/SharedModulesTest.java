@@ -38,10 +38,10 @@ public final class SharedModulesTest extends SandboxTest {
       "import module namespace b = 'b' at 'b.xqm'; a:f(), a:f(2), b:f(), $a:v");
     write("d.xq", "import module namespace b = 'b' at 'b.xqm'; " +
       "import module namespace a = 'a' at 'a.xqm'; b:f(), a:f#0");
-    check("a.xqm");
-    check("b.xqm");
-    check("c.xq");
-    check("d.xq");
+    checkModule("a.xqm");
+    checkModule("b.xqm");
+    checkModule("c.xq");
+    checkModule("d.xq");
   }
 
   /** Unknown and invisible names of shared modules.
@@ -54,9 +54,9 @@ public final class SharedModulesTest extends SandboxTest {
     write("c.xq", "import module namespace a = 'a' at 'a.xqm'; a:p(), a:x(), a:f(1), $a:v, $a:x");
     write("d.xq", "declare namespace a = 'a'; import module namespace b = 'b' at 'b.xqm'; " +
       "b:f(), a:f()");
-    check("b.xqm");
-    check("c.xq", FUNCPRIVATE_X, WHICHFUNC_X, INVNARGS_X_X, VARPRIVATE_X, VARUNDEF_X);
-    check("d.xq", INVISIBLEFUNC_X);
+    checkModule("b.xqm");
+    checkModule("c.xq", FUNCPRIVATE_X, WHICHFUNC_X, INVNARGS_X_X, VARPRIVATE_X, VARUNDEF_X);
+    checkModule("d.xq", INVISIBLEFUNC_X);
   }
 
   /** Errors in imported modules.
@@ -68,11 +68,11 @@ public final class SharedModulesTest extends SandboxTest {
     write("c.xq", "import module namespace b = 'b' at 'b.xqm'; b:f(), b:x()");
     write("d.xq", "import module namespace x = 'x' at 'a.xqm'; 1");
     write("e.xq", "import module namespace x = 'x' at 'x.xqm'; 1");
-    check("a.xqm", WHICHFUNC_X, VARUNDEF_X);
-    check("b.xqm", WHICHFUNC_X, VARUNDEF_X);
-    check("c.xq", WHICHFUNC_X, WHICHFUNC_X, VARUNDEF_X);
-    check("d.xq", WRONGMODULE_X_X_X);
-    check("e.xq", WHICHMODFILE_X);
+    checkModule("a.xqm", WHICHFUNC_X, VARUNDEF_X);
+    checkModule("b.xqm", WHICHFUNC_X, VARUNDEF_X);
+    checkModule("c.xq", WHICHFUNC_X, WHICHFUNC_X, VARUNDEF_X);
+    checkModule("d.xq", WRONGMODULE_X_X_X);
+    checkModule("e.xq", WHICHMODFILE_X);
   }
 
   /** Errors of modules that are imported repeatedly are reported once, and in document order.
@@ -86,10 +86,10 @@ public final class SharedModulesTest extends SandboxTest {
       "declare function c:f() { a:f(), $a:v, c:x() };");
     write("d.xq", "import module namespace c = 'c' at 'c.xqm'; " +
       "import module namespace b = 'b' at 'b.xqm'; b:f(), c:f(), d()");
-    check("a.xqm", WHICHFUNC_X, VARUNDEF_X);
-    check("b.xqm", WHICHFUNC_X, WHICHFUNC_X, VARUNDEF_X, VARUNDEF_X);
-    check("c.xqm", WHICHFUNC_X, WHICHFUNC_X, VARUNDEF_X);
-    check("d.xq", WHICHFUNC_X, WHICHFUNC_X, WHICHFUNC_X, WHICHFUNC_X, VARUNDEF_X, VARUNDEF_X);
+    checkModule("a.xqm", WHICHFUNC_X, VARUNDEF_X);
+    checkModule("b.xqm", WHICHFUNC_X, WHICHFUNC_X, VARUNDEF_X, VARUNDEF_X);
+    checkModule("c.xqm", WHICHFUNC_X, WHICHFUNC_X, VARUNDEF_X);
+    checkModule("d.xq", WHICHFUNC_X, WHICHFUNC_X, WHICHFUNC_X, WHICHFUNC_X, VARUNDEF_X, VARUNDEF_X);
   }
 
   /** Names that are unknown in a module, but resolved by another module with the same URI.
@@ -107,11 +107,11 @@ public final class SharedModulesTest extends SandboxTest {
     write("c.xq", "import module namespace c = 'c' at 'c.xqm'; " +
       "import module namespace a = 'a' at 'k.xqm'; c:f()");
     write("d.xq", "import module namespace b = 'b' at 'b.xqm'; b:f()");
-    check("b.xqm", WHICHFUNC_X, WHICHFUNC_X, VARUNDEF_X);
-    check("b.xq");
-    check("c.xqm", WHICHFUNC_X);
-    check("c.xq", UPNOT_X);
-    check("d.xq", WHICHFUNC_X, WHICHFUNC_X, VARUNDEF_X);
+    checkModule("b.xqm", WHICHFUNC_X, WHICHFUNC_X, VARUNDEF_X);
+    checkModule("b.xq");
+    checkModule("c.xqm", WHICHFUNC_X);
+    checkModule("c.xq", UPNOT_X);
+    checkModule("d.xq", WHICHFUNC_X, WHICHFUNC_X, VARUNDEF_X);
   }
 
   /** Imported modules with other errors.
@@ -124,11 +124,11 @@ public final class SharedModulesTest extends SandboxTest {
     write("a.xq", "import module namespace a = 'a' at 'a.xqm'; a:f(), a:y()");
     write("b.xq", "import module namespace b = 'b' at 'b.xqm'; b:f(), b:y()");
     write("c.xq", "import module namespace c = 'c' at 'c.xqm'; c:f()");
-    check("a.xqm", TYPEUNKNOWN_X, WHICHFUNC_X);
-    check("a.xq", TYPEUNKNOWN_X, WHICHFUNC_X, WHICHFUNC_X);
-    check("b.xq", MODEXPR);
-    check("c.xqm", UPNOT_X);
-    check("c.xq", UPNOT_X);
+    checkModule("a.xqm", TYPEUNKNOWN_X, WHICHFUNC_X);
+    checkModule("a.xq", TYPEUNKNOWN_X, WHICHFUNC_X, WHICHFUNC_X);
+    checkModule("b.xq", MODEXPR);
+    checkModule("c.xqm", UPNOT_X);
+    checkModule("c.xq", UPNOT_X);
   }
 
   /** Cyclic imports with errors.
@@ -142,10 +142,10 @@ public final class SharedModulesTest extends SandboxTest {
       "import module namespace b = 'b' at 'b.xqm'; declare function c:f() { a:f(), c:x() };");
     write("d.xq", "import module namespace b = 'b' at 'b.xqm'; " +
       "import module namespace c = 'c' at 'c.xqm'; b:f(), c:f()");
-    check("a.xqm", WHICHFUNC_X, WHICHFUNC_X);
-    check("b.xqm", WHICHFUNC_X, WHICHFUNC_X);
-    check("c.xqm", WHICHFUNC_X, WHICHFUNC_X, WHICHFUNC_X);
-    check("d.xq", WHICHFUNC_X, WHICHFUNC_X, WHICHFUNC_X);
+    checkModule("a.xqm", WHICHFUNC_X, WHICHFUNC_X);
+    checkModule("b.xqm", WHICHFUNC_X, WHICHFUNC_X);
+    checkModule("c.xqm", WHICHFUNC_X, WHICHFUNC_X, WHICHFUNC_X);
+    checkModule("d.xq", WHICHFUNC_X, WHICHFUNC_X, WHICHFUNC_X);
   }
 
   /** Cyclic imports.
@@ -159,10 +159,10 @@ public final class SharedModulesTest extends SandboxTest {
       "import module namespace b = 'b' at 'b.xqm'; a:f(), b:f()");
     write("d.xqm", "module namespace d = 'd'; import module namespace d = 'd' at 'd.xqm'; " +
       "declare function d:f() { 1 };");
-    check("a.xqm");
-    check("b.xqm");
-    check("c.xq");
-    check("d.xqm");
+    checkModule("a.xqm");
+    checkModule("b.xqm");
+    checkModule("c.xq");
+    checkModule("d.xqm");
   }
 
   /** Declarations of modules with the same URI.
@@ -180,10 +180,10 @@ public final class SharedModulesTest extends SandboxTest {
     write("b.xq", "import module namespace a = 'a' at 'a1.xqm', 'a3.xqm'; a:f()");
     write("t.xq", "import module namespace t = 't' at 't1.xqm', 't2.xqm'; 1");
     write("v.xq", "import module namespace v = 'v' at 'v1.xqm', 'v2.xqm'; 1");
-    check("a.xq", DUPLFUNC_X);
-    check("b.xq");
-    check("t.xq", DUPLTYPE_X);
-    check("v.xq", VARDUPL_X);
+    checkModule("a.xq", DUPLFUNC_X);
+    checkModule("b.xq");
+    checkModule("t.xq", DUPLTYPE_X);
+    checkModule("v.xq", VARDUPL_X);
   }
 
   /** Types and updating functions of shared modules.
@@ -197,10 +197,10 @@ public final class SharedModulesTest extends SandboxTest {
     write("c.xq", "import module namespace a = 'a' at 'a.xqm'; a:u()");
     write("d.xq", "import module namespace a = 'a' at 'a.xqm'; 1 + a:u()");
     write("e.xq", "import module namespace a = 'a' at 'a.xqm'; 1 instance of a:x");
-    check("b.xq");
-    check("c.xq");
-    check("d.xq", UPNOT_X);
-    check("e.xq", TYPEUNKNOWN_X);
+    checkModule("b.xq");
+    checkModule("c.xq");
+    checkModule("d.xq", UPNOT_X);
+    checkModule("e.xq", TYPEUNKNOWN_X);
   }
 
   /** Java classes that are loaded by an imported library.
@@ -214,7 +214,7 @@ public final class SharedModulesTest extends SandboxTest {
         "declare function a:f() { h:hello('A') };");
       write("b.xq", "import module namespace a = 'a' at 'a.xqm'; " +
         "a:f(), Q{java:org.basex.modules.Hello}new()");
-      check("b.xq");
+      checkModule("b.xq");
     } finally {
       repo.delete("org.basex.modules.hello");
     }
@@ -267,7 +267,8 @@ public final class SharedModulesTest extends SandboxTest {
    * @param errors expected errors
    * @throws IOException I/O exception
    */
-  private static void check(final String name, final QueryError... errors) throws IOException {
+  private static void checkModule(final String name, final QueryError... errors)
+      throws IOException {
     final IOFile file = new IOFile(DIR, name);
     // reference: modules are not shared
     final List<String> expected;
