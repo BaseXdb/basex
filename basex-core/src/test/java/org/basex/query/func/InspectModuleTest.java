@@ -373,6 +373,24 @@ public final class InspectModuleTest extends SandboxTest {
     query(func.args(module.path()) + "//*:signature/string()",
         "declare %Q{x}a(\"" + y + "\") function m:f() as item()*");
 
+    // tags are output in schema order
+    write(module, "module namespace m = 'm';\n(:~\n : X.\n : @x x\n : @since x\n : @see x\n"
+        + " : @deprecated x\n : @error x\n : @return x\n : @param $a x\n : @version x\n"
+        + " : @author x\n : @param $b x\n :)\ndeclare function m:f($a, $b) { };");
+    query(func.args(module.path()) + "//*:comment/*/local-name()", "description\nauthor\nversion\n"
+        + "param\nparam\nreturn\nerror\ndeprecated\nsee\nsince\ncustom");
+    query(_VALIDATE_XSD.args(' ' + func.args(module.path()), "src/test/resources/xqdoc.xsd"), "");
+
+    // empty prefix: only output for the default element namespace
+    final String prefixes = "//*:namespace ! `{ @prefix }={ @uri }`";
+    final String decls = "declare option Q{o}o ''; declare %m:a %Q{x}a variable $m:v := 1;";
+    write(module, "module namespace m = 'm'; " + decls);
+    query(func.args(module.path()) + prefixes, "m=m");
+    write(module, "module namespace m = 'm'; declare default element namespace 'e'; " + decls);
+    query(func.args(module.path()) + prefixes, "m=m\n=e");
+    write(module, "module namespace m = 'm'; declare default element namespace '##any'; " + decls);
+    query(func.args(module.path()) + prefixes, "m=m\n=##any");
+
     error(func.args("non-existent"), RESWHICH_X);
     error(func.args("src/test/resources/error.xqm"), INSPECT_PARSE_X);
   }

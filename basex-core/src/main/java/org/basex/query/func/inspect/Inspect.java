@@ -29,7 +29,7 @@ import org.basex.util.list.*;
  * @author Christian Gruen
  */
 public abstract class Inspect {
-  /** Supported documentation tags. */
+  /** Supported documentation tags, in the order of the xqDoc schema. */
   public static final byte[][] DOC_TAGS = tokens("description", "author", "version", "param",
       "return", "error", "deprecated", "see", "since");
   /** Documentation: description tag. */

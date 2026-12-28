@@ -72,14 +72,19 @@ final class XQDoc extends Inspect {
     for(final byte[] prefix : module.namespaces) {
       nsCache.put(prefix, module.namespaces.get(prefix));
     }
+    // default element namespace
+    final StaticContext sc = module.sc;
+    if(sc.elemNsAny) nsCache.put(Token.EMPTY, QueryText.ANY_URI);
+    else if(sc.elemNS != null) nsCache.put(Token.EMPTY, sc.elemNS);
     for(final QNm name : module.options) {
-      nsCache.put(name.prefix(), name.uri());
+      if(name.hasPrefix()) nsCache.put(name.prefix(), name.uri());
     }
     final QueryBiConsumer<QNm, StaticDecl> addNs = (name, sd) -> {
       if(name.hasPrefix()) nsCache.put(name.prefix(), name.uri());
       for(final Ann ann : sd.anns) {
-        final byte[] uri = ann.name().uri();
-        if(uri.length > 0) nsCache.put(NSGlobal.prefix(uri), uri);
+        // other prefixes have been declared in the module
+        final byte[] uri = ann.name().uri(), prefix = NSGlobal.prefix(uri);
+        if(prefix.length != 0) nsCache.put(prefix, uri);
       }
     };
     for(final StaticVar sv : module.vars) addNs.accept(sv.name, sv);
@@ -168,8 +173,15 @@ final class XQDoc extends Inspect {
   private void comment(final StaticScope scope, final FBuilder parent) throws QueryException {
     final TokenObjectMap<TokenList> map = scope.doc();
     if(map != null) {
+      // schema order: supported tags, custom tags
+      final TokenObjectMap<TokenList> sorted = new TokenObjectMap<>();
+      for(final byte[] tag : DOC_TAGS) {
+        if(map.contains(tag)) sorted.put(tag, map.get(tag));
+      }
+      for(final byte[] tag : map) sorted.put(tag, map.get(tag));
+
       final FBuilder comment = element("comment");
-      comment(map, comment);
+      comment(sorted, comment);
       parent.node(comment);
     }
   }
