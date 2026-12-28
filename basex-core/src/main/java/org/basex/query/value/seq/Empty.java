@@ -1,6 +1,7 @@
 package org.basex.query.value.seq;
 
 import static org.basex.query.QueryText.*;
+import static org.basex.query.parse.Keyword.*;
 
 import org.basex.query.*;
 import org.basex.query.expr.*;
@@ -114,7 +115,7 @@ public final class Empty extends Item {
 
   @Override
   public String description() {
-    return EMPTYY + ' ' + SEQUENCE;
+    return EMPTY + " " + SEQUENCE;
   }
 
   @Override

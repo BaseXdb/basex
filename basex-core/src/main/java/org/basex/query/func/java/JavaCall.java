@@ -53,6 +53,8 @@ public abstract class JavaCall extends Arr {
 
   /** Context of the call that is evaluated by the current thread. */
   private static final ThreadLocal<CallContext> CONTEXT = new ThreadLocal<>();
+  /** Java default namespace. */
+  private static final String JAVA_LANG_DOT = "java.lang.";
 
   /** Updating flag. */
   public final boolean updating;
@@ -367,7 +369,7 @@ public abstract class JavaCall extends Arr {
           if(enforce) throw JAVACLASS_X.get(info, className);
         } else {
           // constructor
-          if(name.equals(NEW)) {
+          if(name.equals(JAVA_NEW)) {
             final DynJavaConstr djc = new DynJavaConstr(clazz, types, args, info);
             if(djc.init(enforce)) return djc;
           }

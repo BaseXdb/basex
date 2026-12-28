@@ -5,6 +5,7 @@ import static org.basex.query.func.Function.*;
 import java.util.*;
 
 import org.basex.query.*;
+import org.basex.query.parse.*;
 import org.basex.query.value.*;
 import org.basex.query.value.item.*;
 import org.basex.query.value.seq.*;
@@ -190,7 +191,7 @@ public final class Narrowing {
       Expr repl = fact.value();
       if(repl == null) {
         // register variable in the scope: references are compared by their slots
-        final Var nv = cc.var(var != null ? var.name : new QNm(QueryText.CONTEXT), null, info);
+        final Var nv = cc.var(var != null ? var.name : new QNm(Keyword.CONTEXT.string), null, info);
         nv.refineType(fact.type(), cc);
         repl = new VarRef(info, nv);
         widen.add(new InlineContext(nv, op, cc));

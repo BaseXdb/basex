@@ -6,6 +6,7 @@ import org.basex.api.dom.*;
 import org.basex.core.*;
 import org.basex.io.in.*;
 import org.basex.query.*;
+import org.basex.query.parse.*;
 import org.basex.query.value.*;
 import org.basex.query.value.item.*;
 import org.basex.query.value.node.*;
@@ -65,7 +66,7 @@ public class ClientQuery extends Query {
     final String v;
     if(vl instanceof final Value val) {
       final Type tp = val.type;
-      if(t.isEmpty()) t = val.isEmpty() ? QueryText.EMPTY_SEQUENCE + "()" : tp.toString();
+      if(t.isEmpty()) t = val.isEmpty() ? Keyword.EMPTY_SEQUENCE + "()" : tp.toString();
 
       try {
         final TokenBuilder tb = new TokenBuilder();

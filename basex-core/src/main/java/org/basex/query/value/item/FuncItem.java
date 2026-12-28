@@ -12,6 +12,7 @@ import org.basex.query.ann.*;
 import org.basex.query.expr.*;
 import org.basex.query.expr.gflwor.*;
 import org.basex.query.func.*;
+import org.basex.query.parse.*;
 import org.basex.query.scope.*;
 import org.basex.query.util.*;
 import org.basex.query.util.list.*;
@@ -137,7 +138,7 @@ public final class FuncItem extends FItem implements Scope {
   public String funcIdentity() {
     final QNm qnm = funcName();
     final TokenBuilder tb = new TokenBuilder();
-    tb.add(qnm != null ? qnm.prefixId() : "fn").add('#').addInt(arity());
+    tb.add(qnm != null ? qnm.prefixId() : Keyword.FN).add('#').addInt(arity());
     if(focus != null || qnm == null) tb.add('-').addInt(hashCode());
     return tb.toString();
   }
@@ -497,7 +498,7 @@ public final class FuncItem extends FItem implements Scope {
 
   @Override
   public String description() {
-    return QueryText.FUNCTION + ' ' + QueryText.ITEM;
+    return Keyword.FUNCTION + " " + Keyword.ITEM;
   }
 
   @Override
@@ -512,8 +513,8 @@ public final class FuncItem extends FItem implements Scope {
       qs.token(funcLabel());
     } else {
       if(name != null) qs.concat("(: ", funcLabel(), " :)");
-      qs.token(anns).token(QueryText.FN).params(params);
-      qs.token(QueryText.AS).token(funcType().refinedType).brace(expr);
+      qs.token(anns).token(Keyword.FN).params(params);
+      qs.token(Keyword.AS).token(funcType().refinedType).brace(expr);
     }
   }
 }

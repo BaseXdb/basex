@@ -7,6 +7,7 @@ import org.basex.query.CompileContext.*;
 import org.basex.query.expr.*;
 import org.basex.query.expr.path.*;
 import org.basex.query.iter.*;
+import org.basex.query.parse.*;
 import org.basex.query.util.*;
 import org.basex.query.value.*;
 import org.basex.query.value.item.*;
@@ -221,7 +222,7 @@ public abstract class CNode extends Arr {
    * @param qs query string builder
    * @param kind node kind (can be {@code null})
    */
-  protected void toString(final QueryString qs, final String kind) {
+  protected void toString(final QueryString qs, final Keyword kind) {
     if(kind != null) qs.token(kind);
     qs.token("{").tokens(exprs, SEP).token("}");
   }

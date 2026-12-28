@@ -8,6 +8,7 @@ import java.util.*;
 
 import org.basex.query.*;
 import org.basex.query.expr.*;
+import org.basex.query.parse.*;
 import org.basex.query.value.*;
 import org.basex.query.value.array.*;
 import org.basex.query.value.item.*;
@@ -834,7 +835,7 @@ public final class SeqType {
    * @return string
    */
   public String typeString() {
-    return zero() ? QueryText.EMPTY_SEQUENCE + "()" : type.toString();
+    return zero() ? Keyword.EMPTY_SEQUENCE + "()" : type.toString();
   }
 
   @Override

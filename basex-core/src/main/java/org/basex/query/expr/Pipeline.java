@@ -170,6 +170,6 @@ public final class Pipeline extends Mapping {
 
   @Override
   public void toString(final QueryString qs) {
-    qs.operands(exprs, " -> ");
+    qs.operands(exprs, "->");
   }
 }

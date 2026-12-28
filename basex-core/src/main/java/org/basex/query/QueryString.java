@@ -3,6 +3,7 @@ package org.basex.query;
 import org.basex.io.serial.*;
 import org.basex.query.expr.*;
 import org.basex.query.func.*;
+import org.basex.query.parse.*;
 import org.basex.query.util.list.*;
 import org.basex.query.value.type.*;
 import org.basex.query.var.*;
@@ -99,11 +100,11 @@ public final class QueryString {
   /**
    * Adds operands, separated by an operator, and wraps them with parentheses if required.
    * @param operands operands to be added
-   * @param operator operator string
+   * @param operator operator
    * @return self reference
    */
-  public QueryString operands(final Object[] operands, final String operator) {
-    return tokens(operands, operator, !bare);
+  public QueryString operands(final Object[] operands, final Object operator) {
+    return tokens(operands, " " + operator + ' ', !bare);
   }
 
   /**
@@ -310,7 +311,7 @@ public final class QueryString {
   public QueryString constructor(final Type type, final byte[] value) {
     if(error) return quoted(value);
     if(type instanceof BasicType) return token(type).paren(toQuoted(value, true));
-    return open().quoted(value).token(QueryText.CAST).token(QueryText.AS).token(type).close();
+    return open().quoted(value).token(Keyword.CAST).token(Keyword.AS).token(type).close();
   }
 
   /**

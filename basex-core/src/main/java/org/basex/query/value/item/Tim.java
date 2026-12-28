@@ -1,7 +1,5 @@
 package org.basex.query.value.item;
 
-import static org.basex.query.QueryText.*;
-
 import org.basex.query.*;
 import org.basex.query.value.type.*;
 import org.basex.util.*;
@@ -30,7 +28,7 @@ public final class Tim extends ADate {
    */
   public Tim(final byte[] value, final InputInfo info) throws QueryException {
     super(BasicType.TIME);
-    parse(value, false, true, XTIME, info);
+    parse(value, false, true, "23:59:59.999", info);
     clean();
   }
 

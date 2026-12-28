@@ -1,6 +1,6 @@
 package org.basex.util.ft;
 
-import static org.basex.query.QueryText.*;
+import static org.basex.query.parse.Keyword.*;
 import static org.basex.util.ft.FTFlag.*;
 
 import java.util.*;
@@ -11,7 +11,6 @@ import org.basex.query.expr.*;
 import org.basex.query.expr.ft.*;
 import org.basex.query.util.*;
 import org.basex.query.value.node.*;
-import org.basex.util.list.*;
 
 /**
  * This class contains all full-text options.
@@ -140,17 +139,17 @@ public final class FTOpt extends ExprInfo {
 
   @Override
   public void toString(final QueryString qs) {
-    final StringList list = new StringList();
+    final ArrayList<Object> list = new ArrayList<>();
     if(is(WC)) list.add(WILDCARDS);
-    if(is(FZ)) list.add(errors != -1 ? FUZZY + ' ' + errors + ' ' + ERRORS : FUZZY);
+    if(is(FZ)) list.add(errors != -1 ? FUZZY + " " + errors + ' ' + ERRORS : FUZZY);
     if(cs == FTCase.LOWER) list.add(LOWERCASE);
     else if(cs == FTCase.UPPER) list.add(UPPERCASE);
-    else if(cs == FTCase.SENSITIVE) list.add(CASE + ' ' + SENSITIVE);
-    if(is(DC)) list.add(DIACRITICS + ' ' + SENSITIVE);
+    else if(cs == FTCase.SENSITIVE) list.add(CASE + " " + SENSITIVE);
+    if(is(DC)) list.add(DIACRITICS + " " + SENSITIVE);
     if(is(ST)) list.add(STEMMING);
     if(ln != null) list.add(LANGUAGE + " \"" + ln + '"');
-    if(th != null) list.add(th.toString());
+    if(th != null) list.add(th);
 
-    for(final String opt : list) qs.token(USING).token(opt);
+    for(final Object opt : list) qs.token(USING).token(opt);
   }
 }

@@ -12,6 +12,7 @@ import org.basex.data.*;
 import org.basex.index.thes.*;
 import org.basex.io.*;
 import org.basex.query.*;
+import org.basex.query.parse.*;
 import org.basex.query.util.*;
 import org.basex.query.util.ft.thesaurus.*;
 import org.basex.query.value.*;
@@ -222,12 +223,12 @@ public final class ThesAccessor {
 
   @Override
   public String toString() {
-    final QueryString qs = new QueryString().token(QueryText.AT);
+    final QueryString qs = new QueryString().token(Keyword.AT);
     qs.quoted(token(location));
-    if(relation.length != 0) qs.token(QueryText.RELATIONSHIP).quoted(relation);
+    if(relation.length != 0) qs.token(Keyword.RELATIONSHIP).quoted(relation);
     if(min != 0 || max != LEVELS) {
       FTExpr.range(qs, Itr.get(min), Itr.get(max), Itr.ZERO);
-      qs.token(QueryText.LEVELS);
+      qs.token(Keyword.LEVELS);
     }
     return qs.toString();
   }

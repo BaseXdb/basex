@@ -1,7 +1,7 @@
 package org.basex.query.expr;
 
 import static org.basex.query.QueryError.*;
-import static org.basex.query.QueryText.*;
+import static org.basex.query.parse.Keyword.*;
 
 import org.basex.query.*;
 import org.basex.query.CompileContext.*;
@@ -92,7 +92,7 @@ public final class Unary extends Single {
 
   @Override
   public void toXml(final QueryPlan plan) {
-    plan.add(plan.create(this, VALUEE, minus), expr);
+    plan.add(plan.create(this, VALUE, minus), expr);
   }
 
   @Override

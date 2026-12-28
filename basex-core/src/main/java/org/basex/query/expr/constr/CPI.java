@@ -7,6 +7,7 @@ import org.basex.query.*;
 import org.basex.query.CompileContext.*;
 import org.basex.query.expr.*;
 import org.basex.query.expr.path.*;
+import org.basex.query.parse.*;
 import org.basex.query.value.*;
 import org.basex.query.value.item.*;
 import org.basex.query.value.node.*;
@@ -68,7 +69,7 @@ public final class CPI extends CName {
   @Override
   public void toString(final QueryString qs) {
     if(computed) {
-      toString(qs, QueryText.PROCESSING_INSTRUCTION);
+      toString(qs, Keyword.PROCESSING_INSTRUCTION);
     } else {
       qs.pi(((Str) name).string(), ((Str) exprs[0]).string());
     }

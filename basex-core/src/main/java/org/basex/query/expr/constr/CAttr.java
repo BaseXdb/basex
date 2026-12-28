@@ -8,6 +8,7 @@ import org.basex.query.*;
 import org.basex.query.CompileContext.*;
 import org.basex.query.expr.*;
 import org.basex.query.expr.path.*;
+import org.basex.query.parse.*;
 import org.basex.query.value.*;
 import org.basex.query.value.item.*;
 import org.basex.query.value.node.*;
@@ -87,7 +88,7 @@ public final class CAttr extends CName {
   @Override
   public void toString(final QueryString qs) {
     if(computed) {
-      toString(qs, ATTRIBUTE);
+      toString(qs, Keyword.ATTRIBUTE);
     } else {
       qs.token(((QNm) name).string()).token('=').token('"');
       for(final Expr expr : exprs) {

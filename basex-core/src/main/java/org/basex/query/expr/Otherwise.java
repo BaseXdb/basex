@@ -1,6 +1,7 @@
 package org.basex.query.expr;
 
 import static org.basex.query.QueryText.*;
+import static org.basex.query.parse.Keyword.*;
 
 import java.util.*;
 
@@ -183,6 +184,6 @@ public final class Otherwise extends Arr {
 
   @Override
   public void toString(final QueryString qs) {
-    qs.operands(exprs, ' ' + OTHERWISE + ' ');
+    qs.operands(exprs, OTHERWISE);
   }
 }

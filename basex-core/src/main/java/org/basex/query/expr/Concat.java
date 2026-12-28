@@ -105,6 +105,6 @@ public final class Concat extends Arr {
 
   @Override
   public void toString(final QueryString qs) {
-    qs.operands(exprs, " || ");
+    qs.operands(exprs, "||");
   }
 }

@@ -4,6 +4,7 @@ import org.basex.query.*;
 import org.basex.query.expr.*;
 import org.basex.query.expr.path.*;
 import org.basex.query.func.*;
+import org.basex.query.parse.*;
 import org.basex.query.util.*;
 import org.basex.query.value.type.*;
 import org.basex.query.var.*;
@@ -69,7 +70,7 @@ abstract sealed class ForLet extends SingleClause permits For, Let {
     // reset context value (will not be accessible in predicate)
     Expr pred = cc.get(expr, true, () -> {
       if(!ic.inlineable(ex)) return null;
-      cc.info(ex.info(info), QueryText.OPTPRED_X_X, QueryText.WHERE, ex);
+      cc.info(ex.info(info), QueryText.OPTPRED_X_X, Keyword.WHERE, ex);
       return ic.inline(ex);
     });
     if(pred == null) return false;

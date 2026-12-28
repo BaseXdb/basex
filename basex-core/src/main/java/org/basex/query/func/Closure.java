@@ -2,6 +2,7 @@ package org.basex.query.func;
 
 import static org.basex.query.QueryError.*;
 import static org.basex.query.QueryText.*;
+import static org.basex.query.parse.Keyword.*;
 
 import java.util.*;
 import java.util.Map.*;
@@ -367,7 +368,7 @@ public final class Closure extends Single implements Scope, XQFunctionExpr {
       try {
         InlineContext ctx = ic;
         if(!(ic.expr instanceof Value || ic.expr instanceof ContextValue)) {
-          var = ic.cc.var(CONTEXT, info);
+          var = ic.cc.var(CONTEXT.string, info);
           var.refineType(ic.expr.seqType(), ic.cc);
           ctx = new InlineContext(null, VarRef.get(info, var), ic.cc);
         }

@@ -4,6 +4,7 @@ import java.util.function.*;
 
 import org.basex.query.*;
 import org.basex.query.expr.*;
+import org.basex.query.parse.*;
 import org.basex.query.util.list.*;
 import org.basex.query.value.item.*;
 import org.basex.query.value.type.*;
@@ -72,7 +73,7 @@ public interface XQFunctionExpr {
    */
   static String paramString(final XQFunctionExpr func, final IntPredicate optional) {
     final QNm name = func.funcName();
-    if(name == null) return QueryText.FN;
+    if(name == null) return Keyword.FN.string;
     final TokenBuilder tb = new TokenBuilder();
     tb.add(name.prefixString()).add('(');
     final int arity = func.arity();

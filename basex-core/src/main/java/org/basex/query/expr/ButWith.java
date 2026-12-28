@@ -133,6 +133,6 @@ public final class ButWith extends Arr {
 
   @Override
   public void toString(final QueryString qs) {
-    qs.operands(exprs, " but with ");
+    qs.operands(exprs, "but with");
   }
 }

@@ -413,7 +413,7 @@ final class ModuleBuilder extends ExprBuilder implements ModuleImporter {
     final Params params = new Params();
     // generalized atomic type: cast the supplied argument to the declared type
     final SeqType st = td.seqType.type.seqType(Occ.ZERO_OR_ONE);
-    params.add(new QNm(VALUEE), Types.ANY_ATOMIC_TYPE_ZO, new ContextValue(ii), ii);
+    params.add(new QNm(Keyword.VALUE.string), Types.ANY_ATOMIC_TYPE_ZO, new ContextValue(ii), ii);
     params.seqType(st).finish(qc, localVars);
     final Expr expr = new Cast(ii, new VarRef(null, params.vars()[0]), st);
     final VarScope vs = localVars.popContext();

@@ -1,7 +1,7 @@
 package org.basex.query.value.item;
 
 import static org.basex.query.QueryError.*;
-import static org.basex.query.QueryText.*;
+import static org.basex.query.parse.Keyword.*;
 
 import java.io.*;
 import java.math.*;
@@ -347,7 +347,7 @@ public abstract class Item extends Value {
 
   @Override
   public String description() {
-    return type == BasicType.ITEM ? ITEM : type + " " + ITEM;
+    return type == BasicType.ITEM ? ITEM.string : type + " " + ITEM;
   }
 
   @Override

@@ -2,6 +2,7 @@ package org.basex.query.var;
 
 import static org.basex.query.QueryError.*;
 import static org.basex.query.QueryText.*;
+import static org.basex.query.parse.Keyword.*;
 
 import org.basex.query.*;
 import org.basex.query.ann.*;

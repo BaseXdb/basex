@@ -1,6 +1,7 @@
 package org.basex.query.expr;
 
 import static org.basex.query.QueryText.*;
+import static org.basex.query.parse.Keyword.*;
 
 import java.util.*;
 import java.util.function.*;
@@ -155,7 +156,7 @@ public final class Catch extends Single {
 
     // check if all errors are already caught: catch * { A } catch err:X { B } → catch * { A }
     if(Checks.any(list, wildcard)) {
-      cc.info(info, OPTREMOVE_X_X, this, "try");
+      cc.info(info, OPTREMOVE_X_X, this, TRY);
       return false;
     }
 

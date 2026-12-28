@@ -6,6 +6,7 @@ import org.basex.core.jobs.*;
 import org.basex.data.*;
 import org.basex.query.*;
 import org.basex.query.func.Function;
+import org.basex.query.parse.*;
 import org.basex.query.value.*;
 import org.basex.query.value.item.*;
 import org.basex.query.value.type.*;
@@ -75,7 +76,7 @@ public final class SubSeq extends Seq {
   @Override
   public void toXml(final QueryPlan plan) {
     if(lazy()) {
-      plan.add(plan.create(this, QueryText.START, start + 1), sub);
+      plan.add(plan.create(this, Keyword.START, start + 1), sub);
     } else {
       super.toXml(plan);
     }

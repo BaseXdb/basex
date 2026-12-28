@@ -2,6 +2,7 @@ package org.basex.query.value.map;
 
 import static org.basex.query.QueryError.*;
 import static org.basex.query.QueryText.*;
+import static org.basex.query.parse.Keyword.*;
 
 import java.io.*;
 import java.util.*;
@@ -687,7 +688,7 @@ public abstract class XQMap extends XQStruct {
 
   @Override
   public final String description() {
-    return MAP;
+    return MAP.string;
   }
 
   @Override
@@ -704,7 +705,7 @@ public abstract class XQMap extends XQStruct {
       for(final Entry entry : entries()) {
         if(!tb.moreInfo()) break;
         if(!tb.isEmpty()) tb.add(SEP);
-        tb.add(qs.toString(entry.key)).add(MAPASG).add(qs.toString(entry.value()));
+        tb.add(qs.toString(entry.key)).add(": ").add(qs.toString(entry.value()));
       }
       qs.braced("{ ", tb.finish(), " }");
     }

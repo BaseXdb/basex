@@ -50,7 +50,7 @@ import org.basex.util.similarity.*;
  */
 class ExprBuilder {
   /** Name that is no type. */
-  private static final byte[] ENUMERATION = token(ENUM);
+  private static final byte[] ENUMERATION = token(Keyword.ENUM);
   /** Constant function call. */
   private static final byte[] TRUE_CALL = token("true()");
   /** Constant function call. */
@@ -244,9 +244,9 @@ class ExprBuilder {
       qc.options.add(name, value, info(nm));
     } else if(eq(uri, BASEX_URI)) {
       // query-specific options
-      if(!name.equals(LOCK)) throw error(BASEX_OPTIONSINV_X, nm, name);
+      if(!name.equals("lock")) throw error(BASEX_OPTIONSINV_X, nm, name);
       for(final String lock : Locking.queryLocks(token(value))) qc.code.locks.add(lock);
-    } else if(eq(uri, XQ_URI) && name.equals(ARITHMETIC_MODE)) {
+    } else if(eq(uri, XQ_URI) && name.equals("arithmetic-mode")) {
       // arithmetic mode of the current module
       sc.decimal = value.equals("decimal");
       if(!sc.decimal && !value.equals("double")) {
@@ -2713,34 +2713,34 @@ class ExprBuilder {
     final Keyword kw = node.child(n++).keyword;
     switch(kw) {
       case LOWERCASE, UPPERCASE, CASE -> {
-        if(opt.cs != null) throw error(FTDUP_X, node, CASE);
+        if(opt.cs != null) throw error(FTDUP_X, node, Keyword.CASE);
         opt.cs = kw == Keyword.LOWERCASE ? FTCase.LOWER : kw == Keyword.UPPERCASE ? FTCase.UPPER :
           node.child(n).is(Keyword.SENSITIVE) ? FTCase.SENSITIVE : FTCase.INSENSITIVE;
       }
       case DIACRITICS -> {
-        if(opt.isSet(DC)) throw error(FTDUP_X, node, DIACRITICS);
+        if(opt.isSet(DC)) throw error(FTDUP_X, node, kw);
         opt.set(DC, node.child(n).is(Keyword.SENSITIVE));
       }
       case LANGUAGE -> {
-        if(opt.ln != null) throw error(FTDUP_X, node, LANGUAGE);
+        if(opt.ln != null) throw error(FTDUP_X, node, kw);
         final byte[] lan = stringLiteral(node.child(n));
         opt.ln = Language.get(string(lan));
         if(opt.ln == null) throw error(FTNOTOK_X, node.child(n), lan);
       }
       case OPTION -> optionDecl(node.child(n), node.child(n + 1));
       case STEMMING -> {
-        if(opt.isSet(ST)) throw error(FTDUP_X, node, STEMMING);
+        if(opt.isSet(ST)) throw error(FTDUP_X, node, kw);
         opt.set(ST, using);
       }
       case THESAURUS -> {
-        if(opt.th != null) throw error(FTDUP_X, node, THESAURUS);
+        if(opt.th != null) throw error(FTDUP_X, node, kw);
         opt.th = new ThesList(!using);
         for(; n < ns; n++) {
           if(node.child(n).kind == SyntaxKind.FT_LOCATION) ftThesaurusID(node.child(n), opt.th);
         }
       }
       case STOP -> {
-        if(opt.sw != null) throw error(FTDUP_X, node, STOP + ' ' + WORDS);
+        if(opt.sw != null) throw error(FTDUP_X, node, Keyword.STOP + " " + Keyword.WORDS);
         final StopWords sw = new StopWords();
         opt.sw = sw;
         boolean except = false;
@@ -2753,13 +2753,13 @@ class ExprBuilder {
         }
       }
       case WILDCARDS -> {
-        if(opt.isSet(WC)) throw error(FTDUP_X, node, WILDCARDS);
+        if(opt.isSet(WC)) throw error(FTDUP_X, node, kw);
         if(opt.is(FZ)) throw error(FT_OPTIONS, node);
         opt.set(WC, using);
       }
       default -> {
         // extension to the official extension: "using fuzzy"
-        if(opt.isSet(FZ)) throw error(FTDUP_X, node, FUZZY);
+        if(opt.isSet(FZ)) throw error(FTDUP_X, node, Keyword.FUZZY);
         if(opt.is(WC)) throw error(FT_OPTIONS, node);
         opt.set(FZ, using);
         if(n < ns) opt.errors = Math.clamp(ftInteger(node.child(n)), 0, Integer.MAX_VALUE);

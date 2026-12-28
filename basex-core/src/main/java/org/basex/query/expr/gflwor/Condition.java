@@ -1,6 +1,6 @@
 package org.basex.query.expr.gflwor;
 
-import static org.basex.query.QueryText.*;
+import static org.basex.query.parse.Keyword.*;
 
 import java.util.*;
 

@@ -3,6 +3,7 @@ package org.basex.query.expr.ft;
 import java.util.*;
 
 import org.basex.query.*;
+import org.basex.query.parse.*;
 import org.basex.query.util.*;
 import org.basex.util.ft.*;
 import org.basex.util.list.*;
@@ -78,9 +79,9 @@ public final class ThesList {
 
   @Override
   public String toString() {
-    if(none) return QueryText.NO + ' ' + QueryText.THESAURUS;
-    if(list.isEmpty()) return QueryText.THESAURUS + ' ' + QueryText.DEFAULT;
-    return new QueryString().token(QueryText.THESAURUS).
+    if(none) return Keyword.NO + " " + Keyword.THESAURUS;
+    if(list.isEmpty()) return Keyword.THESAURUS + " " + Keyword.DEFAULT;
+    return new QueryString().token(Keyword.THESAURUS).
       tokens(list.toArray(), QueryText.SEP, list.size() > 1).toString();
   }
 }

@@ -34,7 +34,7 @@ final class RdfXml {
   /** XML attribute name: base. */
   private static final QNm BASE = new QNm(QueryText.BASE, QueryText.XML_URI);
   /** XML attribute name: lang. */
-  private static final QNm LANG = new QNm(QueryText.LANG, QueryText.XML_URI);
+  private static final QNm LANG = new QNm(QueryText.XML_LANG, QueryText.XML_URI);
 
   /** Handler for triples. */
   interface Handler {

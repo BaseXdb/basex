@@ -1,7 +1,7 @@
 package org.basex.query.value.type;
 
 import static org.basex.query.QueryError.*;
-import static org.basex.query.QueryText.*;
+import static org.basex.query.parse.Keyword.*;
 
 import java.util.*;
 
@@ -297,7 +297,7 @@ public final class RecordType extends ShapeType {
       final ShapeField field = fields.value(f);
       if(efields != null && f <= efields.size() && field == efields.value(f)) continue;
       final QueryString param = new QueryString(qs.error());
-      if(field.isFixed()) param.token('%' + FIXED);
+      if(field.isFixed()) param.token("%" + FIXED);
       param.token(fields.key(f));
       if(!field.seqType().eq(Types.ITEM_ZM)) param.token(AS).token(field.seqType());
       if(field.init() != null) param.token(":=").single(field.init());

@@ -1,6 +1,6 @@
 package org.basex.query.expr;
 
-import static org.basex.query.QueryText.*;
+import static org.basex.query.parse.Keyword.*;
 
 import org.basex.query.*;
 import org.basex.query.var.*;
@@ -40,6 +40,6 @@ public final class Or extends Logical {
 
   @Override
   public void toString(final QueryString qs) {
-    qs.operands(exprs, ' ' + OR + ' ');
+    qs.operands(exprs, OR);
   }
 }

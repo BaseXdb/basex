@@ -13,158 +13,6 @@ import org.basex.util.*;
  */
 public interface QueryText {
 
-  // PARSER KEYWORDS ==============================================================================
-
-  /** Parser token. */ String AFTER = "after";
-  /** Parser token. */ String ALL = "all";
-  /** Parser token. */ String ALLOWING = "allowing";
-  /** Parser token. */ String AND = "and";
-  /** Parser token. */ String ANY = "any";
-  /** Parser token. */ String ARRAY = "array";
-  /** Parser token. */ String AS = "as";
-  /** Parser token. */ String ASCENDING = "ascending";
-  /** Parser token. */ String AT = "at";
-  /** Parser token. */ String ATTRIBUTE = "attribute";
-  /** Parser token. */ String BASE_URI = "base-uri";
-  /** Parser token. */ String BEFORE = "before";
-  /** Parser token. */ String BOUNDARY_SPACE = "boundary-space";
-  /** Parser token. */ String BY = "by";
-  /** Parser token. */ String CASE = "case";
-  /** Parser token. */ String CAST = "cast";
-  /** Parser token. */ String CASTABLE = "castable";
-  /** Parser token. */ String CATCH = "catch";
-  /** Parser token. */ String COLLATION = "collation";
-  /** Parser token. */ String COMMENT = "comment";
-  /** Parser token. */ String CONSTRUCTION = "construction";
-  /** Parser token. */ String CONTAINS = "contains";
-  /** Parser token. */ String CONTENT = "content";
-  /** Parser token. */ String CONTEXT = "context";
-  /** Parser token. */ String COPY_NAMESPACES = "copy-namespaces";
-  /** Parser token. */ String COPY = "copy";
-  /** Parser token. */ String COUNT = "count";
-  /** Parser token. */ String DECLARE = "declare";
-  /** Parser token. */ String DEFAULT = "default";
-  /** Parser token. */ String DELETE = "delete";
-  /** Parser token. */ String DESCENDING = "descending";
-  /** Parser token. */ String DIACRITICS = "diacritics";
-  /** Parser token. */ String DIFFERENT = "different";
-  /** Parser token. */ String DISTANCE = "distance";
-  /** Parser token. */ String DOCUMENT = "document";
-  /** Parser token. */ String ELEMENT = "element";
-  /** Parser token. */ String ELSE = "else";
-  /** Parser token. */ String EMPTY_SEQUENCE = "empty-sequence";
-  /** Parser token. */ String EMPTYY = "empty";
-  /** Parser token. */ String END = "end";
-  /** Parser token. */ String ENTIRE = "entire";
-  /** Parser token. */ String ENUM = "enum";
-  /** Parser token. */ String ERRORS = "errors";
-  /** Parser token. */ String EXACTLY = "exactly";
-  /** Parser token. */ String EXTENDS = "extends";
-  /** Parser token. */ String EXTERNAL = "external";
-  /** Parser token. */ String FINALLY = "finally";
-  /** Parser token. */ String FIRST = "first";
-  /** Parser token. */ String FIXED = "fixed";
-  /** Parser token. */ String FN = "fn";
-  /** Parser token. */ String FOR = "for";
-  /** Parser token. */ String FROM = "from";
-  /** Parser token. */ String FTAND = "ftand";
-  /** Parser token. */ String FTNOT = "ftnot";
-  /** Parser token. */ String FTOR = "ftor";
-  /** Parser token. */ String FUNCTION = "function";
-  /** Parser token. */ String FUZZY = "fuzzy";
-  /** Parser token. */ String GREATEST = "greatest";
-  /** Parser token. */ String GROUP = "group";
-  /** Parser token. */ String IF = "if";
-  /** Parser token. */ String IMPORT = "import";
-  /** Parser token. */ String IN = "in";
-  /** Parser token. */ String INHERIT = "inherit";
-  /** Parser token. */ String INSERT = "insert";
-  /** Parser token. */ String INSTANCE = "instance";
-  /** Parser token. */ String INTO = "into";
-  /** Parser token. */ String ITEM = "item";
-  /** Parser token. */ String JNODE = "jnode";
-  /** Parser token. */ String LANGUAGE = "language";
-  /** Parser token. */ String LAST = "last";
-  /** Parser token. */ String LEAST = "least";
-  /** Parser token. */ String LET = "let";
-  /** Parser token. */ String LEVELS = "levels";
-  /** Parser token. */ String LOWERCASE = "lowercase";
-  /** Parser token. */ String MAP = "map";
-  /** Parser token. */ String MODIFY = "modify";
-  /** Parser token. */ String MODULE = "module";
-  /** Parser token. */ String MOST = "most";
-  /** Parser token. */ String NAMESPACE = "namespace";
-  /** Parser token. */ String NEXT = "next";
-  /** Parser token. */ String NO_INHERIT = "no-inherit";
-  /** Parser token. */ String NO_PRESERVE = "no-preserve";
-  /** Parser token. */ String NO = "no";
-  /** Parser token. */ String NODE = "node";
-  /** Parser token. */ String NODES = "nodes";
-  /** Parser token. */ String NOT = "not";
-  /** Parser token. */ String OCCURS = "occurs";
-  /** Parser token. */ String OF = "of";
-  /** Parser token. */ String ONLY = "only";
-  /** Parser token. */ String OR = "or";
-  /** Parser token. */ String ORDER = "order";
-  /** Parser token. */ String ORDERED = "ordered";
-  /** Parser token. */ String ORDERING = "ordering";
-  /** Parser token. */ String OTHERWISE = "otherwise";
-  /** Parser token. */ String PHRASE = "phrase";
-  /** Parser token. */ String PROCESSING_INSTRUCTION = "processing-instruction";
-  /** Parser token. */ String PRESERVE = "preserve";
-  /** Parser token. */ String PREVIOUS = "previous";
-  /** Parser token. */ String RECORD = "record";
-  /** Parser token. */ String RELATIONSHIP = "relationship";
-  /** Parser token. */ String RENAME = "rename";
-  /** Parser token. */ String REPLACE = "replace";
-  /** Parser token. */ String RETURN = "return";
-  /** Parser token. */ String SAME = "same";
-  /** Parser token. */ String SCORE = "score";
-  /** Parser token. */ String SENSITIVE = "sensitive";
-  /** Parser token. */ String SEQUENCE = "sequence";
-  /** Parser token. */ String SLIDING = "sliding";
-  /** Parser token. */ String START = "start";
-  /** Parser token. */ String STEMMING = "stemming";
-  /** Parser token. */ String STOP = "stop";
-  /** Parser token. */ String STRIP = "strip";
-  /** Parser token. */ String SWITCH = "switch";
-  /** Parser token. */ String TEXT = "text";
-  /** Parser token. */ String THESAURUS = "thesaurus";
-  /** Parser token. */ String TIMES = "times";
-  /** Parser token. */ String TO = "to";
-  /** Parser token. */ String TRACE = "trace";
-  /** Parser token. */ String TREAT = "treat";
-  /** Parser token. */ String TRUE = "true";
-  /** Parser token. */ String TRY = "try";
-  /** Parser token. */ String TUMBLING = "tumbling";
-  /** Parser token. */ String TYPE = "type";
-  /** Parser token. */ String TYPESWITCH = "typeswitch";
-  /** Parser token. */ String UNORDERED = "unordered";
-  /** Parser token. */ String UPDATE = "update";
-  /** Parser token. */ String UPPERCASE = "uppercase";
-  /** Parser token. */ String USING = "using";
-  /** Parser token. */ String VALUEE = "value";
-  /** Parser token. */ String VARIABLE = "variable";
-  /** Parser token. */ String WEIGHT = "weight";
-  /** Parser token. */ String WHEN = "when";
-  /** Parser token. */ String WHERE = "where";
-  /** Parser token. */ String WHILE = "while";
-  /** Parser token. */ String WILDCARDS = "wildcards";
-  /** Parser token. */ String WINDOW = "window";
-  /** Parser token. */ String WITH = "with";
-  /** Parser token. */ String WORD = "word";
-  /** Parser token. */ String WORDS = "words";
-
-  /** Parser token. */ String NAMESPACES = "namespaces";
-  /** Parser token. */ String ELEMENT_NAMESPACE = "element-namespace";
-  /** Parser token. */ String FUNCTION_NAMESPACE = "function-namespace";
-  /** Parser token. */ String DEFAULT_ORDER_EMPTY = "default-order-empty";
-  /** Parser token. */ String DECIMAL_FORMATS = "decimal-formats";
-
-  /** Parser token. */ String ARITHMETIC_MODE = "arithmetic-mode";
-  /** Parser token. */ String LOCK = "lock";
-  /** Parser token. */ String NONDETERMINISTIC = "nondeterministic";
-
   // PREFIXES =====================================================================================
 
   /** XQuery prefix. */ byte[] ADMIN_PREFIX = token("admin");
@@ -319,7 +167,6 @@ public interface QueryText {
   /** Query Info. */ String INF = "inf";
   /** Query Info. */ String TAILCALL = "tailCall";
   /** Query Info. */ String ENTRIES = "entries";
-  /** Query Info. */ String COERCE = "coerce";
   /** Query Info. */ String DATABASE = "database";
   /** Query Info. */ String ITERATIVE = "iterative";
   /** Query Info. */ String SINGLE = "single";
@@ -329,7 +176,6 @@ public interface QueryText {
   /** Query Info. */ String SKIPCOPY = "skipCopy";
   /** Query Info. */ String MODE = "mode";
 
-  /** Query Info. */ String MAPASG = ": ";
   /** Query Info. */ String SEP = ", ";
   /** Query Info. */ String DOTS = "...";
   /** Query Info. */ String ARG = "arg";
@@ -396,28 +242,12 @@ public interface QueryText {
   // MISCELLANEOUS ================================================================================
 
   /** JTree. */ byte[] JTREE = token("jtree");
+  /** Sequence. */ String SEQUENCE = "sequence";
 
   /** Base token. */ byte[] BASE = token("base");
   /** Status token. */ byte[] STATUS = token("status");
-  /** Language attribute. */ byte[] LANG = token("xml:lang");
-
-  /** Serialization. */ byte[] CHARACTER = token("character");
-  /** Serialization. */ byte[] CHARACTER_MAP = token("character-map");
-  /** Serialization. */ byte[] MAP_STRING = token("map-string");
+  /** Language attribute. */ byte[] XML_LANG = token("xml:lang");
 
   /** Java prefix. */ String JAVA_PREFIX_COLON = "java:";
-  /** Java keyword: new. */ String NEW = "new";
-  /** Java default namespace. */ String JAVA_LANG_DOT = "java.lang.";
-
-  /** Example for a Date format.              */ String XDATE = "2000-12-31";
-  /** Example for a Time format.              */ String XTIME = "23:59:59.999";
-  /** Example for a DateTime format.          */ String XDTM = XDATE + 'T' + XTIME;
-  /** Example for a DayTimeDuration format.   */ String XDTD = "P23DT12M34S";
-  /** Example for a YearMonthDuration format. */ String XYMD = "P2000Y12M";
-  /** Example for a Duration format.          */ String XDURR = "P2000Y12MT23H12M34S";
-  /** Example for a YearMonth format.         */ String XYMO = "2000-12";
-  /** Example for a Year format.              */ String XYEA = "2000";
-  /** Example for a MonthDay format.          */ String XMDA = "--12-31";
-  /** Example for a Day format.               */ String XDAY = "---31";
-  /** Example for a Month format.             */ String XMON = "--12";
+  /** Java keyword: new. */ String JAVA_NEW = "new";
 }

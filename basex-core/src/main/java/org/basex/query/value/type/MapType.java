@@ -7,6 +7,7 @@ import java.io.*;
 import org.basex.core.*;
 import org.basex.io.in.DataInput;
 import org.basex.query.*;
+import org.basex.query.parse.*;
 import org.basex.query.value.item.*;
 import org.basex.query.value.map.*;
 
@@ -162,7 +163,7 @@ public class MapType extends FType {
 
   @Override
   public Object name() {
-    return QueryText.MAP;
+    return Keyword.MAP.string;
   }
 
   @Override

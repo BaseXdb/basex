@@ -3,6 +3,7 @@ package org.basex.query.value.type;
 import static org.basex.query.QueryError.*;
 
 import org.basex.query.*;
+import org.basex.query.parse.*;
 import org.basex.query.value.*;
 import org.basex.query.value.item.*;
 import org.basex.util.*;
@@ -129,7 +130,7 @@ public final class EnumType implements Type {
 
   @Override
   public String name() {
-    return QueryText.ENUM;
+    return Keyword.ENUM.string;
   }
 
   @Override

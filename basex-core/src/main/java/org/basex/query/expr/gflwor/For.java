@@ -2,12 +2,14 @@ package org.basex.query.expr.gflwor;
 
 import static org.basex.query.QueryText.*;
 import static org.basex.query.func.Function.*;
+import static org.basex.query.parse.Keyword.*;
 
 import java.util.*;
 
 import org.basex.query.*;
 import org.basex.query.expr.*;
 import org.basex.query.iter.*;
+import org.basex.query.parse.*;
 import org.basex.query.util.*;
 import org.basex.query.value.item.*;
 import org.basex.query.value.node.*;
@@ -255,7 +257,7 @@ public final class For extends ForLet {
   @Override
   public void toXml(final QueryPlan plan) {
     final FBuilder elem = plan.attachVariable(plan.create(this), var, false);
-    if(empty) plan.addAttribute(elem, EMPTYY, true);
+    if(empty) plan.addAttribute(elem, Keyword.EMPTY, true);
     if(pos != null) elem.node(plan.create(AT, pos));
     if(score != null) elem.node(plan.create(SCORE, score));
     plan.add(elem, expr);
@@ -264,7 +266,7 @@ public final class For extends ForLet {
   @Override
   public void toString(final QueryString qs) {
     qs.token(FOR).token(var);
-    if(empty) qs.token(ALLOWING).token(EMPTYY);
+    if(empty) qs.token(ALLOWING).token(Keyword.EMPTY);
     if(pos != null) qs.token(AT).token(pos);
     if(score != null) qs.token(SCORE).token(score);
     qs.token(IN).single(expr);

@@ -1,6 +1,6 @@
 package org.basex.query.expr;
 
-import static org.basex.query.QueryText.*;
+import static org.basex.query.parse.Keyword.*;
 
 import org.basex.query.*;
 import org.basex.query.util.*;
@@ -83,7 +83,7 @@ public abstract class Pragma extends ExprInfo {
 
   @Override
   public final void toXml(final QueryPlan plan) {
-    plan.add(plan.create(this, VALUEE, value), name);
+    plan.add(plan.create(this, VALUE, value), name);
   }
 
   @Override

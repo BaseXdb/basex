@@ -1,12 +1,14 @@
 package org.basex.query;
 
 import static org.basex.query.QueryText.*;
+import static org.basex.query.parse.Keyword.*;
 import static org.basex.util.Token.*;
 
 import java.util.*;
 
 import org.basex.data.*;
 import org.basex.query.expr.*;
+import org.basex.query.parse.*;
 import org.basex.query.scope.*;
 import org.basex.query.value.item.*;
 import org.basex.query.value.node.*;
@@ -120,8 +122,8 @@ public final class QueryPlan {
    * @param var variable to attach (can be {@code null})
    * @return element
    */
-  public FBuilder create(final String name, final Var var) {
-    final FBuilder elem = FElem.build(new QNm(Strings.capitalize(name)));
+  public FBuilder create(final Keyword name, final Var var) {
+    final FBuilder elem = FElem.build(new QNm(Strings.capitalize(name.string)));
     if(var != null) attach(attachVariable(elem, var, true), var.info);
     return elem;
   }

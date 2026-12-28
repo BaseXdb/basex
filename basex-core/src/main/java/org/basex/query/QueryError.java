@@ -8,6 +8,7 @@ import java.math.*;
 
 import org.basex.query.expr.*;
 import org.basex.query.func.*;
+import org.basex.query.util.*;
 import org.basex.query.value.*;
 import org.basex.query.value.array.*;
 import org.basex.query.value.item.*;
@@ -1544,8 +1545,6 @@ public enum QueryError {
 
   /** Error URI. */
   private final byte[] uri;
-  /** Error prefix. */
-  private final String prefix;
   /** Error code. */
   private final String code;
   /** Error message. */
@@ -1561,7 +1560,6 @@ public enum QueryError {
     this.code = code;
     this.message = message;
     uri = type.uri;
-    prefix = type.prefix;
   }
 
   /**
@@ -1574,7 +1572,6 @@ public enum QueryError {
     final String n = Integer.toString(number);
     code = type + "0".repeat(4 - n.length()) + n;
     uri = type.uri;
-    prefix = type.prefix;
     this.message = message;
   }
 
@@ -1616,42 +1613,42 @@ public enum QueryError {
   public enum ErrType {
     // Project-specific errors
 
-    /** Error type. */ ADMIN(ADMIN_PREFIX,       ADMIN_URI),
-    /** Error type. */ BASEX(BASEX_PREFIX,       BASEX_URI),
-    /** Error type. */ ARCHIVE(ARCHIVE_PREFIX,   ARCHIVE_URI),
-    /** Error type. */ BIT(BIT_PREFIX,           BIT_URI),
-    /** Error type. */ CLIENT(CLIENT_PREFIX,     CLIENT_URI),
-    /** Error type. */ CONVERT(CONVERT_PREFIX,   CONVERT_URI),
-    /** Error type. */ CSV(CSV_PREFIX,           CSV_URI),
-    /** Error type. */ DB(DB_PREFIX,             DB_URI),
-    /** Error type. */ FETCH(FETCH_PREFIX,       FETCH_URI),
-    /** Error type. */ FT(FT_PREFIX,             FT_URI),
-    /** Error type. */ INSPECT(INSPECT_PREFIX,   INSPECT_URI),
-    /** Error type. */ JOB(JOB_PREFIX,           JOB_URI),
-    /** Error type. */ JSON(JSON_PREFIX,         JSON_URI),
-    /** Error type. */ PROC(PROC_PREFIX,         PROC_URI),
-    /** Error type. */ RANDOM(RANDOM_PREFIX,     RANDOM_URI),
-    /** Error type. */ REPO(REPO_PREFIX,         REPO_URI),
-    /** Error type. */ REQUEST(REQUEST_PREFIX,   REQUEST_URI),
-    /** Error type. */ SESSIONS(SESSIONS_PREFIX, SESSIONS_URI),
-    /** Error type. */ SQL(SQL_PREFIX,           SQL_URI),
-    /** Error type. */ STORE(STORE_PREFIX,       STORE_URI),
-    /** Error type. */ STRING(STRING_PREFIX,     STRING_URI),
-    /** Error type. */ UNIT(UNIT_PREFIX,         UNIT_URI),
-    /** Error type. */ USER(USER_PREFIX,         USER_URI),
-    /** Error type. */ VALIDATE(VALIDATE_PREFIX, VALIDATE_URI),
-    /** Error type. */ WEB(WEB_PREFIX,           WEB_URI),
-    /** Error type. */ WS(WS_PREFIX,             WS_URI),
-    /** Error type. */ XQUERY(XQUERY_PREFIX,     XQUERY_URI),
-    /** Error type. */ XSLT(XSLT_PREFIX,         XSLT_URI),
+    /** Error type. */ ADMIN(ADMIN_URI),
+    /** Error type. */ BASEX(BASEX_URI),
+    /** Error type. */ ARCHIVE(ARCHIVE_URI),
+    /** Error type. */ BIT(BIT_URI),
+    /** Error type. */ CLIENT(CLIENT_URI),
+    /** Error type. */ CONVERT(CONVERT_URI),
+    /** Error type. */ CSV(CSV_URI),
+    /** Error type. */ DB(DB_URI),
+    /** Error type. */ FETCH(FETCH_URI),
+    /** Error type. */ FT(FT_URI),
+    /** Error type. */ INSPECT(INSPECT_URI),
+    /** Error type. */ JOB(JOB_URI),
+    /** Error type. */ JSON(JSON_URI),
+    /** Error type. */ PROC(PROC_URI),
+    /** Error type. */ RANDOM(RANDOM_URI),
+    /** Error type. */ REPO(REPO_URI),
+    /** Error type. */ REQUEST(REQUEST_URI),
+    /** Error type. */ SESSIONS(SESSIONS_URI),
+    /** Error type. */ SQL(SQL_URI),
+    /** Error type. */ STORE(STORE_URI),
+    /** Error type. */ STRING(STRING_URI),
+    /** Error type. */ UNIT(UNIT_URI),
+    /** Error type. */ USER(USER_URI),
+    /** Error type. */ VALIDATE(VALIDATE_URI),
+    /** Error type. */ WEB(WEB_URI),
+    /** Error type. */ WS(WS_URI),
+    /** Error type. */ XQUERY(XQUERY_URI),
+    /** Error type. */ XSLT(XSLT_URI),
 
     // EXPath errors
 
-    /** Error type. */ BIN(BIN_PREFIX,    BIN_URI),
-    /** Error type. */ CX(EXPERR_PREFIX,  EXPERROR_URI),
-    /** Error type. */ FILE(FILE_PREFIX,  FILE_URI),
-    /** Error type. */ HC(EXPERR_PREFIX,  EXPERROR_URI),
-    /** Error type. */ HTTP(HTTP_PREFIX,  HTTP_URI),
+    /** Error type. */ BIN(BIN_URI),
+    /** Error type. */ CX(EXPERROR_URI),
+    /** Error type. */ FILE(FILE_URI),
+    /** Error type. */ HC(EXPERROR_URI),
+    /** Error type. */ HTTP(HTTP_URI),
 
     // W3 errors
 
@@ -1695,27 +1692,22 @@ public enum QueryError {
     /** Error type. */ XUST,
     /** Error type. */ XUTY;
 
-    /** This error type's prefix. */
-    public final String prefix;
     /** This error type's URI. */
     public final byte[] uri;
 
     /**
      * Constructor for non-standard errors.
-     * @param prefix QName prefix
      * @param uri error URI
      */
-    ErrType(final byte[] prefix, final byte[] uri) {
-      this.prefix = Token.string(prefix);
+    ErrType(final byte[] uri) {
       this.uri = uri;
     }
 
     /**
-     * Constructor for standard XQuery errors. The prefix is {@code err}, the URI is
-     * {@code http://www.w3.org/2005/xqt-errors}.
+     * Constructor for standard XQuery errors.
      */
     ErrType() {
-      this(ERR_PREFIX, ERROR_URI);
+      this(ERROR_URI);
     }
   }
 
@@ -1724,7 +1716,7 @@ public enum QueryError {
    * @return QName
    */
   public final QNm qname() {
-    return new QNm(Token.token(prefix), code, uri);
+    return new QNm(NSGlobal.prefix(uri), code, uri);
   }
 
   /**

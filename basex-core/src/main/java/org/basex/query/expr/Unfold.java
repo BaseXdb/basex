@@ -7,6 +7,7 @@ import org.basex.query.*;
 import org.basex.query.expr.gflwor.*;
 import org.basex.query.func.Function;
 import org.basex.query.iter.*;
+import org.basex.query.parse.*;
 import org.basex.query.util.*;
 import org.basex.query.util.list.*;
 import org.basex.query.value.*;
@@ -526,8 +527,8 @@ public final class Unfold extends Arr {
     final Var[] params = new Var[vl + 1];
     params[0] = flag;
     System.arraycopy(vars, 0, params, 1, vl);
-    qs.open().token(QueryText.LET).token(flag).token(":=").token(QueryText.FN).params(params);
-    qs.brace(step).token(QueryText.RETURN);
+    qs.open().token(Keyword.LET).token(flag).token(":=").token(Keyword.FN).params(params);
+    qs.brace(step).token(Keyword.RETURN);
     Recur.call(qs, info, flag, exprs);
     qs.close();
   }

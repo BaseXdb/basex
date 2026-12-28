@@ -1,7 +1,7 @@
 package org.basex.query.up.expr;
 
 import static org.basex.query.QueryError.*;
-import static org.basex.query.QueryText.*;
+import static org.basex.query.parse.Keyword.*;
 
 import org.basex.query.*;
 import org.basex.query.expr.*;
@@ -106,13 +106,13 @@ public final class Replace extends Update {
 
   @Override
   public void toXml(final QueryPlan plan) {
-    plan.add(plan.create(this, VALUEE, value ? true : null), exprs);
+    plan.add(plan.create(this, VALUE, value ? true : null), exprs);
   }
 
   @Override
   public void toString(final QueryString qs) {
     qs.open().token(REPLACE);
-    if(value) qs.token(VALUEE).token(OF);
+    if(value) qs.token(VALUE).token(OF);
     qs.token(NODE).token(arg(0)).token(WITH).token(arg(1)).close();
   }
 }

@@ -1,6 +1,7 @@
 package org.basex.query.value.seq;
 
 import static org.basex.query.QueryText.*;
+import static org.basex.query.parse.Keyword.*;
 
 import java.io.*;
 import java.util.function.*;

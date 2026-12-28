@@ -1,7 +1,6 @@
 package org.basex.query.value.item;
 
 import static org.basex.query.QueryError.*;
-import static org.basex.query.QueryText.*;
 import static org.basex.query.value.type.BasicType.*;
 
 import java.time.*;
@@ -21,7 +20,7 @@ public final class GDt extends ADate {
   /** Date types. */
   private static final Type[] TYPES = { G_YEAR, G_YEAR_MONTH, G_MONTH, G_MONTH_DAY, G_DAY };
   /** Date examples. */
-  private static final String[] EXAMPLES = { XYEA, XYMO, XMON, XMDA, XDAY };
+  private static final String[] EXAMPLES = { "2000", "2000-12", "--12", "--12-31", "---31" };
 
   /**
    * Constructor.

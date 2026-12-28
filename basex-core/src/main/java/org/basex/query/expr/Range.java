@@ -1,7 +1,7 @@
 package org.basex.query.expr;
 
 import static org.basex.query.QueryError.*;
-import static org.basex.query.QueryText.*;
+import static org.basex.query.parse.Keyword.*;
 
 import java.math.*;
 import java.util.*;
@@ -242,6 +242,6 @@ public final class Range extends Arr {
 
   @Override
   public void toString(final QueryString qs) {
-    qs.operands(exprs, ' ' + TO + ' ');
+    qs.operands(exprs, TO);
   }
 }

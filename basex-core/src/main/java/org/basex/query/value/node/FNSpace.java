@@ -1,6 +1,7 @@
 package org.basex.query.value.node;
 
 import static org.basex.query.QueryText.*;
+import static org.basex.query.parse.Keyword.*;
 
 import java.io.*;
 import java.util.function.*;
@@ -98,7 +99,7 @@ public final class FNSpace extends FNode {
 
   @Override
   public void toXml(final QueryPlan plan) {
-    plan.add(plan.create(this, NAME, name, VALUEE, value));
+    plan.add(plan.create(this, NAME, name, VALUE, value));
   }
 
   @Override

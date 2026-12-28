@@ -2,6 +2,7 @@ package org.basex.query.expr.ft;
 
 import static org.basex.query.QueryError.*;
 import static org.basex.query.QueryText.*;
+import static org.basex.query.parse.Keyword.*;
 import static org.basex.util.ft.FTFlag.*;
 
 import java.util.*;

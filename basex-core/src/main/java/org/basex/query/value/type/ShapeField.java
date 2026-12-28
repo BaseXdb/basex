@@ -1,6 +1,6 @@
 package org.basex.query.value.type;
 
-import static org.basex.query.QueryText.*;
+import static org.basex.query.parse.Keyword.*;
 
 import org.basex.query.*;
 import org.basex.query.expr.*;

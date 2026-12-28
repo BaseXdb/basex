@@ -7,6 +7,7 @@ import org.basex.core.users.*;
 import org.basex.query.*;
 import org.basex.query.CompileContext.*;
 import org.basex.query.expr.*;
+import org.basex.query.parse.*;
 import org.basex.query.util.*;
 import org.basex.query.value.*;
 import org.basex.query.value.item.*;
@@ -191,8 +192,8 @@ public final class ShapeConstructor extends StandardFunc {
    */
   private static FuncDefinition definition(final ShapeType sh) {
     final QNm name = sh.name();
-    final TokenBuilder tb = new TokenBuilder(name != null ? name.local() :
-      Token.token(QueryText.MAP)).add('(');
+    final TokenBuilder tb = new TokenBuilder().add(name != null ? name.local() :
+      Keyword.MAP).add('(');
     final TokenObjectMap<ShapeField> fields = sh.fields();
     final int max = fields.size();
     for(int i = 1; i <= max; i++) {

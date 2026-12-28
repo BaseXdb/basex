@@ -2,6 +2,7 @@ package org.basex.query.expr;
 
 import static java.lang.Long.*;
 import static org.basex.query.QueryText.*;
+import static org.basex.query.parse.Keyword.*;
 
 import org.basex.query.*;
 import org.basex.query.func.*;

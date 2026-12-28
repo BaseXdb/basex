@@ -2,6 +2,7 @@ package org.basex.query.func;
 
 import static org.basex.query.QueryText.*;
 import static org.basex.query.QueryError.*;
+import static org.basex.query.parse.Keyword.*;
 
 import java.util.*;
 
@@ -113,7 +114,7 @@ public final class PartFunc extends Arr {
     try {
       // the function and the supplied arguments are evaluated once, when the closure is created
       final HashMap<Var, Expr> global = new LinkedHashMap<>();
-      final Var fn = cc.var(new QNm(FUNCTION), func.seqType(), info);
+      final Var fn = cc.var(new QNm(FUNCTION.string), func.seqType(), info);
       global.put(fn, func);
 
       final Var[] params = new Var[placeholders];

@@ -1,6 +1,6 @@
 package org.basex.query.expr.ft;
 
-import static org.basex.query.QueryText.*;
+import static org.basex.query.parse.Keyword.*;
 
 import org.basex.index.query.*;
 import org.basex.query.*;
@@ -126,6 +126,6 @@ public final class FTAnd extends FTExpr {
 
   @Override
   public void toString(final QueryString qs) {
-    qs.tokens(exprs, ' ' + FTAND + ' ', true);
+    qs.tokens(exprs, " " + FTAND + ' ', true);
   }
 }

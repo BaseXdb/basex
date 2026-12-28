@@ -1,6 +1,7 @@
 package org.basex.query.expr.ft;
 
 import static org.basex.query.QueryText.*;
+import static org.basex.query.parse.Keyword.*;
 
 import org.basex.data.*;
 import org.basex.index.*;

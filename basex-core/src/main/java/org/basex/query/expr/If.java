@@ -5,6 +5,7 @@ import static org.basex.query.func.Function.*;
 import org.basex.query.*;
 import org.basex.query.CompileContext.*;
 import org.basex.query.iter.*;
+import org.basex.query.parse.*;
 import org.basex.query.util.*;
 import org.basex.query.value.*;
 import org.basex.query.value.item.*;
@@ -318,8 +319,8 @@ public final class If extends Arr {
 
   @Override
   public void toString(final QueryString qs) {
-    qs.open().token(QueryText.IF).paren(cond).brace(exprs[0]);
-    if(exprs[1] != Empty.VALUE) qs.token(QueryText.ELSE).brace(exprs[1]);
+    qs.open().token(Keyword.IF).paren(cond).brace(exprs[0]);
+    if(exprs[1] != Empty.VALUE) qs.token(Keyword.ELSE).brace(exprs[1]);
     qs.close();
   }
 }

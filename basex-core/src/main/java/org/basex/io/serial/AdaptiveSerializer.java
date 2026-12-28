@@ -6,6 +6,7 @@ import static org.basex.query.value.type.BasicType.*;
 import java.io.*;
 
 import org.basex.query.*;
+import org.basex.query.parse.*;
 import org.basex.query.value.*;
 import org.basex.query.value.array.*;
 import org.basex.query.value.item.*;
@@ -88,7 +89,7 @@ public class AdaptiveSerializer extends OutputSerializer {
       printChars(QueryText.JTREE);
       printChar('(');
     } else {
-      printChars(Token.token(QueryText.JNODE));
+      printChars(Token.token(Keyword.JNODE));
       printChar('(');
       super.item(jnode.key);
       printChar(':');

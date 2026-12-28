@@ -1,6 +1,7 @@
 package org.basex.gui.text;
 
 import static org.basex.query.QueryText.*;
+import static org.basex.query.parse.Keyword.*;
 import static org.basex.util.Token.*;
 
 import java.util.*;
@@ -56,28 +57,26 @@ final class XQueryCompletions {
         prefixedAbbrs = new ArrayList<>(), prefixedNames = new ArrayList<>(),
         annAbbrs = new ArrayList<>(), annNames = new ArrayList<>();
 
-    DECLARATIONS.add(new Completion(DECLARE, DECLARE, DECLARE + ' ', false));
+    final String start = DECLARE + " ";
+    DECLARATIONS.add(new Completion(DECLARE.string, DECLARE.string, start, false));
     final TokenObjectMap<byte[]> map = Util.properties("completions.properties");
     for(final byte[] key : map) {
       final String value = string(map.get(key));
       final Completion snippet = new Completion(string(key), value, value, false);
       // declarations are no expressions: they are only proposed where a new one may start
-      final boolean declare = value.startsWith(DECLARE + ' ');
-      (declare || value.startsWith(MODULE + ' ') ||
-        value.startsWith(IMPORT + ' ') ? DECLARATIONS : SNIPPETS).add(snippet);
+      final boolean declare = value.startsWith(start);
+      (declare || value.startsWith(MODULE + " ") ||
+        value.startsWith(IMPORT + " ") ? DECLARATIONS : SNIPPETS).add(snippet);
       // declarations are also matched by their keywords: 'declare decimal-format'
       if(declare) DECLARATIONS.add(new Completion(
         value.replaceAll("[^a-z -].*", "").strip(), value, value, true));
     }
     // add the keywords of clauses and operators, ordered by relevance
-    final String orderBy = Keyword.ORDER + " " + Keyword.BY;
-    for(final Object keyword : new Object[] { Keyword.RETURN, Keyword.WHERE, orderBy,
-      Keyword.GROUP + " " + Keyword.BY, Keyword.STABLE + " " + orderBy, Keyword.THEN, Keyword.ELSE,
-      Keyword.IN, Keyword.AT, Keyword.AS, Keyword.SATISFIES, Keyword.CASE, Keyword.DEFAULT,
-      Keyword.ASCENDING, Keyword.DESCENDING, Keyword.AND, Keyword.OR, Keyword.OTHERWISE, Keyword.TO,
-      Keyword.DIV, Keyword.IDIV, Keyword.MOD, Keyword.UNION, Keyword.INTERSECT, Keyword.EXCEPT,
-      Keyword.INSTANCE + " " + Keyword.OF, Keyword.TREAT + " " + Keyword.AS,
-      Keyword.CASTABLE + " " + Keyword.AS, Keyword.CAST + " " + Keyword.AS }) {
+    final String orderBy = ORDER + " " + BY;
+    for(final Object keyword : new Object[] { RETURN, WHERE, orderBy, GROUP + " " + BY,
+      STABLE + " " + orderBy, THEN, ELSE, IN, AT, AS, SATISFIES, CASE, DEFAULT, ASCENDING,
+      DESCENDING, AND, OR, OTHERWISE, TO, DIV, IDIV, MOD, UNION, INTERSECT, EXCEPT,
+      INSTANCE + " " + OF, TREAT + " " + AS, CASTABLE + " " + AS, CAST + " " + AS }) {
       final String name = keyword.toString();
       FOLLOWERS.add(new Completion(name, name, name + ' ', false));
     }
@@ -87,8 +86,8 @@ final class XQueryCompletions {
       TYPES.add(Completion.get(type.toString()));
     }
     // add types with a mandatory argument: the cursor is placed inside the parentheses
-    for(final String name : new String[] { ARRAY, ENUM, FUNCTION, MAP, RECORD }) {
-      TYPES.add(new Completion(name, name + "()", name + "(|)", false));
+    for(final Keyword type : new Keyword[] { ARRAY, ENUM, FUNCTION, MAP, RECORD }) {
+      TYPES.add(new Completion(type.string, type + "()", type + "(|)", false));
     }
     // add functions (functions of the default namespace can also be called without prefix)
     for(final FuncDefinition fd : Functions.BUILT_IN.values()) {
@@ -172,7 +171,7 @@ final class XQueryCompletions {
     final SyntaxNode token = tree.before(pos);
     final ArrayList<Declaration> declarations = code.declarations();
     declarations.addAll(code.imported(modules));
-    if(XQueryIndent.is(token, Keyword.AS, Keyword.OF)) {
+    if(XQueryIndent.is(token, AS, OF)) {
       final ArrayList<ArrayList<Completion>> lists = Syntax.single(new ArrayList<>());
       for(final Declaration decl : declarations) {
         if(decl.type()) lists.getFirst().add(completion(decl, true, "", null));
@@ -401,11 +400,11 @@ final class XQueryCompletions {
       if(child.start < start || child.start >= pos || child.end == child.start) continue;
       for(final SyntaxNode node : child.size() == 0 ? new SyntaxNode[] { child } : child.children) {
         if(node.start >= pos || node.end == node.start || node.kind == SyntaxKind.ANNOTATION ||
-          node.is(Keyword.UPDATING)) continue;
+          node.is(UPDATING)) continue;
         // a single keyword is parsed as name
         final String string = string(tree.text(node));
-        if(node.size() != 0 || node.keyword == null && !Strings.eq(string, DECLARE, IMPORT,
-          MODULE)) return null;
+        if(node.size() != 0 || node.keyword == null && !Strings.eq(string, DECLARE.string,
+          IMPORT.string, MODULE.string)) return null;
         keywords.add(string);
       }
     }

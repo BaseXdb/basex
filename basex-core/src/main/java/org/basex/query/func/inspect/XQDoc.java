@@ -1,6 +1,6 @@
 package org.basex.query.func.inspect;
 
-import static org.basex.query.QueryText.*;
+import static org.basex.query.parse.Keyword.*;
 import static org.basex.util.Token.*;
 
 import org.basex.io.*;

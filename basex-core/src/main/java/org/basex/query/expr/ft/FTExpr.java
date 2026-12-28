@@ -6,6 +6,7 @@ import org.basex.data.*;
 import org.basex.query.*;
 import org.basex.query.expr.*;
 import org.basex.query.iter.*;
+import org.basex.query.parse.*;
 import org.basex.query.util.*;
 import org.basex.query.value.item.*;
 import org.basex.query.value.node.*;
@@ -150,9 +151,9 @@ public abstract class FTExpr extends ParseExpr {
    * @param dflt default minimum
    */
   static void range(final QueryString qs, final Expr min, final Expr max, final Itr dflt) {
-    if(min.equals(max)) qs.token(QueryText.EXACTLY).token(min);
-    else if(max.equals(Itr.MAX)) qs.token(QueryText.AT).token(QueryText.LEAST).token(min);
-    else if(min.equals(dflt)) qs.token(QueryText.AT).token(QueryText.MOST).token(max);
-    else qs.token(QueryText.FROM).token(min).token(QueryText.TO).token(max);
+    if(min.equals(max)) qs.token(Keyword.EXACTLY).token(min);
+    else if(max.equals(Itr.MAX)) qs.token(Keyword.AT).token(Keyword.LEAST).token(min);
+    else if(min.equals(dflt)) qs.token(Keyword.AT).token(Keyword.MOST).token(max);
+    else qs.token(Keyword.FROM).token(min).token(Keyword.TO).token(max);
   }
 }

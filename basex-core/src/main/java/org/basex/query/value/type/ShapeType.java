@@ -7,6 +7,7 @@ import java.util.concurrent.*;
 import java.util.function.*;
 
 import org.basex.query.*;
+import org.basex.query.parse.*;
 import org.basex.query.value.*;
 import org.basex.query.value.item.*;
 import org.basex.query.value.map.*;
@@ -544,7 +545,7 @@ public class ShapeType extends MapType {
 
   @Override
   public String toString() {
-    return new QueryString().token(QueryText.RECORD).paren(any() ? "*" : fieldNames(true)).
+    return new QueryString().token(Keyword.RECORD).paren(any() ? "*" : fieldNames(true)).
         toString();
   }
 }

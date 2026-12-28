@@ -7,6 +7,7 @@ import java.io.*;
 import org.basex.core.*;
 import org.basex.io.in.DataInput;
 import org.basex.query.*;
+import org.basex.query.parse.*;
 import org.basex.query.value.array.*;
 
 /**
@@ -121,7 +122,7 @@ public final class ArrayType extends FType {
 
   @Override
   public String name() {
-    return QueryText.ARRAY;
+    return Keyword.ARRAY.string;
   }
 
   @Override

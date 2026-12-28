@@ -2,6 +2,7 @@ package org.basex.query.value.node;
 
 import static org.basex.query.QueryError.*;
 import static org.basex.query.QueryText.*;
+import static org.basex.query.parse.Keyword.*;
 import static org.basex.util.Token.*;
 
 import java.util.function.*;
@@ -71,7 +72,7 @@ public final class FPI extends FNode {
 
   @Override
   public void toXml(final QueryPlan plan) {
-    plan.add(plan.create(this, NAME, name.string(), VALUEE, value));
+    plan.add(plan.create(this, NAME, name.string(), VALUE, value));
   }
 
   @Override

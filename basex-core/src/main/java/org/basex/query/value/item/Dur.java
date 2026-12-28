@@ -1,7 +1,6 @@
 package org.basex.query.value.item;
 
 import static org.basex.query.QueryError.*;
-import static org.basex.query.QueryText.*;
 import static org.basex.query.value.item.Dec.*;
 
 import java.math.*;
@@ -80,7 +79,7 @@ public class Dur extends ADateDur {
   private Dur(final byte[] value, final Type type, final InputInfo info) throws QueryException {
     this(type);
     final DateScanner ds = new DateScanner(value);
-    if(!ds.duration(0, 3, true)) throw dateError(value, XDURR, info);
+    if(!ds.duration(0, 3, true)) throw dateError(value, "P2000Y12MT23H12M34S", info);
     yearMonth(value, ds, info);
     dayTime(value, ds, info);
   }

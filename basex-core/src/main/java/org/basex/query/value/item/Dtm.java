@@ -1,7 +1,6 @@
 package org.basex.query.value.item;
 
 import static org.basex.query.QueryError.*;
-import static org.basex.query.QueryText.*;
 
 import java.math.*;
 import java.time.*;
@@ -69,7 +68,7 @@ public final class Dtm extends ADate {
    */
   public Dtm(final byte[] dateTime, final Type type, final InputInfo info) throws QueryException {
     super(type);
-    parse(dateTime, true, true, XDTM, info);
+    parse(dateTime, true, true, "2000-12-31T23:59:59.999", info);
     if(type == BasicType.DATE_TIME_STAMP && !hasTz()) throw MISSINGZONE_X.get(info, dateTime);
   }
 

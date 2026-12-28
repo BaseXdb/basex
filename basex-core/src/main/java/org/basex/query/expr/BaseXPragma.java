@@ -26,7 +26,7 @@ public final class BaseXPragma extends Pragma {
    */
   public BaseXPragma(final QNm name, final byte[] value) {
     super(name, value);
-    ndt = name.eqLocal(Token.token(QueryText.NONDETERMINISTIC));
+    ndt = name.eqLocal(Token.token("nondeterministic"));
   }
 
   @Override

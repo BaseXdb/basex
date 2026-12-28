@@ -2,6 +2,7 @@ package org.basex.query.func.inspect;
 
 import static org.basex.query.QueryError.*;
 import static org.basex.query.QueryText.*;
+import static org.basex.query.parse.Keyword.*;
 
 import org.basex.query.*;
 import org.basex.query.func.*;
@@ -35,9 +36,9 @@ public final class InspectStaticContext extends StandardFunc {
     }
 
     return switch(key) {
-      case BASE_URI ->
+      case "base-uri" ->
         sctx.baseURI();
-      case NAMESPACES -> {
+      case "namespaces" -> {
         final MapBuilder mb = new MapBuilder();
         Atts nsp = sctx.ns.list;
         int ns = nsp.size();
@@ -52,28 +53,28 @@ public final class InspectStaticContext extends StandardFunc {
         }
         yield mb.map();
       }
-      case ELEMENT_NAMESPACE ->
+      case "element-namespace" ->
           sctx.elemNsAny ? Uri.get(ANY_URI)
                          : sctx.elemNS == null ? Empty.VALUE : Uri.get(sctx.elemNS);
-      case FUNCTION_NAMESPACE ->
+      case "function-namespace" ->
         sctx.funcNS == null ? Str.get(FN_URI) : Uri.get(sctx.funcNS);
-      case COLLATION ->
+      case "collation" ->
         Uri.get(Collations.uri(sctx.collation));
-      case ORDERING ->
-        Str.get(sctx.ordered ? ORDERED : UNORDERED);
-      case CONSTRUCTION ->
-        Str.get(sctx.strip ? STRIP : PRESERVE);
-      case DEFAULT_ORDER_EMPTY ->
-        Str.get(sctx.orderGreatest ? GREATEST : LEAST);
-      case BOUNDARY_SPACE ->
-        Str.get(sctx.spaces ? PRESERVE : STRIP);
-      case COPY_NAMESPACES -> {
+      case "ordering" ->
+        Str.get((sctx.ordered ? ORDERED : UNORDERED).string);
+      case "construction" ->
+        Str.get((sctx.strip ? STRIP : PRESERVE).string);
+      case "default-order-empty" ->
+        Str.get((sctx.orderGreatest ? GREATEST : LEAST).string);
+      case "boundary-space" ->
+        Str.get((sctx.spaces ? PRESERVE : STRIP).string);
+      case "copy-namespaces" -> {
         final TokenList tl = new TokenList(2);
-        tl.add(sctx.preserveNS ? PRESERVE : NO_PRESERVE);
-        tl.add(sctx.inheritNS ? INHERIT : NO_INHERIT);
+        tl.add((sctx.preserveNS ? PRESERVE : NO_PRESERVE).string);
+        tl.add((sctx.inheritNS ? INHERIT : NO_INHERIT).string);
         yield StrSeq.get(tl);
       }
-      case DECIMAL_FORMATS -> {
+      case "decimal-formats" -> {
         // enforce creation of default formatter
         sctx.decFormat(QNm.EMPTY, info);
         // loop through all formatters

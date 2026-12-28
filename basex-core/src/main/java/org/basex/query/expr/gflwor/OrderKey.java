@@ -1,6 +1,7 @@
 package org.basex.query.expr.gflwor;
 
 import static org.basex.query.QueryText.*;
+import static org.basex.query.parse.Keyword.*;
 
 import java.util.*;
 
@@ -68,15 +69,15 @@ public final class OrderKey extends Single {
 
   @Override
   public void toXml(final QueryPlan plan) {
-    plan.add(plan.create(this, DIR, Token.token(desc ? DESCENDING : ASCENDING),
-        Token.token(EMPTYY), Token.token(least ? LEAST : GREATEST)), expr);
+    plan.add(plan.create(this, DIR, desc ? DESCENDING : ASCENDING,
+        EMPTY, least ? LEAST : GREATEST), expr);
   }
 
   @Override
   public void toString(final QueryString qs) {
     qs.single(expr);
     if(desc) qs.token(DESCENDING);
-    qs.token(EMPTYY).token(least ? LEAST : GREATEST);
+    qs.token(EMPTY).token(least ? LEAST : GREATEST);
     if(coll != null) qs.token(COLLATION).quoted(coll.uri());
   }
 }

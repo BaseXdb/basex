@@ -5,6 +5,7 @@ import static org.basex.query.QueryError.*;
 import org.basex.query.*;
 import org.basex.query.expr.*;
 import org.basex.query.iter.*;
+import org.basex.query.parse.*;
 import org.basex.query.up.*;
 import org.basex.query.up.primitives.node.*;
 import org.basex.query.util.list.*;
@@ -120,13 +121,13 @@ public final class Insert extends Update {
 
   @Override
   public void toString(final QueryString qs) {
-    qs.open().token(QueryText.INSERT).token(QueryText.NODES).token(arg(1));
+    qs.open().token(Keyword.INSERT).token(Keyword.NODES).token(arg(1));
     switch(mode) {
-      case BEFORE -> qs.token(QueryText.BEFORE);
-      case AFTER -> qs.token(QueryText.AFTER);
-      case FIRST -> qs.token(QueryText.AS).token(QueryText.FIRST).token(QueryText.INTO);
-      case LAST -> qs.token(QueryText.AS).token(QueryText.LAST).token(QueryText.INTO);
-      default -> qs.token(QueryText.INTO);
+      case BEFORE -> qs.token(Keyword.BEFORE);
+      case AFTER -> qs.token(Keyword.AFTER);
+      case FIRST -> qs.token(Keyword.AS).token(Keyword.FIRST).token(Keyword.INTO);
+      case LAST -> qs.token(Keyword.AS).token(Keyword.LAST).token(Keyword.INTO);
+      default -> qs.token(Keyword.INTO);
     }
     qs.token(arg(0)).close();
   }

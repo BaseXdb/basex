@@ -83,12 +83,12 @@ final class DynJavaConstr extends DynJavaCall {
 
   @Override
   String desc() {
-    return QNm.eqName(JAVA_PREFIX_COLON + shortPath(clazz), NEW);
+    return QNm.eqName(JAVA_PREFIX_COLON + shortPath(clazz), JAVA_NEW);
   }
 
   @Override
   String name() {
-    return Util.className(clazz) + ':' + NEW;
+    return Util.className(clazz) + ':' + JAVA_NEW;
   }
 
   @Override

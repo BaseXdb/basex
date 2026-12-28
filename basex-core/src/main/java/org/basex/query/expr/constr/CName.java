@@ -5,6 +5,7 @@ import static org.basex.util.Token.*;
 
 import org.basex.query.*;
 import org.basex.query.expr.*;
+import org.basex.query.parse.*;
 import org.basex.query.util.*;
 import org.basex.query.value.item.*;
 import org.basex.query.value.seq.*;
@@ -131,7 +132,7 @@ abstract class CName extends CNode {
   }
 
   @Override
-  public final void toString(final QueryString qs, final String kind) {
+  public final void toString(final QueryString qs, final Keyword kind) {
     qs.token(kind);
     if(name instanceof final QNm qnm) qs.token(qnm.unique());
     else qs.brace(name);

@@ -2,6 +2,7 @@ package org.basex.query.value.array;
 
 import static org.basex.query.QueryError.*;
 import static org.basex.query.QueryText.*;
+import static org.basex.query.parse.Keyword.*;
 
 import java.io.*;
 import java.util.*;
@@ -468,7 +469,7 @@ public abstract class XQArray extends XQStruct {
 
   @Override
   public final String description() {
-    return ARRAY;
+    return ARRAY.string;
   }
 
   @Override

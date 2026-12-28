@@ -150,6 +150,12 @@ public final class SerializerOptions extends Options {
   private static final Type TYPE = ChoiceItemType.get(NodeType.get(Q_ROOT), Types.MAP);
   /** Value. */
   private static final QNm Q_VALUE = new QNm("value");
+  /** Element name. */
+  private static final byte[] CHARACTER_MAP = token("character-map");
+  /** Attribute name. */
+  private static final byte[] CHARACTER = token("character");
+  /** Attribute name. */
+  private static final byte[] MAP_STRING = token("map-string");
 
   /** Options to consider for canonical serialization. */
   private static final Set<Option<?>> CANONICAL_OPTIONS = Set.of(

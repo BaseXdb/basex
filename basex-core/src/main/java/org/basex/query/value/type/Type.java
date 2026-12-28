@@ -6,6 +6,7 @@ import java.util.*;
 import org.basex.io.in.DataInput;
 import org.basex.query.*;
 import org.basex.query.expr.*;
+import org.basex.query.parse.*;
 import org.basex.query.value.*;
 import org.basex.query.value.item.*;
 import org.basex.util.*;
@@ -449,8 +450,8 @@ public interface Type {
    */
   static Similar similar(final QNm qname) {
     final TokenList list = new TokenList();
-    list.add(QueryText.ITEM).add(QueryText.FUNCTION).add(QueryText.FN);
-    list.add(QueryText.MAP).add(QueryText.ARRAY);
+    list.add(Keyword.ITEM.string).add(Keyword.FUNCTION.string).add(Keyword.FN.string);
+    list.add(Keyword.MAP.string).add(Keyword.ARRAY.string);
     for(final Kind kind : Kind.values()) list.add(kind.name);
     final byte[] similar = Levenshtein.similarOrPrefix(qname.local(), list.finish());
     return Strings.similar(qname.prefixId(Token.XML), similar);

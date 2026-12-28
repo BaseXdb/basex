@@ -180,6 +180,6 @@ public final class Arith extends Arr {
 
   @Override
   public void toString(final QueryString qs) {
-    qs.operands(exprs, ' ' + calc.name + ' ');
+    qs.operands(exprs, calc.name);
   }
 }

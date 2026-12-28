@@ -1,7 +1,6 @@
 package org.basex.query.value.item;
 
 import static org.basex.query.QueryError.*;
-import static org.basex.query.QueryText.*;
 
 import java.math.*;
 
@@ -66,7 +65,7 @@ public final class DTDur extends Dur {
     super(BasicType.DAY_TIME_DURATION);
 
     final DateScanner ds = new DateScanner(value);
-    if(!ds.duration(2, 3, true)) throw dateError(value, XDTD, info);
+    if(!ds.duration(2, 3, true)) throw dateError(value, "P23DT12M34S", info);
     dayTime(value, ds, info);
   }
 

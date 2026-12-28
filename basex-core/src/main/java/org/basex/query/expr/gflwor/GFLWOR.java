@@ -11,6 +11,7 @@ import org.basex.query.expr.path.*;
 import org.basex.query.func.DynFuncCall;
 import org.basex.query.func.Function;
 import org.basex.query.iter.*;
+import org.basex.query.parse.*;
 import org.basex.query.util.*;
 import org.basex.query.util.list.*;
 import org.basex.query.value.*;
@@ -392,7 +393,7 @@ public final class GFLWOR extends ParseExpr {
     for(final ListIterator<Clause> iter = clauses.listIterator(); iter.hasNext();) {
       final Clause clause = iter.next();
       if(clause instanceof final For fr) changed |= cc.nest(() -> fr.asLet(iter, cc), let -> {
-        if(let) cc.info(info, QueryText.OPTTO_X_X_X, QueryText.FOR, QueryText.LET, clause);
+        if(let) cc.info(info, QueryText.OPTTO_X_X_X, Keyword.FOR, Keyword.LET, clause);
       });
     }
     return changed;
@@ -412,7 +413,7 @@ public final class GFLWOR extends ParseExpr {
       if(clause instanceof final Window window) changed |= cc.nest(() ->
         window.toSubsequence(iter, var -> count(var, next) == VarUsage.NEVER, cc), sub -> {
           if(sub) cc.info(info, QueryText.OPTTO_X_X_X, (Supplier<?>) window::description,
-            QueryText.FOR, window);
+            Keyword.FOR, window);
         });
     }
     return changed;
@@ -582,7 +583,7 @@ public final class GFLWOR extends ParseExpr {
     next.expr = expr;
     if(!let && next instanceof final Let lt) {
       // for $a in $seq let $b := $a → for $b in $seq
-      cc.info(lt.info(info), QueryText.OPTTO_X_X_X, QueryText.LET, QueryText.FOR, lt);
+      cc.info(lt.info(info), QueryText.OPTTO_X_X_X, Keyword.LET, Keyword.FOR, lt);
       next = lt.toFor(cc);
       clauses.set(c + 1, next);
     }
@@ -828,7 +829,7 @@ public final class GFLWOR extends ParseExpr {
         } else {
           clauses.add(insert, clauses.remove(c));
           cc.info(clause.info(info), QueryText.OPTMOVE_X_X,
-              where ? QueryText.WHERE : QueryText.WHILE, expr);
+              where ? Keyword.WHERE : Keyword.WHILE, expr);
           changed = true;
           // it's safe to go on because clauses below the current one are never touched
         }
@@ -843,7 +844,7 @@ public final class GFLWOR extends ParseExpr {
           if(let && fl.seqType().instanceOf(Types.XNODE_ZO) && varRef.test(expr)) {
             // let $n := ZERO-OR-ONE-NODE where $n → for $n in ZERO-OR-ONE-NODE
             // let $a := <a/>[text()] while $a → for $a in <a/>[text()]
-            cc.info(fl.info(info), QueryText.OPTTO_X_X_X, QueryText.LET, QueryText.FOR, fl);
+            cc.info(fl.info(info), QueryText.OPTTO_X_X_X, Keyword.LET, Keyword.FOR, fl);
             clauses.set(start - 1, ((Let) fl).toFor(cc).optimize(cc));
             clauses.remove(insert);
             changed = true;
@@ -950,7 +951,7 @@ public final class GFLWOR extends ParseExpr {
         }
         // for $e at $p in E where $p = P ... → for $e at $p in E[position() = P] ...
         // for $e at $p in E while $p <= P ... → for $e at $p in E[position() <= P] ...
-        cc.info(fc.info(info), QueryText.OPTPRED_X_X, where ? QueryText.WHERE : QueryText.WHILE,
+        cc.info(fc.info(info), QueryText.OPTPRED_X_X, where ? Keyword.WHERE : Keyword.WHILE,
             cmp);
         clauses.remove(d);
         final Expr pred = IntPos.get(cmp.min, cmp.max, cmp.info());
@@ -1013,7 +1014,7 @@ public final class GFLWOR extends ParseExpr {
         // count $c where $c <= N → count $c while $c <= N
         // count $c where $c = M to N → count $c while $c <= N where $c >= M
         final InputInfo ii = where.info();
-        cc.info(ii, QueryText.OPTTO_X_X_X, QueryText.WHERE, QueryText.WHILE, where);
+        cc.info(ii, QueryText.OPTTO_X_X_X, Keyword.WHERE, Keyword.WHILE, where);
         final Expr le = CmpIR.get(cc, ii, cmp.expr, Long.MIN_VALUE, cmp.max);
         clauses.set(d, new While(le, ii));
         if(cmp.min > 1) {
@@ -1082,7 +1083,7 @@ public final class GFLWOR extends ParseExpr {
         final If iff = rewritableIf.apply(fr.expr);
         // for $x in (if(C) then E else ()) → where C for $x in E
         if(iff != null && !fr.empty) {
-          cc.info(iff.info(info), QueryText.OPTTO_X_X_X, QueryText.IF, QueryText.WHERE, iff);
+          cc.info(iff.info(info), QueryText.OPTTO_X_X_X, Keyword.IF, Keyword.WHERE, iff);
           fr.expr = iff.exprs[0];
           iter.add(new Where(iff.cond, iff.info()));
           changed = true;
@@ -1093,7 +1094,7 @@ public final class GFLWOR extends ParseExpr {
     final If iff = rewritableIf.apply(rtrn);
     // return if(C) then R else () → where C return R
     if(iff != null) {
-      cc.info(iff.info(info), QueryText.OPTTO_X_X_X, QueryText.IF, QueryText.WHERE, iff);
+      cc.info(iff.info(info), QueryText.OPTTO_X_X_X, Keyword.IF, Keyword.WHERE, iff);
       clauses.add(new Where(iff.cond, iff.info()));
       rtrn = iff.exprs[0];
       changed = true;
@@ -1120,8 +1121,8 @@ public final class GFLWOR extends ParseExpr {
         return true;
       }
       if(clauses.size() > 1 && clauses.get(1) instanceof final Count cnt) {
-        cc.info(cnt.info(info), QueryText.OPTTO_X_X_X, QueryText.COUNT,
-            fst.pos != null ? QueryText.LET : QueryText.AT, cnt);
+        cc.info(cnt.info(info), QueryText.OPTTO_X_X_X, Keyword.COUNT,
+            fst.pos != null ? Keyword.LET : Keyword.AT, cnt);
         if(fst.pos != null) {
           // for $a at $p in E count $c → for $a at $p in E let $c := $p
           final Expr ref = VarRef.get(cnt.info(), fst.pos);
@@ -1482,7 +1483,7 @@ public final class GFLWOR extends ParseExpr {
 
   @Override
   public void toString(final QueryString qs) {
-    qs.open().tokens(clauses.toArray()).token(QueryText.RETURN).single(rtrn).close();
+    qs.open().tokens(clauses.toArray()).token(Keyword.RETURN).single(rtrn).close();
   }
 
   /** Start evaluator, doing nothing, once. */

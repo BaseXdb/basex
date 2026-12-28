@@ -527,6 +527,6 @@ public abstract class Cmp extends Arr {
 
   @Override
   public final void toString(final QueryString qs) {
-    qs.operands(exprs, ' ' + operator() + ' ');
+    qs.operands(exprs, operator());
   }
 }

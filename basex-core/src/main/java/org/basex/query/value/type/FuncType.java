@@ -7,6 +7,7 @@ import java.util.*;
 
 import org.basex.query.*;
 import org.basex.query.ann.*;
+import org.basex.query.parse.*;
 import org.basex.query.util.list.*;
 import org.basex.query.value.item.*;
 import org.basex.query.var.*;
@@ -310,14 +311,14 @@ public final class FuncType extends FType {
 
   @Override
   public String name() {
-    return QueryText.FN;
+    return Keyword.FN.string;
   }
 
   @Override
   public String toString() {
     final QueryString qs = new QueryString().token(anns);
     qs.token(toString(", ", argTypes == null ? WILDCARD : argTypes));
-    if(argTypes != null) qs.token(QueryText.AS).token(declType);
+    if(argTypes != null) qs.token(Keyword.AS).token(declType);
     return qs.toString();
   }
 }

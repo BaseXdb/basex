@@ -326,7 +326,7 @@ abstract class Set extends Arr {
 
   @Override
   public final void toString(final QueryString qs) {
-    qs.operands(exprs, ' ' + Util.className(this).toLowerCase(Locale.ENGLISH) + ' ');
+    qs.operands(exprs, Util.className(this).toLowerCase(Locale.ENGLISH));
   }
 
   /**

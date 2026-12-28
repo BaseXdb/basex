@@ -1,7 +1,7 @@
 package org.basex.query.expr.constr;
 
-import static org.basex.query.QueryText.*;
 import static org.basex.query.func.Function.*;
+import static org.basex.query.parse.Keyword.*;
 
 import org.basex.query.*;
 import org.basex.query.CompileContext.*;

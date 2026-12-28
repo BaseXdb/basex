@@ -1,7 +1,5 @@
 package org.basex.query.value.item;
 
-import static org.basex.query.QueryText.*;
-
 import org.basex.query.*;
 import org.basex.query.value.type.*;
 import org.basex.util.*;
@@ -30,7 +28,7 @@ public final class Dat extends ADate {
    */
   public Dat(final byte[] value, final InputInfo info) throws QueryException {
     super(BasicType.DATE);
-    parse(value, true, false, XDATE, info);
+    parse(value, true, false, "2000-12-31", info);
   }
 
   /**
