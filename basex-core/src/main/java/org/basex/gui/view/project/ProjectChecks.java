@@ -73,11 +73,10 @@ final class ProjectChecks {
     for(final String path : list) result.times.put(path, new IOFile(path).timeStamp());
 
     try(SharedModules shared = new SharedModules(ctx)) {
-      // file timestamps may lag behind the system clock (Linux: up to 10 ms)
-      final long start = System.currentTimeMillis() - 20;
+      final long limit = IOFile.timeLimit();
       for(final String path : list) {
         if(stopped.getAsBoolean()) result.pending.add(path);
-        else result.check(path, shared, start);
+        else result.check(path, shared, limit);
       }
     }
     return result;
@@ -87,9 +86,9 @@ final class ProjectChecks {
    * Checks a single file.
    * @param path file path
    * @param shared shared library modules
-   * @param start start time of the update
+   * @param limit limit for timestamps of unmodified modules
    */
-  private void check(final String path, final SharedModules shared, final long start) {
+  private void check(final String path, final SharedModules shared, final long limit) {
     errors.remove(path);
     modules.remove(path);
     try {
@@ -109,7 +108,7 @@ final class ProjectChecks {
       modules.put(path, check.modules());
       for(final String module : check.modules()) {
         // modules may have been modified after they were read
-        if(times.computeIfAbsent(module, m -> new IOFile(m).timeStamp()) >= start)
+        if(times.computeIfAbsent(module, m -> new IOFile(m).timeStamp()) >= limit)
           pending.add(path);
       }
     } catch(final IOException ex) {

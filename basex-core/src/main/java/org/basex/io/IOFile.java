@@ -173,6 +173,15 @@ public final class IOFile extends IO {
     return file.lastModified();
   }
 
+  /**
+   * Returns a limit for timestamps: files with older ones get a new one if they are modified now.
+   * @return limit in milliseconds
+   */
+  public static long timeLimit() {
+    // file timestamps may lag behind the system clock (Linux: up to 10 ms)
+    return System.currentTimeMillis() - 20;
+  }
+
   @Override
   public long length() {
     return file.length();

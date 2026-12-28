@@ -23,10 +23,10 @@ public final class ModuleFiles {
   private boolean local = true;
   /** Indicates if different timestamps have been recorded for a file. */
   private boolean modified;
-  /** Start time of parsing. */
-  private long start = System.currentTimeMillis();
+  /** Limit for timestamps of files that have not been modified while parsing. */
+  private long limit = IOFile.timeLimit();
   /** Offset of the system timezone when parsing started. */
-  private final int zone = DateTime.offset(start);
+  private final int zone = DateTime.offset(System.currentTimeMillis());
   /** Latest timestamp of all recorded files. */
   private long latest;
   /** Query cache. */
@@ -70,7 +70,7 @@ public final class ModuleFiles {
    * @return result of check
    */
   public boolean stable() {
-    return !modified && latest < start;
+    return !modified && latest < limit;
   }
 
   /**
@@ -104,7 +104,7 @@ public final class ModuleFiles {
     });
     library.links.forEach(links::putIfAbsent);
     latest = Math.max(latest, library.latest);
-    start = Math.min(start, library.start);
+    limit = Math.min(limit, library.limit);
     generation = Math.min(generation, library.generation);
     local &= library.local;
   }
