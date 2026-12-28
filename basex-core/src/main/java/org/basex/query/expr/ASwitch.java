@@ -138,11 +138,6 @@ public abstract class ASwitch<G extends ParseExpr> extends ParseExpr {
   abstract G copy(G group, Expr expr);
 
   @Override
-  public final boolean vacuous() {
-    return Checks.all(groups, group -> branch(group).vacuous());
-  }
-
-  @Override
   public final boolean ddo() {
     return Checks.all(groups, group -> branch(group).ddo());
   }
@@ -201,6 +196,11 @@ public abstract class ASwitch<G extends ParseExpr> extends ParseExpr {
   @Override
   public final void markTailCalls(final CompileContext cc) {
     for(final G group : groups) group.markTailCalls(cc);
+  }
+
+  @Override
+  public final boolean results(final Checks<Expr> test) {
+    return Checks.all(groups, group -> test.ok(branch(group)));
   }
 
   @Override

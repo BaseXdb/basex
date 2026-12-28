@@ -45,6 +45,8 @@ public final class StaticFunc extends StaticDecl implements XQFunction {
   private boolean simple;
   /** Indicates if the function body enforces the declared return type. */
   private boolean checked;
+  /** Indicates if constructors can adopt the returned nodes (can be {@code null}). */
+  private Boolean fresh;
   /** Indicates if calls can be profiled (external and implicit constructor functions: false). */
   boolean profiled;
 
@@ -430,6 +432,25 @@ public final class StaticFunc extends StaticDecl implements XQFunction {
   @Override
   public boolean vacuousBody() {
     return declType != null && declType.itemless();
+  }
+
+  /**
+   * Indicates if a node constructor can adopt the nodes returned by this function.
+   * @param funcs functions that are currently checked (can be {@code null})
+   * @return result of check
+   * @see Expr#fresh(HashSet)
+   */
+  boolean fresh(final HashSet<StaticFunc> funcs) {
+    // memoized results are referenced by the cache
+    if(memo || expr == null) return false;
+    if(fresh != null) return fresh;
+    // recursive call: the result depends on the remaining branches
+    final HashSet<StaticFunc> set = funcs != null ? funcs : new HashSet<>();
+    if(!set.add(this)) return true;
+    final boolean result = expr.fresh(set);
+    // only the outermost result does not depend on assumptions about recursive calls
+    if(funcs == null && checked) fresh = result;
+    return result;
   }
 
   @Override

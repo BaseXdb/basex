@@ -45,14 +45,22 @@ public final class Constr {
   private final InputInfo info;
   /** Text cache. */
   private final TokenBuilder text = new TokenBuilder();
+  /** Node ID of the cached text, allocated when the text starts. */
+  private int textId;
   /** Space separator flag. */
   private boolean more;
   /** Skip copies of enclosed nodes. */
   private final boolean skipCopy;
+  /** Copied elements inherit new namespaces. */
+  private final boolean inherit;
+  /** Default copy-namespaces mode (preserve, inherit). */
+  private final boolean defaultNS;
   /** Current expression is a nested direct constructor. */
   private boolean direct;
+  /** Nodes of the current expression are referenced nowhere else. */
+  private boolean fresh;
 
-  /** Positions of copied child elements that inherit namespaces (can be {@code null}). */
+  /** Positions of copied or fresh child elements that inherit namespaces (can be {@code null}). */
   private IntList copies;
   /** Namespaces of constructed element, inherited by copied descendants (can be {@code null}). */
   private Atts scope;
@@ -60,7 +68,7 @@ public final class Constr {
   private final Atts nsContent;
   /** Indicates if the namespaces inherited by the content include a default namespace. */
   private final boolean dfltContent;
-  /** Positions of adopted children that inherit the content namespaces (can be {@code null}). */
+  /** Positions of other adopted children that inherit content namespaces (can be {@code null}). */
   private IntList adopted;
 
   /**
@@ -80,6 +88,8 @@ public final class Constr {
     dfltContent = dflt != null && dflt.length != 0;
     this.info = info;
     this.qc = qc;
+    inherit = CNode.inheritNS(info);
+    defaultNS = CNode.preserveNS(info) && inherit;
   }
 
   /**
@@ -93,13 +103,12 @@ public final class Constr {
     for(final Expr expr : exprs) {
       more = false;
       direct = expr instanceof final CNode cnode && cnode.nested;
-      // nested constructors are adopted with their node IDs: add preceding text first
-      if(direct) flushText();
+      fresh = defaultNS && !skipCopy && expr.fresh(null);
       final Iter iter = expr.iter(qc);
       // atomic items are separated by spaces: reject texts that exceed the maximum size
-      final long is = iter.size();
-      if(is > 1 && expr.seqType().type.instanceOf(BasicType.ANY_ATOMIC_TYPE)) {
-        Array.checkCapacity(text.size() + Math.min(is - 1, Integer.MAX_VALUE));
+      if(expr.seqType().type.instanceOf(BasicType.ANY_ATOMIC_TYPE)) {
+        final long is = iter.size();
+        if(is > 1) Array.checkCapacity(text.size() + Math.min(is - 1, Integer.MAX_VALUE));
       }
       for(Item item; (item = qc.next(iter)) != null && add(item, qnames););
     }
@@ -111,7 +120,7 @@ public final class Constr {
    * Adds a text node for the cached text.
    */
   private void flushText() {
-    if(!text.isEmpty()) builder.text(qc.shared.token(text.next()));
+    if(!text.isEmpty()) builder.node(new FTxt(qc.shared.token(text.next()), builder.root, textId));
   }
 
   /**
@@ -139,13 +148,10 @@ public final class Constr {
 
     if(item instanceof FItem) throw CONSFUNC_X.get(info, item);
 
-    if(item instanceof final XNode node) {
-      // type: nodes
+    if(item instanceof final XNode node && node.kind() != Kind.TEXT) {
+      // type: nodes (except texts)
       final Kind kind = node.kind();
-      if(kind == Kind.TEXT) {
-        // type: text node
-        text.add(node.string());
-      } else if(kind == Kind.ATTRIBUTE) {
+      if(kind == Kind.ATTRIBUTE) {
         // type: attribute node
 
         // check if attribute is specified after texts or child nodes
@@ -195,20 +201,20 @@ public final class Constr {
         } else {
           // results of nested direct constructors are fresh nodes: adopt them without copying
           final boolean keep = direct || !qc.options().get(MainOptions.COPYNODE);
-          final boolean inherit = CNode.inheritNS(info);
-          final boolean defaultNS = CNode.preserveNS(info) && inherit;
+          // other fresh nodes can be adopted as well if the node IDs remain ascending
+          final boolean adopt = !keep && fresh && (builder.children == null ||
+              node.id - builder.children.peek().id > 0);
           final boolean content = defaultNS && (direct || !keep) && inheritsContent(node);
-          final XNode copy;
+          XNode copy = node;
           if(content) {
-            if(keep) {
-              copy = node;
-            } else {
+            if(!keep && !adopt) {
               // the copy keeps the inherited namespaces until they are known to be in scope
-              final FElem elem = (FElem) ((FElem) node).materialize(n -> false, false, info, qc,
-                  false);
-              elem.nsInherited(nsContent);
-              copy = elem;
+              copy = ((FElem) node).materialize(n -> false, false, info, qc, false);
+              ((FElem) copy).nsInherited(nsContent);
             }
+          } else if(adopt) {
+            // an adopted element is changed in place to match a copy
+            if(node instanceof final FElem elem) elem.declareInherited();
           } else {
             // copy database nodes to fragments if they are small or copy-namespaces is not default
             copy = !keep && node instanceof final DBNode db &&
@@ -234,10 +240,12 @@ public final class Constr {
       }
       more = false;
     } else {
-      // type: atomic item
-      if(more) text.add(' ');
+      // type: text node or atomic item
+      final boolean atomic = !(item instanceof XNode);
+      if(text.isEmpty()) textId = GNode.ids(1);
+      if(atomic && more) text.add(' ');
       text.add(item.string(info));
-      more = true;
+      more = atomic;
     }
     return true;
   }
@@ -260,7 +268,7 @@ public final class Constr {
    * @param root root of the copy
    */
   private void copyNamespaces(final XNode orig, final FElem copy, final boolean root) {
-    final boolean preserve = CNode.preserveNS(info), inherit = CNode.inheritNS(info);
+    final boolean preserve = CNode.preserveNS(info);
     if(preserve) {
       // the root of the copy declares all namespaces in scope of the original
       if(root) copy.preserve(orig);

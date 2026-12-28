@@ -570,6 +570,41 @@ public final class MixedTest extends SandboxTest {
         + "return innermost($c/descendant-or-self::node()) ! string()", "0\nB\n1\nC");
   }
 
+  /** Constructed nodes that are referenced nowhere else are adopted without copying. */
+  @Test public void adoptedNodes() {
+    // node IDs are in document order
+    final String order = " ! (let $n := descendant-or-self::node() return "
+        + "every $i in 2 to count($n) satisfies $n[$i - 1] << $n[$i])";
+    query("<x>{ (1 to 3) ! <y>{ . }</y> }</x>" + order, true);
+    query("<x>{ <a/>, (1 to 2) ! <b/>, <c/> }</x>" + order, true);
+    query("<x>a{ (1 to 2) ! <b/> }c{ (1 to 2) ! (., <d/>) }</x>" + order, true);
+    query("<x>{ (1 to 2) ! document { <a/>, 't', <b/> } }</x>" + order, true);
+    // adjacent texts are merged
+    query("count(<x>a{ if(random:double() > 2) then <b/> else () }c</x>/text())", 1);
+    // repeated nodes are copied
+    query("<x>{ replicate((<a/>, <b/>), 2) }</x>/* ! count(following-sibling::*)", "3\n2\n1\n0");
+    query("let $y := <y/> return (<x>{ $y, $y }</x>/*/.. ! name(), count($y/..))", "x\n0");
+    // descendants inherit the namespaces of the new ancestors
+    final String prefixes = " ! string-join(sort(in-scope-prefixes(.)), ' ')";
+    query("<x>{ namespace n { 'N' } }{ <y/> }</x>/y" + prefixes, "n xml");
+    query("<w>{ namespace n { 'N' } }{ <y>{ namespace q { 'Q' } }<c/></y> }</w>//c" + prefixes,
+        "n xml");
+    // attributes and texts are recreated
+    query("let $a := <a b='c'>d</a> return (<x>{ $a/@*, $a/text(), (1 to 2) ! <y/> }</x>, "
+        + "$a/@b/.. ! name())", "<x b=\"c\">d<y/><y/></x>\na");
+    // results of functions
+    final String rec = "declare function local:f($n) { element { name($n) } { "
+        + "$n/@*, $n/text(), $n/* ! local:f(.) } }; ";
+    query(rec + "local:f(<a b='c'><d>e<f/></d><g/></a>)" + order, true);
+    query(rec + "let $a := <a b='c'><d>e<f/></d><g/></a> return deep-equal($a, local:f($a))", true);
+    // mutual recursion: nodes that existed before are copied
+    query("declare variable $n := <n/>; "
+        + "declare function local:a($i) { if($i = 0) then <a/> else <a>{ local:b($i - 1) }</a> }; "
+        + "declare function local:b($i) { if($i = 0) then $n else <b>{ local:a($i - 1) }</b> }; "
+        + "<x>{ local:b(0), local:a(1), local:b(2) }</x>, count($n/..)",
+        "<x><n/><a><n/></a><b><a><n/></a></b></x>\n0");
+  }
+
   /**
    * Tests the data structure of an expression before and after shrinking it.
    * @param query query

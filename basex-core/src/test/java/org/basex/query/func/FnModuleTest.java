@@ -6376,6 +6376,26 @@ return
         func.args(" <x>{ <a xmlns:p='u'><b/></a>/b }</x>"), "<x><b/></x>",
         empty("CElem[@skipCopy]"));
     check("<x>{" + doc + "/a/b }</x>/b/.. ! name()", "x", empty("CElem[@skipCopy]"));
+    // propagation to the results of nested expressions
+    final String node = "<x>{" + doc + "/a/b }</x>", result = "<x><b xmlns:p=\"u\"/></x>";
+    final String skipped = "every $e in //CElem satisfies $e/@skipCopy";
+    check(func.args(" (1 to 2) ! " + node), result + result, exists(REPLICATE), skipped);
+    check(func.args(" (1 to 2) ! <x i='{ . }'>{" + doc + "/a/b }</x>"),
+        "<x i=\"1\"><b xmlns:p=\"u\"/></x><x i=\"2\"><b xmlns:p=\"u\"/></x>",
+        exists(DualMap.class), skipped);
+    check(func.args(" switch(random:integer(1)) case 0 return " + node + " case 1 return <y/> " +
+        "default return <z/>"), result, exists(Switch.class), skipped);
+    check(func.args(" typeswitch((1, 'a')[random:integer(1) + 1]) case xs:integer return " + node +
+        " default return <y/>"), result, exists(Typeswitch.class), skipped);
+    check(func.args(" try { if(random:double() < 2) then error() else <y/> } catch * { " + node +
+        " }"), result, exists(Try.class), skipped);
+    check(func.args(" (" + wrap(1) + "[. = 2] otherwise " + node + ")"), result,
+        exists(Otherwise.class), "exists(//CElem/@skipCopy)");
+    check(func.args(" (<a/>, <a/>)/" + node), result + result, exists(MixedPath.class),
+        "count(//CElem[@skipCopy]) = 1");
+    // operands that are not returned must not be marked
+    check(func.args(" (" + node + "[random:double() < 2] ! <y>{ name(b/..) }</y>)"), "<y>x</y>",
+        "count(//CElem[@skipCopy]) = 1");
     // shared nodes keep their parents
     query("let $x := <c/> return (" + func.args(" <x>{ $x }</x>") + ", count($x/..))",
         "<x><c/></x>\n0");

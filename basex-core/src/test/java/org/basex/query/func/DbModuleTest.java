@@ -649,6 +649,37 @@ public final class DbModuleTest extends SandboxTest {
     query(_DB_DROP.args(NAME));
   }
 
+  /** Constructed nodes are only serialized: skip copies. */
+  @Test public void skipCopy() {
+    final String source = NAME + "Source", skipped = "CElem[@skipCopy]";
+    final String create = _DB_CREATE.args(source, " <a xmlns:p='u'><b/><b/></a>", "a.xml");
+    final String nodes = _DB_GET.args(source) + "/a/b", node = " <x>{" + nodes + " }</x>";
+    final String result = "<x><b xmlns:p=\"u\"/><b xmlns:p=\"u\"/></x>";
+    execute(new Close());
+
+    for(final Function func : new Function[] { _DB_CREATE, _DB_ADD, _DB_PUT }) {
+      // shared nodes keep inherited namespaces, and are stored before they are deleted
+      final String path = func.name() + ".xml";
+      query(create);
+      check(func.args(NAME, node, path) + ", delete nodes " + nodes, "", exists(skipped));
+      query(_DB_GET.args(NAME, path), result);
+      query("count(" + nodes + ")", 0);
+    }
+
+    // replace a database with its own nodes
+    query(_DB_CREATE.args(NAME, " <x><b/><b/></x>", "x.xml"));
+    check(_DB_CREATE.args(NAME, " element x {" + _DB_GET.args(NAME) + "/x/b }", "x.xml"), "",
+        exists(skipped));
+    query(_DB_GET.args(NAME), "<x><b/><b/></x>");
+
+    // values are stored when updates are applied: nodes must be copied
+    query(create);
+    check(_DB_PUT_VALUE.args(NAME, node, "value") + ", delete nodes " + nodes, "", empty(skipped));
+    query(_DB_GET_VALUE.args(NAME, "value"), result);
+
+    query(_DB_DROP.args(source));
+  }
+
   /** Invalid index options must not replace an existing database. */
   @Test public void createIndexError() {
     final Function func = _DB_CREATE;

@@ -239,7 +239,7 @@ public abstract class Expr extends ExprInfo {
    * @return result of check
    */
   public boolean vacuous() {
-    return false;
+    return results(Expr::vacuous);
   }
 
   /**
@@ -644,7 +644,36 @@ public abstract class Expr extends ExprInfo {
   /**
    * Marks node constructors whose results will only be serialized.
    */
-  public void skipCopy() { }
+  public void skipCopy() {
+    results(expr -> {
+      expr.skipCopy();
+      return true;
+    });
+  }
+
+  /**
+   * Checks the operands whose results are returned unchanged, and not more than once.
+   * @param test test
+   * @return {@code true} if all operands are accepted, or {@code false} if they are unknown
+   */
+  public boolean results(@SuppressWarnings("unused") final Checks<Expr> test) {
+    return false;
+  }
+
+  /**
+   * Indicates if a node constructor can adopt the nodes of the result, as they are newly
+   * constructed and referenced nowhere else, or if it recreates them anyway.
+   * @param funcs functions that are currently checked (can be {@code null})
+   * @return result of check
+   */
+  public boolean fresh(final HashSet<StaticFunc> funcs) {
+    final SeqType st = seqType();
+    // attributes, texts and namespaces are always recreated
+    return st.zero() || st.type.instanceOf(BasicType.ANY_ATOMIC_TYPE) ||
+      st.type instanceof final NodeType nt &&
+      nt.kind().oneOf(Kind.ATTRIBUTE, Kind.TEXT, Kind.NAMESPACE) ||
+      results(expr -> expr.fresh(funcs));
+  }
 
   /**
    * Traverses this expression, notifying the visitor of declared and used variables,

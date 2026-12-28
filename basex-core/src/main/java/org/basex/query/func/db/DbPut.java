@@ -5,6 +5,7 @@ import org.basex.core.MainOptions.MainParser;
 import org.basex.data.*;
 import org.basex.index.resource.*;
 import org.basex.query.*;
+import org.basex.query.expr.*;
 import org.basex.query.up.*;
 import org.basex.query.up.primitives.*;
 import org.basex.query.up.primitives.db.*;
@@ -58,5 +59,11 @@ public final class DbPut extends DbNew {
       }
     }
     return Empty.VALUE;
+  }
+
+  @Override
+  protected Expr opt(final CompileContext cc) {
+    arg(1).skipCopy();
+    return this;
   }
 }

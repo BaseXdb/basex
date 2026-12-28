@@ -248,11 +248,6 @@ public final class If extends Arr {
   }
 
   @Override
-  public boolean vacuous() {
-    return exprs[0].vacuous() && exprs[1].vacuous();
-  }
-
-  @Override
   public boolean ddo() {
     return exprs[0].ddo() && exprs[1].ddo();
   }
@@ -269,8 +264,8 @@ public final class If extends Arr {
   }
 
   @Override
-  public void skipCopy() {
-    for(final Expr expr : exprs) expr.skipCopy();
+  public boolean results(final Checks<Expr> test) {
+    return Checks.all(exprs, test);
   }
 
   @Override

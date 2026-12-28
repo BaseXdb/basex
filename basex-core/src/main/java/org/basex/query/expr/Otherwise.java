@@ -168,8 +168,8 @@ public final class Otherwise extends Arr {
   }
 
   @Override
-  public boolean vacuous() {
-    return Checks.all(exprs, Expr::vacuous);
+  public boolean results(final Checks<Expr> test) {
+    return Checks.all(exprs, test);
   }
 
   @Override

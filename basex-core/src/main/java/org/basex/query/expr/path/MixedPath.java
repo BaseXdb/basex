@@ -102,8 +102,8 @@ public final class MixedPath extends Path {
   }
 
   @Override
-  public boolean vacuous() {
-    return steps[steps.length - 1].vacuous();
+  public boolean results(final Checks<Expr> test) {
+    return test.ok(steps[steps.length - 1]);
   }
 
   @Override

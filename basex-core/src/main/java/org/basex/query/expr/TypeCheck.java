@@ -226,6 +226,16 @@ public final class TypeCheck extends Single {
   }
 
   @Override
+  public boolean results(final Checks<Expr> test) {
+    return test.ok(expr);
+  }
+
+  @Override
+  public boolean vacuous() {
+    return false;
+  }
+
+  @Override
   public boolean accept(final ASTVisitor visitor) {
     return super.accept(visitor) && visitor.declared(seqType());
   }

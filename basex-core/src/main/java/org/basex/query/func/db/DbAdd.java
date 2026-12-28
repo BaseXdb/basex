@@ -2,6 +2,7 @@ package org.basex.query.func.db;
 
 import org.basex.data.*;
 import org.basex.query.*;
+import org.basex.query.expr.*;
 import org.basex.query.up.primitives.*;
 import org.basex.query.up.primitives.db.*;
 import org.basex.query.value.*;
@@ -23,5 +24,11 @@ public final class DbAdd extends DbNew {
       qc.updates().add(new DBAdd(data, options, false, qc, info, inputs), qc);
     }
     return Empty.VALUE;
+  }
+
+  @Override
+  protected Expr opt(final CompileContext cc) {
+    arg(1).skipCopy();
+    return this;
   }
 }

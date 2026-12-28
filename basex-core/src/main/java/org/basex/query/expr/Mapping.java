@@ -37,11 +37,6 @@ public abstract class Mapping extends Arr {
   }
 
   @Override
-  public final boolean vacuous() {
-    return exprs[exprs.length - 1].vacuous();
-  }
-
-  @Override
   public final Expr compile(final CompileContext cc) throws QueryException {
     final int el = exprs.length;
     final boolean items = items();
@@ -196,6 +191,11 @@ public abstract class Mapping extends Arr {
       }
     }
     exprs[el].markTailCalls(cc);
+  }
+
+  @Override
+  public final boolean results(final Checks<Expr> test) {
+    return test.ok(exprs[exprs.length - 1]);
   }
 
   /**

@@ -15,7 +15,7 @@ import org.basex.query.value.item.*;
  * @author BaseX Team, BSD License
  * @author Christian Gruen
  */
-public final class FnSerialize extends StandardFunc {
+public class FnSerialize extends StandardFunc {
   @Override
   public Str value(final QueryContext qc) throws QueryException {
     final Iter input = arg(0).iter(qc);
@@ -25,7 +25,7 @@ public final class FnSerialize extends StandardFunc {
   }
 
   @Override
-  protected Expr opt(final CompileContext cc) {
+  protected final Expr opt(final CompileContext cc) {
     arg(0).skipCopy();
     return this;
   }

@@ -8,7 +8,6 @@ import org.basex.core.*;
 import org.basex.core.jobs.*;
 import org.basex.data.*;
 import org.basex.query.*;
-import org.basex.query.iter.*;
 import org.basex.query.util.DataFTBuilder.*;
 import org.basex.query.util.ft.*;
 import org.basex.query.util.list.*;
@@ -139,13 +138,12 @@ public final class DataBuilder {
    * @return PRE value of next node
    */
   private int addDoc(final XNode node, final int pre) {
-    final int size = size(node, false);
-    data.doc(size, node.baseURI());
+    data.doc(1, node.baseURI());
     final int last = data.nodes();
     data.insert(last);
     int next = pre + 1;
     for(final GNode child : node.childIter()) next = addNode((XNode) child, next, pre);
-    if(size != next - pre) data.size(last, Data.DOC, next - pre);
+    data.size(last, Data.DOC, next - pre);
     return next;
   }
 
@@ -255,18 +253,21 @@ public final class DataBuilder {
     if(noPreserve) ns = node.usedNamespaces(ns);
     if(par != -1) ns = node.nsUndeclare(ns);
     ns = declare(ns, qname, true);
-    for(final GNode attr : node.attributeIter()) ns = declare(ns, ((XNode) attr).qname(), false);
+    int asize = 1;
+    for(final GNode attr : node.attributeIter()) {
+      ns = declare(ns, ((XNode) attr).qname(), false);
+      asize++;
+    }
     ns = data.nspaces.newBindings(ns);
     data.nspaces.open(last, ns);
 
     // collect node properties
     final int nameId = data.elemNames.put(qname.string());
-    final int size = size(node, false), asize = size(node, true);
     final byte[] uri = qname.uri();
     final int uriId = uri.length == 0 ? 0 : data.nspaces.uriId(uri);
 
     // add element node
-    data.elem(pre - par, nameId, asize, size, uriId, !ns.isEmpty());
+    data.elem(pre - par, nameId, asize, asize, uriId, !ns.isEmpty());
     data.insert(last);
 
     // add attributes and child nodes
@@ -277,8 +278,8 @@ public final class DataBuilder {
     // finalize namespace structure
     data.nspaces.close(last);
 
-    // update size if additional nodes have been added by the descendants
-    if(size != cPre - pre) data.size(last, Data.ELEM, cPre - pre);
+    // update size if child nodes have been added
+    if(asize != cPre - pre) data.size(last, Data.ELEM, cPre - pre);
     return cPre;
   }
 
@@ -295,29 +296,6 @@ public final class DataBuilder {
     byte[] bound = ns.value(prefix);
     if(bound == null) bound = data.nspaces.uri(data.nspaces.uriIdForPrefix(prefix, true));
     return eq(bound != null ? bound : EMPTY, uri) ? ns : new Atts(ns).add(prefix, uri);
-  }
-
-  /**
-   * Returns the number of descendants of a fragment, including the node itself.
-   * @param node fragment node
-   * @param att count attributes instead of elements
-   * @return number of descendants + 1 or attribute size + 1
-   */
-  private static int size(final XNode node, final boolean att) {
-    if(node instanceof final DBNode dbnode) {
-      final Data data = dbnode.data();
-      final int kind = node.dbKind();
-      final int pre = dbnode.pre();
-      return att ? data.attSize(pre, kind) : data.size(pre, kind);
-    }
-
-    int size = 1;
-    final BasicNodeIter iter = node.attributeIter();
-    while(iter.next() != null) ++size;
-    if(!att) {
-      for(final GNode child : node.childIter()) size += size((XNode) child, false);
-    }
-    return size;
   }
 
   /**

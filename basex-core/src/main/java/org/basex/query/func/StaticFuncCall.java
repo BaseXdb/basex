@@ -218,6 +218,11 @@ public final class StaticFuncCall extends FuncCall {
   }
 
   @Override
+  public boolean fresh(final HashSet<StaticFunc> funcs) {
+    return super.fresh(funcs) || func != null && func.fresh(funcs);
+  }
+
+  @Override
   public boolean has(final Flag... flags) {
     if(external != null) return external.has(flags);
 

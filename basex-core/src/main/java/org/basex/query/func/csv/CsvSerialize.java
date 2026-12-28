@@ -5,7 +5,7 @@ import static org.basex.query.QueryError.*;
 import org.basex.build.csv.*;
 import org.basex.io.serial.*;
 import org.basex.query.*;
-import org.basex.query.func.*;
+import org.basex.query.func.fn.*;
 import org.basex.query.iter.*;
 import org.basex.query.value.item.*;
 
@@ -15,7 +15,7 @@ import org.basex.query.value.item.*;
  * @author BaseX Team, BSD License
  * @author Christian Gruen
  */
-public final class CsvSerialize extends StandardFunc {
+public final class CsvSerialize extends FnSerialize {
   @Override
   public Str value(final QueryContext qc) throws QueryException {
     final Iter input = arg(0).iter(qc);

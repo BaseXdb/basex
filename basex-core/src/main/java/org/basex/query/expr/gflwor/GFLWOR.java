@@ -1220,11 +1220,6 @@ public final class GFLWOR extends ParseExpr {
   }
 
   @Override
-  public boolean vacuous() {
-    return rtrn.vacuous();
-  }
-
-  @Override
   public boolean has(final Flag... flags) {
     for(final Clause clause : clauses) {
       if(clause.has(flags)) return true;
@@ -1428,8 +1423,8 @@ public final class GFLWOR extends ParseExpr {
   }
 
   @Override
-  public void skipCopy() {
-    rtrn.skipCopy();
+  public boolean results(final Checks<Expr> test) {
+    return test.ok(rtrn);
   }
 
   @Override

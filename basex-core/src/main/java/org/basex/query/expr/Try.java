@@ -252,8 +252,7 @@ public final class Try extends Single {
 
   @Override
   public boolean vacuous() {
-    return expr.vacuous() && Checks.all(catches, ctch -> ctch.expr.vacuous()) &&
-        fnlly.vacuous();
+    return super.vacuous() && fnlly.vacuous();
   }
 
   @Override
@@ -285,6 +284,11 @@ public final class Try extends Single {
     if(fnlly == Empty.VALUE) {
       for(final Catch ctch : catches) ctch.markTailCalls(cc);
     }
+  }
+
+  @Override
+  public boolean results(final Checks<Expr> test) {
+    return test.ok(expr) && Checks.all(catches, ctch -> test.ok(ctch.expr));
   }
 
   @Override

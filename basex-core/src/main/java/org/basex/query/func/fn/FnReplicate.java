@@ -219,6 +219,17 @@ public final class FnReplicate extends StandardFunc {
     return singleEval(true) ? uses : uses.plus(arg(0).count(var));
   }
 
+  @Override
+  public void skipCopy() {
+    arg(0).skipCopy();
+  }
+
+  @Override
+  public boolean results(final Checks<Expr> test) {
+    // single evaluation: nodes occur repeatedly
+    return arg(2) == Bln.TRUE && test.ok(arg(0));
+  }
+
   /**
    * Indicates if the input argument will be evaluated once or (if requested) zero times.
    * @param zero allow zero evaluations

@@ -126,6 +126,16 @@ public final class UpdateTest extends SandboxTest {
         false);
   }
 
+  /** Transform expressions: sizes of copied nodes. */
+  @Test public void transformSizes() {
+    final String tree = "let $n := fold-left(1 to 100, <x a=''/>, fn($c, $i) { "
+        + "<x a='' b=''>{ $c, 'x' }</x> }) ";
+    query(tree + "let $c := $n update { } return (deep-equal($n, $c), count($c//node()), "
+        + "count($c//@*), $c//x[not(node())]/count(following::node()))", "true\n200\n201\n100");
+    query(tree + "let $d := document { <?p?>, $n } let $c := $d update { delete node (.//x)[51] } "
+        + "return (count($c//node()), count($c//text()))", "101\n50");
+  }
+
   /** Transform expressions: copy-namespaces mode. */
   @Test public void transformNoPreserve() {
     final String xml = "<x:a xmlns:x='u' xmlns:y='v'><b xmlns:z='w' z:q=''><y:c/></b></x:a>";

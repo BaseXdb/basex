@@ -56,8 +56,8 @@ public final class List extends Arr {
   }
 
   @Override
-  public void skipCopy() {
-    for(final Expr expr : exprs) expr.skipCopy();
+  public boolean results(final Checks<Expr> test) {
+    return Checks.all(exprs, test);
   }
 
   @Override
@@ -324,11 +324,6 @@ public final class List extends Arr {
   @Override
   public Expr copy(final CompileContext cc, final IntObjectMap<Var> vm) {
     return copyType(new List(info, copyAll(cc, vm, exprs)));
-  }
-
-  @Override
-  public boolean vacuous() {
-    return Checks.all(exprs, Expr::vacuous);
   }
 
   @Override

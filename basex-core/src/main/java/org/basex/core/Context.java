@@ -165,6 +165,8 @@ public final class Context {
     if(sharedMeta == null || sharedVersion != v) {
       sharedMeta = new MetaData(options);
       sharedMeta.shared = true;
+      // fragments have no value indexes: no ID/PRE mapping required
+      sharedMeta.updindex = false;
       sharedVersion = v;
     }
     return sharedMeta;

@@ -42,6 +42,7 @@ public final class FnXmlToJson extends StandardFunc {
 
   @Override
   protected Expr opt(final CompileContext cc) {
+    arg(0).skipCopy();
     return optFirst();
   }
 }

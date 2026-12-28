@@ -2,10 +2,13 @@ package org.basex.query.expr.constr;
 
 import static org.basex.query.QueryText.*;
 
+import java.util.*;
+
 import org.basex.query.*;
 import org.basex.query.CompileContext.*;
 import org.basex.query.expr.*;
 import org.basex.query.expr.path.*;
+import org.basex.query.func.*;
 import org.basex.query.iter.*;
 import org.basex.query.parse.*;
 import org.basex.query.util.*;
@@ -130,6 +133,11 @@ public abstract class CNode extends Arr {
       skipCopy = true;
       for(final Expr expr : exprs) expr.skipCopy();
     }
+  }
+
+  @Override
+  public final boolean fresh(final HashSet<StaticFunc> funcs) {
+    return true;
   }
 
   @Override

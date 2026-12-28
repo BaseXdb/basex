@@ -254,11 +254,28 @@ public final class FElem extends FNode {
   }
 
   /**
-   * Declares the inherited namespaces and stops inheriting them.
+   * Declares the inherited namespaces and lets all descendants inherit from their parents.
    */
   public void declareInherited() {
+    inheritParents();
     namespaces = nsScope().optimize();
     nsInherited = null;
+  }
+
+  /**
+   * Lets all descendants inherit the namespaces of their parents.
+   */
+  private void inheritParents() {
+    if(!(content instanceof final GNode[] nodes)) return;
+    for(final GNode node : nodes) {
+      if(!(node instanceof final FElem elem)) continue;
+      // descendants first: undeclarations depend on the inherited namespaces of the parents
+      elem.inheritParents();
+      if(elem.nsInherited != null) {
+        elem.namespaces = elem.nsUndeclare(elem.namespaces).optimize();
+        elem.nsInherited = null;
+      }
+    }
   }
 
   /**

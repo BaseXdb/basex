@@ -50,7 +50,7 @@ public abstract class GNode extends Item {
    * @param count number of IDs to allocate
    * @return first allocated ID
    */
-  static int ids(final int count) {
+  public static int ids(final int count) {
     return ID.getAndAdd(count) + 1;
   }
 

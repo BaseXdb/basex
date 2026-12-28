@@ -38,12 +38,12 @@ public final class FTxt extends FNode {
   }
 
   /**
-   * Constructor for a text child that has been materialized on demand.
+   * Constructor with a pre-allocated node ID.
    * @param value text value
-   * @param parent parent element
-   * @param id pre-allocated node ID
+   * @param parent parent node (can be {@code null})
+   * @param id node ID
    */
-  FTxt(final byte[] value, final FElem parent, final int id) {
+  public FTxt(final byte[] value, final FNode parent, final int id) {
     super(NodeType.TEXT, id);
     this.value = value;
     parent(parent);
