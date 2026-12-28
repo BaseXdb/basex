@@ -49,6 +49,8 @@ final class ProjectChecks {
 
     final TreeSet<String> paths = new TreeSet<>(pending);
     final HashSet<String> modified = new HashSet<>();
+    // timestamps of saved files may be unchanged
+    for(final String path : files) modified.add(new IOFile(path).normalize().path());
     times.forEach((path, time) -> {
       final IOFile file = new IOFile(path);
       if(file.timeStamp() == time) return;
@@ -71,7 +73,8 @@ final class ProjectChecks {
     for(final String path : list) result.times.put(path, new IOFile(path).timeStamp());
 
     try(SharedModules shared = new SharedModules(ctx)) {
-      final long start = System.currentTimeMillis();
+      // file timestamps may lag behind the system clock (Linux: up to 10 ms)
+      final long start = System.currentTimeMillis() - 20;
       for(final String path : list) {
         if(stopped.getAsBoolean()) result.pending.add(path);
         else result.check(path, shared, start);

@@ -162,6 +162,19 @@ public final class ProjectChecksTest extends SandboxTest {
     errors("b.xqm", "c.xq");
   }
 
+  /** Saved modules with unchanged timestamps. */
+  @Test public void sameTimestamp() {
+    final IOFile file = new IOFile(DIR, "a.xqm");
+    final long time = System.currentTimeMillis() - 60000;
+    assertTrue(file.file().setLastModified(time));
+    update("a.xqm");
+    errors();
+    write("a.xqm", "module namespace a = 'a';");
+    assertTrue(file.file().setLastModified(time));
+    update("a.xqm");
+    errors("b.xqm", "c.xq");
+  }
+
   /** Superseded checks are continued, and saved files are checked first. */
   @Test public void stopped() {
     write("a.xqm", "module namespace a = 'a';");
