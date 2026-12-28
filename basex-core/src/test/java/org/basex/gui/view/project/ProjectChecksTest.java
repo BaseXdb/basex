@@ -72,10 +72,7 @@ public final class ProjectChecksTest extends SandboxTest {
   /** Only files that depend on the changed module are checked. */
   @Test public void independent() {
     // the change cannot be detected if the timestamp is the same
-    final IOFile file = new IOFile(DIR, "d.xq");
-    final long time = file.timeStamp();
-    write("d.xq", "<d>");
-    assertTrue(file.file().setLastModified(time));
+    write("d.xq", "<d>", new IOFile(DIR, "d.xq").timeStamp());
     save("a.xqm", LIB);
     errors();
   }
@@ -103,8 +100,7 @@ public final class ProjectChecksTest extends SandboxTest {
     errors();
     // the timestamp does not change if a file gets readable
     assertTrue(file.delete());
-    write("d.xq", "<d>");
-    assertTrue(file.file().setLastModified(time));
+    write("d.xq", "<d>", time);
     save("a.xqm", LIB);
     errors("d.xq");
   }
@@ -129,8 +125,7 @@ public final class ProjectChecksTest extends SandboxTest {
     errors("d.xq");
     // the timestamp does not change if a file gets readable
     assertTrue(file.delete());
-    write("x.xqm", "module namespace x = 'x'; declare function x:f() { 1 };");
-    assertTrue(file.file().setLastModified(time));
+    write("x.xqm", "module namespace x = 'x'; declare function x:f() { 1 };", time);
     save("a.xqm", LIB);
     errors();
   }
@@ -151,26 +146,22 @@ public final class ProjectChecksTest extends SandboxTest {
 
   /** Modules that may have been modified while they were checked. */
   @Test public void modifiedWhileChecking() {
-    final IOFile file = new IOFile(DIR, "a.xqm");
     final long time = System.currentTimeMillis() + 60000;
-    assertTrue(file.file().setLastModified(time));
+    write("a.xqm", LIB, time);
     update("a.xqm");
     errors();
-    write("a.xqm", "module namespace a = 'a';");
-    assertTrue(file.file().setLastModified(time));
+    write("a.xqm", "module namespace a = 'a';", time);
     save("d.xq", "2");
     errors("b.xqm", "c.xq");
   }
 
   /** Saved modules with unchanged timestamps. */
   @Test public void sameTimestamp() {
-    final IOFile file = new IOFile(DIR, "a.xqm");
     final long time = System.currentTimeMillis() - 60000;
-    assertTrue(file.file().setLastModified(time));
+    write("a.xqm", LIB, time);
     update("a.xqm");
     errors();
-    write("a.xqm", "module namespace a = 'a';");
-    assertTrue(file.file().setLastModified(time));
+    write("a.xqm", "module namespace a = 'a';", time);
     update("a.xqm");
     errors("b.xqm", "c.xq");
   }
@@ -212,10 +203,7 @@ public final class ProjectChecksTest extends SandboxTest {
    * @param query query string
    */
   private static void modify(final String name, final String query) {
-    final IOFile file = new IOFile(DIR, name);
-    final long time = file.timeStamp();
-    write(name, query);
-    assertTrue(file.file().setLastModified(time + 2000));
+    write(name, query, new IOFile(DIR, name).timeStamp() + 2000);
   }
 
   /**
@@ -233,5 +221,16 @@ public final class ProjectChecksTest extends SandboxTest {
    */
   private static void write(final String name, final String query) {
     write(new IOFile(DIR, name), query);
+  }
+
+  /**
+   * Writes a file and assigns a timestamp.
+   * @param name file name
+   * @param query query string
+   * @param time timestamp
+   */
+  private static void write(final String name, final String query, final long time) {
+    write(name, query);
+    assertTrue(new IOFile(DIR, name).file().setLastModified(time));
   }
 }

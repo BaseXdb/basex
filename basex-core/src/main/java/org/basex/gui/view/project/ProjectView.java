@@ -138,6 +138,14 @@ public final class ProjectView extends BaseXPanel {
         if(pending) parseAll();
       }
     });
+    gui.addWindowListener(new WindowAdapter() {
+      @Override
+      public void windowActivated(final WindowEvent e) {
+        // files may have been changed by other applications; ignore closed dialogs
+        if(e.getOppositeWindow() == null && !pending && isShowing())
+          parse(files.start(false), false);
+      }
+    });
 
     rootPath.select(dir.path());
   }
@@ -164,7 +172,7 @@ public final class ProjectView extends BaseXPanel {
       if(rename) files.reset();
       filter.refresh(true);
       // unfinished runs are restarted, as the reset of the file cache may have stopped them
-      if(xquery || rename) parse(xquery && own ? files.start(file) : files.start(false));
+      if(xquery || rename) parse(xquery && own ? files.start(file) : files.start(false), true);
     });
   }
 
@@ -255,17 +263,18 @@ public final class ProjectView extends BaseXPanel {
    */
   private void parseAll() {
     pending = getWidth() == 0;
-    if(!pending) parse(files.start(true));
+    if(!pending) parse(files.start(true), true);
   }
 
   /**
-   * Parses the project files in the background and reports the parsing time in the status bar.
+   * Parses the project files in the background.
    * @param id parse ID
+   * @param report report the parsing time in the status bar
    */
-  private void parse(final long id) {
+  private void parse(final long id, final boolean report) {
     GUIWorker.run(() -> {
       final Performance perf = new Performance();
-      if(files.parse(id, root.file, gui.context))
+      if(files.parse(id, root.file, gui.context) && report)
         gui.status.setText(PARSING_CC + perf.formatRuntime(), true);
       return root;
     }, this::refreshHighlight, Util::stack);
