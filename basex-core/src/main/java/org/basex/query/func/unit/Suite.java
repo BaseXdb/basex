@@ -48,7 +48,7 @@ public final class Suite {
     final FBuilder suites = FElem.build(Q_TESTSUITES);
     final QueryInfo qi = new QueryInfo(ctx, false);
     if(root.isDir()) {
-      for(final String path : root.descendants()) {
+      for(final String path : root.descendants().sort()) {
         final IOFile file = new IOFile(root, path);
         if(file.hasSuffix(IO.XQSUFFIXES)) files.add(file);
       }
