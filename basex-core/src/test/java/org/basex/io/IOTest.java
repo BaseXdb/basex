@@ -174,6 +174,26 @@ public final class IOTest {
     }
   }
 
+  /**
+   * Parent steps that follow a file.
+   * @throws IOException I/O exception
+   */
+  @Test public void parentStep() throws IOException {
+    final IOFile file = new IOFile(Prop.TEMPDIR, NAME + ".txt");
+    file.write("content");
+    try {
+      final IOFile io = new IOFile(file.path() + "/../" + file.name());
+      assertEquals(file.path(), io.path());
+      assertTrue(io.exists());
+      assertEquals(file.length(), io.length());
+      assertEquals(file.timeStamp(), io.timeStamp());
+      assertEquals("content", io.readString());
+    } finally {
+      file.delete();
+    }
+    assertTrue(new IOFile("/a/..").exists());
+  }
+
   /** JAR URL merges. */
   @Test public void jarMerge() {
     assertEquals("jar:file:/a/b.jar!/x/z.xq",

@@ -84,7 +84,8 @@ public final class IOFile extends IO {
     super(normalize(file.getAbsolutePath(), Strings.endsWith(last, '/') ||
         Strings.endsWith(last, '\\')), false);
     boolean abs = file.isAbsolute();
-    this.file = abs ? file : new File(pth);
+    // Linux: parent steps cannot be resolved by the file system if they follow a file
+    this.file = abs && !file.getPath().contains("..") ? file : new File(pth);
     // Windows: checks if the original file path starts with a slash
     if(!abs && Prop.WIN) {
       final String p = file.getPath();
@@ -1088,8 +1089,8 @@ public final class IOFile extends IO {
       }
     }
 
-    // add slash if original file ends with a slash, or if path is a Windows root directory
-    boolean dir = directory;
+    // add slash if original file ends with a slash, or if path is a root directory
+    boolean dir = directory || sb.isEmpty();
     if(!dir && Prop.WIN && sb.length() == 2) {
       final char c = Character.toLowerCase(sb.charAt(0));
       dir = c >= 'a' && c <= 'z' && sb.charAt(1) == ':';
