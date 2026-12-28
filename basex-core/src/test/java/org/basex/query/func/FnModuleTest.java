@@ -8128,6 +8128,20 @@ return
     query("count(" + func.args(coll, " { 'form': 'directory' }") + ")", 2);
     query("count(" + func.args(coll, " { 'form': (), 'match': () }") + ")", 2);
     error(func.args(coll, " { 'form': 'archive' }"), COLLFORM_X_X);
+
+    // URIs are also returned for opened collections and databases
+    final String match = " { 'match': 'xml' }", ends = " ! ends-with(., '.xml')";
+    query("count(" + COLLECTION.args(coll, match) + "), " + func.args(coll, match) + ends,
+        "2\ntrue\ntrue");
+    write(new IOFile(coll, "c.json"), "{}");
+    final String types = " { 'file-extensions': { 'json': 'application/json' } }";
+    query("count(" + COLLECTION.args(coll, types) + "), " + func.args(coll, types) + ends,
+        "3\ntrue\ntrue\nfalse");
+    execute(new CreateDB(NAME));
+    execute(new Add("a.xml", "<a/>"));
+    execute(new Add("b.xml", "<b/>"));
+    query(func.args(NAME, match) + ends, "true\ntrue");
+    execute(new DropDB(NAME));
   }
 
   /** Test method. */

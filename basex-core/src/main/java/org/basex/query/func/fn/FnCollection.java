@@ -27,7 +27,7 @@ import org.basex.util.http.*;
 public class FnCollection extends Docs {
   @Override
   public Value value(final QueryContext qc) throws QueryException {
-    return collection(false, qc);
+    return collection(false, qc).value(this);
   }
 
   @Override
@@ -54,7 +54,7 @@ public class FnCollection extends Docs {
    * @return resources or URIs
    * @throws QueryException query exception
    */
-  final Value collection(final boolean uris, final QueryContext qc) throws QueryException {
+  final ValueBuilder collection(final boolean uris, final QueryContext qc) throws QueryException {
     final CollectionOptions options = toOptions(qc);
     final DocOptions docOpts = options.xmlOptions();
     check(docOpts, false, info);
@@ -95,7 +95,7 @@ public class FnCollection extends Docs {
         }
       }
     }
-    return vb.value(this);
+    return vb;
   }
 
   /**
