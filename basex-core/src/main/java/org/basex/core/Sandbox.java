@@ -591,6 +591,14 @@ public abstract class Sandbox {
   }
 
   /**
+   * Waits until code that is based on the files written so far can be cached.
+   */
+  protected static void awaitCacheable() {
+    final long written = System.currentTimeMillis();
+    waitUntil(() -> IOFile.timeLimit() > written);
+  }
+
+  /**
    * Waits until a query yields {@code true}, and fails if it does not within 20 seconds.
    * @param query query
    */

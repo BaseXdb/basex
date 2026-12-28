@@ -182,6 +182,15 @@ public final class IOFile extends IO {
     return System.currentTimeMillis() - 20;
   }
 
+  /**
+   * Returns the timestamp of a file whose contents will be read and cached.
+   * @return timestamp, or {@code -1} if subsequent modifications may not change it
+   */
+  public long cacheStamp() {
+    final long ts = timeStamp();
+    return ts < timeLimit() || ts > System.currentTimeMillis() ? ts : -1;
+  }
+
   @Override
   public long length() {
     return file.length();

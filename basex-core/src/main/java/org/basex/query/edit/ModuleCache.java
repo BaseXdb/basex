@@ -30,10 +30,10 @@ public final class ModuleCache {
    */
   public static ArrayList<Declaration> declarations(final IOFile file) {
     final String path = file.path();
-    final long time = file.timeStamp();
     final Module cached = MODULES.get(path);
-    if(cached != null && cached.time == time) return cached.declarations;
+    if(cached != null && cached.time == file.timeStamp()) return cached.declarations;
 
+    final long time = file.cacheStamp();
     try {
       final XQueryCode code = new XQueryCode(new NewlineInput(file).content());
       final String[] namespace = code.namespace();
@@ -79,7 +79,7 @@ public final class ModuleCache {
 
   /**
    * Cached module.
-   * @param time timestamp of the file
+   * @param time timestamp of the file (see {@link IOFile#cacheStamp()})
    * @param prefix namespace prefix of a library module (can be {@code null})
    * @param uri namespace URI of a library module (can be {@code null})
    * @param declarations declarations

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import java.io.*;
 import java.nio.file.*;
+import java.util.stream.*;
 
 import org.basex.util.*;
 import org.junit.jupiter.api.*;
@@ -191,6 +192,25 @@ public final class IOTest {
       file.delete();
     }
     assertTrue(new IOFile("/a/..").exists());
+  }
+
+  /**
+   * Timestamps of cached files: only recent ones are rejected.
+   * @throws IOException I/O exception
+   */
+  @Test public void cacheStamp() throws IOException {
+    final IOFile file = new IOFile(File.createTempFile(NAME, ".txt"));
+    try {
+      for(final int offset : new int[] { -60000, 60000 }) {
+        assertTrue(file.file().setLastModified(System.currentTimeMillis() + offset));
+        assertEquals(file.timeStamp(), file.cacheStamp());
+      }
+      // repeated, as a single check may take too long
+      assertTrue(IntStream.range(0, 100).anyMatch(i ->
+        file.file().setLastModified(System.currentTimeMillis()) && file.cacheStamp() == -1));
+    } finally {
+      file.delete();
+    }
   }
 
   /** JAR URL merges. */

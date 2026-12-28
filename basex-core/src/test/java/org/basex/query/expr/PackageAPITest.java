@@ -359,9 +359,7 @@ public final class PackageAPITest extends SandboxTest {
   @Test public void cachedJar() throws Exception {
     assumeUncached();
     execute(new RepoInstall(REPO + "hello.jar", null));
-    // files that have just been modified are not cached
-    final long installed = System.currentTimeMillis();
-    waitUntil(() -> IOFile.timeLimit() > installed);
+    awaitCacheable();
     final IOFile jar = new IOFile(REPO, "org/basex/modules/Hello.jar");
     final String query = "import module namespace h='http://basex.org/modules/hello';"
         + "h:hello('Universe')";

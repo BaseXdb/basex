@@ -358,18 +358,6 @@ public final class RestXqModuleTest extends RestXqTest {
   }
 
   /**
-   * Backdates the installed jar file and its directory.
-   * @param ctx database context
-   */
-  private static void backdateJar(final Context ctx) {
-    // code that is based on files that have just been modified is not kept
-    final IOFile modules = new IOFile(ctx.soptions.repoPath(), "org/basex/modules");
-    for(final IOFile file : new IOFile[] { new IOFile(modules, "Hello.jar"), modules }) {
-      assertTrue(file.file().setLastModified(System.currentTimeMillis() - 60000));
-    }
-  }
-
-  /**
    * Modules are parsed again if an imported module was modified while being parsed.
    * @throws Exception exception
    */
@@ -498,8 +486,7 @@ public final class RestXqModuleTest extends RestXqTest {
     new IOFile(path, "lib.xqm").write("module namespace lib = 'lib';" +
       "import module namespace h = 'http://basex.org/modules/hello';" +
       "declare function lib:f($n) { h:hello($n) };");
-    backdateJar(ctx);
-    backdate(60000);
+    awaitCacheable();
     WebModules.get(context).init(true);
     for(int i = 0; i < 2; i++) {
       assertEquals("Hello A", get(200, "a"));
@@ -532,8 +519,7 @@ public final class RestXqModuleTest extends RestXqTest {
     repo.install("../basex-core/src/test/resources/repo/hello.jar");
     register("import module namespace h = 'http://basex.org/modules/hello';" +
       "declare %R:path('hello') function m:f() { h:hello('Universe') };");
-    backdateJar(ctx);
-    backdate(60000);
+    awaitCacheable();
     WebModules.get(context).init(false);
     get(404, "unknown");
 

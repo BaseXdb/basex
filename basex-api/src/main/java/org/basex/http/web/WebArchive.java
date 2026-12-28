@@ -20,7 +20,7 @@ public final class WebArchive implements UriResolver {
   private final IOFile file;
   /** Virtual root path of the archive contents. */
   private final String root;
-  /** Time stamp of the archive. */
+  /** Time stamp of the archive (see {@link IOFile#cacheStamp()}). */
   private final long time;
   /** Cached archive entries. */
   private final HashMap<String, byte[]> entries;
@@ -33,7 +33,7 @@ public final class WebArchive implements UriResolver {
   WebArchive(final IOFile file) throws IOException {
     this.file = file;
     root = file.path() + '/';
-    time = file.timeStamp();
+    time = file.cacheStamp();
     entries = RepoArchive.entries(file);
   }
 
