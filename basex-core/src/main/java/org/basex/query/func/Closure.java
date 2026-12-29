@@ -13,7 +13,6 @@ import org.basex.query.*;
 import org.basex.query.CompileContext.*;
 import org.basex.query.ann.*;
 import org.basex.query.expr.*;
-import org.basex.query.expr.gflwor.*;
 import org.basex.query.func.fn.*;
 import org.basex.query.scope.*;
 import org.basex.query.util.*;
@@ -168,7 +167,9 @@ public final class Closure extends Single implements Scope, XQFunctionExpr {
         expr = TypeCheck.get(info, expr, declType, name, cc);
       }
     } finally {
-      removeScope(cc);
+      // the variable scope will be cleaned up by the optimization
+      cc.removeScope(anns);
+      if(!focus) cc.removeFocus();
     }
     expr.markTailCalls(cc);
 
@@ -344,7 +345,7 @@ public final class Closure extends Single implements Scope, XQFunctionExpr {
    * @param cc compilation context
    */
   private void removeScope(final CompileContext cc) {
-    cc.removeScope(this, anns);
+    cc.removeScope(anns).cleanUp(this);
     if(!focus) cc.removeFocus();
   }
 
@@ -381,7 +382,7 @@ public final class Closure extends Single implements Scope, XQFunctionExpr {
           changed = true;
         }
       } finally {
-        ic.cc.removeScope(this, anns);
+        ic.cc.removeScope(anns).cleanUp(this);
       }
       // the binding is evaluated in the outer scope: copy it there (unless it was cleaned up)
       if(bound && global.containsKey(var)) global.put(var, ic.copy());
@@ -402,7 +403,7 @@ public final class Closure extends Single implements Scope, XQFunctionExpr {
 
     cc.pushScope(scope);
     try {
-      final IntObjectMap<Var> innerVars = new IntObjectMap<>();
+      final IntObjectMap<Var> innerVars = new IntObjectMap<>(vs.stackSize());
       vs.copy(cc, innerVars);
 
       final HashMap<Var, Expr> bindings = new LinkedHashMap<>();
@@ -438,14 +439,13 @@ public final class Closure extends Single implements Scope, XQFunctionExpr {
       body = expr;
     } else {
       // collect closure
-      final ArrayList<Clause> clauses = new ArrayList<>();
-      for(final Entry<Var, Expr> entry : global.entrySet()) {
-        clauses.add(new Let(entry.getKey(), entry.getValue().value(qc)));
-      }
-      body = new GFLWOR(info, clauses, expr);
+      final Value[] values = new Value[global.size()];
+      int v = 0;
+      for(final Expr ex : global.values()) values[v++] = ex.value(qc);
+      body = new ClosureBody(info, global.keySet().toArray(Var[]::new), values, expr);
     }
 
-    // the let clauses of a closure do not change the type of the function body
+    // captured values do not change the type of the function body
     final SeqType argType = expr.seqType();
     Expr checked;
     if(declType == null || argType.instanceOf(declType)) {

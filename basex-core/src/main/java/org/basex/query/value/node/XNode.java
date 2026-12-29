@@ -111,7 +111,7 @@ public abstract class XNode extends GNode {
     final XNode node1 = this;
     if(node1.is(node2)) return true;
 
-    QNm name1 = node1.qname(), name2 = node2.qname();
+    final QNm name1 = node1.qname(), name2 = node2.qname();
     if(kind1 == NAMESPACE) return name1.eq(name2) && Token.eq(node1.string(), node2.string());
 
     // compare names
@@ -124,7 +124,6 @@ public abstract class XNode extends GNode {
         !deep.equal(node1.string(), node2.string())) return false;
     // compare base URIs
     if(options.get(BASE_URI)) {
-      if(deep.nested) return Token.eq(node1.baseURI(), node2.baseURI());
       final Uri uri1 = node1.baseURI(Uri.EMPTY, true, deep.info);
       final Uri uri2 = node2.baseURI(Uri.EMPTY, true, deep.info);
       if(!uri1.eq(uri2)) return false;
@@ -136,15 +135,15 @@ public abstract class XNode extends GNode {
       if(iter1.size() != iter2.size()) return false;
 
       for(GNode attr1; (attr1 = iter1.next()) != null;) {
-        name1 = attr1.qname();
+        final QNm attrName1 = attr1.qname();
         for(GNode attr2;;) {
           attr2 = iter2.next();
           if(attr2 == null) return false;
-          name2 = attr2.qname();
-          if(name1.eq(name2)) {
+          final QNm attrName2 = attr2.qname();
+          if(attrName1.eq(attrName2)) {
             final Bln eq = deep.itemsEqual(attr1, attr2);
             if(eq == Bln.TRUE || eq == null &&
-                (!options.get(NAMESPACE_PREFIXES) || name1.eqPrefix(name2)) &&
+                (!options.get(NAMESPACE_PREFIXES) || attrName1.eqPrefix(attrName2)) &&
                 deep.equal(attr1.string(), attr2.string())) break;
             return false;
           }
@@ -152,13 +151,9 @@ public abstract class XNode extends GNode {
         iter2 = node2.attributeIter();
       }
 
-      // compare namespaces (nested elements with equal declarations share the equal parent scope)
-      if(options.get(IN_SCOPE_NAMESPACES)) {
-        final Atts inh1 = node1.nsInherited(), inh2 = node2.nsInherited();
-        final boolean same = deep.nested && node1.namespaces().equals(node2.namespaces()) &&
-            (inh1 == null ? inh2 == null : inh1.equals(inh2));
-        if(!same && !node1.nsScopeXML().equals(node2.nsScopeXML())) return false;
-      }
+      // compare namespaces
+      if(options.get(IN_SCOPE_NAMESPACES) && !node1.nsScopeXML().equals(node2.nsScopeXML()))
+        return false;
     } else if(kind1 != DOCUMENT) {
       return true;
     }
@@ -186,7 +181,6 @@ public abstract class XNode extends GNode {
     final GNodeList list1 = children.apply(node1), list2 = children.apply(node2);
     final int size1 = list1.size();
     if(size1 != list2.size()) return false;
-    deep.nested = true;
 
     // respect order
     if(name1 == null || !options.unordered(name1)) {

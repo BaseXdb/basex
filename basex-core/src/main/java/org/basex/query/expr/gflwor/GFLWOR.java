@@ -3,7 +3,6 @@ package org.basex.query.expr.gflwor;
 import java.util.*;
 import java.util.function.*;
 
-import org.basex.data.*;
 import org.basex.query.*;
 import org.basex.query.CompileContext.*;
 import org.basex.query.expr.*;
@@ -58,59 +57,6 @@ public final class GFLWOR extends ParseExpr {
   }
 
   /**
-   * Returns a copy of this expression in which the values bound by the let clauses are
-   * materialized.
-   * @param test test for data references that can be shared
-   * @param copies set to which the materialized values are added
-   * @param ii input info (can be {@code null})
-   * @param qc query context
-   * @return this expression, or a copy
-   * @throws QueryException query exception
-   */
-  public GFLWOR materialize(final Predicate<Data> test, final Set<Value> copies,
-      final InputInfo ii, final QueryContext qc) throws QueryException {
-    final ArrayList<Clause> list = new ArrayList<>();
-    boolean copied = false;
-    for(final Clause clause : clauses) {
-      if(!(clause instanceof final Let let) || !(let.expr instanceof final Value value)) {
-        return this;
-      }
-      final Value mat = value.materialize(test, true, ii, qc);
-      if(mat != value) {
-        copies.add(mat);
-        copied = true;
-      }
-      list.add(mat == value ? let : new Let(let.var, mat, let.scoring));
-    }
-    return copied ? new GFLWOR(info, list, rtrn) : this;
-  }
-
-  /**
-   * Compares this expression with another one, comparing the values bound by let clauses
-   * (the captured values of a closure) with the {@link DeepEqual} algorithm.
-   * @param ex expression to compare with
-   * @param deep deep equality comparison
-   * @return result of check
-   * @throws QueryException query exception
-   */
-  public boolean deepEqual(final Expr ex, final DeepEqual deep) throws QueryException {
-    if(!(ex instanceof final GFLWOR gflwor) || clauses.size() != gflwor.clauses.size()) {
-      return false;
-    }
-    final int cs = clauses.size();
-    for(int c = 0; c < cs; c++) {
-      final Clause clause = clauses.get(c), clause2 = gflwor.clauses.get(c);
-      if(clause instanceof final Let let1 && let1.expr instanceof final Value value1 &&
-          clause2 instanceof final Let let2 && let2.expr instanceof final Value value2) {
-        if(!deep.equal(value1, value2)) return false;
-      } else if(!clause.equals(clause2)) {
-        return false;
-      }
-    }
-    return rtrn.equals(gflwor.rtrn);
-  }
-
-  /**
    * Creates a new evaluator for this FLWOR expression that yields at least the specified number
    * of leading results.
    * @param limit number of required results
@@ -153,18 +99,24 @@ public final class GFLWOR extends ParseExpr {
   public Iter iter(final int limit, final QueryContext qc) {
     return new Iter() {
       private final Eval eval = newEval(limit);
+      private final boolean single = rtrn.seqType().zeroOrOne();
       private Iter iter = Empty.ITER;
 
       @Override
       public Item next() throws QueryException {
         while(true) {
-          final Item item = qc.next(iter);
+          Item item = qc.next(iter);
           if(item != null) return item;
           if(!eval.next(qc)) {
             iter = null;
             return null;
           }
-          iter = rtrn.iter(qc);
+          if(single) {
+            item = rtrn.item(qc, info);
+            if(item != Empty.VALUE) return item;
+          } else {
+            iter = rtrn.iter(qc);
+          }
         }
       }
     };

@@ -3,7 +3,6 @@ package org.basex.query.func.fn;
 import java.util.*;
 
 import org.basex.query.*;
-import org.basex.query.func.*;
 import org.basex.query.iter.*;
 import org.basex.query.value.*;
 import org.basex.query.value.item.*;
@@ -19,34 +18,21 @@ public final class FnFoldRight extends FnFoldLeft {
   @Override
   public Value value(final QueryContext qc) throws QueryException {
     final Iter input = arg(0).iter(qc);
-    final FItem action = action(qc);
-
-    final HofArgs args = new HofArgs(3, action).set(1, arg(1).value(qc));
+    final Fold fold = fold(qc);
     long p = input.size();
     if(p != -1) {
-      for(; p > 0; p--) {
-        args.set(0, input.get(p - 1)).inc();
-        if(exit(qc, args)) break;
-        args.set(1, invoke(action, args, qc));
-      }
+      while(--p >= 0 && fold.add(input.get(p), qc));
     } else {
       final Value value = input.value(qc, arg(0));
       p = value.size();
       if(value instanceof final TreeSeq seq) {
-        for(final ListIterator<Item> iter = seq.iterator(p); iter.hasPrevious();) {
-          args.set(0, iter.previous()).inc();
-          if(exit(qc, args)) break;
-          args.set(1, invoke(action, args, qc));
-        }
+        final ListIterator<Item> iter = seq.iterator(p);
+        while(iter.hasPrevious() && fold.add(iter.previous(), qc));
       } else {
-        for(; p > 0; p--) {
-          args.set(0, value.itemAt(p - 1)).inc();
-          if(exit(qc, args)) break;
-          args.set(1, invoke(action, args, qc));
-        }
+        while(--p >= 0 && fold.add(value.itemAt(p), qc));
       }
     }
-    return args.get(1);
+    return fold.result();
   }
 
   @Override

@@ -14,6 +14,7 @@ import org.basex.query.value.map.*;
 import org.basex.query.value.seq.*;
 import org.basex.util.*;
 import org.basex.util.list.*;
+import org.basex.util.options.*;
 
 /**
  * Function implementation.
@@ -22,6 +23,18 @@ import org.basex.util.list.*;
  * @author Christian Gruen
  */
 public class FnParseUri extends StandardFunc {
+  /** URI options. */
+  public static final class UriOptions extends Options {
+    /** Option. */
+    public static final BooleanOption ALLOW_DEPRECATED_FEATURES =
+        new BooleanOption("allow-deprecated-features", false);
+    /** Option. */
+    public static final BooleanOption OMIT_DEFAULT_PORTS =
+        new BooleanOption("omit-default-ports", false);
+    /** Option. */
+    public static final BooleanOption UNC_PATH = new BooleanOption("unc-path", false);
+  }
+
   /** URI part. */
   static final String SCHEME = "scheme";
   /** URI part. */

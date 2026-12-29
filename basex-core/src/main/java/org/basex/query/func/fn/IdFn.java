@@ -26,7 +26,7 @@ import org.basex.util.hash.*;
  * @author BaseX Team, BSD License
  * @author Christian Gruen
  */
-abstract class Ids extends ContextFn {
+abstract class IdFn extends ContextFn {
   /** Map for data references and ID flags. */
   private final Map<Data, Boolean> indexed = Collections.synchronizedMap(new IdentityHashMap<>());
 

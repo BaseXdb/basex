@@ -30,6 +30,7 @@ import org.basex.query.func.db.*;
 import org.basex.query.func.fetch.*;
 import org.basex.query.func.file.*;
 import org.basex.query.func.fn.*;
+import org.basex.query.func.fn.FnParseUri.*;
 import org.basex.query.func.ft.*;
 import org.basex.query.func.html.*;
 import org.basex.query.func.http.*;

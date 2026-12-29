@@ -100,7 +100,8 @@ public class Unfolding {
   public static boolean candidate(final Expr expr) {
     return expr instanceof If || expr instanceof ASwitch || expr instanceof GFLWOR ||
         expr instanceof Pipeline || expr instanceof List || expr instanceof Concat ||
-        expr instanceof Arith || expr instanceof MapPut || expr instanceof MapRemove;
+        expr instanceof Arith || expr instanceof MapPut || expr instanceof MapRemove ||
+        expr instanceof ClosureBody;
   }
 
   /**

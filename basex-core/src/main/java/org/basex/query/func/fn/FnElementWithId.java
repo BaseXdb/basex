@@ -6,5 +6,5 @@ package org.basex.query.func.fn;
  * @author BaseX Team, BSD License
  * @author Christian Gruen
  */
-public final class FnElementWithId extends Ids {
+public final class FnElementWithId extends IdFn {
 }

@@ -186,6 +186,11 @@ public abstract sealed class SimpleMap extends Mapping
             args[0] instanceof ContextValue) {
           // characters(E) ! string-to-codepoints(.) → string-to-codepoints(E)
           return cc.function(STRING_TO_CODEPOINTS, info, expr.args());
+        } else if(_MAP_ENTRIES.is(expr) && (_MAP_KEYS.is(next) || _MAP_ITEMS.is(next)) &&
+            args[0] instanceof ContextValue) {
+          // map:entries(E) ! map:keys(.) → map:keys(E)
+          // map:entries(E) ! map:items(.) → map:items(E)
+          return cc.function(_MAP_KEYS.is(next) ? _MAP_KEYS : _MAP_ITEMS, info, expr.args());
         }
       }
 

@@ -3,7 +3,6 @@ package org.basex.query.value.item;
 import static org.basex.util.Token.*;
 
 import java.math.*;
-import java.util.function.*;
 
 import org.basex.query.*;
 import org.basex.query.func.fn.FnRound.*;
@@ -129,22 +128,21 @@ public final class Dec extends ANum {
   static BigDecimal round(final BigDecimal value, final int prec, final RoundMode mode) {
     if(prec >= value.scale()) return value;
 
-    final BigDecimal l = value.setScale(prec, RoundingMode.FLOOR);
-    final BigDecimal u = value.setScale(prec, RoundingMode.CEILING);
     final boolean pos = value.signum() >= 0;
-    final BooleanSupplier mw = () -> l.add(u).divide(BD_2).compareTo(value) == 0;
-    final Supplier<BigDecimal> n = () -> value.setScale(prec, RoundingMode.HALF_UP);
-    return switch(mode) {
-      case FLOOR -> l;
-      case CEILING -> u;
-      case TOWARD_ZERO -> pos ? l : u;
-      case AWAY_FROM_ZERO -> pos ? u : l;
-      case HALF_TO_FLOOR -> mw.getAsBoolean() ? l : n.get();
-      case HALF_TO_CEILING -> mw.getAsBoolean() ? u : n.get();
-      case HALF_TOWARD_ZERO -> mw.getAsBoolean() ? pos ? l : u : n.get();
-      case HALF_AWAY_FROM_ZERO -> mw.getAsBoolean() ? pos ? u : l : n.get();
-      default -> value.setScale(prec, RoundingMode.HALF_EVEN);
+    final RoundingMode rm = switch(mode) {
+      case FLOOR -> RoundingMode.FLOOR;
+      case CEILING -> RoundingMode.CEILING;
+      case TOWARD_ZERO -> RoundingMode.DOWN;
+      case AWAY_FROM_ZERO -> RoundingMode.UP;
+      case HALF_TO_FLOOR -> pos ? RoundingMode.HALF_DOWN : RoundingMode.HALF_UP;
+      case HALF_TO_CEILING -> pos ? RoundingMode.HALF_UP : RoundingMode.HALF_DOWN;
+      case HALF_TOWARD_ZERO -> RoundingMode.HALF_DOWN;
+      case HALF_AWAY_FROM_ZERO -> RoundingMode.HALF_UP;
+      default -> RoundingMode.HALF_EVEN;
     };
+    // tiny value: avoid huge powers of ten, round a tenth of the target unit instead
+    final boolean tiny = value.precision() - value.scale() < -prec;
+    return (tiny ? BigDecimal.valueOf(value.signum(), prec + 1) : value).setScale(prec, rm);
   }
 
   @Override

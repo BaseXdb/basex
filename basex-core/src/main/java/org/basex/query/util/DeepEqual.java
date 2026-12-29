@@ -8,6 +8,7 @@ import org.basex.query.util.collation.*;
 import org.basex.query.util.list.*;
 import org.basex.query.value.*;
 import org.basex.query.value.item.*;
+import org.basex.query.value.node.*;
 import org.basex.query.value.seq.*;
 import org.basex.query.value.type.*;
 import org.basex.util.*;
@@ -40,8 +41,6 @@ public final class DeepEqual {
 
   /** Comparison function (can be {@code null}; requires {@link #qc} to be assigned). */
   public FItem itemsEqual;
-  /** Flag for nested node comparisons. */
-  public boolean nested;
   /** Description of the first difference that was found (diagnostics, can be {@code null}). */
   private String difference;
 
@@ -125,14 +124,12 @@ public final class DeepEqual {
       }
     }
 
-    // unordered comparison: unmatched items of the second input, grouped by hash values if possible
-    final boolean hash = itemsEqual == null && coll == null && normalization == null &&
-        !whitespace;
+    // unordered comparison: unmatched items of the second input, grouped by hash values
     final IntObjectMap<ItemList> hashed = new IntObjectMap<>();
     int unmatched = 0;
     OUTER: for(Item item1; (item1 = iter1.next()) != null;) {
       if(qc != null) qc.checkStop();
-      final ItemList items2 = unmatched == 0 ? null : hashed.get(hash ? hash(item1, qc) : 0);
+      final ItemList items2 = unmatched == 0 ? null : hashed.get(hash(item1));
       if(items2 != null) {
         for(int i = items2.size(); --i >= 0;) {
           if(equal(item1, items2.get(i))) {
@@ -145,7 +142,7 @@ public final class DeepEqual {
       for(Item item2; (item2 = iter2.next()) != null;) {
         if(qc != null) qc.checkStop();
         if(equal(item1, item2)) continue OUTER;
-        hashed.computeIfAbsent(hash ? hash(item2, qc) : 0, ItemList::new).add(item2);
+        hashed.computeIfAbsent(hash(item2), ItemList::new).add(item2);
         unmatched++;
       }
       return different(item1, null);
@@ -156,6 +153,32 @@ public final class DeepEqual {
       if(!items2.isEmpty()) return different(items2.get(0), null);
     }
     return true;
+  }
+
+  /**
+   * Returns a hash value of an item that is consistent with deep equality and the current options.
+   * @param item item
+   * @return hash value, or {@code 0} if the item cannot be hashed
+   * @throws QueryException query exception
+   */
+  private int hash(final Item item) throws QueryException {
+    if(itemsEqual != null || coll != null || normalization != null) return 0;
+
+    int h = 0;
+    if(item instanceof final XNode node) {
+      // child order may be irrelevant
+      if(!options.get(DeepEqualOptions.UNORDERED_ELEMENTS).isEmpty()) return 0;
+      for(final GNode attr : node.attributeIter()) h += hash(attr);
+      final QNm name = node.qname();
+      if(name != null) h = h * 31 + name.hashCode();
+    } else if(!whitespace || !item.type.isStringOrUntyped()) {
+      return hash(item, qc);
+    }
+    // whitespace may be irrelevant
+    for(final byte b : item.string(info)) {
+      if(!Token.ws(b)) h = h * 31 + b;
+    }
+    return h;
   }
 
   /**
@@ -192,8 +215,8 @@ public final class DeepEqual {
   public boolean equal(final Item item1, final Item item2) throws QueryException {
     final Bln eq = itemsEqual(item1, item2);
     if(eq != null) return eq.bool(info);
-    nested = false;
     if(item1 == item2) return true;
+    if(item1 instanceof XNode != item2 instanceof XNode) return false;
     if(typeAnnotations && item1.type instanceof BasicType && item1.type != item2.type) return false;
     return item1.deepEqual(item2, this);
   }

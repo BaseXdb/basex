@@ -552,13 +552,13 @@ public final class CompileContext {
   }
 
   /**
-   * Removes the variable scope of a function body from the stack.
-   * @param scope scope
+   * Removes and returns the variable scope of a function body.
    * @param anns annotations of the function
+   * @return removed element
    */
-  public void removeScope(final Scope scope, final AnnList anns) {
+  public VarScope removeScope(final AnnList anns) {
     if(anns.contains(Annotation._BASEX_EVAL)) evals--;
-    removeScope(scope);
+    return removeScope();
   }
 
   /**

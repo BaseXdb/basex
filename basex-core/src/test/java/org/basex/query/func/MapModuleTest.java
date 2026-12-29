@@ -150,6 +150,19 @@ public final class MapModuleTest extends SandboxTest {
     query(func.args(" { 1: (2, 3) }") + " !" + _MAP_ITEMS.args(" ."), "2\n3");
     query(func.args(" { 1: 2, 3: 4 }") + " !" + _MAP_KEYS.args(" ."), "1\n3");
     query(func.args(" { 1: 2, 3: 4 }") + " !" + _MAP_ITEMS.args(" ."), "2\n4");
+
+    // map:entries(E) ! map:keys(.) → map:keys(E)
+    final String map = " map:merge((1 to 6) ! map:entry(., (., -.)[. != 2]))";
+    check(func.args(map) + " !" + _MAP_KEYS.args(" ."), "1\n2\n3\n4\n5\n6",
+        empty(func), root(_MAP_KEYS));
+    check("for $e in " + func.args(map) + " return " + _MAP_KEYS.args(" $e"), "1\n2\n3\n4\n5\n6",
+        empty(func), root(_MAP_KEYS));
+    // map:entries(E) ! map:items(.) → map:items(E)
+    check(func.args(map) + " !" + _MAP_ITEMS.args(" ."), "1\n-1\n-2\n3\n-3\n4\n-4\n5\n-5\n6\n-6",
+        empty(func), root(_MAP_ITEMS));
+    // no rewriting: argument is not the context value
+    check(func.args(map) + " !" + _MAP_KEYS.args(" map:put(., 0, 0)") + " => count()", 12,
+        exists(func));
   }
 
   /** Test method. */
@@ -245,6 +258,45 @@ public final class MapModuleTest extends SandboxTest {
     final String positions = func.args(" { 'a': 0, 'b': 0, 'c': 0 }", " fn($k, $v, $p) { $p }");
     query(positions + "[2]", 2);
     query("reverse(" + positions + ')', "3\n2\n1");
+
+    // map:for-each(E, fn($k, $v) { $k }) → map:keys(E)
+    final String map = " map:merge((1 to 6) ! map:entry(., (., -.)[. != 2]))";
+    check(func.args(map, " fn($k, $v) { $k }"), "1\n2\n3\n4\n5\n6", empty(func), root(_MAP_KEYS));
+    // map:for-each(E, fn($k, $v) { $v }) → map:items(E)
+    check(func.args(map, " fn($k, $v) { $v }"), "1\n-1\n-2\n3\n-3\n4\n-4\n5\n-5\n6\n-6",
+        empty(func), root(_MAP_ITEMS));
+    // no rewriting: position is returned, arguments or results are coerced
+    check(func.args(map, " fn($k, $v, $p) { $p }"), "1\n2\n3\n4\n5\n6", root(func));
+    check(func.args(map, " fn($k as xs:double, $v) { $k }") + " ! (. instance of xs:double)",
+        "true\ntrue\ntrue\ntrue\ntrue\ntrue", exists(func));
+    error(func.args(map, " fn($k, $v as xs:integer) { $k }"), INVTYPE_X);
+    error(func.args(map, " fn($k, $v) as xs:string { $k }"), INVTYPE_X);
+    error(func.args(map, " fn($k, $v, $p, $x) { $k }"), INVARITY_X_X);
+
+    // rewritings do not depend on the static type of the map
+    check("(1, { 1: 2 })[. instance of map(*)] ! " + func.args(" .", " fn($k, $v) { $v }"), 2,
+        empty(func), exists(_MAP_ITEMS));
+
+    // map:for-each(E, fn($k) { ... }) → for-each(map:keys(E), fn($k) { ... })
+    inline(true);
+    check(func.args(map, " identity#1"), "1\n2\n3\n4\n5\n6", empty(func), root(_MAP_KEYS));
+    check(func.args(map, " fn($k as xs:integer) { $k }"), "1\n2\n3\n4\n5\n6",
+        empty(func), root(_MAP_KEYS));
+    check(func.args(map, " fn($k) { $k * 2 }"), "2\n4\n6\n8\n10\n12",
+        empty(func), exists(_MAP_KEYS));
+    check(func.args(map, " fn() { 'x' }"), "x\nx\nx\nx\nx\nx", empty(func));
+    check("for $i in (1 to 2)[. > 0] return " + func.args(map, " fn($k) { $k * $i }") +
+        " => sum()", "21\n42", empty(func), exists(_MAP_KEYS));
+    check(_MAP_MERGE.args(func.args(map, " fn($k) { map:entry($k, -$k) }")),
+        "{1:-1,2:-2,3:-3,4:-4,5:-5,6:-6}", empty(func), exists(_MAP_KEYS));
+    error(func.args(map, " fn($k as xs:string) { $k }"), INVTYPE_X);
+    // no rewriting: value is accessed
+    check(func.args(map, " fn($k, $v) { $k + count($v) }"), "3\n3\n5\n6\n7\n8", exists(func));
+
+    // map:for-each(E, fn($k, $v) { () }) → ()
+    check(func.args(map, " fn($k, $v) { () }"), "", empty());
+    check(func.args(map, " fn($k, $v, $p) { () }"), "", empty());
+    error(func.args(map, " fn($k, $v, $p, $x) { () }"), INVARITY_X_X);
   }
 
   /** Test method. */
@@ -362,6 +414,50 @@ public final class MapModuleTest extends SandboxTest {
     error(func.args(" ({ 1: 2 }, { 1: 3 })",
         " { 'duplicates': 'reject' }") + "(1)",
         MERGE_DUPLICATE_X);
+
+    // E ! map:entry(K, V): entries are added without creating single maps
+    final String entries = " (1 to 6) ! map:entry(. mod 3, .)";
+    query(func.args(entries), "{1:1,2:2,0:3}");
+    query(func.args(entries, " { 'duplicates': 'combine' }"), "{1:(1,4),2:(2,5),0:(3,6)}");
+    query(func.args(entries, " { 'duplicates': fn($a, $b) { $a + $b } }"), "{1:5,2:7,0:9}");
+    error(func.args(entries, " { 'duplicates': 'reject' }"), MERGE_DUPLICATE_X);
+    query(func.args(" (1 to 6)[. > 6] ! map:entry(., .)"), "{}");
+    query(func.args(" (1 to 6)[. = 6] ! map:entry(., ())"), "{6:()}");
+    query(func.args(" (1 to 2) ! map:entry('a', .)"), "{\"a\":1}");
+    query("(7, 8) ! (" + func.args(" (1 to 2)[. < 7] ! map:entry(., .)") + " => map:size(), .)",
+        "2\n7\n2\n8");
+    error(func.args(" (1 to 6) ! map:entry((., .)[. > 3], .)"), INVTYPE_X);
+
+    // map:for-each(E, fn($k, $v) { map:entry($k, V) }): values are replaced in a single step
+    final Function each = _MAP_FOR_EACH;
+    final String map = " map:build(1 to 3)";
+    query(func.args(each.args(map, " fn($k, $v) { map:entry($k, $v * 2) }")), "{1:2,2:4,3:6}");
+    query(func.args(each.args(map, " fn($k, $v) { { $k: () } }")), "{1:(),2:(),3:()}");
+    query(func.args(each.args(map, " fn($k, $v, $p) { map:entry($k, $p + $v) }"),
+        " { 'duplicates': 'reject' }"), "{1:2,2:4,3:6}");
+    query("map:size(" + func.args(each.args(" map:build(1 to 100)",
+        " fn($k, $v) { map:entry($k, -$v) }")) + ')', 100);
+    query(func.args(each.args(" map:build((1 to 3)[. > 3])",
+        " fn($k, $v) { map:entry($k, $v) }")), "{}");
+    // captured values and context
+    query("for $i in (1 to 2)[. > 0] return " + func.args(each.args(map,
+        " fn($k, $v) { map:entry($k, $v * $i) }")), "{1:1,2:2,3:3}\n{1:2,2:4,3:6}");
+    query("(5, 6) ! (let $c := . return " + func.args(each.args(map,
+        " fn($k, $v) { map:entry($k, $v + $c) }")) + "(1), .)", "6\n5\n7\n6");
+    // result can be updated
+    query(func.args(each.args(map, " fn($k, $v) { map:entry($k, $v) }")) +
+        " => map:put(1, 'x') => map:remove(2)", "{1:\"x\",3:3}");
+    // other keys, coerced keys, other results
+    query(func.args(each.args(map, " fn($k, $v) { map:entry($v mod 2, $k) }")), "{1:1,0:2}");
+    query(func.args(each.args(map, " fn($k, $v) { map:entry($v, $k) }")), "{1:1,2:2,3:3}");
+    query(_MAP_KEYS.args(func.args(each.args(map,
+        " fn($k as xs:double, $v) { map:entry($k, $v) }"))) + " ! (. instance of xs:double)",
+        "true\ntrue\ntrue");
+    query(func.args(each.args(map, " fn($k, $v) { if($v > 1) { map:entry($k, $v) } }")),
+        "{2:2,3:3}");
+    error(func.args(each.args(map, " fn($k as xs:string, $v) { map:entry($k, $v) }")), INVTYPE_X);
+    error(func.args(each.args(map, " fn($k, $v) { map:entry($k, $v + 'a') }")),
+        CALCTYPE_X_X_X_X_X);
 
     // GH-1543
     query("map:for-each(" + func.args(" ({ 'a': () }, { 'a': () })") +

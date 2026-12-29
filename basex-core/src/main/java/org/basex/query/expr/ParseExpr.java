@@ -85,15 +85,13 @@ public abstract class ParseExpr extends Expr {
 
   @Override
   public final Item item(final QueryContext qc, final InputInfo ii) throws QueryException {
-    if(iterBased) {
-      final Iter iter = iter(qc);
-      final Item item1 = iter.next();
-      if(item1 == null) return Empty.VALUE;
-      final Item item2 = iter.next();
-      if(item2 == null) return item1;
-      throw typeError(item1.append(item2, qc), BasicType.ITEM, info);
-    }
-    return value(qc).item(qc, info);
+    if(eager()) return value(qc).item(qc, info);
+    final Iter iter = iter(qc);
+    final Item item1 = iter.next();
+    if(item1 == null) return Empty.VALUE;
+    final Item item2 = iter.next();
+    if(item2 == null) return item1;
+    throw typeError(item1.append(item2, qc), BasicType.ITEM, info);
   }
 
   @Override
@@ -103,7 +101,8 @@ public abstract class ParseExpr extends Expr {
 
   @Override
   public final Item atomItem(final QueryContext qc, final InputInfo ii) throws QueryException {
-    return atomValue(qc, info).item(qc, info);
+    final Value value = value(qc);
+    return value instanceof final ANum num ? num : value.atomValue(qc, info).item(qc, info);
   }
 
   @Override
@@ -768,6 +767,7 @@ public abstract class ParseExpr extends Expr {
    */
   protected final Item atomItem(final Value value, final Expr expr, final QueryContext qc)
       throws QueryException {
+    if(value instanceof final ANum num) return num;
     final Value atoms = atomValue(value, expr, qc);
     if(atoms.size() > 1 && argName(expr) instanceof final QNm name) {
       throw typeError(atoms, Types.ITEM_O, name, info);

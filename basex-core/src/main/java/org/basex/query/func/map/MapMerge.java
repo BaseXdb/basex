@@ -56,36 +56,57 @@ public class MapMerge extends MapFn {
 
   @Override
   public XQMap value(final QueryContext qc) throws QueryException {
-    final Iter maps = arg(0).unwrappedIter(qc);
     final MapDuplicates dups = duplicates(qc, Duplicates.USE_FIRST);
 
+    // E ! map:entry(K, V): add entries without creating single maps
+    if(arg(0) instanceof final DualMap map && map.exprs[1] instanceof final MapEntry entry) {
+      final MapBuilder mb = new MapBuilder(map.size());
+      final Iter iter = map.exprs[0].iter(qc);
+      final QueryFocus qf = qc.focus;
+      final Value qv = qf.value;
+      for(Item item; (item = qc.next(iter)) != null;) {
+        qf.value = item;
+        try {
+          final Item key = toAtomItem(entry.arg(0), qc);
+          final Value old = mb.get(key), value = entry.arg(1).value(qc);
+          final Value merged = dups.merge(key, old, value, qc);
+          if(merged != null) mb.put(key, merged);
+        } finally {
+          qf.value = qv;
+        }
+      }
+      return mb.map(this);
+    }
+
+    // map:for-each(E, fn($k, $v) { map:entry($k, V) }): retrieve single map with new values
+    final Iter maps = arg(0) instanceof final MapForEach each && !each.seqType().mayBeJNode() ?
+      each.iter(true, qc) : arg(0).unwrappedIter(qc);
     // empty input: return empty map
     final Item first = qc.next(maps);
     if(first == null) return XQMap.empty();
 
-    // single input: return single map
     XQMap mp = toMap(first, arg(0));
-    Item current = qc.next(maps);
-    if(current == null) return mp.unannotated();
-
-    // update first map if 2 maps are supplied or if it is large, use map builder otherwise
-    Item next = qc.next(maps);
-    final MapBuilder mb = next == null || mp.structSize() > 64 ? null :
-      new MapBuilder(arg(0).size());
-    if(mb != null) mp.forEach(mb::put);
-
-    while(current != null) {
-      for(final Entry entry : toMap(current, arg(0)).entries()) {
-        final Item key = entry.key();
-        final Value old = mb != null ? mb.get(key) : mp.getOrNull(key);
-        final Value val = dups.merge(key, old, entry.value(), qc);
-        if(val != null) {
-          if(mb != null) mb.put(key, val);
-          else mp = mp.put(key, val);
-        }
+    MapBuilder mb = null;
+    final long size = mp.structSize();
+    long added = 0;
+    for(Item current = qc.next(maps), next; current != null; current = next) {
+      next = qc.next(maps);
+      final XQMap map = toMap(current, arg(0));
+      added += map.structSize();
+      // use builder if many entries or several maps are added (small updates preserve the shape)
+      if(mb == null && (next != null && size <= 64 ||
+          added > Math.max(size, ShapeType.MAX_GENERATED_SIZE))) {
+        mb = new MapBuilder(Math.max(arg(0).size(), size + added));
+        mp.forEach(mb::put);
       }
-      current = next;
-      next = current != null ? qc.next(maps) : null;
+      for(final Entry entry : map.entries()) {
+        final Item key = entry.key();
+        final Value old = mb != null ? mb.get(key) : mp.getOrNull(key), value = entry.value();
+        final Value merged = dups.merge(key, old, value, qc);
+        if(merged == null) continue;
+        if(mb != null) mb.put(key, merged);
+        else mp = mp.put(key, merged);
+      }
     }
     return mb != null ? mb.map(this) : mp.unannotated();
   }

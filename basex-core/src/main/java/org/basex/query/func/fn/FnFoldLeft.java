@@ -23,44 +23,29 @@ import org.basex.util.hash.*;
  * @author Christian Gruen
  */
 public class FnFoldLeft extends StandardFunc {
-  /** Exit condition and action producing the next result (can be {@code null}). */
-  private FuncItem[] exitOrAction;
-  /** Indicates if the exit condition checks if the result is empty. */
-  private boolean exitOnEmpty;
+  /** Exit condition, checked if the result is unchanged (can be {@code null}). */
+  FuncItem exit;
+  /** Indicates if an empty result will not change anymore. */
+  boolean exitOnEmpty;
+  /** Indicates if remaining input can be skipped. */
+  boolean skip;
 
   @Override
   public Value value(final QueryContext qc) throws QueryException {
     final Iter input = arg(0).iter(qc);
-    final FItem action = action(qc);
-
-    final HofArgs args = new HofArgs(3, action).set(0, arg(1).value(qc));
-    for(Item item; (item = input.next()) != null;) {
-      args.set(1, item).inc();
-      if(exit(qc, args)) break;
-      args.set(0, invoke(action, args, qc));
-    }
-    return args.get(0);
+    final Fold fold = fold(qc);
+    for(Item item; (item = input.next()) != null && fold.add(item, qc););
+    return fold.result();
   }
 
   /**
-   * Checks if the iteration can be exited early.
+   * Creates the evaluation of this fold.
    * @param qc query context
-   * @param args arguments
-   * @return result of check
+   * @return fold
    * @throws QueryException query exception
    */
-  protected final boolean exit(final QueryContext qc, final HofArgs args) throws QueryException {
-    return exitOrAction != null && invoke(exitOrAction[0], args, qc).ebv(qc, info);
-  }
-
-  /**
-   * Returns the action.
-   * @param qc query context
-   * @return action
-   * @throws QueryException query exception
-   */
-  public final FItem action(final QueryContext qc) throws QueryException {
-    return exitOrAction != null ? exitOrAction[1] : toFunction(arg(2), 3, qc);
+  protected final Fold fold(final QueryContext qc) throws QueryException {
+    return new Fold(this, toFunction(arg(2), 3, qc), qc);
   }
 
   /**
@@ -129,15 +114,17 @@ public class FnFoldLeft extends StandardFunc {
     // fold-left((), INIT, $f) → INIT
     if(array ? size == 0 : ist.zero()) return cc.voidAndReturn(input, init, info);
     final boolean filled = array ? size > 0 : ist.oneOrMore();
+    skip = !input.has(Flag.NDT);
 
     final SeqType zst = init.seqType();
     if(action instanceof FuncItem || action instanceof Closure) {
       final SeqType i1t = array ? ist.type instanceof final ArrayType at ? at.memberType() :
         Types.ITEM_ZM : ist.with(Occ.EXACTLY_ONE);
       final SeqType[] types = { i1t, i1t, Types.INTEGER_O };
+      final int r = left ? 0 : 1;
       SeqType st = zst, ost, rt;
       do {
-        types[left ? 0 : 1] = st;
+        types[r] = st;
         arg(2, arg -> action.refineFunc(cc, types));
         rt = arg(2).funcType().refinedType;
         ost = st;
@@ -151,22 +138,17 @@ public class FnFoldLeft extends StandardFunc {
         final Expr flat = flatten(func, types, cc);
         if(flat != null) return flat;
       }
-      // exits skip the remaining input
-      if(!input.has(Flag.NDT)) {
-        for(final boolean empty : new boolean[] { false, true }) {
-          for(final Expr func : funcs) {
-            // exits on empty results are replaced by other exits
-            if(func instanceof final FuncItem fi &&
-                (exitOrAction == null || exitOnEmpty && !empty)) {
-              final Object fold = fi.fold(input, init, left, array, empty, cc);
-              if(fold instanceof final Expr expr) return expr;
-              if(fold instanceof final FuncItem[] eoa) {
-                exitOrAction = eoa;
-                exitOnEmpty = empty;
-                cc.info(Severity.OK, info, QueryText.OPTEXIT_X, this);
-              }
-            }
-          }
+      if(skip) {
+        final boolean exits = exit != null || exitOnEmpty;
+        for(final Expr func : funcs) {
+          if(!(func instanceof final FuncItem fi)) continue;
+          final Expr result = fi.foldResult(input, init, left, array, cc);
+          if(result != null) return result;
+          if(exit == null) exit = fi.foldExit(r);
+          if(exit == null && !exitOnEmpty) exitOnEmpty = fi.foldExitOnEmpty(r, cc);
+        }
+        if(!exits && (exit != null || exitOnEmpty)) {
+          cc.info(Severity.OK, info, QueryText.OPTEXIT_X, this);
         }
       }
     } else {
@@ -250,8 +232,9 @@ public class FnFoldLeft extends StandardFunc {
   @Override
   public StandardFunc copy(final CompileContext cc, final IntObjectMap<Var> vm) {
     final FnFoldLeft sf = (FnFoldLeft) super.copy(cc, vm);
-    sf.exitOrAction = exitOrAction;
+    sf.exit = exit;
     sf.exitOnEmpty = exitOnEmpty;
+    sf.skip = skip;
     return sf;
   }
 }

@@ -10,7 +10,6 @@ import org.basex.data.*;
 import org.basex.query.*;
 import org.basex.query.ann.*;
 import org.basex.query.expr.*;
-import org.basex.query.expr.gflwor.*;
 import org.basex.query.func.*;
 import org.basex.query.parse.*;
 import org.basex.query.scope.*;
@@ -173,9 +172,9 @@ public final class FuncItem extends FItem implements Scope {
 
     final TypeCheck check = expr instanceof final TypeCheck tc ? tc : null;
     final Expr body = check != null ? check.expr : expr;
-    // captured values: let clauses (closures), call operands (coercions, partial applications)
+    // captured values: closures, call operands (coercions, partial applications)
     final Expr mat = switch(body) {
-      case final GFLWOR gflwor -> gflwor.materialize(test, copies, ii, qc);
+      case final ClosureBody closure -> closure.materialize(test, copies, ii, qc);
       case final DynFuncCall call -> call.materialize(test, copies, ii, qc);
       default -> body;
     };
@@ -300,7 +299,7 @@ public final class FuncItem extends FItem implements Scope {
       throws QueryException {
     if(deep != null) {
       // captured values are compared with deep equality: bound in a closure, or inlined
-      if(body instanceof final GFLWOR gflwor) return gflwor.deepEqual(fbody, deep);
+      if(body instanceof final ClosureBody closure) return closure.deepEqual(fbody, deep);
       if(body instanceof final Value value && fbody instanceof final Value fvalue)
         return deep.equal(value, fvalue);
     }
@@ -348,6 +347,41 @@ public final class FuncItem extends FItem implements Scope {
     return expr;
   }
 
+  /**
+   * Returns the position of the parameter that is returned unchanged by this function.
+   * @param argTypes argument types
+   * @return position (starting with 0), or {@code -1} if arguments are coerced or processed
+   */
+  public int returnedParam(final SeqType... argTypes) {
+    if(!(expr instanceof final VarRef ref) || params.length > argTypes.length) return -1;
+    for(int p = params.length; --p >= 0;) {
+      if(!argTypes[p].instanceOf(params[p].declaredType())) return -1;
+    }
+    return Arrays.asList(params).indexOf(ref.var);
+  }
+
+  /**
+   * Returns a function for the values of map entries that are returned with unchanged keys.
+   * @param kt key type
+   * @return function item, or {@code null} if other results are returned or if keys are coerced
+   */
+  public FuncItem entryValue(final SeqType kt) {
+    final Expr body = expr instanceof final ClosureBody closure ? closure.expr : expr;
+    return _MAP_ENTRY.is(body) && body.arg(0) instanceof final VarRef ref &&
+        Arrays.asList(params).indexOf(ref.var) == 0 &&
+        kt.instanceOf(params[0].declaredType()) ? with(body.arg(1)) : null;
+  }
+
+  /**
+   * Returns a function item with the same parameters and captured values, but another body.
+   * @param body function body
+   * @return function item
+   */
+  private FuncItem with(final Expr body) {
+    return new FuncItem(info, expr instanceof final ClosureBody closure ? closure.with(body) : body,
+        params, anns, funcType(), stackSize, null, focus);
+  }
+
   @Override
   public boolean vacuousBody() {
     final SeqType st = expr.seqType();
@@ -355,58 +389,48 @@ public final class FuncItem extends FItem implements Scope {
   }
 
   /**
-   * Derives constant values or early exit operations for fold actions.
+   * Returns the result of a fold if it does not depend on the iteration.
    * @param input input sequence
    * @param init initial expression
    * @param left indicates if this is a left/right fold
    * @param array indicates if an array is processed
-   * @param empty only check if the iteration can be exited when the result gets empty
    * @param cc compilation context
-   * @return constant value, early-exit expressions, or {@code null}
+   * @return result, or {@code null}
    * @throws QueryException query exception
    */
-  public Object fold(final Expr input, final Expr init, final boolean left, final boolean array,
-      final boolean empty, final CompileContext cc) throws QueryException {
-
-    final int arity = arity();
-    final IntFunction<Var> param = i -> i < arity ? params[i] : null;
-    final Var value = param.apply(left ? 1 : 0), result = param.apply(left ? 0 : 1),
-        pos = param.apply(2);
-    final Predicate<Expr> isResult = ex -> ex instanceof final VarRef vr &&
-        vr.var.equals(result);
-
-    Expr exit = null, action = null;
-    if(empty) {
-      if(result != null && !result.seqType().oneOrMore() &&
-          !expr.has(Flag.NDT, Flag.UPD, Flag.CTX)) {
-        // ACTION yields () for $result := () → exit on empty($result)
-        final InlineContext ic = new InlineContext(result, Empty.VALUE, cc);
-        final Expr copy = expr.copy(cc, new IntObjectMap<>());
-        try {
-          if(ic.inlineable(copy) && ic.inline(copy) == Empty.VALUE) {
-            exit = cc.function(EMPTY, info, new VarRef(info, result));
-            action = expr;
-          }
-        } catch(final QueryException ignore) {
-          // ACTION raises an error for $result := (): no early exit
-        }
-      }
-      return exitOrAction(exit, action);
-    }
+  public Expr foldResult(final Expr input, final Expr init, final boolean left,
+      final boolean array, final CompileContext cc) throws QueryException {
 
     // fold-left(INPUT, INIT, fn($result, $value) { $result }) → INIT
-    if(isResult.test(expr)) return init;
+    final int param = expr instanceof final VarRef vr ? Arrays.asList(params).indexOf(vr.var) : -1;
+    if(param == (left ? 0 : 1)) return init;
 
     if(input.seqType().oneOrMore()) {
       // fold-left(INPUT, INIT, fn($result, $value) { VALUE }) → VALUE
       if(!array && expr instanceof Value) return expr;
       // fold-left(INPUT, INIT, fn($result, $value) { $value }) → foot($value)
-      if(expr instanceof final VarRef vr && vr.var.equals(value)) return cc.function(
+      if(param == (left ? 1 : 0)) return cc.function(
           left ? array ? _ARRAY_FOOT : FOOT : array ? _ARRAY_HEAD : HEAD, info, input);
     }
+    return null;
+  }
 
-    if(expr instanceof final If iff &&
-        !(iff.cond.uses(value) || iff.cond.uses(pos) || iff.cond.has(Flag.NDT))) {
+  /**
+   * Returns a condition that indicates if an unchanged fold result will not change anymore.
+   * @param r index of the result parameter
+   * @return function item with the exit condition, or {@code null}
+   */
+  public FuncItem foldExit(final int r) {
+    if(r >= params.length) return null;
+
+    final Var result = params[r];
+    final Predicate<Expr> isResult = ex -> ex instanceof final VarRef vr &&
+        vr.var.equals(result);
+
+    final Expr body = expr instanceof final ClosureBody closure ? closure.expr : expr;
+    Expr exit = null;
+    if(body instanceof final If iff && !iff.cond.has(Flag.NDT) &&
+        !Checks.any(params, param -> param != result && iff.cond.uses(param))) {
       // checks if a branch returns the unchanged result
       final BiPredicate<Expr, CmpOp> keeps = (branch, op) -> {
         if(isResult.test(branch)) return true;
@@ -422,45 +446,44 @@ public final class FuncItem extends FItem implements Scope {
         // if(COND) then $result else ACTION → exit on COND
         // if($result = ITEM) then ITEM else ACTION → exit on COND
         exit = iff.cond;
-        action = iff.arg(1);
       } else if(keeps.test(iff.arg(1), CmpOp.NE)) {
         // if(COND) then ACTION else $result → exit on not(COND)
         // if($result != ITEM) then ACTION else ITEM → exit on not(COND)
-        exit = cc.function(NOT, info, iff.cond);
-        action = iff.arg(0);
+        exit = NOT.get(info, iff.cond);
       }
-    } else if(expr instanceof final Logical logical && init.seqType().eq(Types.BOOLEAN_O) &&
-        !expr.has(Flag.NDT)) {
-      // $result or  ACTION → exit on boolean($result)
+    } else if(body instanceof final Logical logical && !logical.has(Flag.NDT)) {
+      // $result or  ACTION → exit on $result
       // $result and ACTION → exit on not($result)
-      final ExprList ops = new ExprList().add(logical.exprs);
-      int r = ops.size();
-      while(--r >= 0 && !isResult.test(ops.get(r)));
-      if(r != -1 && ops.size() > 1) {
-        final boolean or = logical instanceof Or;
-        exit = cc.function(or ? BOOLEAN : NOT, info, ops.remove(r));
-        action = (or ? new Or(info, ops.finish()) : new And(info, ops.finish())).optimize(cc);
+      if(Checks.any(logical.exprs, isResult::test)) {
+        final VarRef ref = new VarRef(info, result);
+        exit = logical instanceof Or ? ref : NOT.get(info, ref);
       }
-    } else if(expr instanceof final Otherwise otherwise && isResult.test(otherwise.exprs[0])) {
+    } else if(body instanceof final Otherwise otherwise && isResult.test(otherwise.exprs[0])) {
       // $result otherwise ACTION → exit on exists($result)
-      final Expr[] ops = otherwise.exprs;
-      exit = cc.function(EXISTS, info, ops[0]);
-      action = new Otherwise(info, Arrays.copyOfRange(ops, 1, ops.length)).optimize(cc);
+      exit = EXISTS.get(info, otherwise.exprs[0]);
     }
-    return exitOrAction(exit, action);
+    return exit != null ? with(exit) : null;
   }
 
   /**
-   * Creates function items for an early exit condition and the resulting action.
-   * @param exit exit condition (can be {@code null})
-   * @param action action (can be {@code null})
-   * @return function items, or {@code null} if no exit condition is supplied
+   * Checks if a fold result will not change anymore once it is empty.
+   * @param r index of the result parameter
+   * @param cc compilation context
+   * @return result of check
    */
-  private FuncItem[] exitOrAction(final Expr exit, final Expr action) {
-    return exit == null ? null : new FuncItem[] {
-      new FuncItem(info, exit, params, anns, funcType(), stackSize, null, focus),
-      new FuncItem(info, action, params, anns, funcType(), stackSize, null, focus)
-    };
+  public boolean foldExitOnEmpty(final int r, final CompileContext cc) {
+    if(r >= params.length || params[r].seqType().oneOrMore() ||
+        expr.has(Flag.NDT, Flag.UPD, Flag.CTX)) return false;
+
+    // ACTION yields () for $result := ()
+    final InlineContext ic = new InlineContext(params[r], Empty.VALUE, cc);
+    final Expr copy = expr.copy(cc, new IntObjectMap<>());
+    try {
+      return ic.inlineable(copy) && ic.inline(copy) == Empty.VALUE;
+    } catch(final QueryException ignore) {
+      // ACTION raises an error for $result := ()
+      return false;
+    }
   }
 
   @Override

@@ -198,7 +198,7 @@ public final class FuncDefinition {
   QNm paramName(final int arg) {
     final int nl = params.length;
     return arg < nl ? params[arg] :
-      new QNm(Token.string(params[nl - 1].local()) + (arg - nl + 1), "");
+      new QNm(Token.concat(params[nl - 1].local(), Token.token(arg - nl + 1)), Token.EMPTY);
   }
 
   /**

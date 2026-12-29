@@ -271,7 +271,7 @@ public final class StaticFunc extends StaticDecl implements XQFunction {
       } catch(final QueryException ex) {
         expr = cc.error(expr, ex);
       } finally {
-        cc.removeScope(this, anns);
+        cc.removeScope(anns).cleanUp(this);
         cc.removeFocus();
       }
       checked = true;

@@ -177,6 +177,8 @@ public final class ArrayModuleTest extends SandboxTest {
     // early exits: recognized patterns
     query(func.args(" array { 1 to 100 }", " ()",
         " fn($v, $r) { $r otherwise $v[. = 42] }"), 42);
+    query("for $n in (10, 200)[. > 0] return " + func.args(" array { 1 to 100 }", 0,
+        " fn($v, $r) { if($r >= $n) then $r else $r + $v }"), "100\n297");
 
     // flattened folds: appended values
     inline(true);

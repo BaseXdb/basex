@@ -420,7 +420,7 @@ public abstract class Step extends Preds {
 
     final Names names = kind == Kind.ATTRIBUTE ? data.attrNames : data.elemNames;
     final int kn = XNode.dbKind(kind);
-    final ArrayList<PathNode> tmp = new ArrayList<>();
+    final LinkedHashSet<PathNode> tmp = new LinkedHashSet<>();
     final Predicate<Test> addNodes = t -> {
       int name = 0;
       if(t instanceof final NameTest nt) {
@@ -463,18 +463,18 @@ public abstract class Step extends Preds {
     } else if(!addNodes.test(test)) {
       return null;
     }
-    return tmp;
+    return new ArrayList<>(tmp);
   }
 
   /**
-   * Adds the children or descendants of a path node to the list if they comply with the given
+   * Adds the children or descendants of a path node to the set if they comply with the given
    * test conditions.
    * @param node root node
    * @param nodes output nodes
    * @param name name ID, or {@code 0} as wildcard
    * @param kind node kind, or {@code -1} for all types
    */
-  private void desc(final PathNode node, final ArrayList<PathNode> nodes, final int name,
+  private void desc(final PathNode node, final Set<PathNode> nodes, final int name,
       final int kind) {
 
     for(final PathNode pn : node.children) {
@@ -484,20 +484,20 @@ public abstract class Step extends Preds {
   }
 
   /**
-   * Adds a path node to the list if it complies with the given test conditions.
+   * Adds a path node to the set if it complies with the given test conditions.
    * @param node path node (can be {@code null})
    * @param nodes output nodes
    * @param name name ID, or {@code 0} as wildcard
    * @param kind node kind, or {@code -1} for all types
    * @param self node is the context node
    */
-  private void add(final PathNode node, final ArrayList<PathNode> nodes, final int name,
+  private void add(final PathNode node, final Set<PathNode> nodes, final int name,
       final int kind, final boolean self) {
 
     if(node == null) return;
     final boolean ok = kind == -1 ? self || (node.kind == Data.ATTR) == (axis == ATTRIBUTE) :
       kind == node.kind && (name == 0 || name == node.name);
-    if(ok && !nodes.contains(node)) nodes.add(node);
+    if(ok) nodes.add(node);
   }
 
   /**

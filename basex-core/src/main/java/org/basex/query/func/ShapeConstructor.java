@@ -14,6 +14,7 @@ import org.basex.query.value.item.*;
 import org.basex.query.value.map.*;
 import org.basex.query.value.seq.*;
 import org.basex.query.value.type.*;
+import org.basex.query.var.*;
 import org.basex.util.*;
 import org.basex.util.hash.*;
 
@@ -86,6 +87,14 @@ public final class ShapeConstructor extends StandardFunc {
       typed[e] = exprs[e].seqType().instanceOf(fields.value(e + 1).seqType());
     }
     return this;
+  }
+
+  @Override
+  public ShapeConstructor copy(final CompileContext cc, final IntObjectMap<Var> vm) {
+    final ShapeConstructor sc = (ShapeConstructor) super.copy(cc, vm);
+    sc.shapeType = shapeType;
+    System.arraycopy(typed, 0, sc.typed, 0, typed.length);
+    return sc;
   }
 
   @Override

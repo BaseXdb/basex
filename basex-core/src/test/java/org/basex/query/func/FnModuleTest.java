@@ -1466,6 +1466,28 @@ public final class FnModuleTest extends SandboxTest {
         " { 'ordered': false(), 'collation': " +
         "'http://www.w3.org/2005/xpath-functions/collation/html-ascii-case-insensitive' }"),
         true);
+    // unordered comparison: nodes
+    final String ints = "let $a := (1 to 50_000) ! (. * 7 mod 50_000) return ";
+    query(ints + func.args(" $a ! <a>{ . }</a>", " sort($a) ! <a>{ . }</a>", unordered), true);
+    query(ints + func.args(" $a ! <a i='{ . }'/>", " sort($a) ! <a i='{ . }'/>", unordered), true);
+    query(func.args(" (1, <a i='1' j='2'>x<!--c--></a>)", " (<a j='2' i='1'>x</a>, 1)",
+        unordered), true);
+    final String normalize = " { 'ordered': false(), 'whitespace': 'normalize' }";
+    query(func.args(" (1, <a> x  y </a>, ' x')", " ('x ', <a>x y</a>, 1)", normalize), true);
+    query(func.args(" (1, <a>x y</a>)", " (<a>xy</a>, 1)", normalize), false);
+    query(func.args(" (1, <a><b>1</b><c>2</c></a>)", " (<a><c>2</c><b>1</b></a>, 1)",
+        " { 'ordered': false(), 'unordered-elements': xs:QName('a') }"), true);
+    // unordered elements with attributes
+    final String elements = " { 'unordered-elements': xs:QName('a') }";
+    query(func.args(" <a i='1'><b/><c/></a>", " <a i='1'><c/><b/></a>", elements), true);
+    query(func.args(" <x a='1'><b/><c/></x>", " <x a='1'><c/><b/></x>", elements), false);
+    // nodes and atomic items
+    for(final String atom : new String[] { " 'x'", " xs:untypedAtomic('x')", " xs:anyURI('x')" }) {
+      for(final String node : new String[] { " <a>x</a>", " text { 'x' }" }) {
+        query(func.args(atom, node), false);
+        query(func.args(node, atom), false);
+      }
+    }
     // diagnostics
     query(func.args(1, 1, " { 'debug': true() }"), true);
     query(func.args(" ()", " <x/>", " { 'debug': true() }"), false);
@@ -2224,6 +2246,30 @@ public final class FnModuleTest extends SandboxTest {
         " fn($r, $v) { $r intersect $r[$v] }"), "");
     query(func.args(" (1 to 5) ! 1", " 1 to 10", " fn($r, $v) { $r[. > $v] }"),
         "2\n3\n4\n5\n6\n7\n8\n9\n10");
+    // early exits: captured values
+    final String captured = "for $n in (10, 20)[. > 0] return ";
+    query(captured + func.args(" 1 to 1_000_000_000", 0,
+        " fn($r, $v) { if($r >= $n) then $r else $r + $v }"), "10\n21");
+    query(captured + func.args(" 1 to 1_000_000_000", 0,
+        " fn($r, $v) { if($r < $n) then $r + $v else $r }"), "10\n21");
+    query(captured + func.args(" 1 to 1_000_000_000", " false()",
+        " fn($r, $v) { $r or $v = $n }"), "true\ntrue");
+    query(captured + func.args(" 1 to 1_000_000_000", " true()",
+        " fn($r, $v) { $v < $n and $r }"), "false\nfalse");
+    query(captured + func.args(" 1 to 1_000_000_000", " ()",
+        " fn($r, $v) { $r otherwise $v[. = $n] }"), "10\n20");
+    // early exits: function is only known at runtime
+    query("for $f in (fn($r, $v) { $r or $v = 5 }, fn($r, $v) { $r or $v = 6 }) return " +
+        func.args(" 1 to 1_000_000_000", " false()", " $f"), "true\ntrue");
+    // initial value of a different type
+    query(captured + func.args(" 1 to 5", 1, " fn($r, $v) { $r or $v = $n }"), "true\ntrue");
+    query(captured + func.args(" 1 to 5", " ''", " fn($r, $v) { $r and $v = $n }"),
+        "false\nfalse");
+    // no exit if the condition depends on the value, or if the other branch returns the result
+    query(captured + func.args(" 1 to 21", 0,
+        " fn($r, $v) { if($v < $n) then $r else $r + $v }"), "186\n41");
+    query(captured + func.args(" 1 to 21", 0,
+        " fn($r, $v) { if($r > $n) then $r else ($r[$v < 5] otherwise $r + $v) }"), "11\n26");
 
     check(func.args(" ()", " ()", " function($a, $b) { $b }"), "", empty());
 
@@ -2396,6 +2442,11 @@ public final class FnModuleTest extends SandboxTest {
 
     // early exits: check the exit condition before the first call
     query(func.args(" 1 to 5", 100, " fn($v, $r) { if($r >= 10) then $r else $r + $v }"), 100);
+    // early exits: captured values
+    query("for $n in (10, 20)[. > 0] return " + func.args(" 1 to 1_000_000_000", 0,
+        " fn($v, $r) { if($r >= $n) then $r else $r + $v }"), "1000000000\n1000000000");
+    query("for $n in (10, 20)[. > 0] return " + func.args(" 1 to 1_000_000_000", " false()",
+        " fn($v, $r) { $r or $v = 1_000_000_000 - $n }"), "true\ntrue");
 
     // early exits: recognized patterns terminate despite the huge input
     query(func.args(" 1 to 1_000_000_000", 0,
@@ -6069,6 +6120,14 @@ return
     query(func.args(" 9223372036854775807", -2), 9223372036854775800L);
     query(func.args(" 4", -19), 0);
     query(func.args(" 123.456", " -9223372036854775808"), 0);
+    query(func.args(" 99.9", -3), 0);
+    query(func.args(" 99.9", -3, "ceiling"), 1000);
+    query(func.args(" -99.9", -3, "floor"), -1000);
+    query(func.args(" -99.9", -3, "away-from-zero"), -1000);
+    query(func.args(" 500", -3, "half-to-floor"), 0);
+    query(func.args(" 500", -3, "half-to-ceiling"), 1000);
+    query(func.args(" -500", -3, "half-to-floor"), -1000);
+    query(func.args(" -500", -3, "half-to-ceiling"), 0);
     error(func.args(" 9223372036854775807", -1), RANGE_X);
     error(func.args(" -9223372036854775808", -1), RANGE_X);
     error(func.args(" 9223372036854775807", -19), RANGE_X);
