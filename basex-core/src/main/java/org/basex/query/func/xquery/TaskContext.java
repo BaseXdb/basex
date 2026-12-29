@@ -57,6 +57,8 @@ final class TaskContext {
   final int parallel;
   /** Timeout in milliseconds ({@code 0}: no timeout). */
   final long timeout;
+  /** Run all branches one after another in the current thread (debugging). */
+  private final boolean sequential;
   /** Parties: the caller and the running branches. */
   private final Phaser running = new Phaser(1);
 
@@ -78,6 +80,7 @@ final class TaskContext {
     parallel = options.parallel();
     timeout = ((ANum) options.get(TaskOptions.TIMEOUT)).dec(info).
         multiply(BigDecimal.valueOf(1000)).longValue();
+    sequential = qc.jc().debug != null;
   }
 
   /**
@@ -121,7 +124,18 @@ final class TaskContext {
    * @throws QueryException query exception
    */
   Value invoke(final ForkJoinTask<Value> task) throws QueryException {
-    return execute(pool -> pool.invoke(task));
+    return execute(pool -> sequential ? task.invoke() : pool.invoke(task));
+  }
+
+  /**
+   * Invokes two subtasks and returns their results.
+   * @param task1 first task
+   * @param task2 second task
+   * @return results
+   */
+  Value[] invoke(final ForkJoinTask<Value> task1, final ForkJoinTask<Value> task2) {
+    if(!sequential) task2.fork();
+    return new Value[] { task1.invoke(), sequential ? task2.invoke() : task2.join() };
   }
 
   /**
@@ -135,8 +149,9 @@ final class TaskContext {
       // no ForkJoinPool.invokeAny: its cancellation interrupts threads that may have moved on
       final CompletableFuture<Value> first = new CompletableFuture<>();
       final AtomicInteger open = new AtomicInteger(functions.size());
+      final Executor executor = sequential ? Runnable::run : pool;
       for(final FItem function : functions) {
-        pool.execute(() -> {
+        executor.execute(() -> {
           if(first.isDone()) return;
           try {
             first.complete(branch(bqc -> function.invoke(bqc, info), true));
@@ -176,7 +191,7 @@ final class TaskContext {
    */
   private Value execute(final PoolFn fn) throws QueryException {
     // nested calls reuse the pool of the caller instead of waiting for another pool
-    final boolean dedicated = parallel != 0;
+    final boolean dedicated = parallel != 0 && !sequential;
     final ForkJoinPool caller = ForkJoinTask.getPool();
     final ForkJoinPool pool = dedicated ? new ForkJoinPool(parallel) :
       Objects.requireNonNullElse(caller, ForkJoinPool.commonPool());

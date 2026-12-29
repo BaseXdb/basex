@@ -193,6 +193,27 @@ public final class DebuggerTest extends SandboxTest {
     debug(query, "local:f#1@6 @11 $n=1", result, null, session -> session.target(path(), 3));
   }
 
+  /** Parallelized functions: all branches are run one after another in the query thread. */
+  @Test public void parallel() {
+    final String function = "declare function local:f($n) {\n  $n + 1\n};\n";
+    final String fork = "for $i in 1 to 4 return fn() { local:f($i) }";
+    for(final Map.Entry<String, String> test : Map.of(
+        "xquery:fork-join(" + fork + ")", "2\n3\n4\n5",
+        "xquery:fork-join(" + fork + ", { 'parallel': 2 })", "2\n3\n4\n5",
+        "xquery:for-each(1 to 4, local:f#1)", "2\n3\n4\n5",
+        "xquery:reduce(1 to 4, 0, fn($r, $i) { $r + local:f($i) }, op('+'))", "14").entrySet()) {
+      final Script script = new Script();
+      final DebugSession session = new DebugSession(script, Command.RESUME);
+      session.breakpoints(path(), Map.of(2, new Breakpoint("")));
+      run(function + test.getKey(), session, test.getValue());
+      assertEquals("1 2 3 4", script.stops.stream().map(stop -> stop.frames().getFirst().
+        variables().getFirst().value().toString()).collect(Collectors.joining(" ")), test.getKey());
+    }
+    // the first successful function wins
+    breakpoints(function + "xquery:fork-any((fn() { error() }, " + fork + "))",
+        "ERROR fn#0@4 @4\nBREAKPOINT local:f#1@2 fn#0@4 @4 $n=1", "2", 2, "");
+  }
+
   /** Conditions of breakpoints. */
   @Test public void conditions() {
     final String stops = """

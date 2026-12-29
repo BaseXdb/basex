@@ -80,10 +80,8 @@ final class XQueryTask extends RecursiveTask<Value> {
     }
     // split the work and join the results in the correct order
     final int middle = start + size / 2;
-    final XQueryTask task2 = new XQueryTask(tc, calls, middle, end);
-    task2.fork();
-    final XQueryTask task1 = new XQueryTask(tc, calls, start, middle);
-    final Value value1 = task1.invoke(), value2 = task2.join();
-    return tc.results || tc.report ? value1.append(value2, tc.qc) : Empty.VALUE;
+    final Value[] values = tc.invoke(new XQueryTask(tc, calls, start, middle),
+        new XQueryTask(tc, calls, middle, end));
+    return tc.results || tc.report ? values[0].append(values[1], tc.qc) : Empty.VALUE;
   }
 }

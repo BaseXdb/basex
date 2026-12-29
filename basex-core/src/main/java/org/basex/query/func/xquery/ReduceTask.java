@@ -97,11 +97,10 @@ final class ReduceTask extends RecursiveTask<Value> {
     }
     // split the work and combine the partial results
     final long middle = start + size / 2;
-    final ReduceTask task2 = new ReduceTask(tc, input, init, action, combine, middle, end, grain);
-    task2.fork();
-    final ReduceTask task1 = new ReduceTask(tc, input, init, action, combine, start, middle, grain);
-    final Value value1 = task1.invoke(), value2 = task2.join();
-    return tc.branch(bqc -> combine.invoke(bqc, tc.info, value1, value2), true);
+    final Value[] values = tc.invoke(
+        new ReduceTask(tc, input, init, action, combine, start, middle, grain),
+        new ReduceTask(tc, input, init, action, combine, middle, end, grain));
+    return tc.branch(bqc -> combine.invoke(bqc, tc.info, values), true);
   }
 
   /**
