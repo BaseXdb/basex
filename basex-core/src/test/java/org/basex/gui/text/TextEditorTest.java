@@ -3,6 +3,7 @@ package org.basex.gui.text;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.*;
+import java.util.function.*;
 
 import org.basex.query.*;
 import org.basex.query.QueryInfo.*;
@@ -1101,6 +1102,73 @@ public final class TextEditorTest {
     }
   }
 
+  /** Position of the caret after cleanups. */
+  @Test public void cleanUp() {
+    // quotes: caret before, inside and after the string
+    cleanUp("|\"abc\" + 1", "|'abc' + 1", XQueryCleanup::quotes);
+    cleanUp("\"ab|c\" + 1", "'ab|c' + 1", XQueryCleanup::quotes);
+    cleanUp("\"abc\"| + \"d\"", "'abc'| + 'd'", XQueryCleanup::quotes);
+    cleanUp("\"a\" + \"b|c\"", "'a' + 'b|c'", XQueryCleanup::quotes);
+    // characters are not split
+    cleanUp("\"\"\"\u00e4|\u00e4\"", "'\"\u00e4|\u00e4'", XQueryCleanup::quotes);
+
+    // documentation: caret at the start of and inside a declaration, and inside a comment
+    final String func = "declare function local:f($a) { $a };\nlocal:f(1)";
+    final String doc = "(:~\n : TODO\n :)\n(:~\n : A.\n : @param $a TODO\n : @return B.\n :)\n";
+    final String old = "(:~\n : TODO\n :)\n(:~\n : A.\n : @return B.\n :)\n";
+    cleanUp(old + '|' + func, doc + '|' + func, XQueryCleanup::docs);
+    cleanUp(old + func.replace("{ $a", "{ |$a"), doc + func.replace("{ $a", "{ |$a"),
+      XQueryCleanup::docs);
+    cleanUp(old.replace("B.", "B|.") + func, doc.replace("B.", "B|.") + func, XQueryCleanup::docs);
+    cleanUp(old.replace("A.", "A|.") + func, doc.replace("A.", "A|.") + func, XQueryCleanup::docs);
+    // new comments are inserted before the caret
+    for(final String query : List.of('|' + func, func.replace("\nlocal", "\n|local"))) {
+      final TextEditor editor = cleaned(query, XQueryCleanup::docs);
+      final String text = Token.string(editor.text());
+      assertTrue(text.startsWith("(:~"), text);
+      assertEquals(query.substring(query.indexOf('|') + 1), text.substring(editor.pos()));
+    }
+
+    // imports: the caret follows its line
+    final String a = "import module namespace a = 'a';", b = "import module namespace b = 'b';";
+    final String body = "\n\na:x(), b:x()";
+    cleanUp(b.replace("space b", "space |b") + '\n' + a + body,
+      a + '\n' + b.replace("space b", "space |b") + body, XQueryCleanup::imports);
+    cleanUp(b + '\n' + a + body.replace("b:x", "b:|x"),
+      a + '\n' + b + body.replace("b:x", "b:|x"), XQueryCleanup::imports);
+  }
+
+  /**
+   * Checks the text and the position of the caret after a cleanup.
+   * @param query query with a vertical bar at the caret
+   * @param expected expected query with a vertical bar at the caret
+   * @param cleanup cleanup
+   */
+  private static void cleanUp(final String query, final String expected,
+      final Function<XQueryCleanup, List<Edit>> cleanup) {
+    final TextEditor editor = cleaned(query, cleanup);
+    final byte[] text = editor.text();
+    final int pos = editor.pos();
+    assertEquals(expected, Token.string(Token.substring(text, 0, pos)) + '|' +
+      Token.string(Token.substring(text, pos)));
+  }
+
+  /**
+   * Returns an editor with a cleaned up query.
+   * @param query query with a vertical bar at the caret
+   * @param cleanup cleanup
+   * @return editor
+   */
+  private static TextEditor cleaned(final String query,
+      final Function<XQueryCleanup, List<Edit>> cleanup) {
+    final int pos = query.indexOf('|');
+    final TextEditor editor = editor(query.substring(0, pos) + query.substring(pos + 1));
+    editor.pos(Token.token(query.substring(0, pos)).length);
+    for(final Edit edit : cleanup.apply(new XQueryCleanup(new XQueryCode(editor.text()))).
+        reversed()) editor.apply(List.of(edit));
+    return editor;
+  }
+
   /** Remarks are only returned for the text they were assigned to. */
   @Test public void remarks() {
     final byte[] text = Token.token("a\nb\n");
@@ -1130,8 +1198,8 @@ public final class TextEditorTest {
     final List<int[]> names = List.of(new int[] { 5, 7 }, new int[] { 21, 23 }),
       changed = List.of(new int[] { 5, 9 }, new int[] { 23, 27 });
     // before, inside and after names
-    for(final int[] pos : new int[][] { { 0, 0 }, { 5, 5 }, { 6, 9 }, { 7, 9 }, { 12, 14 },
-        { 22, 27 }, { 27, 31 } }) {
+    for(final int[] pos : new int[][] { { 0, 0 }, { 5, 5 }, { 6, 6 }, { 7, 9 }, { 12, 14 },
+        { 22, 24 }, { 27, 31 } }) {
       final TextEditor editor = editor(text);
       editor.pos(pos[0]);
       assertTrue(editor.apply(Edit.get(names, Token.token("abcd"))));
@@ -1141,7 +1209,7 @@ public final class TextEditorTest {
       editor.pos(pos[1]);
       assertTrue(editor.apply(Edit.get(changed, Token.token("ab"))));
       assertEquals(text, Token.string(editor.text()));
-      assertEquals(pos[0] == 6 ? 7 : pos[0] == 22 ? 23 : pos[0], editor.pos());
+      assertEquals(pos[0], editor.pos());
     }
     assertFalse(editor(text).apply(Edit.get(names, Token.token("ab"))));
   }

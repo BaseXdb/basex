@@ -216,18 +216,28 @@ public final class TextEditor {
   }
 
   /**
-   * Applies edits to the text.
+   * Applies edits to the text and preserves the place of the caret in the code.
    * @param edits edits in ascending order
    * @return {@code true} if text has changed
    */
   boolean apply(final List<Edit> edits) {
-    // a caret inside an edit is moved to its end
     int p = pos;
     for(final Edit edit : edits) {
-      if(pos > edit.start())
-        p += edit.text().length - (edit.end() - edit.start()) + Math.max(0, edit.end() - pos);
+      final int s = edit.start(), e = edit.end();
+      final byte[] txt = edit.text();
+      if(pos > s && pos < e) {
+        // the caret follows its line, or keeps its offset if the line was changed
+        final int b = Math.max(s, bol(pos));
+        final int i = indexOf(txt, substring(text, b, Math.min(e, eol(pos))));
+        p += i != -1 ? i + s - b : Math.min(0, s + txt.length - pos);
+      } else if(pos > s || pos == e && endsWith(txt, '\n')) {
+        // lines that are inserted at the caret precede it
+        p += txt.length - (e - s);
+      }
     }
     if(!text(Edit.apply(text, edits))) return false;
+    // do not split a character
+    while(p < size() && text[p] < -64) p--;
     pos = p;
     return true;
   }

@@ -501,7 +501,11 @@ public class TextPanel extends BaseXPanel {
     if(code == null) return;
     final int caret = editor.pos();
     final Edit edit = editor.fix();
-    finish(caret, editor.apply(edit != null ? List.of(edit) : code.missing(caret, modules())));
+    final boolean changed = editor.apply(edit != null ? List.of(edit) :
+      code.missing(caret, modules()));
+    // place the caret behind the correction
+    if(edit != null && caret > edit.start()) editor.pos(edit.start() + edit.text().length);
+    finish(caret, changed);
   }
 
   /**
