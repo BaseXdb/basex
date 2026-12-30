@@ -154,7 +154,7 @@ public final class ErrorMessageTest extends SandboxTest {
     errorAt("try { 1 } catch { 2 }", EXPECTAFTER_X_X, 17);
     errorAt("if (1) 2 else 3", NOTHEN_X, 8);
     errorAt("insert node $a in $b", INSERTMODE, 16);
-    errorAt("1 instance of empty-sequence x", WRONGCHAR_X_X, 30);
+    errorAt("1 instance of empty-sequence x", QUERYEND_X, 30);
     errorAt("for $x in 1 where return $x", QUERYEND_X, 26);
     errorAt("for $x in", NOEXPR, 10);
     errorAt("validate type xs:integer {<e>2026</e>}", IMPLVAL, 1);

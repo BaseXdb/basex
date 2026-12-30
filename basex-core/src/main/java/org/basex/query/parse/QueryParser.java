@@ -2661,9 +2661,11 @@ public final class QueryParser {
    */
   private void sequenceType() {
     final int m = top, s = token.start;
-    if(token.keyword == EMPTY_SEQUENCE) {
+    // without parentheses, the keyword is a type name
+    if(token.keyword == EMPTY_SEQUENCE && peek() == SyntaxKind.LPAREN) {
       consume();
-      if(check(SyntaxKind.LPAREN)) check(SyntaxKind.RPAREN);
+      consume();
+      check(SyntaxKind.RPAREN);
       node(SyntaxKind.EMPTY_SEQUENCE, m, s);
       return;
     }
