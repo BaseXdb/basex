@@ -1841,7 +1841,8 @@ public final class QueryParser {
         missing(QNAME_X, found(Token.skipWs(input, p)));
       }
       p = lastEnd;
-      if(at(p) != '#' && !Token.ws(at(p))) raise(PRAGMAINV, p);
+      // the name is followed by whitespace or by the end of the pragma
+      if(!Token.ws(at(p)) && !(at(p) == '#' && at(p + 1) == ')')) raise(PRAGMAINV, p);
       p = Token.skipWs(input, p);
       final int start = p;
       p = find("#)", p);
