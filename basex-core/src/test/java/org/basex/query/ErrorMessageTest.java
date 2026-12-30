@@ -283,6 +283,8 @@ public final class ErrorMessageTest extends SandboxTest {
     errorMessage("let $l := Q{java:java.util.ArrayList}new() return Q{String}length($l)",
         JAVANOINSTANCE_X_X, "ArrayList found");
     errorMessage("Q{String}toString(123)", JAVANOINSTANCE_X_X, "xs:integer found");
+    errorMessage("Q{java.time.LocalDate}isSupported(xs:date('2024-02-01'), 1)",
+        JAVANONE_X_X_X, "(xs:integer)");
     errorMessage("let $m := { 'a': 1 } return Q{java:java.lang.Integer}new($m)",
         JAVANONE_X_X_X, "(record(a as xs:integer))");
   }

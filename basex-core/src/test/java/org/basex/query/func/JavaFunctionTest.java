@@ -188,6 +188,12 @@ public final class JavaFunctionTest extends SandboxTest {
     final String ns = "declare namespace n = 'org.basex.query.func.JavaFunctionExample'; ";
     query(ns + "n:ambiguous3(n:new(), <a/>)", "element a");
     query(ns + "n:ambiguous3(n:new(), text { 'a' })", "node a");
+
+    // URI and URL parameters: exact match for Java objects
+    query(ns + "n:ambiguous4(n:new(), Q{java:java.net.URI}new('file:/a'))", "uri file:/a");
+    query(ns + "n:ambiguous4(n:new(), Q{java:java.net.URL}new('file:/a'))", "url file:/a");
+    query(ns + "n:ambiguous4(n:new(), xs:anyURI('a'))", "uri a");
+    error(ns + "n:ambiguous4(n:new(), xs:anyURI('file:/a'))", JAVAMULTIPLE_X_X);
   }
 
   /** Pass on empty sequences. */
@@ -232,6 +238,17 @@ public final class JavaFunctionTest extends SandboxTest {
   @Test public void instance() {
     error("Q{String}toString(())", JAVANOINSTANCE_X_X);
     error("Q{String}toString(123)", JAVANOINSTANCE_X_X);
+
+    // items are converted to class instances
+    query("Q{java.net.URL}getHost(xs:anyURI('https://basex.org/'))", "basex.org");
+    error("Q{java.net.URL}getHost(xs:anyURI('a'))", JAVANOINSTANCE_X_X);
+    query("Q{java.math.BigInteger}valueOf(5) => Q{java.math.BigInteger}negate()", -5);
+    query("Q{Integer}compareTo·Integer(1, 2)", -1);
+    query("Q{java.time.LocalDate}lengthOfMonth(xs:date('2024-02-01'))", 29);
+    query("Q{java.util.concurrent.TimeUnit}toSeconds('MINUTES', 2)", 120);
+    query("Q{java.util.List}indexOf(('a', 'b'), 'b')", 1);
+    // static methods are preferred
+    query("Q{Integer}toString(12)", 12);
 
     // instance methods of other classes are ignored
     query("Q{java.util.Arrays}toString(('a', 'b'))", "[a, b]");
@@ -404,12 +421,31 @@ public final class JavaFunctionTest extends SandboxTest {
     query("Q{java:java.util.Arrays}toString·int...((1, 2) ! xs:int(.))", "[1, 2]");
     query("Q{java:java.util.Arrays}toString·java.lang.Object...(('a', 'b'))", "[a, b]");
     error(loader + "Loader:new((URL:new('file:/a/'), 'b'))", JAVAARGS_X_X_X);
+
+    // xs:anyURI items are converted to URL and URL[] parameters
+    query(loader + "Loader:new((xs:anyURI('file:/a/'), xs:anyURI('file:/b/'))) " +
+        "=> Loader:getURLs() => count()", 2);
+    query("Q{java:java.net.URL}new·java.net.URL·java.lang.String(" +
+        "xs:anyURI('https://basex.org/'), 'x') => Q{java:java.net.URL}getHost()", "basex.org");
+    error(loader + "Loader:new(xs:anyURI('foo'))", JAVAARGS_X_X_X);
+
+    // integer subtypes are converted to the component type
+    query("Q{java:java.util.Arrays}toString·long...((1, 2) ! xs:unsignedLong(.))", "[1, 2]");
+    query("Q{java:java.util.Arrays}toString·char...((65, 66) ! xs:unsignedByte(.))", "[A, B]");
   }
 
   /** Numbers. */
   @Test public void numbers() {
     query("Q{java:java.lang.Math}abs·float(0.9)", 0.9);
     error("Q{java:java.lang.Math}abs·float(1e300)", JAVAARGS_X_X_X);
+
+    // subtypes of the mapped XQuery types
+    final String dec = "Q{java:java.math.BigDecimal}";
+    query(dec + "new·String('1') => " + dec + "add·java.math.BigDecimal(1)", 2);
+    query(dec + "new·String('1') => " + dec + "add·java.math.BigDecimal(xs:int(1))", 2);
+    query("Q{java:java.lang.Integer}compareTo·Integer(xs:int(1), xs:short(1))", 0);
+    query("Q{java:java.lang.Long}compareTo·Long(1, xs:int(1))", 0);
+    query("Q{java:java.lang.Long}toString·long(xs:unsignedLong(1))", 1);
   }
 
   /** Wrap options. */

@@ -1,6 +1,7 @@
 package org.basex.query.func;
 
 import java.io.*;
+import java.net.*;
 import java.util.*;
 
 import javax.xml.parsers.*;
@@ -123,6 +124,24 @@ public final class JavaFunctionExample {
    */
   public String ambiguous3(final Element element) {
     return "element " + element.getTagName();
+  }
+
+  /**
+   * Returns the name of the parameter type and the URI.
+   * @param uri argument
+   * @return parameter type and URI
+   */
+  public String ambiguous4(final URI uri) {
+    return "uri " + uri;
+  }
+
+  /**
+   * Returns the name of the parameter type and the URL.
+   * @param url argument
+   * @return parameter type and URL
+   */
+  public String ambiguous4(final URL url) {
+    return "url " + url;
   }
 
   /**

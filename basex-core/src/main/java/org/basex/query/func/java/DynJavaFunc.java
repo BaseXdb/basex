@@ -29,6 +29,8 @@ final class DynJavaFunc extends DynJavaCall {
   private ArrayList<JavaSignature> methods;
   /** Indicates if one of the field and method candidates is not static. */
   private boolean instances;
+  /** Converter for the class instance (can be {@code null}). */
+  private JavaParam converter;
   /** Field candidate (can be {@code null}). */
   private Field field;
 
@@ -81,6 +83,8 @@ final class DynJavaFunc extends DynJavaCall {
       methods.add(new JavaSignature(method, stat));
       instances |= !stat;
     }
+    // convert first argument to a class instance if it cannot be the argument of a static method
+    if(instances && !Checks.any(methods, sig -> sig.stat)) converter = new JavaParam(clazz);
 
     if(field != null || !methods.isEmpty()) return true;
     if(!enforce) return false;
@@ -148,17 +152,20 @@ final class DynJavaFunc extends DynJavaCall {
     f.field = field;
     f.methods = methods;
     f.instances = instances;
+    f.converter = converter;
     return copyType(f);
   }
 
   /**
-   * Returns the Java object of the first argument if it is an instance of the class.
+   * Returns the first argument as instance of the class.
    * @param values argument values
    * @return class instance (can be {@code null})
    * @throws QueryException query exception
    */
   private Object receiver(final Value[] values) throws QueryException {
-    final Object object = values[0].toJava();
+    final Value value = values[0];
+    final Object object = converter == null || value instanceof XQJava ? value.toJava() :
+      converter.convert(value, null, 0, true);
     return clazz.isInstance(object) ? object : null;
   }
 

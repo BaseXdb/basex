@@ -11,7 +11,6 @@ import org.basex.query.expr.*;
 import org.basex.query.util.*;
 import org.basex.query.util.pkg.*;
 import org.basex.query.value.*;
-import org.basex.query.value.item.*;
 import org.basex.util.*;
 
 /**
@@ -85,9 +84,7 @@ abstract class DynJavaCall extends JavaCall {
     if(!instance && Checks.any(signatures, sig -> !sig.stat)) throw instanceExpected(values[0]);
 
     final JavaSignature single = sl == 1 ? signatures.getFirst() : null;
-    final int al = values.length;
-    final int a = single != null && !single.stat || al > 0 && values[0] instanceof XQJava ? 1 : 0;
-    final String args = argTypes(Arrays.copyOfRange(values, a, al));
+    final String args = argTypes(Arrays.copyOfRange(values, instance ? 1 : 0, values.length));
     throw single != null ?
       JAVAARGS_X_X_X.get(info, name(), paramTypes(single.executable), args) :
       JAVANONE_X_X_X.get(info, name(), args, paramTypes(signatures.stream().

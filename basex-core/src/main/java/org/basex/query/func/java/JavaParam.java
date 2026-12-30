@@ -2,6 +2,7 @@ package org.basex.query.func.java;
 
 import java.lang.reflect.Array;
 import java.math.*;
+import java.net.*;
 import java.util.*;
 import java.util.function.*;
 
@@ -11,6 +12,7 @@ import org.basex.query.value.*;
 import org.basex.query.value.array.*;
 import org.basex.query.value.item.*;
 import org.basex.query.value.type.*;
+import org.basex.util.*;
 
 /**
  * Parameter of a Java constructor or method, with type information computed once for all calls.
@@ -92,17 +94,15 @@ final class JavaParam {
     // XQuery expression: value must not be converted
     if(type == Expr.class) return arg;
 
-    // integer to big integer
-    if(type == BigInteger.class && arg instanceof final Itr itr) {
-      return BigInteger.valueOf(itr.itr());
+    // integer to long, big integer or decimal
+    if(arg instanceof final Itr itr) {
+      if(type == long.class || type == Long.class) return itr.itr();
+      if(type == BigInteger.class) return BigInteger.valueOf(itr.itr());
+      if(type == BigDecimal.class) return BigDecimal.valueOf(itr.itr());
     }
-    // single item to a Java object if a mapping entry exists
-    if(atomic != null && arg instanceof Item && arg.type.instanceOf(atomic)) {
-      return java(arg, cache, index);
-    }
-
     // convert number to the target type
-    if(narrow && arg instanceof final ANum num) {
+    final boolean mapped = atomic != null && arg instanceof Item && arg.type.instanceOf(atomic);
+    if((mapped || narrow) && arg instanceof final ANum num) {
       final double d = num.dbl();
       if((type == byte.class  || type == Byte.class)      && (byte)  d == d) return (byte)   d;
       if((type == short.class || type == Short.class)     && (short) d == d) return (short)  d;
@@ -111,6 +111,11 @@ final class JavaParam {
       if((type == float.class || type == Float.class)     &&
         Float.isInfinite((float) d) == Double.isInfinite(d))                 return (float)  d;
       if(type == double.class || type == Double.class)                       return d;
+    }
+    // single item to a Java object if a mapping entry exists
+    if(mapped) {
+      final Object value = java(arg, cache, index);
+      return type == URL.class ? url((URI) value) : value;
     }
     // convert date, time or duration
     if(temporal && arg instanceof final Item item) {
@@ -171,6 +176,20 @@ final class JavaParam {
       Array.set(array, i++, object);
     }
     return array;
+  }
+
+  /**
+   * Converts a URI to a URL.
+   * @param uri URI
+   * @return URL or {@link #INVALID}
+   */
+  private static Object url(final URI uri) {
+    try {
+      return uri.toURL();
+    } catch(final MalformedURLException | IllegalArgumentException ex) {
+      Util.debug(ex);
+      return INVALID;
+    }
   }
 
   /**
