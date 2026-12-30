@@ -27,15 +27,15 @@ function html:file(
   $file  as xs:string
 ) as item()+ {
   let $path := 'static/' || $file
-  return if (contains($file, '..')) {
+  return if (contains($file, '..')) then (
     web:error(400, 'Invalid path: ' || $file)
-  } else {
+  ) else (
     web:response-header(
       { 'media-type': web:content-type($path) },
       { 'Cache-Control': 'max-age=3600,public' }
     ),
     fetch:binary($path)
-  }
+  )
 };
 
 (:~
@@ -52,11 +52,11 @@ function html:get(
   $path  as xs:string?
 ) as item()+ {
   let $rc := res:lookup($path)
-  return if (empty($rc)) {
+  return if (empty($rc)) then (
     web:error(404, 'Not Found')
-  } else if ($rc?kind = 'resource') {
+  ) else if ($rc?kind = 'resource') then (
     web:response-header(
-      { 'method': if ($rc?type = 'xml') { 'xml' } else { 'basex' } },
+      { 'method': if ($rc?type = 'xml') then ('xml') else ('basex') },
       {
         'Content-Type': $rc?content-type,
         'Last-Modified': resp:http-date($rc?modified),
@@ -64,10 +64,10 @@ function html:get(
       },
       { 'status': 200, 'message': 'OK' }),
     res:content($rc)
-  } else {
+  ) else (
     web:response-header({ 'method': 'html' }, (), { 'status': 200, 'message': 'OK' }),
     html:listing($rc)
-  }
+  )
 };
 
 (: PAGES ========================================================================================:)
@@ -154,9 +154,9 @@ declare %private function html:breadcrumb(
       (: text nodes, as two adjacent strings would be separated by a space :)
       text { ' » ' }[$pos > 1],
       (: the last step leads to the level that is shown, and nowhere to go :)
-      if ($pos = count($labels)) {
+      if ($pos = count($labels)) then (
         text { $label }
-      } else {
+      ) else (
         element a {
           attribute href {
             resp:encode(string-join(subsequence($steps, 1, $pos - 1), '/')) || '/'
@@ -164,7 +164,7 @@ declare %private function html:breadcrumb(
           attribute class { 'root' }[$pos = 1],
           $label
         }
-      }
+      )
     )
   }</div>
 };

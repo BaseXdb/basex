@@ -717,10 +717,10 @@ public final class SyntaxXQueryTest extends SyntaxTest {
     }
     // missing opening braces, attributes without value
     for(final String body : new String[] { "<p>{ if($x) { 1 } else }: text</p>",
-        "<a>{ $x update }</a>", "<p>{ try { $x } catch * }: text</p>",
-        "<p>{ sort($x, (), fn($y) ) }: text</p>", "<p>{ (# a:b #) }: text</p>",
-        "<b c= d='e'/>, ", "<b c=>1</b>", "<b c=d/>", "<b c d='e'/>",
-        "f($x, a => b, 1)" }) {
+        "<p>{ if($x) then 1 else }: text</p>", "<a>{ $x update }</a>",
+        "<p>{ try { $x } catch * }: text</p>", "<p>{ sort($x, (), fn($y) ) }: text</p>",
+        "<p>{ (# a:b #) }: text</p>", "<b c= d='e'/>, ", "<b c=>1</b>", "<b c=d/>", "<b c d='e'/>",
+        "f($x, a => b, 1)"}) {
       declarations("declare function a($x) { " + body + " };\ndeclare variable $b := 1; $b",
         "a 1", "$b 2");
     }

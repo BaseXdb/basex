@@ -314,8 +314,13 @@ public final class If extends Arr {
 
   @Override
   public void toString(final QueryString qs) {
-    qs.open().token(Keyword.IF).paren(cond).brace(exprs[0]);
-    if(exprs[1] != Empty.VALUE) qs.token(Keyword.ELSE).brace(exprs[1]);
+    qs.open().token(Keyword.IF).paren(cond);
+    // braced conditionals have no 'else' branch
+    if(exprs[1] == Empty.VALUE) {
+      qs.brace(exprs[0]);
+    } else {
+      qs.token(Keyword.THEN).single(exprs[0]).token(Keyword.ELSE).single(exprs[1]);
+    }
     qs.close();
   }
 }

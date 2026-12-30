@@ -121,15 +121,15 @@ declare function chat-util:message(
    : registered user is ignored, it would only add an entry to the store :)
   if (not($to) or $to = user:list()) {
     let $from := chat-util:user()
-    let $key := if ($to) { chat-util:key($from, $to) } else { $room }
+    let $key := if ($to) then (chat-util:key($from, $to)) else ($room)
     let $message := { 'from': $from, 'text': $text, 'date': current-dateTime() }
     (: pick the target connections: both users for a private message,
      : otherwise everyone who is in the same room :)
-    let $ids := if ($to) {
+    let $ids := if ($to) then (
       ws:ids()[ws:get(., $chat-util:id) = ($from, $to)]
-    } else {
+    ) else (
       ws:ids()[chat-util:room(.) = $room]
-    }
+    )
     return (
       store:put($key, (store:get($key, $chat-util:store), $message), $chat-util:store),
       ws:send(map:put(chat-util:entry($message, $key), 'type', 'message'), $ids)

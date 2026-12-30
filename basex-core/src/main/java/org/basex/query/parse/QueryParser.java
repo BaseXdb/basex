@@ -64,8 +64,6 @@ public final class QueryParser {
   private int gap;
   /** Errors are not reported (unexpected input is processed). */
   private boolean quiet;
-  /** An 'else' after the current expression belongs to an outer conditional. */
-  private boolean outerElse;
   /** Start and end offsets of the names of open elements. */
   private final IntList elements = new IntList();
   /** Offsets of the keyword 'updating' that introduce no updating function call. */
@@ -1159,26 +1157,12 @@ public final class QueryParser {
   }
 
   /**
-   * Parses the "ExprSingle" rule for an operand that is followed by a delimiter.
+   * Parses the "ExprSingle" rule.
    * @return {@code true} if an expression was found
    */
   private boolean single() {
-    return single(false);
-  }
-
-  /**
-   * Parses the "ExprSingle" rule.
-   * @param outer an 'else' after the expression belongs to an outer conditional
-   * @return {@code true} if an expression was found
-   */
-  private boolean single(final boolean outer) {
     // a declaration follows an incomplete expression
-    if(declaring()) return false;
-    final boolean old = outerElse;
-    outerElse = outer;
-    final boolean found = token.keyword != null && keywordExpr() || operators(null);
-    outerElse = old;
-    return found;
+    return !declaring() && (token.keyword != null && keywordExpr() || operators(null));
   }
 
   /**
@@ -1284,7 +1268,7 @@ public final class QueryParser {
     while(clause());
     if(token.keyword == RETURN) consume();
     else error(FLWORRETURN);
-    operand(single(outerElse), RETURN);
+    operand(single(), RETURN);
     node(SyntaxKind.FLWOR, m, s);
     return true;
   }
@@ -1483,7 +1467,7 @@ public final class QueryParser {
       node(SyntaxKind.FOR_BINDING, bm, bs);
     } while(comma());
     check(SATISFIES);
-    check(single(outerElse), NOSOME);
+    check(single(), NOSOME);
     node(SyntaxKind.QUANTIFIED, m, s);
   }
 
@@ -1507,7 +1491,7 @@ public final class QueryParser {
       final int dm = top, ds = token.start;
       check(DEFAULT);
       check(RETURN);
-      check(single(!brace && outerElse), NOSWITCH);
+      check(single(), NOSWITCH);
       node(SyntaxKind.SWITCH_DEFAULT, dm, ds);
     }
     if(brace) check(SyntaxKind.RBRACE);
@@ -1541,7 +1525,7 @@ public final class QueryParser {
       check(DEFAULT);
       if(token.kind == SyntaxKind.DOLLAR) variable(false);
       check(RETURN);
-      check(single(!brace && outerElse), NOTYPESWITCH);
+      check(single(), NOTYPESWITCH);
       node(SyntaxKind.TYPESWITCH_DEFAULT, dm, ds);
     }
     if(brace) check(SyntaxKind.RBRACE);
@@ -1555,33 +1539,29 @@ public final class QueryParser {
   private void iff() {
     final int m = top, s = token.start;
     int bm = top, bs = token.start;
-    boolean then = true;
     consume();
     while(true) {
       check(SyntaxKind.LPAREN);
       check(expr(), NOIF);
       check(SyntaxKind.RPAREN);
-      // braces must be used if the previous branch had braces
-      final boolean braced = !then;
-      then = !braced && consume(THEN);
+      final boolean then = consume(THEN);
       if(then) {
-        check(single(true), NOIF);
-      } else if(braced || token.kind == SyntaxKind.LBRACE) {
+        check(single(), NOIF);
+      } else if(token.kind == SyntaxKind.LBRACE) {
         enclosed(false);
       } else {
         error(NOTHEN_X, found());
       }
       node(SyntaxKind.IF_BRANCH, bm, bs);
-      // if(1) then if(2) { 3 } else 4: braced conditionals have no 'else' in the specification
-      if(!then && outerElse || !consume(ELSE)) break;
+      // braced conditionals end with the closing brace (no 'else', as in the specification)
+      if(!then || !consume(ELSE)) break;
 
       bm = top;
       bs = token.start;
-      if(token.keyword == IF && (!then || peek() == SyntaxKind.LPAREN)) {
+      if(token.keyword == IF && peek() == SyntaxKind.LPAREN) {
         consume();
       } else {
-        if(then) check(single(outerElse), NOIF);
-        else enclosed(false);
+        check(single(), NOIF);
         break;
       }
     }
@@ -2870,7 +2850,7 @@ public final class QueryParser {
     consume();
     if(add(VALUE)) check(OF);
     if(!consume(NODES)) check(NODE);
-    check(single(kw == DELETE && outerElse), INCOMPLETE);
+    check(single(), INCOMPLETE);
     switch(kw) {
       case INSERT -> {
         if(consume(AS)) {
@@ -2884,7 +2864,7 @@ public final class QueryParser {
       case REPLACE -> check(WITH);
       default -> { }
     }
-    if(kw != DELETE) check(single(outerElse), INCOMPLETE);
+    if(kw != DELETE) check(single(), INCOMPLETE);
     node(SyntaxKind.valueOf(kw.name()), m, s);
   }
 
@@ -2904,7 +2884,7 @@ public final class QueryParser {
     check(MODIFY);
     check(single(), INCOMPLETE);
     check(RETURN);
-    check(single(outerElse), INCOMPLETE);
+    check(single(), INCOMPLETE);
     node(SyntaxKind.COPY_MODIFY, m, s);
   }
 
@@ -2916,7 +2896,7 @@ public final class QueryParser {
     final int m = top, s = token.start, es = errors.size();
     // names are only parsed once: nested calls would lead to exponential runtime
     if(updatingNames.contains(s)) return false;
-    final boolean invoke = token.keyword == INVOKE, outer = outerElse;
+    final boolean invoke = token.keyword == INVOKE;
     if(invoke) {
       if(lexer.peek(0).keyword != UPDATING) return false;
       consume();
@@ -2948,7 +2928,6 @@ public final class QueryParser {
     updatingNames.add(s);
     top = m;
     if(name) errors.subList(es, errors.size()).clear();
-    outerElse = outer;
     seek(s);
     return false;
   }

@@ -127,7 +127,7 @@ declare function lock:acquire(
       lock:covering($locks, $path),
       if ($depth = 'infinity') { lock:descendants($locks, $path) }
     )[not(?token = $tokens) and ($scope = 'exclusive' or ?scope = 'exclusive')]
-    return if (exists($conflicts)) { $entries } else { map:put($entries, $token, $lock) }
+    return if (exists($conflicts)) then ($entries) else (map:put($entries, $token, $lock))
   })
   return if ($granted) { $lock }
 };
@@ -147,11 +147,11 @@ declare function lock:refresh(
   let $refreshed := $lock but with { 'timeout': $timeout, 'expires': lock:expires($timeout) }
   (: the lock may have been released in the meantime :)
   let $stored := webdav:lock-update(fn($entries) {
-    if (exists(lock:locks($entries($token)))) {
+    if (exists(lock:locks($entries($token)))) then (
       map:put($entries, $token, $refreshed)
-    } else {
+    ) else (
       $entries
-    }
+    )
   })
   return if ($stored) { $refreshed }
 };
@@ -192,7 +192,7 @@ declare function lock:timeout(
   let $seconds := head($header[matches(., 'Second-\d+')]) !
     xs:integer(replace(., '^.*?Second-(\d+).*$', '$1'))
   return min((
-    $seconds otherwise (if (empty($header)) { $lock:TIMEOUT } else { $lock:MAX-TIMEOUT }),
+    $seconds otherwise (if (empty($header)) then ($lock:TIMEOUT) else ($lock:MAX-TIMEOUT)),
     $lock:MAX-TIMEOUT
   ))
 };

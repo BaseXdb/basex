@@ -106,6 +106,16 @@ public final class QueryInfoTest extends SandboxTest {
     assertTrue(optimized.contains("declare type local:p as record(x"), optimized);
   }
 
+  /** Optimized query with conditionals: only the braced form has no 'else' branch. */
+  @Test public void conditionals() {
+    final XQuery query = new XQuery("let $x := random:integer(1) return "
+        + "(if($x = 0) then if($x = 1) { 3 } else (4 to 5), if($x = 2) { 6 })");
+    execute(query);
+    final String optimized = value(query.sections().sections(), "optimized-query");
+    assertTrue(optimized.contains("then if(. = 1) { 3 } else (4 to 5)"), optimized);
+    assertTrue(optimized.contains("if(. = 2) { 6 }"), optimized);
+  }
+
   /** Optimized query with initializing expressions of record fields. */
   @Test public void recordInits() {
     final XQuery query = new XQuery("declare record local:r(a := 1, %fixed b := 2); "
@@ -172,7 +182,7 @@ public final class QueryInfoTest extends SandboxTest {
     message(nodes + "($n, 1, 2, 3)", "merge list: ($n, 1, 2, 3) -> ($n, (1 to 3))");
     message(nodes + "$n || 'a' || 'b'", "merge concat: ($n || \"a\" || \"b\") -> ($n || \"ab\")");
     message(nodes + "if(not($n/x)) then 1 else 2",
-      "swap branches: (if(empty($n/x)) { 1 } else { 2 }) -> (if(exists($n/x)) { 2 } else { 1 })");
+      "swap branches: (if(empty($n/x)) then 1 else 2) -> (if(exists($n/x)) then 2 else 1)");
     message("for $i in (1 to 6)[. > 3] return +$i",
       "rewrite unary expression: (+ $i_0) -> ($i_0 cast as xs:integer)");
     message("try { <a/> + 1 } catch * { 1 } catch err:Y { 2 }",
@@ -244,10 +254,10 @@ public final class QueryInfoTest extends SandboxTest {
     assumeUncached();
     final String nodes = "declare variable $n external := <a><x>1</x></a>; ";
     nested(nodes + "(if($n/x) then 1 else 2) = 1",
-      "- rewrite '=' comparison: ((if($n/x) { 1 } else { 2 }) = 1) -> exists($n/x)",
+      "- rewrite '=' comparison: ((if($n/x) then 1 else 2) = 1) -> exists($n/x)",
       "  - evaluate '=' comparison: (1 = 1) -> true()",
       "  - evaluate '=' comparison: (2 = 1) -> false()",
-      "  - rewrite if: (if($n/x) { true() } else { false() }) -> exists($n/x)",
+      "  - rewrite if: (if($n/x) then true() else false()) -> exists($n/x)",
       "    - rewrite fn:boolean: boolean($n/x) -> exists($n/x)");
     nested(nodes + "(tail($n/x))[1]",
       "- rewrite filter: tail($n/x)[position() = 1] -> items-at($n/x, 2)",
@@ -277,8 +287,8 @@ public final class QueryInfoTest extends SandboxTest {
       "    - rewrite simple map: $n/x[. = \"1\"] ! text() -> $n/x[. = \"1\"]/text()");
 
     nested(nodes + "data(if($n/x) then <a>1</a> else <b>{ $n }</b>)",
-      "- simplify if: (if($n/x) { <a>1</a> } else { <b>{ $n }</b> }) -> " +
-        "(if($n/x) { xs:untypedAtomic(\"1\") } else { <b>{ $n }</b> })",
+      "- simplify if: (if($n/x) then <a>1</a> else <b>{ $n }</b>) -> " +
+        "(if($n/x) then xs:untypedAtomic(\"1\") else <b>{ $n }</b>)",
       "  - rewrite element constructor: <a>1</a> -> (\"1\" cast as xs:untypedAtomic)",
       "  - evaluate cast: (\"1\" cast as xs:untypedAtomic) -> xs:untypedAtomic(\"1\")");
     // the simplified predicate is reported once
@@ -444,10 +454,10 @@ public final class QueryInfoTest extends SandboxTest {
       "2:   rewrite '>' comparison to range comparison: ($n_0 > 1)");
     final String nodes = "declare variable $n external := <a><x/></a>;\n";
     nestedDetails(nodes + "(if($n/x) then 1 else 2) = 1",
-      "2: rewrite '=' comparison: ((if($n/x) { 1 } else { 2 }) = 1) -> exists($n/x)",
+      "2: rewrite '=' comparison: ((if($n/x) then 1 else 2) = 1) -> exists($n/x)",
       "2:   evaluate '=' comparison: (1 = 1) -> true()",
       "2:   evaluate '=' comparison: (2 = 1) -> false()",
-      "2:   rewrite if: (if($n/x) { true() } else { false() }) -> exists($n/x)",
+      "2:   rewrite if: (if($n/x) then true() else false()) -> exists($n/x)",
       "2:     rewrite fn:boolean: boolean($n/x) -> exists($n/x)");
     // steps on other lines are not indented
     nestedDetails(nodes + "for $x in $n/x\nwhere $x = '1'\nreturn $x/text()",

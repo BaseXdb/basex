@@ -3200,7 +3200,7 @@ public final class RewritingsTest extends SandboxTest {
     query(f + "count($a except $b)", 1);
     query(f + "count($a union $b)", 2);
     query(f + "count(($a, $b) except $a)", 1);
-    query(f + "(if(local:f(false())) { $a } else { $b }) is $b", true);
+    query(f + "(if(local:f(false())) then $a else $b) is $b", true);
   }
 
   /** Positional functions on conditional expressions: evaluate them in the branches. */

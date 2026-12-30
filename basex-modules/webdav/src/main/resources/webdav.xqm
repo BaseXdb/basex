@@ -62,9 +62,9 @@ function dav:propfind(
   $body   as item()?
 ) as item()+ {
   let $rc := res:lookup($path)
-  return if (empty($rc)) {
+  return if (empty($rc)) then (
     web:error(404, 'Not Found')
-  } else {
+  ) else (
     let $request := dav:request($body)/self::DAV:propfind
     let $members :=
       switch ($depth)
@@ -78,7 +78,7 @@ function dav:propfind(
         { 'status': 207, 'message': 'Multi-Status' }),
       <DAV:multistatus>{ ($rc, $members) ! resp:response(., $request, $locks) }</DAV:multistatus>
     )
-  }
+  )
 };
 
 (: PROPPATCH ====================================================================================:)
@@ -100,17 +100,17 @@ function dav:proppatch(
 ) as item()+ {
   let $rc := res:lookup($path)
   let $request := dav:request($body)/self::DAV:propertyupdate
-  return if (empty($rc)) {
+  return if (empty($rc)) then (
     web:error(404, 'Not Found')
-  } else if (empty($request)) {
+  ) else if (empty($request)) then (
     web:error(400, 'Bad Request')
-  } else if (dav:locked($path)) {
+  ) else if (dav:locked($path)) then (
     web:error(423, 'Locked')
-  } else {
+  ) else (
     web:response-header({ 'method': 'xml' }, (),
       { 'status': 207, 'message': 'Multi-Status' }),
     <DAV:multistatus>{ resp:propertyupdate($rc, $request) }</DAV:multistatus>
-  }
+  )
 };
 
 (: PUT ==========================================================================================:)
@@ -136,26 +136,26 @@ function dav:put(
 ) {
   let $ref := res:parse($path)
   let $db := $ref?db
-  return if (empty($db)) {
+  return if (empty($db)) then (
     update:output(dav:not-allowed())
-  } else if (dav:unmet(res:lookup($path), $if-match, $if-none-match) or dav:if-failed($path)) {
+  ) else if (dav:unmet(res:lookup($path), $if-match, $if-none-match) or dav:if-failed($path)) then (
     web:error(412, 'Precondition Failed')
-  } else if (dav:locked($path)) {
+  ) else if (dav:locked($path)) then (
     web:error(423, 'Locked')
-  } else if ($ref?path = '') {
+  ) else if ($ref?path = '') then (
     (: a resource at the root level becomes a new database :)
     db:create(replace($db, '\.[^.]+$', ''), dav:content(), $db),
     dav:respond(201, 'Created')
-  } else if (not(db:exists($db)) or dav:no-parent($db, $ref?path)) {
+  ) else if (not(db:exists($db)) or dav:no-parent($db, $ref?path)) then (
     web:error(409, 'Conflict')
-  } else {
+  ) else (
     let $exists := db:exists($db, $ref?path)
     return (
       db:put($db, dav:content(), $ref?path),
       dav:clear-dummy($db, res:parent($ref?path)),
-      if ($exists) { dav:respond(204, 'No Content') } else { dav:respond(201, 'Created') }
+      if ($exists) then (dav:respond(204, 'No Content')) else (dav:respond(201, 'Created'))
     )
-  }
+  )
 };
 
 (: DELETE =======================================================================================:)
@@ -180,22 +180,22 @@ function dav:delete(
   $if-none-match  as xs:string*
 ) {
   let $rc := res:lookup($path)
-  return if (empty($rc) or $rc?kind = 'root') {
+  return if (empty($rc) or $rc?kind = 'root') then (
     web:error(404, 'Not Found')
-  } else if (dav:unmet($rc, $if-match, $if-none-match)) {
+  ) else if (dav:unmet($rc, $if-match, $if-none-match)) then (
     web:error(412, 'Precondition Failed')
-  } else if (dav:locked-tree($path)) {
+  ) else if (dav:locked-tree($path)) then (
     web:error(423, 'Locked')
-  } else if ($rc?path = '') {
+  ) else if ($rc?path = '') then (
     lock:release($path),
     db:drop($rc?db),
     dav:respond(204, 'No Content')
-  } else {
+  ) else (
     lock:release($path),
     db:delete($rc?db, $rc?path),
     dav:add-dummy($rc?db, $rc?path),
     dav:respond(204, 'No Content')
-  }
+  )
 };
 
 (: MKCOL ========================================================================================:)
@@ -215,29 +215,29 @@ function dav:mkcol(
 ) {
   let $ref := res:parse($path)
   let $db := $ref?db
-  return if (empty($db)) {
+  return if (empty($db)) then (
     update:output(dav:not-allowed())
-  } else if (exists(request:body())) {
+  ) else if (exists(request:body())) then (
     (: request bodies are reserved for extensions that are not supported :)
     web:error(415, 'Unsupported Media Type')
-  } else if (dav:locked($path)) {
+  ) else if (dav:locked($path)) then (
     web:error(423, 'Locked')
-  } else if ($ref?path = '') {
-    if (db:exists($db)) {
+  ) else if ($ref?path = '') then (
+    if (db:exists($db)) then (
       update:output(dav:not-allowed())
-    } else {
+    ) else (
       db:create($db),
       dav:respond(201, 'Created')
-    }
-  } else if (not(db:exists($db)) or dav:no-parent($db, $ref?path)) {
+    )
+  ) else if (not(db:exists($db)) or dav:no-parent($db, $ref?path)) then (
     web:error(409, 'Conflict')
-  } else if (exists(res:lookup($path))) {
+  ) else if (exists(res:lookup($path))) then (
     update:output(dav:not-allowed())
-  } else {
+  ) else (
     dav:put-dummy($db, $ref?path),
     dav:clear-dummy($db, res:parent($ref?path)),
     dav:respond(201, 'Created')
-  }
+  )
 };
 
 (: MOVE, COPY ===================================================================================:)
@@ -263,39 +263,39 @@ function dav:move(
   let $target := res:parse($destination)
   let $existing := res:lookup($destination)
   let $paths := dav:target-paths($rc, $target, 'infinity')
-  return if (empty($rc) or $rc?kind = 'root') {
+  return if (empty($rc) or $rc?kind = 'root') then (
     web:error(404, 'Not Found')
-  } else if (empty($target?db)) {
+  ) else if (empty($target?db)) then (
     web:error(400, 'Bad Request')
-  } else if (exists($existing) and $overwrite = 'F') {
+  ) else if (exists($existing) and $overwrite = 'F') then (
     web:error(412, 'Precondition Failed')
-  } else if ($target?path != '' and not(db:exists($target?db)) or
+  ) else if ($target?path != '' and not(db:exists($target?db)) or
       dav:no-parent($target?db, $target?path) or
-      ($rc?kind != 'resource' and $existing?kind = 'resource')) {
+      ($rc?kind != 'resource' and $existing?kind = 'resource')) then (
     (: a resource and a collection cannot share a path, and both changes are applied at once :)
     web:error(409, 'Conflict')
-  } else if (dav:locked-tree($path) or dav:locked-tree($destination)) {
+  ) else if (dav:locked-tree($path) or dav:locked-tree($destination)) then (
     web:error(423, 'Locked')
-  } else if ($rc?path = '' and $target?path = '' and empty($existing)) {
+  ) else if ($rc?path = '' and $target?path = '' and empty($existing)) then (
     (: a database is renamed instead of being copied resource by resource :)
     lock:release($path),
     db:alter($rc?db, $target?db),
     dav:respond(201, 'Created')
-  } else if ($rc?db = $target?db and empty($existing)) {
+  ) else if ($rc?db = $target?db and empty($existing)) then (
     (: renaming cannot overwrite: an existing target is replaced resource by resource :)
     lock:release($path),
     db:rename($rc?db, $rc?path, $target?path),
     dav:add-dummy($rc?db, $rc?path),
     dav:clear-dummy($rc?db, res:parent($target?path)),
     dav:relocated($existing)
-  } else {
+  ) else (
     lock:release($path),
     dav:clear-target($existing, $paths),
     dav:copy-to($rc, $target),
     db:delete($rc?db, $rc?path),
     dav:add-dummy($rc?db, $rc?path),
     dav:relocated($existing)
-  }
+  )
 };
 
 (:~
@@ -322,34 +322,34 @@ function dav:copy(
   let $target := res:parse($destination)
   let $existing := res:lookup($destination)
   let $paths := dav:target-paths($rc, $target, $depth)
-  return if (empty($rc) or $rc?kind = 'root') {
+  return if (empty($rc) or $rc?kind = 'root') then (
     web:error(404, 'Not Found')
-  } else if (empty($target?db)) {
+  ) else if (empty($target?db)) then (
     web:error(400, 'Bad Request')
-  } else if (exists($existing) and $overwrite = 'F') {
+  ) else if (exists($existing) and $overwrite = 'F') then (
     web:error(412, 'Precondition Failed')
-  } else if ($target?path != '' and not(db:exists($target?db)) or
+  ) else if ($target?path != '' and not(db:exists($target?db)) or
       dav:no-parent($target?db, $target?path) or
-      ($rc?kind != 'resource' and $existing?kind = 'resource')) {
+      ($rc?kind != 'resource' and $existing?kind = 'resource')) then (
     (: a resource and a collection cannot share a path, and both changes are applied at once :)
     web:error(409, 'Conflict')
-  } else if (dav:locked-tree($destination)) {
+  ) else if (dav:locked-tree($destination)) then (
     web:error(423, 'Locked')
-  } else if ($rc?path = '' and $target?path = '' and empty($existing)) {
+  ) else if ($rc?path = '' and $target?path = '' and empty($existing)) then (
     (: a database is copied as a whole :)
     db:copy($rc?db, $target?db),
     dav:respond(201, 'Created')
-  } else {
+  ) else (
     dav:clear-target($existing, $paths),
     (: a collection copied with depth 0 becomes an empty collection :)
-    if ($depth = '0' and $rc?kind != 'resource') {
+    if ($depth = '0' and $rc?kind != 'resource') then (
       dav:put-dummy($target?db, $target?path)
-    } else {
+    ) else (
       dav:copy-to($rc, $target)
-    },
+    ),
     dav:clear-dummy($target?db, res:parent($target?path)),
     dav:relocated($existing)
-  }
+  )
 };
 
 (: LOCK, UNLOCK =================================================================================:)
@@ -379,11 +379,11 @@ function dav:lock(
   let $seconds := lock:timeout($timeout)
   return (
     lock:purge(),
-    if (empty($info)) {
+    if (empty($info)) then (
       dav:refresh($seconds)
-    } else {
+    ) else (
       dav:acquire($path otherwise '', $depth, $seconds, $info)
-    }
+    )
   )
 };
 
@@ -396,14 +396,14 @@ declare %updating %private function dav:refresh(
   $seconds  as xs:integer
 ) {
   let $refreshed := dav:if-tokens() ! lock:refresh(., $seconds)
-  return if (empty($refreshed)) {
+  return if (empty($refreshed)) then (
     web:error(412, 'Precondition Failed')
-  } else {
+  ) else (
     update:output((
       web:response-header({ 'method': 'xml' }, (), { 'status': 200, 'message': 'OK' }),
       resp:lockinfo(head($refreshed))
     ))
-  }
+  )
 };
 
 (:~
@@ -423,18 +423,18 @@ declare %updating %private function dav:acquire(
 ) {
   let $ref := res:parse($path)
   let $rc := res:lookup($path)
-  return if (empty($ref?db)) {
+  return if (empty($ref?db)) then (
     update:output(dav:not-allowed())
-  } else if (empty($rc) and (not(db:exists($ref?db)) or $ref?path = '')) {
+  ) else if (empty($rc) and (not(db:exists($ref?db)) or $ref?path = '')) then (
     web:error(409, 'Conflict')
-  } else {
+  ) else (
     (: the conflicting locks are checked and the new lock is registered atomically :)
     let $new := lock:acquire($path, $depth,
-      if ($info/DAV:lockscope/DAV:shared) { 'shared' } else { 'exclusive' },
+      if ($info/DAV:lockscope/DAV:shared) then ('shared') else ('exclusive'),
       $info/DAV:owner, $seconds, dav:if-tokens())
-    return if (empty($new)) {
+    return if (empty($new)) then (
       web:error(423, 'Locked')
-    } else {
+    ) else (
       (: reserve the name with an empty resource if it does not exist yet :)
       if (empty($rc)) {
         db:put-binary($ref?db, $res:EMPTY, $ref?path),
@@ -443,15 +443,15 @@ declare %updating %private function dav:acquire(
       update:output((
         web:response-header({ 'method': 'xml' },
           { 'Lock-Token': '<' || $new?token || '>' },
-          if (empty($rc)) {
+          if (empty($rc)) then (
             { 'status': 201, 'message': 'Created' }
-          } else {
+          ) else (
             { 'status': 200, 'message': 'OK' }
-          }),
+          )),
         resp:lockinfo($new)
       ))
-    }
-  }
+    )
+  )
 };
 
 (:~
@@ -471,12 +471,12 @@ function dav:unlock(
 ) as element(rest:response) {
   let $id := replace($token, '^\s*<|>\s*$', '')
   let $lock := lock:get($id)
-  return if (empty($lock) or $lock?path != ($path otherwise '')) {
+  return if (empty($lock) or $lock?path != ($path otherwise '')) then (
     web:error(409, 'Conflict')
-  } else {
+  ) else (
     lock:remove($id),
     web:response-header((), (), { 'status': 204, 'message': 'No Content' })
-  }
+  )
 };
 
 (: UNSUPPORTED METHODS ==========================================================================:)
@@ -559,11 +559,11 @@ declare %private function dav:target-path(
   $target  as res:ref
 ) as xs:string {
   (: the path of a database member has no leading separator to strip :)
-  let $suffix := if ($rc?path = '') {
+  let $suffix := if ($rc?path = '') then (
     $child?path
-  } else {
+  ) else (
     substring($child?path, string-length($rc?path) + 2)
-  }
+  )
   return res:join($target?path, $suffix)
 };
 
@@ -579,22 +579,22 @@ declare %private function dav:target-paths(
   $target  as res:ref,
   $depth   as xs:string
 ) as xs:string* {
-  if (empty($rc)) {
+  if (empty($rc)) then (
     ()
-  } else if ($rc?kind = 'resource') {
+  ) else if ($rc?kind = 'resource') then (
     $target?path
-  } else if ($depth = '0') {
+  ) else if ($depth = '0') then (
     res:join($target?path, $res:DUMMY)
-  } else {
+  ) else (
     let $members := res:descendants($rc)
     for $child in $members
     let $path := dav:target-path($rc, $child, $target)
-    return if ($child?kind = 'resource') {
+    return if ($child?kind = 'resource') then (
       $path
-    } else if (empty(dav:resources($members, $child))) {
+    ) else if (empty(dav:resources($members, $child))) {
       res:join($path, $res:DUMMY)
     }
-  }
+  )
 };
 
 (:~
@@ -623,7 +623,7 @@ declare %updating %private function dav:clear-target(
   (: deletions and writes are applied in one transaction: overwritten paths must be kept :)
   if (exists($rc)) {
     lock:release(res:path($rc)),
-    for $stale in (if ($rc?kind = 'resource') { $rc } else { res:descendants($rc) })
+    for $stale in (if ($rc?kind = 'resource') then ($rc) else (res:descendants($rc)))
     where $stale?kind = 'resource' and not($stale?path = $paths)
     return db:delete($rc?db, $stale?path)
   }
@@ -637,7 +637,7 @@ declare %updating %private function dav:clear-target(
 declare %updating %private function dav:relocated(
   $rc  as res:any?
 ) {
-  if (exists($rc)) { dav:respond(204, 'No Content') } else { dav:respond(201, 'Created') }
+  if (exists($rc)) then (dav:respond(204, 'No Content')) else (dav:respond(201, 'Created'))
 };
 
 (:~
@@ -677,15 +677,15 @@ declare %private function dav:etag-match(
   $rc    as res:any?,
   $weak  as xs:boolean
 ) as xs:boolean {
-  if ($tags = '*') {
+  if ($tags = '*') then (
     exists($rc)
-  } else if ($rc?kind = 'resource') {
+  ) else if ($rc?kind = 'resource') then (
     let $etag := resp:etag($rc)
     return some $tag in $tags satisfies
       ($weak or not(starts-with($tag, 'W/'))) and replace($tag, '^W/', '') = $etag
-  } else {
+  ) else (
     false()
-  }
+  )
 };
 
 (:~
@@ -722,19 +722,19 @@ declare %updating %private function dav:copy-to(
   $rc      as res:any,
   $target  as res:ref
 ) {
-  if ($rc?kind = 'resource') {
+  if ($rc?kind = 'resource') then (
     dav:copy-resource($rc, $target?db, $target?path)
-  } else {
+  ) else (
     let $members := res:descendants($rc)
     for $child in $members
     let $path := dav:target-path($rc, $child, $target)
-    return if ($child?kind = 'resource') {
+    return if ($child?kind = 'resource') then (
       dav:copy-resource($child, $target?db, $path)
-    } else if (empty(dav:resources($members, $child))) {
+    ) else if (empty(dav:resources($members, $child))) {
       (: an empty collection is represented by its dummy resource :)
       dav:put-dummy($target?db, $path)
     }
-  }
+  )
 };
 
 (:~
@@ -762,11 +762,11 @@ declare %updating %private function dav:copy-resource(
  :)
 declare %private function dav:content() as item() {
   let $body := request:body()
-  return if (empty($body)) {
+  return if (empty($body)) then (
     $res:EMPTY
-  } else {
+  ) else (
     try { fetch:binary-doc($body) } catch * { $body }
-  }
+  )
 };
 
 (:~
@@ -823,11 +823,11 @@ declare %updating %private function dav:clear-dummy(
 declare %private function dav:request(
   $body  as item()?
 ) as element()? {
-  if ($body instance of document-node()) {
+  if ($body instance of document-node()) then (
     $body/*
-  } else {
+  ) else (
     try { parse-xml($body)/* } catch * { web:error(400, 'Bad Request') }
-  }
+  )
 };
 
 (:~
