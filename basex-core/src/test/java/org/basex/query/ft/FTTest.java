@@ -816,4 +816,12 @@ public class FTTest extends SandboxTest {
     error("'a' contains text 'a' weight { 1001 }", FTWEIGHT_X);
     error("'a' contains text 'a' weight { -1001 }", FTWEIGHT_X);
   }
+
+  /** Enclosed expressions of search terms and weights must not be empty. */
+  @Test public void gh2828() {
+    error("'a' contains text { }", NOEXPR);
+    error("'a' contains text { } any word", NOEXPR);
+    error("'a' contains text 'a' weight { }", NOEXPR);
+    query("'a' contains text { 'a' }", true);
+  }
 }
