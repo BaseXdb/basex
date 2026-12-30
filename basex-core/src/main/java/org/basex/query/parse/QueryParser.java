@@ -1121,6 +1121,16 @@ public final class QueryParser {
    * @return {@code true} if an expression was found
    */
   private boolean enclosed(final boolean raw) {
+    return enclosed(raw, false);
+  }
+
+  /**
+   * Parses the "EnclosedExpr" rule.
+   * @param raw do not scan the token after the closing brace
+   * @param required the expression must not be empty
+   * @return {@code true} if an expression was found
+   */
+  private boolean enclosed(final boolean raw, final boolean required) {
     final int m = top, s = token.start;
     if(!check(SyntaxKind.LBRACE)) {
       // the next closing brace may belong to an enclosing expression
@@ -1128,6 +1138,7 @@ public final class QueryParser {
       return false;
     }
     final boolean found = token.kind != SyntaxKind.RBRACE && expr();
+    if(!found && required && token.kind == SyntaxKind.RBRACE) missing(NOEXPR);
     if(token.kind != SyntaxKind.RBRACE) {
       error(WRONGCHAR_X_X, "}", found());
       // the characters that enclose the expression may follow
@@ -3092,7 +3103,7 @@ public final class QueryParser {
     while(token.keyword == USING) ftMatchOption();
     final int wm = top, ws = token.start;
     if(consume(WEIGHT)) {
-      enclosed(false);
+      enclosed(false, true);
       node(SyntaxKind.FT_WEIGHT, wm, ws);
     }
     if(top > m + 1) wrap(SyntaxKind.FT_PRIMARY, m);
@@ -3120,7 +3131,7 @@ public final class QueryParser {
       return;
     }
     if(token.kind == SyntaxKind.STRING) stringLiteral();
-    else if(token.kind == SyntaxKind.LBRACE) enclosed(false);
+    else if(token.kind == SyntaxKind.LBRACE) enclosed(false, true);
     else error(NOFTSELECT_X, found());
 
     if(add(ALL)) add(WORDS);
