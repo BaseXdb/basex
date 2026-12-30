@@ -369,6 +369,16 @@ public final class MixedTest extends SandboxTest {
     query("doc('test'), doc('" + file + "')", "<db/>\n<file/>");
   }
 
+  /** The keyword 'empty-sequence' is a type name if it is not followed by parentheses. */
+  @Test public void gh2826() {
+    query("() instance of empty-sequence()", true);
+    query("declare type empty-sequence as xs:integer; 1 instance of empty-sequence", true);
+    query("declare type empty-sequence as xs:integer; 1 instance of empty-sequence()", false);
+    query("declare type empty-sequence as xs:integer; () instance of empty-sequence()", true);
+    error("() instance of empty-sequence", TYPEUNKNOWN_X);
+    error("() instance of empty-sequence(", WRONGCHAR_X_X);
+  }
+
   /** Arrow tests. */
   @Test public void arrow() {
     query("1 => count()", 1);
