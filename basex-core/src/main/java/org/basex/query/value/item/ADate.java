@@ -28,19 +28,19 @@ public abstract class ADate extends ADateDur {
   private static final long MAX_DAY = LocalDate.MAX.toEpochDay();
 
   /** Component flag: year. */
-  static final int YEA = 1;
+  public static final int YEA = 1;
   /** Component flag: month. */
-  static final int MON = 2;
+  public static final int MON = 2;
   /** Component flag: day. */
-  static final int DAY = 4;
+  public static final int DAY = 4;
   /** Component flag: hours. */
-  static final int HRS = 8;
+  public static final int HRS = 8;
   /** Component flag: minutes. */
-  static final int MIN = 16;
+  public static final int MIN = 16;
   /** Component flag: seconds. */
-  static final int SEC = 32;
+  public static final int SEC = 32;
   /** Component flag: timezone. */
-  static final int ZON = 64;
+  public static final int ZON = 64;
 
   /** Components that have been assigned. Undefined components keep their initial value. */
   int defined;
@@ -335,64 +335,8 @@ public abstract class ADate extends ADateDur {
    * @param components component flags
    * @return result of check
    */
-  final boolean has(final int components) {
+  public final boolean has(final int components) {
     return (defined & components) == components;
-  }
-
-  /**
-   * Returns if the year is defined.
-   * @return result of check
-   */
-  public final boolean hasYear() {
-    return has(YEA);
-  }
-
-  /**
-   * Returns if the month is defined.
-   * @return result of check
-   */
-  public final boolean hasMonth() {
-    return has(MON);
-  }
-
-  /**
-   * Returns if the day is defined.
-   * @return result of check
-   */
-  public final boolean hasDay() {
-    return has(DAY);
-  }
-
-  /**
-   * Returns if the hours are defined.
-   * @return result of check
-   */
-  public final boolean hasHours() {
-    return has(HRS);
-  }
-
-  /**
-   * Returns if the minutes are defined.
-   * @return result of check
-   */
-  public final boolean hasMinutes() {
-    return has(MIN);
-  }
-
-  /**
-   * Returns if the seconds are defined.
-   * @return result of check
-   */
-  public final boolean hasSeconds() {
-    return has(SEC);
-  }
-
-  /**
-   * Returns if the timezone is defined.
-   * @return result of check
-   */
-  public final boolean hasTz() {
-    return has(ZON);
   }
 
   @Override
@@ -433,7 +377,7 @@ public abstract class ADate extends ADateDur {
   public final boolean atomicEqual(final Item item) throws QueryException {
     // the timezones are compared first: the implicit timezone is never required afterwards
     return this == item || (type.instanceOf(item.type) || item.type.instanceOf(type))
-        && hasTz() == ((ADate) item).hasTz() && compare(item, null, null) == 0;
+        && has(ZON) == ((ADate) item).has(ZON) && compare(item, null, null) == 0;
   }
 
   @Override

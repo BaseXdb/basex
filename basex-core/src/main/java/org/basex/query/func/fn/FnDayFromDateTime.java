@@ -19,7 +19,7 @@ public final class FnDayFromDateTime extends DateTimeFn {
     final ADate value = toGregorianOrNull(arg(0), qc);
     if(value == null) return Empty.VALUE;
 
-    return value.hasDay() ? Itr.get(value.day()) : Empty.VALUE;
+    return value.has(ADate.DAY) ? Itr.get(value.day()) : Empty.VALUE;
   }
 
   @Override

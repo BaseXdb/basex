@@ -19,7 +19,7 @@ public final class FnYearFromDateTime extends DateTimeFn {
     final ADate value = toGregorianOrNull(arg(0), qc);
     if(value == null) return Empty.VALUE;
 
-    return value.hasYear() ? Itr.get(value.yea()) : Empty.VALUE;
+    return value.has(ADate.YEA) ? Itr.get(value.yea()) : Empty.VALUE;
   }
 
   @Override

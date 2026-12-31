@@ -213,7 +213,8 @@ final class JavaMapping {
           dur.toDuration() : dur.toPeriod();
       } else if(item instanceof final ADate date) {
         final Type type = date.type;
-        final ZoneOffset offset = date.hasTz() ? ZoneOffset.ofTotalSeconds(date.tz() * 60) : null;
+        final ZoneOffset offset = date.has(ADate.ZON) ?
+          ZoneOffset.ofTotalSeconds(date.tz() * 60) : null;
         if(type.instanceOf(DATE_TIME)) {
           final LocalDateTime dateTime = date.toLocalDateTime();
           natural = offset != null ? OffsetDateTime.of(dateTime, offset) : dateTime;

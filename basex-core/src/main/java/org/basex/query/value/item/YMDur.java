@@ -5,7 +5,6 @@ import static org.basex.query.QueryError.*;
 import java.math.*;
 
 import org.basex.query.*;
-import org.basex.query.util.collation.*;
 import org.basex.query.value.type.*;
 import org.basex.util.*;
 
@@ -79,21 +78,5 @@ public final class YMDur extends Dur {
    */
   public long ymd() {
     return months;
-  }
-
-  @Override
-  public byte[] string(final InputInfo ii) {
-    final TokenBuilder tb = new TokenBuilder();
-    if(months < 0) tb.add('-');
-    date(tb);
-    if(months == 0) tb.add("0M");
-    return tb.finish();
-  }
-
-  @Override
-  public int compare(final Item item, final Collation coll, final boolean transitive,
-      final QueryContext qc, final InputInfo ii) throws QueryException {
-    return item.type == type ? Long.compare(months, ((Dur) item).months) :
-      super.compare(item, coll, transitive, qc, ii);
   }
 }

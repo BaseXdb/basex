@@ -19,7 +19,7 @@ public final class FnHoursFromDateTime extends DateTimeFn {
     final ADate value = toGregorianOrNull(arg(0), qc);
     if(value == null) return Empty.VALUE;
 
-    return value.hasHours() ? Itr.get(value.hour()) : Empty.VALUE;
+    return value.has(ADate.HRS) ? Itr.get(value.hour()) : Empty.VALUE;
   }
 
   @Override

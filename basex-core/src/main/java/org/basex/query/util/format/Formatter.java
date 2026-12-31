@@ -170,7 +170,7 @@ public abstract class Formatter extends FormatUtil {
       final boolean time = dt.type == BasicType.TIME;
       // values without timezone are interpreted as local time at the place
       final Instant instant = time ? Instant.now() : dt.toLocalDateTime().atZone(
-        dt.hasTz() ? ZoneOffset.ofTotalSeconds(dt.tz() * 60) : id).toInstant();
+        dt.has(ADate.ZON) ? ZoneOffset.ofTotalSeconds(dt.tz() * 60) : id).toInstant();
       final ZoneOffset offset = time ? rules.getStandardOffset(instant) : rules.getOffset(instant);
       // historical offsets (local mean time) are truncated to minutes
       date = dt.timeZone(DTDur.get(offset.getTotalSeconds() / 60 * 60000L), false, info);

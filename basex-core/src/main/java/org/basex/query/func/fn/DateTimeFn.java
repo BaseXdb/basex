@@ -22,7 +22,7 @@ abstract class DateTimeFn extends StandardFunc {
    * @return timezone or {@link Empty#VALUE}
    */
   protected static Item zon(final ADate it) {
-    return it.hasTz() ? new DTDur(0, it.tz()) : Empty.VALUE;
+    return it.has(ADate.ZON) ? new DTDur(0, it.tz()) : Empty.VALUE;
   }
 
   /**

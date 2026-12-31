@@ -19,7 +19,7 @@ public final class FnSecondsFromDateTime extends DateTimeFn {
     final ADate value = toGregorianOrNull(arg(0), qc);
     if(value == null) return Empty.VALUE;
 
-    return value.hasSeconds() ? Dec.get(value.seconds()) : Empty.VALUE;
+    return value.has(ADate.SEC) ? Dec.get(value.seconds()) : Empty.VALUE;
   }
 
   @Override

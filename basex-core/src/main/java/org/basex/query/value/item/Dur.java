@@ -207,13 +207,13 @@ public class Dur extends ADateDur {
   }
 
   @Override
-  public byte[] string(final InputInfo ii) {
+  public final byte[] string(final InputInfo ii) {
     final TokenBuilder tb = new TokenBuilder();
     final int ss = seconds.signum();
     if(months < 0 || ss < 0) tb.add('-');
     date(tb);
     time(tb);
-    if(months == 0 && ss == 0) tb.add("T0S");
+    if(months == 0 && ss == 0) tb.add(type == BasicType.YEAR_MONTH_DURATION ? "0M" : "T0S");
     return tb.finish();
   }
 
@@ -226,7 +226,7 @@ public class Dur extends ADateDur {
    * Adds the date to the specified token builder.
    * @param tb token builder
    */
-  final void date(final TokenBuilder tb) {
+  private void date(final TokenBuilder tb) {
     tb.add('P');
     final long y = yea();
     if(y != 0) { tb.addLong(Math.abs(y)); tb.add('Y'); }
@@ -240,7 +240,7 @@ public class Dur extends ADateDur {
    * Adds the time to the specified token builder.
    * @param tb token builder
    */
-  final void time(final TokenBuilder tb) {
+  private void time(final TokenBuilder tb) {
     final long t = tim();
     final BigDecimal sc = seconds();
     if(t == 0 && sc.signum() == 0) return;
@@ -256,7 +256,7 @@ public class Dur extends ADateDur {
   }
 
   @Override
-  public int compare(final Item item, final Collation coll, final boolean transitive,
+  public final int compare(final Item item, final Collation coll, final boolean transitive,
       final QueryContext qc, final InputInfo ii) throws QueryException {
     final Dur dur = (Dur) (item instanceof Dur ? item : type.cast(item, qc, ii));
     final int m = Long.compare(months, dur.months);

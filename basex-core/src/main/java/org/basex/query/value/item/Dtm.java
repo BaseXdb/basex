@@ -28,7 +28,7 @@ public final class Dtm extends ADate {
    */
   public Dtm(final ADate date, final Type type, final InputInfo info) throws QueryException {
     super(type, date);
-    if(type == BasicType.DATE_TIME_STAMP && !hasTz()) throw MISSINGZONE_X.get(info, date);
+    if(type == BasicType.DATE_TIME_STAMP && !has(ZON)) throw MISSINGZONE_X.get(info, date);
     if(!has(HRS)) {
       defined |= HRS | MIN | SEC;
       hour = 0;
@@ -54,7 +54,7 @@ public final class Dtm extends ADate {
     if(!has(ZON)) {
       defined |= time.defined & ZON;
       tz = time.tz;
-    } else if(tz != time.tz && time.hasTz()) {
+    } else if(tz != time.tz && time.has(ZON)) {
       throw FUNZONE_X_X.get(info, date, time);
     }
   }
@@ -69,7 +69,7 @@ public final class Dtm extends ADate {
   public Dtm(final byte[] dateTime, final Type type, final InputInfo info) throws QueryException {
     super(type);
     parse(dateTime, true, true, "2000-12-31T23:59:59.999", info);
-    if(type == BasicType.DATE_TIME_STAMP && !hasTz()) throw MISSINGZONE_X.get(info, dateTime);
+    if(type == BasicType.DATE_TIME_STAMP && !has(ZON)) throw MISSINGZONE_X.get(info, dateTime);
   }
 
   /**

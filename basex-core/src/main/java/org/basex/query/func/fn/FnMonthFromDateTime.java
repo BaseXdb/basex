@@ -19,7 +19,7 @@ public final class FnMonthFromDateTime extends DateTimeFn {
     final ADate value = toGregorianOrNull(arg(0), qc);
     if(value == null) return Empty.VALUE;
 
-    return value.hasMonth() ? Itr.get(value.mon()) : Empty.VALUE;
+    return value.has(ADate.MON) ? Itr.get(value.mon()) : Empty.VALUE;
   }
 
   @Override

@@ -19,7 +19,7 @@ public final class FnMinutesFromDateTime extends DateTimeFn {
     final ADate value = toGregorianOrNull(arg(0), qc);
     if(value == null) return Empty.VALUE;
 
-    return value.hasMinutes() ? Itr.get(value.minute()) : Empty.VALUE;
+    return value.has(ADate.MIN) ? Itr.get(value.minute()) : Empty.VALUE;
   }
 
   @Override

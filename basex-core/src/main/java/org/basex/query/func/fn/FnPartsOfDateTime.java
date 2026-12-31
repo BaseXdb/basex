@@ -20,12 +20,12 @@ public final class FnPartsOfDateTime extends DateTimeFn {
     if(value == null) return Empty.VALUE;
 
     return XQMap.get(Records.DATETIME.get(),
-      value.hasYear()    ? Itr.get(value.yea())     : Empty.VALUE,
-      value.hasMonth()   ? Itr.get(value.mon())     : Empty.VALUE,
-      value.hasDay()     ? Itr.get(value.day())     : Empty.VALUE,
-      value.hasHours()   ? Itr.get(value.hour())    : Empty.VALUE,
-      value.hasMinutes() ? Itr.get(value.minute())  : Empty.VALUE,
-      value.hasSeconds() ? Dec.get(value.seconds()) : Empty.VALUE,
+      value.has(ADate.YEA) ? Itr.get(value.yea())     : Empty.VALUE,
+      value.has(ADate.MON) ? Itr.get(value.mon())     : Empty.VALUE,
+      value.has(ADate.DAY) ? Itr.get(value.day())     : Empty.VALUE,
+      value.has(ADate.HRS) ? Itr.get(value.hour())    : Empty.VALUE,
+      value.has(ADate.MIN) ? Itr.get(value.minute())  : Empty.VALUE,
+      value.has(ADate.SEC) ? Dec.get(value.seconds()) : Empty.VALUE,
       zon(value)
     );
   }
