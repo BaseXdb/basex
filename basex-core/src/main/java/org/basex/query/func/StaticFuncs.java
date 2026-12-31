@@ -333,8 +333,8 @@ public final class StaticFuncs extends ExprInfo implements Iterable<StaticFunc> 
 
     final byte[] funcUri = name.uri();
     final StaticFunc sf = get(null, funcUri, name, arity, arity);
-    if(sf != null) return sf.anns.contains(Annotation.PRIVATE) ? FUNCPRIVATE_X.get(info, name)
-                                                               : INVISIBLEFUNC_X.get(info, name);
+    if(sf != null) return (sf.anns.contains(Annotation.PRIVATE) ? FUNCPRIVATE_X : INVISIBLEFUNC_X).
+        get(info, name.prefixString());
     final StaticContext sc = info.sc();
     final byte[] modUri = moduleUri(sc, funcUri);
     final ArrayList<StaticFunc> candidates = new ArrayList<>(funcs(modUri, name));

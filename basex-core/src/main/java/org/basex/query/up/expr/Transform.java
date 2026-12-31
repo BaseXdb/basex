@@ -84,7 +84,8 @@ public final class Transform extends Copy {
           final Item item2 = iter.next();
           if(item2 != null) error = item.append(item2, qc);
         }
-        if(error != null) throw UPSINGLE_X_X.get(copy.info(), copy.var.name, error);
+        if(error != null) throw UPSINGLE_X_X.get(copy.info(), copy.var.name.prefixString(),
+            error);
 
         // create main memory copy of node
         item = copy((XNode) item, qc);

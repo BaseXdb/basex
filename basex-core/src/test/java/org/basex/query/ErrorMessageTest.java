@@ -4,6 +4,7 @@ import static org.basex.query.QueryError.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import org.basex.*;
+import org.basex.io.*;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -287,6 +288,25 @@ public final class ErrorMessageTest extends SandboxTest {
         JAVANONE_X_X_X, "(xs:integer)");
     errorMessage("let $m := { 'a': 1 } return Q{java:java.lang.Integer}new($m)",
         JAVANONE_X_X_X, "(record(a as xs:integer))");
+  }
+
+  /** Names of invisible functions and copied variables are shown as written. */
+  @Test public void names() {
+    final IOFile sandbox = sandbox();
+    final IOFile m = new IOFile(sandbox, "m.xqm"), n = new IOFile(sandbox, "n.xqm");
+    write(m, "module namespace m = 'm';\n"
+        + "declare %private function m:private() { 1 };\n"
+        + "declare function m:public() { 1 };");
+    write(n, "module namespace n = 'n';\n"
+        + "import module namespace m = 'm' at '" + m.path() + "';");
+
+    final String imprt = "import module namespace m = 'm' at '" + m.path() + "'; ";
+    errorMessage(imprt + "m:private()", FUNCPRIVATE_X, ": m:private.");
+    errorMessage(imprt + "m:private#0", FUNCPRIVATE_X, ": m:private.");
+    errorMessage(imprt + "Q{m}private()", FUNCPRIVATE_X, ": Q{m}private.");
+    errorMessage("import module namespace n = 'n' at '" + n.path() + "'; "
+        + "declare namespace m = 'm'; m:public()", INVISIBLEFUNC_X, ": m:public.");
+    errorMessage("copy $c := (<a/>, <b/>) modify () return $c", UPSINGLE_X_X, "Value of $c is");
   }
 
   /** Unexpected trailing input: dots indicate further input after a line break. */
