@@ -379,6 +379,16 @@ public final class MixedTest extends SandboxTest {
     error("() instance of empty-sequence(", WRONGCHAR_X_X);
   }
 
+  /** Pragma: the name is followed by whitespace or by the end of the pragma. */
+  @Test public void gh2827() {
+    query("(# name content #) { 42 }", 42);
+    query("(# name #) { 42 }", 42);
+    query("(# name#) { 42 }", 42);
+    error("(# name#content #) { 42 }", PRAGMAINV);
+    error("(# n#ame content #) { 42 }", PRAGMAINV);
+    error("(# name# #) { 42 }", PRAGMAINV);
+  }
+
   /** Arrow tests. */
   @Test public void arrow() {
     query("1 => count()", 1);
