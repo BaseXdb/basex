@@ -1,7 +1,5 @@
 package org.basex.query.value.seq.tree;
 
-import java.util.*;
-
 import org.basex.core.jobs.*;
 import org.basex.query.*;
 import org.basex.query.iter.*;
@@ -68,19 +66,6 @@ public abstract class TreeSeq extends Seq {
     }
 
     return sb.value(type.union(value.type));
-  }
-
-  /**
-   * Iterator over the members of this sequence.
-   * @param start starting position
-   *   (i.e. the position initially returned by {@link ListIterator#nextIndex()})
-   * @return iterator over the sequence items
-   */
-  public abstract ListIterator<Item> iterator(long start);
-
-  @Override
-  public final Iterator<Item> iterator() {
-    return iterator(0);
   }
 
   @Override

@@ -101,58 +101,6 @@ public final class SmallSeq extends TreeSeq {
   }
 
   @Override
-  public ListIterator<Item> iterator(final long start) {
-    return new ListIterator<>() {
-      private int index = (int) start;
-
-      @Override
-      public int nextIndex() {
-        return index;
-      }
-
-      @Override
-      public boolean hasNext() {
-        return index < items.length;
-      }
-
-      @Override
-      public Item next() {
-        return items[index++];
-      }
-
-      @Override
-      public int previousIndex() {
-        return index - 1;
-      }
-
-      @Override
-      public boolean hasPrevious() {
-        return index > 0;
-      }
-
-      @Override
-      public Item previous() {
-        return items[--index];
-      }
-
-      @Override
-      public void set(final Item e) {
-        throw Util.notExpected();
-      }
-
-      @Override
-      public void add(final Item e) {
-        throw Util.notExpected();
-      }
-
-      @Override
-      public void remove() {
-        throw Util.notExpected();
-      }
-    };
-  }
-
-  @Override
   public BasicIter<Item> iter() {
     return new BasicIter<>(size) {
       @Override

@@ -92,7 +92,7 @@ public abstract class Value extends Expr implements Iterable<Item> {
   }
 
   @Override
-  public Iterator<Item> iterator() {
+  public final Iterator<Item> iterator() {
     return iter().iterator();
   }
 

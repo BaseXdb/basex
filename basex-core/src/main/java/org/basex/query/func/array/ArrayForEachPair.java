@@ -25,7 +25,7 @@ public final class ArrayForEachPair extends ArrayFn {
     final HofArgs args = new HofArgs(3, action);
     final long as = Math.min(array1.structSize(), array2.structSize());
     final ArrayBuilder ab = new ArrayBuilder(qc, as);
-    final Iterator<Value> iter1 = array1.iterator(0), iter2 = array2.iterator(0);
+    final Iterator<Value> iter1 = array1.members().iterator(), iter2 = array2.members().iterator();
     while(iter1.hasNext() && iter2.hasNext()) {
       ab.add(invoke(action, args.set(0, iter1.next()).set(1, iter2.next()).inc(), qc));
     }

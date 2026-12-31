@@ -25,7 +25,7 @@ public final class ArraySliceTest extends ArrayTest {
         for(int k = 0; k <= len - pos; k++) {
           final XQArray sub = array.subArray(pos, k, job);
           assertEquals(k, sub.structSize());
-          final Iterator<Value> iter = sub.iterator(0);
+          final Iterator<Value> iter = sub.members().iterator();
           for(int i = 0; i < k; i++) {
             final long result = ((Itr) iter.next()).itr();
             if(result != pos + i) {

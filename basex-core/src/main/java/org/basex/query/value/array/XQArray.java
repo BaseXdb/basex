@@ -75,7 +75,7 @@ public abstract class XQArray extends XQStruct {
   @Override
   public Iter itemsIter() {
     return new Iter() {
-      final Iterator<Value> values = iterator(0);
+      final Iterator<Value> values = members().iterator();
       Iter ir;
 
       @Override
@@ -201,19 +201,12 @@ public abstract class XQArray extends XQStruct {
   }
 
   /**
-   * Returns an iterator over the values of this array.
-   * @param start starting position
-   *   (i.e. the position initially returned by {@link ListIterator#nextIndex()})
-   * @return iterator over the array values
+   * Returns an iterable instance for all members of this array.
+   * @return iterable
    */
-  public ListIterator<Value> iterator(final long start) {
-    return new ListIterator<>() {
-      private int index = (int) start;
-
-      @Override
-      public int nextIndex() {
-        return index;
-      }
+  public Iterable<Value> members() {
+    return () -> new Iterator<>() {
+      private long index;
 
       @Override
       public boolean hasNext() {
@@ -224,45 +217,7 @@ public abstract class XQArray extends XQStruct {
       public Value next() {
         return valueAt(index++);
       }
-
-      @Override
-      public int previousIndex() {
-        return index - 1;
-      }
-
-      @Override
-      public boolean hasPrevious() {
-        return index > 0;
-      }
-
-      @Override
-      public Value previous() {
-        return valueAt(--index);
-      }
-
-      @Override
-      public void set(final Value e) {
-        throw Util.notExpected();
-      }
-
-      @Override
-      public void add(final Value e) {
-        throw Util.notExpected();
-      }
-
-      @Override
-      public void remove() {
-        throw Util.notExpected();
-      }
     };
-  }
-
-  /**
-   * Returns an iterable instance for all members of this array.
-   * @return iterable
-   */
-  public final Iterable<Value> members() {
-    return () -> iterator(0);
   }
 
   /**
@@ -384,7 +339,7 @@ public abstract class XQArray extends XQStruct {
     if(this == item) return true;
     if(item instanceof final XQArray array) {
       if(structSize() != array.structSize()) return false;
-      final Iterator<Value> iter1 = iterator(0), iter2 = array.iterator(0);
+      final Iterator<Value> iter1 = members().iterator(), iter2 = array.members().iterator();
       while(iter1.hasNext()) {
         final Value value1 = iter1.next(), value2 = iter2.next();
         if(!(deep != null ? deep.equal(value1, value2) : value1.equals(value2))) return false;

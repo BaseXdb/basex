@@ -24,20 +24,15 @@ public final class ArrayReverseTest extends ArrayTest {
       for(int i = 0; i < n; i++) array = array.insertMember(rng.nextInt(i + 1), Itr.get(i), job);
       assertEquals(n, array.structSize());
       final XQArray rev = array.reverseArray(job);
-      final ListIterator<Value> af = array.iterator(0), ab = array.iterator(n);
-      final ListIterator<Value> rf = rev.iterator(0), rb = rev.iterator(n);
-      for(int i = 0; i < n; i++) {
+      final Iterator<Value> af = array.members().iterator(), rf = rev.members().iterator();
+      for(int i = n - 1; i >= 0; i--) {
         assertTrue(af.hasNext());
-        assertTrue(ab.hasPrevious());
         assertTrue(rf.hasNext());
-        assertTrue(rb.hasPrevious());
-        assertEquals(((Itr) af.next()).itr(), ((Itr) rb.previous()).itr());
-        assertEquals(((Itr) ab.previous()).itr(), ((Itr) rf.next()).itr());
+        assertEquals(((Itr) af.next()).itr(), ((Itr) rev.valueAt(i)).itr());
+        assertEquals(((Itr) array.valueAt(i)).itr(), ((Itr) rf.next()).itr());
       }
       assertFalse(af.hasNext());
-      assertFalse(ab.hasPrevious());
       assertFalse(rf.hasNext());
-      assertFalse(rb.hasPrevious());
     }
   }
 }

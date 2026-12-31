@@ -91,13 +91,13 @@ public final class VariousArrayTest extends ArrayTest {
   @Test public void iteratorTest() {
     final int n = 1_000;
     XQArray array = XQArray.empty();
-    assertFalse(array.iterator(0).hasNext());
+    assertFalse(array.members().iterator().hasNext());
 
     for(int i = 0; i < n; i++) {
       final Itr val = Itr.get(i);
       array = array.insertMember(0, val, job).appendMember(val, job);
       final int k = 2 * (i + 1);
-      final Iterator<Value> iter = array.iterator(0);
+      final Iterator<Value> iter = array.members().iterator();
       for(int j = 0; j < k; j++) {
         assertTrue(iter.hasNext());
         final Value next = iter.next();

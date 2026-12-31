@@ -392,93 +392,20 @@ public final class BigArray extends TreeArray {
   }
 
   @Override
-  public ListIterator<Value> iterator(final long start) {
-    final Value[] ls = left, rs = right;
-    final int ll = ls.length, rl = rs.length, startPos;
-    final long ms = middle.size();
-    final ListIterator<Value> sub;
-    if(start < ll) {
-      startPos = (int) start - ll;
-      sub = middle.listIterator(0);
-    } else if(start - ll < ms) {
-      startPos = 0;
-      sub = middle.listIterator(start - ll);
-    } else {
-      startPos = (int) (start - ll - ms) + 1;
-      sub = middle.listIterator(ms);
-    }
-
-    return new ListIterator<>() {
-      int pos = startPos;
-
-      @Override
-      public int nextIndex() {
-        return pos < 0 ? ll + pos
-             : pos > 0 ? (int) (ll + ms + pos - 1)
-             : ll + sub.nextIndex();
-      }
+  public Iterable<Value> members() {
+    return () -> new Iterator<>() {
+      private final Iterator<Value> sub = middle.iterator();
+      private int l;
+      private int r;
 
       @Override
       public boolean hasNext() {
-        return pos <= rl;
+        return r < right.length;
       }
 
       @Override
       public Value next() {
-        if(pos < 0) {
-          // in left digit
-          return ls[ll + pos++];
-        }
-        if(pos == 0) {
-          // in middle tree
-          if(sub.hasNext()) return sub.next();
-          pos = 1;
-        }
-        // in right digit
-        return rs[pos++ - 1];
-      }
-
-      @Override
-      public int previousIndex() {
-        return pos < 0 ? ll + pos - 1
-             : pos > 0 ? (int) (ll + ms + pos - 2)
-             : ll + sub.previousIndex();
-      }
-
-      @Override
-      public boolean hasPrevious() {
-        return pos > -ll;
-      }
-
-      @Override
-      public Value previous() {
-        if(pos > 0) {
-          // in right digit
-          if(--pos > 0) return rs[pos - 1];
-        }
-        if(pos == 0) {
-          // in middle tree
-          if(sub.hasPrevious()) return sub.previous();
-          pos = -1;
-          return ls[ll - 1];
-        }
-        // in left digit
-        return ls[ll + --pos];
-      }
-
-      @Override
-      public void add(final Value e) {
-        throw Util.notExpected();
-      }
-
-      @Override
-      public void set(final Value e) {
-        throw Util.notExpected();
-      }
-
-      @Override
-      public void remove() {
-        throw Util.notExpected();
+        return l < left.length ? left[l++] : sub.hasNext() ? sub.next() : right[r++];
       }
     };
   }

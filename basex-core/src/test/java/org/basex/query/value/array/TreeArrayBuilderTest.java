@@ -21,9 +21,11 @@ public final class TreeArrayBuilderTest extends ArrayTest {
     for(int len = 0; len < 2_000; len++) {
       final TreeArrayBuilder ab = new TreeArrayBuilder();
       for(int i = 0; i < len; i++) ab.add(Itr.get(i));
+      // the string representation includes all members and does not affect the builder
+      assertEquals(Math.max(1, len), ab.toString().split(", ").length);
       final XQArray array = ab.array(Types.ARRAY);
       assertEquals(len, array.structSize());
-      final Iterator<Value> iter = array.iterator(0);
+      final Iterator<Value> iter = array.members().iterator();
       for(int i = 0; i < len; i++) {
         assertTrue(iter.hasNext());
         assertEquals(i, ((Itr) iter.next()).itr());

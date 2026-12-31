@@ -29,7 +29,7 @@ public final class ArrayRemoveTest extends ArrayTest {
     for(int k = 0; k < n; k++) {
       for(int i = 0; i < k; i++) {
         final XQArray array2 = array1.removeMember(i, job);
-        final Iterator<Value> iter2 = array2.iterator(0);
+        final Iterator<Value> iter2 = array2.members().iterator();
         for(int j = 0; j < k - 1; j++) {
           assertTrue(iter2.hasNext());
           assertEquals(j < i ? j : j + 1, ((Itr) iter2.next()).itr());
@@ -229,7 +229,7 @@ public final class ArrayRemoveTest extends ArrayTest {
         final XQArray array2 = array1.removeMember(i, job);
         assertEquals(k - 1, array2.structSize());
 
-        final Iterator<Value> iter2 = array2.iterator(0);
+        final Iterator<Value> iter2 = array2.members().iterator();
         for(int j = 0; j < k - 1; j++) {
           assertTrue(iter2.hasNext());
           assertEquals(j < i ? j : j + 1, ((Itr) iter2.next()).itr());
@@ -257,7 +257,7 @@ public final class ArrayRemoveTest extends ArrayTest {
    * @param values integers to look for
    */
   private static void assertContains(final XQArray array, final int... values) {
-    final Iterator<Value> iter = array.iterator(0);
+    final Iterator<Value> iter = array.members().iterator();
     for(final int value : values) {
       assertTrue(iter.hasNext());
       assertEquals(value, ((Itr) iter.next()).itr());

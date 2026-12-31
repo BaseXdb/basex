@@ -1,7 +1,5 @@
 package org.basex.query.value.array;
 
-import java.util.*;
-
 import org.basex.core.jobs.*;
 import org.basex.query.*;
 import org.basex.query.value.*;
@@ -73,10 +71,5 @@ final class EmptyArray extends XQArray {
   @Override
   public XQArray removeMember(final long pos, final Job job) {
     throw Util.notExpected();
-  }
-
-  @Override
-  public ListIterator<Value> iterator(final long start) {
-    return Collections.emptyListIterator();
   }
 }

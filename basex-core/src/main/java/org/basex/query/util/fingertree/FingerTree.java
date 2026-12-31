@@ -295,19 +295,10 @@ public abstract class FingerTree<N, E> implements Iterable<E> {
    */
   abstract void toString(StringBuilder sb, int indent);
 
-  /**
-   * Creates a {@link ListIterator} over the elements in this tree.
-   * @param start starting position
-   *   (i.e. the position initially returned by {@link ListIterator#nextIndex()})
-   * @return list iterator
-   */
-  public final ListIterator<E> listIterator(final long start) {
-    return FingerTreeIterator.get(this, start);
-  }
-
   @Override
-  public final ListIterator<E> iterator() {
-    return listIterator(0);
+  public final Iterator<E> iterator() {
+    return isEmpty() ? Collections.emptyIterator() : this instanceof final DeepTree<N, E> deep ?
+      new FingerTreeIterator<>(deep) : new FingerTreeIterator<>(head());
   }
 
   /**

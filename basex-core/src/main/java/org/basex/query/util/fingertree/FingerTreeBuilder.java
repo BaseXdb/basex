@@ -74,7 +74,7 @@ public final class FingerTreeBuilder<E> implements Iterable<E> {
 
   @Override
   public Iterator<E> iterator() {
-    return root == null ? Collections.emptyIterator() : new BufferNodeIterator<>(root);
+    return freeze().iterator();
   }
 
   /**
@@ -244,15 +244,6 @@ public final class FingerTreeBuilder<E> implements Iterable<E> {
     }
 
     /**
-     * Returns the node at the given position in this node's ring buffer.
-     * @param pos position
-     * @return node at that position
-     */
-    Node<N, E> get(final int pos) {
-      return nodes[((midPos + pos) % CAP + CAP) % CAP];
-    }
-
-    /**
      * Returns the middle tree as a buffer node.
      * @return middle buffer node (can be {@code null})
      */
@@ -291,91 +282,6 @@ public final class FingerTreeBuilder<E> implements Iterable<E> {
         Array.copy(nodes, p, k, arr, pos);
         Array.copyFromStart(nodes, len - k, arr, pos + k);
       }
-    }
-  }
-
-  /**
-   * Iterator over the elements in this builder.
-   * @param <E> element type
-   */
-  private static final class BufferNodeIterator<E> implements Iterator<E> {
-    /** Stack of buffer nodes. */
-    private BufferNode<?, E>[] stack = new BufferNode[8];
-    /** Stack of positions inside the buffer nodes. */
-    private int[] poss = new int[8];
-    /** Stack top. */
-    private int top;
-    /** Iterator over the current tree node. */
-    private Iterator<E> sub;
-
-    /**
-     * Constructor.
-     * @param root buffer node
-     */
-    BufferNodeIterator(final BufferNode<E, E> root) {
-      stack[0] = root;
-      final int pos = -root.inLeft;
-      poss[0] = pos;
-      sub = new FingerTreeIterator<>(root.get(pos), 0);
-    }
-
-    @Override
-    public boolean hasNext() {
-      return sub != null;
-    }
-
-    @Override
-    public E next() {
-      final E out = sub.next();
-      if(sub.hasNext()) return out;
-
-      // sub-iterator empty
-      sub = null;
-      final BufferNode<?, E> buffer = stack[top];
-      poss[top]++;
-
-      if(poss[top] < 0) {
-        sub = new FingerTreeIterator<>(buffer.get(poss[top]), 0);
-        return out;
-      }
-
-      if(poss[top] == 0) {
-        final Object mid = buffer.middle;
-        if(mid != null) {
-          if(mid instanceof FingerTree) {
-            sub = ((FingerTree<?, E>) mid).iterator();
-          } else {
-            final BufferNode<?, E> buff = (BufferNode<?, E>) mid;
-            if(++top == stack.length) {
-              stack = Arrays.copyOf(stack, 2 * top);
-              poss = Arrays.copyOf(poss, 2 * top);
-            }
-            stack[top] = buff;
-            poss[top] = -buff.inLeft;
-            sub = new FingerTreeIterator<>(buff.get(poss[top]), 0);
-          }
-          return out;
-        }
-        poss[top]++;
-      }
-
-      if(poss[top] <= buffer.inRight) {
-        sub = new FingerTreeIterator<>(buffer.get(poss[top] - 1), 0);
-        return out;
-      }
-
-      stack[top] = null;
-      if(--top >= 0) {
-        sub = new FingerTreeIterator<>(stack[top].get(0), 0);
-        poss[top]++;
-      }
-
-      return out;
-    }
-
-    @Override
-    public void remove() {
-      throw Util.notExpected();
     }
   }
 }
