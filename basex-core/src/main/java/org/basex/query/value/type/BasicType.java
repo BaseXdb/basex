@@ -633,7 +633,8 @@ public enum BasicType implements Type {
     @Override
     public B64 cast(final Object value, final QueryContext qc, final InputInfo info)
         throws QueryException {
-      return value instanceof final byte[] bytes ? B64.get(bytes) : B64.get(token(value), info);
+      return value instanceof final byte[] bytes ? B64.get(bytes.clone()) :
+        B64.get(token(value), info);
     }
     @Override
     public B64 read(final DataInput in, final QueryContext qc) throws IOException {

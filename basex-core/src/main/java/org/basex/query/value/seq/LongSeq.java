@@ -82,8 +82,8 @@ public final class LongSeq extends ItrSeq {
   }
 
   @Override
-  public Object toJava() {
-    return toJava(values.clone(), type);
+  public long[] toJava() {
+    return values.clone();
   }
 
   @Override

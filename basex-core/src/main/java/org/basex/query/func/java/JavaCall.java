@@ -227,13 +227,13 @@ public abstract class JavaCall extends Arr {
         final int s = Array.getLength(object);
         if(s == 0) return Empty.VALUE;
 
-        // primitive arrays
-        if(object instanceof final boolean[] values) return BlnSeq.get(values);
-        if(object instanceof final byte[] values)    return BytSeq.get(values);
-        if(object instanceof final short[] values)   return ShrSeq.get(values);
-        if(object instanceof final int[] values)     return IntSeq.get(values);
-        if(object instanceof final float[] values)   return FltSeq.get(values);
-        if(object instanceof final double[] values)  return DblSeq.get(values);
+        // primitive arrays: copy values, as the original array may be modified by Java code
+        if(object instanceof final boolean[] values) return BlnSeq.get(values.clone());
+        if(object instanceof final byte[] values)    return BytSeq.get(values.clone());
+        if(object instanceof final short[] values)   return ShrSeq.get(values.clone());
+        if(object instanceof final int[] values)     return IntSeq.get(values.clone());
+        if(object instanceof final float[] values)   return FltSeq.get(values.clone());
+        if(object instanceof final double[] values)  return DblSeq.get(values.clone());
         // char array
         if(object instanceof final char[] values) {
           final IntList list = new IntList(values.length);
@@ -241,10 +241,10 @@ public abstract class JavaCall extends Arr {
           return IntSeq.get(list.finish(), BasicType.UNSIGNED_SHORT);
         }
         // integer array
-        if(object instanceof final long[] values) return LongSeq.get(values);
+        if(object instanceof final long[] values) return LongSeq.get(values.clone());
         // typed arrays without null values
         if(object instanceof final BigDecimal[] values && !Checks.any(values, Objects::isNull)) {
-          return DecSeq.get(values);
+          return DecSeq.get(values.clone());
         }
         if(object instanceof final String[] values && !Checks.any(values, Objects::isNull)) {
           final TokenList list = new TokenList(values.length);

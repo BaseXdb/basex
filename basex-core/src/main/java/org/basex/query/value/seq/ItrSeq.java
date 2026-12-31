@@ -125,7 +125,7 @@ public abstract class ItrSeq extends NativeSeq {
 
   /**
    * Converts integers to a Java array of the corresponding primitive type.
-   * @param values values
+   * @param values values (will be invalidated by this call)
    * @param type type; must be an instance of xs:integer
    * @return Java array
    */

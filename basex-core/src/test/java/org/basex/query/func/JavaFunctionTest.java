@@ -1,9 +1,11 @@
 package org.basex.query.func;
 
 import static org.basex.query.QueryError.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 import org.basex.*;
 import org.basex.io.*;
+import org.basex.query.*;
 import org.basex.util.*;
 import org.junit.jupiter.api.*;
 
@@ -279,8 +281,25 @@ public final class JavaFunctionTest extends SandboxTest {
         "3.5\n1.5\n2.5");
     query("let $b := xs:base64Binary('AwEC') " +
         "return (Q{java.util.Arrays}sort·byte...($b), string($b))", "AwEC");
-    query("let $b := xs:hexBinary('030102') " +
-        "return (Q{java.util.Arrays}sort·byte...($b), string($b))", "030102");
+    // arrays returned from Java
+    query("let $b := Q{java.nio.ByteBuffer}wrap(xs:hexBinary('030102')) " +
+        "let $s := Q{java.nio.ByteBuffer}array($b) " +
+        "return (Q{java.nio.ByteBuffer}position(Q{java.nio.ByteBuffer}put($b, xs:byte(7))), $s)",
+        "1\n3\n1\n2");
+  }
+
+  /**
+   * Byte arrays bound as binary items are copied.
+   * @throws QueryException query exception
+   */
+  @Test public void bindCopy() throws QueryException {
+    final byte[] bytes = { 3, 1, 2 };
+    try(QueryProcessor qp = new QueryProcessor(
+        "declare variable $b external; string($b)", context)) {
+      qp.variable("b", bytes, "xs:base64Binary");
+      bytes[0] = 7;
+      assertEquals("AwEC", qp.value().toJava());
+    }
   }
 
   /** Java exceptions are returned as error values. */
