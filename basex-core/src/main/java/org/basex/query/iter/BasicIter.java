@@ -3,7 +3,6 @@ package org.basex.query.iter;
 import java.util.*;
 
 import org.basex.query.value.item.*;
-import org.basex.util.*;
 
 /**
  * Basic iterator, throwing no exceptions.
@@ -50,16 +49,15 @@ public abstract class BasicIter<I extends Item> extends Iter implements Iterable
 
       @Override
       public boolean hasNext() {
-        item = BasicIter.this.next();
+        if(item == null) item = BasicIter.this.next();
         return item != null;
       }
       @Override
       public I next() {
-        return item;
-      }
-      @Override
-      public void remove() {
-        throw Util.notExpected();
+        if(!hasNext()) throw new NoSuchElementException();
+        final I next = item;
+        item = null;
+        return next;
       }
     };
   }

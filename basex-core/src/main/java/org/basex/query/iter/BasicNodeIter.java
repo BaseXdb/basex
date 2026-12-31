@@ -4,7 +4,6 @@ import java.util.*;
 
 import org.basex.query.value.node.*;
 import org.basex.query.value.seq.*;
-import org.basex.util.*;
 
 /**
  * Basic node iterator, throwing no exceptions.
@@ -43,18 +42,16 @@ public abstract class BasicNodeIter extends NodeIter implements Iterable<GNode> 
 
       @Override
       public boolean hasNext() {
-        node = BasicNodeIter.this.next();
+        if(node == null) node = BasicNodeIter.this.next();
         return node != null;
       }
 
       @Override
       public GNode next() {
-        return node;
-      }
-
-      @Override
-      public void remove() {
-        throw Util.notExpected();
+        if(!hasNext()) throw new NoSuchElementException();
+        final GNode next = node;
+        node = null;
+        return next;
       }
     };
   }
