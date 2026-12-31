@@ -104,7 +104,7 @@ public class FnSubsequence extends StandardFunc {
    * @return value
    * @throws QueryException query exception
    */
-  private static Value value(final Expr input, final SeqRange sr, final QueryContext qc)
+  static Value value(final Expr input, final SeqRange sr, final QueryContext qc)
       throws QueryException {
     // value-based input: return subsequence
     Value value = input.eagerValue(qc);

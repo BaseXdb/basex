@@ -81,10 +81,7 @@ public class FnSum extends NumericFn {
       return cc.function(avg ? Function.AVG : Function.SUM, info, args);
     }
 
-    // sum(1 to 10) → 55, avg(1 to 10) → 5.5
-    if(values instanceof final RangeSeq rs) {
-      return range(rs, avg);
-    } else if(!avg && !defined(1) && values instanceof final SimpleMap map) {
+    if(!avg && !defined(1) && values instanceof final SimpleMap map) {
       // no addition or subtraction: sum(E ! X) may overflow while sum(E ! (X - 1)) does not
       final Expr[] ops = map.args();
       final int ol = ops.length;
@@ -180,25 +177,20 @@ public class FnSum extends NumericFn {
   }
 
   /**
-   * Computes the result from a range value.
-   * @param value sequence
+   * Computes the result from a range sequence.
+   * @param rs range sequence
    * @param avg calculate average
-   * @return result, or {@code null} if sequence is empty
+   * @return result
    * @throws QueryException query exception
    */
-  private Item range(final Value value, final boolean avg) throws QueryException {
-    if(value.isEmpty()) return null;
-
-    final long first = value.itemAt(0).itr(info), last = value.itemAt(value.size() - 1).itr(info);
-    if(avg) {
-      final BigDecimal bs = BigDecimal.valueOf(first), be = BigDecimal.valueOf(last);
-      return Dec.get(bs.add(be).divide(Dec.BD_2));
-    }
+  private Item range(final RangeSeq rs, final boolean avg) throws QueryException {
+    final long min = rs.min(), max = rs.max();
+    if(avg) return Dec.get(BigDecimal.valueOf(min).add(BigDecimal.valueOf(max)).divide(Dec.BD_2));
 
     // Little Gauss computation (the product is even)
-    final long size = value.size(), product = Util.multiply(Util.add(first, last), size);
+    final long size = rs.size(), product = Util.multiply(Util.add(min, max), size);
     if(product != Long.MIN_VALUE) return Itr.get(product / 2);
-    return integer(BigInteger.valueOf(first).add(BigInteger.valueOf(last)).
+    return integer(BigInteger.valueOf(min).add(BigInteger.valueOf(max)).
         multiply(BigInteger.valueOf(size)).shiftRight(1));
   }
 
@@ -210,10 +202,10 @@ public class FnSum extends NumericFn {
    * @throws QueryException query exception
    */
   final Item sum(final boolean avg, final QueryContext qc) throws QueryException {
-    final Expr values = arg(0);
-    if(values instanceof Range) return range(values.value(qc), avg);
+    // range sequence: compute result from bounds
+    final Iter iter = arg(0).atomIter(qc, info);
+    if(iter.eagerValue() instanceof final RangeSeq rs) return range(rs, avg);
 
-    final Iter iter = values.atomIter(qc, info);
     final Item item = iter.next();
     if(item == null) return null;
 

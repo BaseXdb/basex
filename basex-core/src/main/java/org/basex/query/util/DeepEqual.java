@@ -112,6 +112,11 @@ public final class DeepEqual {
    * @throws QueryException query exception
    */
   public boolean equal(final Iter iter1, final Iter iter2) throws QueryException {
+    // identical values or ranges
+    final Value value1 = iter1.eagerValue(), value2 = iter2.eagerValue();
+    if(itemsEqual == null && value1 != null && (value1 == value2 || value1 instanceof RangeSeq &&
+        value2 instanceof RangeSeq && value1.equals(value2))) return true;
+
     if(options.get(DeepEqualOptions.ORDERED)) {
       final long size1 = iter1.size(), size2 = iter2.size();
       if(size1 != -1 && size2 != -1 && size1 != size2) return different(size1, size2);

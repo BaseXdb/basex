@@ -383,6 +383,86 @@ public final class ExprTest extends SandboxTest {
         "[true(),\"1\"]\n[false(),\"11\"]\n[false(),\"21\"]", exists(CmpHashG.class));
   }
 
+  /** Comparison expressions: operands of unknown type and large ranges. */
+  @Test @Timeout(value = 30, threadMode = ThreadMode.SEPARATE_THREAD) public void cmpGRange() {
+    final String range = "(-1000000000000 to -1)";
+    for(final String type : new String[] { "int", "decimal", "double", "untypedAtomic" }) {
+      final String let = "let $v := " + _XQUERY_EVAL.args("(1 to 20) ! xs:" + type + "(-.)");
+      query(let + " return every $i in $v satisfies $i = " + range, true);
+      query(let + " return some $i in $v satisfies $i < " + range, true);
+      query(let + " return some $i in $v satisfies $i > " + range, true);
+      query(let + " return $v = (1 to 1000000000000)", false);
+      query(let + " return $v > (1 to 1000000000000)", false);
+      query(let + " return (1 to 1000000000000) > $v", true);
+      // range with dynamic bounds: operands are not swapped
+      query(let + " return (1 to xs:integer(" + wrap(1000000000000L) + ")) < $v", false);
+    }
+    query("let $v := " + _XQUERY_EVAL.args("xs:double('NaN')") + " return $v = " + range, false);
+    query("let $v := " + _XQUERY_EVAL.args("xs:double('NaN')") + " return $v != " + range, true);
+    query("let $v := " + _XQUERY_EVAL.args("xs:double('NaN')") + " return $v < " + range, false);
+    query("let $v := " + _XQUERY_EVAL.args("xs:float('INF')") + " return $v > " + range, true);
+    query("let $v := " + _XQUERY_EVAL.args("[ -1.5, -2 ]") + " return $v = " + range, true);
+    query("let $v := " + _XQUERY_EVAL.args("-1.5") + " return $v = " + range, false);
+    query("let $v := " + _XQUERY_EVAL.args("()") + " return $v = " + range, false);
+    error("let $v := " + _XQUERY_EVAL.args("'x'") + " return $v = " + range, CMPTYPES_X_X_X_X);
+    error("let $v := " + _XQUERY_EVAL.args("xs:untypedAtomic('x')") + " return $v = " + range,
+        FUNCCAST_X_X);
+  }
+
+  /** Range comparisons: large ranges that are only known at runtime. */
+  @Test @Timeout(value = 30, threadMode = ThreadMode.SEPARATE_THREAD) public void cmpRange() {
+    final BiConsumer<String, Class<?>> large = (cmp, clazz) -> {
+      final Function<Long, String> func = max -> "declare %basex:inline(0) function " +
+          "local:c($v as xs:integer*) { $v " + cmp + " }; local:c(1 to xs:integer(" + wrap(max) +
+          "))";
+      check(func.apply(1000000000000L), false, exists(clazz));
+      check(func.apply(3000000000000L), true, exists(clazz));
+      // single integer, empty sequence
+      check(func.apply(1L), false, exists(clazz));
+      check(func.apply(0L), false, exists(clazz));
+    };
+    large.accept("> 2000000000000", CmpIR.class);
+    large.accept("= 2000000000000 to 2000000000001", CmpIR.class);
+    large.accept("> 2000000000000.5e0", CmpR.class);
+  }
+
+  /** Comparison expressions: two ranges that are only known at runtime. */
+  @Test @Timeout(value = 30, threadMode = ThreadMode.SEPARATE_THREAD) public void cmpGRanges() {
+    for(final String op : new String[] { "=", "!=", "<", "<=", ">", ">=" }) {
+      final String func = "declare %basex:inline(0) function local:c($a as xs:integer*, " +
+          "$b as xs:integer*) { $a " + op + " $b }; ";
+      for(int min = 0; min <= 5; min++) {
+        boolean result = false;
+        for(int a = min; a <= min + 1; a++) {
+          for(int b = 2; b <= 4; b++) result |= compare(a, op, b);
+        }
+        final String range = min + " to xs:integer(" + wrap(min + 1) + ")";
+        query(func + "local:c(" + range + ", 2 to xs:integer(" + wrap(4) + "))", result);
+        query(func + "local:c(reverse(" + range + "), 2 to xs:integer(" + wrap(4) + "))", result);
+      }
+      // large ranges without common integers
+      final long max = 1000000000000L;
+      query(func + "local:c(1 to xs:integer(" + wrap(max) + "), " + (max + 1) +
+          " to xs:integer(" + wrap(2 * max) + "))", op.startsWith("<") || op.equals("!="));
+    }
+  }
+
+  /** Comparison expressions: untyped operands and ranges with dynamic bounds. */
+  @Test public void cmpGDynamicRange() {
+    final String func = "declare %basex:inline(0) function local:c($n, $min as xs:integer, " +
+        "$max as xs:integer) { $n/a = $min to $max }; local:c(<_><a>5</a>" +
+        "<a>9007199254740993</a></_>, ";
+    query(func + "5, 6)", true);
+    query(func + "6, 7)", false);
+    // single integer, empty sequence
+    query(func + "5, 5)", true);
+    query(func + "6, 6)", false);
+    query(func + "6, 5)", false);
+    // no loss of precision
+    query(func + "9007199254740991, 9007199254740992)", false);
+    query(func + "9007199254740992, 9007199254740993)", true);
+  }
+
   /** Comparisons of values with different types. */
   @Test public void compare() {
     query("xs:QName('b') = attribute a { 'b' }", true);

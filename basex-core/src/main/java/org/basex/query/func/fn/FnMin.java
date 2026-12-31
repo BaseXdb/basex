@@ -42,15 +42,11 @@ public class FnMin extends StandardFunc {
    * @throws QueryException query exception
    */
   final Item minmax(final boolean min, final QueryContext qc) throws QueryException {
-    final Expr values = arg(0);
     final Collation collation = toCollation(arg(1), qc);
+    final Iter iter = arg(0).atomIter(qc, info);
+    // range sequence: return bound
+    if(iter.eagerValue() instanceof final RangeSeq rs) return Itr.get(min ? rs.min() : rs.max());
 
-    if(values instanceof Range) {
-      final Value value = values.value(qc);
-      return value.isEmpty() ? Empty.VALUE : value.itemAt(min ? 0 : value.size() - 1);
-    }
-
-    final Iter iter = values.atomIter(qc, info);
     Item item = iter.next();
     if(item == null) return Empty.VALUE;
 
@@ -125,11 +121,6 @@ public class FnMin extends StandardFunc {
         return values;
       }
       exprType.assign(type);
-      if(values instanceof final RangeSeq rs && noColl) {
-        // min(1 to 10) → 1, max(1 to 10) → 10
-        final Item item = rs.itemAt(min ^ rs.ascending() ? rs.size() - 1 : 0);
-        if(item.type.isNumber() || item.type.instanceOf(STRING)) return item;
-      }
     }
 
     // max(db:get('db')//price) → 99e0

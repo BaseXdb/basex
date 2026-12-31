@@ -2,7 +2,6 @@ package org.basex.query.expr;
 
 import org.basex.query.*;
 import org.basex.query.iter.*;
-import org.basex.query.value.*;
 import org.basex.query.value.item.*;
 import org.basex.query.value.seq.*;
 import org.basex.query.value.type.*;
@@ -40,17 +39,11 @@ public abstract class CmpRange extends Single {
       return item != Empty.VALUE && inRange(item);
     }
 
-    // pre-evaluate ranges
-    if(expr instanceof Range || expr instanceof RangeSeq) {
-      final Value value = expr.value(qc);
-      final long size = value.size();
-      if(size == 0) return false;
-      if(size == 1) return inRange((Item) value);
-      return inRange((RangeSeq) value);
-    }
+    // range sequence: compare bounds
+    final Iter iter = expr.atomIter(qc, info);
+    if(iter.eagerValue() instanceof final RangeSeq rs) return inRange(rs);
 
     // iterative evaluation
-    final Iter iter = expr.atomIter(qc, info);
     for(Item item; (item = qc.next(iter)) != null;) {
       if(inRange(item)) return true;
     }

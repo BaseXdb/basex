@@ -1,7 +1,5 @@
 package org.basex.query.func.fn;
 
-import java.math.*;
-
 import org.basex.query.*;
 import org.basex.query.expr.*;
 import org.basex.query.func.*;
@@ -26,10 +24,8 @@ public final class FnIndexOf extends StandardFunc {
 
     // range sequence: compute position of integer
     if(input.eagerValue() instanceof final RangeSeq rs && search instanceof final ANum num) {
-      final BigDecimal bd = num.integer();
-      if(bd == null || bd.compareTo(BigDecimal.valueOf(rs.min())) < 0 ||
-          bd.compareTo(BigDecimal.valueOf(rs.max())) > 0) return Empty.ITER;
-      final long l = bd.longValue();
+      if(!CmpG.compare(num, rs, CmpOp.EQ)) return Empty.ITER;
+      final long l = num.itr();
       return Itr.get(rs.ascending() ? l - rs.min() + 1 : rs.max() - l + 1).iter();
     }
 

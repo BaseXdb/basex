@@ -9,7 +9,6 @@ import org.basex.query.iter.*;
 import org.basex.query.util.*;
 import org.basex.query.util.collation.*;
 import org.basex.query.value.item.*;
-import org.basex.query.value.seq.*;
 import org.basex.query.value.type.*;
 
 /**
@@ -48,8 +47,6 @@ public final class FnAllEqual extends StandardFunc {
       // all-equal(()) → true(), all-equal($string) → true()
       if(st.zero() || st.atomOcc().max <= 1 && type != null)
         return cc.voidAndReturn(values, Bln.TRUE, info);
-      // all-equal(1 to 10) → false()
-      if(values instanceof RangeSeq) return Bln.FALSE;
     }
     // all-equal(reverse($data)) → all-equal($data)
     Expr input = reordered(values);

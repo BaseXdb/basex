@@ -28,6 +28,7 @@ public final class FnAllDifferent extends StandardFunc {
   protected boolean ebv(final QueryContext qc) throws QueryException {
     final Iter values = arg(0).atomIter(qc, info);
     final Collation collation = toCollation(arg(1), qc);
+    if(values.eagerValue() instanceof RangeSeq) return true;
 
     final ItemSet set = ItemSet.get(collation, info);
     for(Item item; (item = qc.next(values)) != null;) {
@@ -45,8 +46,6 @@ public final class FnAllDifferent extends StandardFunc {
       // all-different(()) → true(), all-different($string) → true()
       if(st.zero() || st.atomOcc().max <= 1 && type != null)
         return cc.voidAndReturn(values, Bln.TRUE, info);
-      // all-different(1 to 10) → true()
-      if(values instanceof RangeSeq) return Bln.TRUE;
     }
     // all-different(reverse($data)) → all-different($data)
     final Expr reordered = reordered(values);

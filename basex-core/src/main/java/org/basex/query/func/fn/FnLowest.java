@@ -35,6 +35,10 @@ public class FnLowest extends StandardFunc {
     final Iter input = arg(0).iter(qc);
     final Collation collation = toCollation(arg(1), qc);
     final FItem key = toFunctionOrNull(arg(2), 1, qc);
+    // range sequence: return bound
+    if(key == null && input.eagerValue() instanceof final RangeSeq rs) {
+      return Itr.get(min ? rs.min() : rs.max());
+    }
 
     final HofArgs args = key != null ? new HofArgs(1) : null;
     ValueBuilder result = new ValueBuilder(qc);
@@ -58,18 +62,7 @@ public class FnLowest extends StandardFunc {
   }
 
   @Override
-  protected Expr opt(final CompileContext cc) throws QueryException {
-    return opt(true, cc);
-  }
-
-  /**
-   * Optimizes the function.
-   * @param min compute minimum or maximum
-   * @param cc compilation context
-   * @return optimized or original expression
-   * @throws QueryException query exception
-   */
-  final Expr opt(final boolean min, final CompileContext cc) throws QueryException {
+  protected final Expr opt(final CompileContext cc) throws QueryException {
     // optimize sort on sequences
     final Expr input = arg(0);
     final SeqType st = input.seqType();
@@ -82,11 +75,6 @@ public class FnLowest extends StandardFunc {
       // lowest($x) → $x, lowest((ITEM, ITEM)) → (ITEM, ITEM)
       if(!st.type.mayBeUntyped() && (st.zeroOrOne() ||
           input instanceof final SingletonSeq ss && ss.singleItem())) return input;
-
-      // lowest(1 to 10) → 1, highest(1 to 10) → 10
-      if(input instanceof final RangeSeq rs) {
-        return (rs.ascending() ? rs : rs.reverse(null)).itemAt(min ? 0 : rs.size() - 1);
-      }
 
       // lowest(replicate(5, 2)) → replicate(5, 2)
       if(REPLICATE.is(input) && ((FnReplicate) input).singleEval(false)) {

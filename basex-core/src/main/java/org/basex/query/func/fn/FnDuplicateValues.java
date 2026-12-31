@@ -21,6 +21,8 @@ public class FnDuplicateValues extends StandardFunc {
   public Iter iter(final QueryContext qc) throws QueryException {
     final Iter values = arg(0).atomIter(qc, info);
     final Collation collation = toCollation(arg(1), qc);
+    if(values.eagerValue() instanceof RangeSeq) return Empty.ITER;
+
     final ItemSet set1 = ItemSet.get(collation, info), set2 = ItemSet.get(collation, info);
     return new Iter() {
       @Override

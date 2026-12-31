@@ -24,7 +24,10 @@ import org.basex.query.value.item.*;
 import org.basex.query.value.node.*;
 import org.basex.query.value.seq.*;
 import org.basex.util.*;
+import org.basex.util.list.*;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.Timeout.*;
 
 /**
  * This class tests standard functions.
@@ -5580,6 +5583,87 @@ return
 
     query(func.args(1) + "?take(xs:byte(2)) => count()", 2);
     error(func.args(1) + "?take(-1)", INVTYPE_X);
+  }
+
+  /** Ranges of positions that are only known at runtime. */
+  @Test @Timeout(value = 30, threadMode = ThreadMode.SEPARATE_THREAD) public void rangePositions() {
+    final String decl = "declare %basex:inline(0) function local:f($s, $r as xs:integer*) { ";
+    // value-based and iterative input
+    final String[] inputs = { " $s", " ($s ! (. || ''))[. != 'x']" };
+    for(final String input : inputs) {
+      final String at = decl + ITEMS_AT.args(input, " $r") + " }; ";
+      final String filter = decl + input + "[position() = $r] }; ";
+      final String remove = decl + REMOVE.args(input, " $r") + " }; ";
+      for(int min = -2; min <= 5; min++) {
+        for(int max = min; max <= 6; max++) {
+          final StringList in = new StringList(), ex = new StringList();
+          for(int p = 1; p <= 4; p++) {
+            (p >= min && p <= max ? in : ex).add(String.valueOf((char) ('a' + p - 1)));
+          }
+          final String included = String.join("\n", in), excluded = String.join("\n", ex);
+          final String reversed = String.join("\n", in.reverse());
+
+          final String range = "xs:integer(" + wrap(min) + ") to " + max;
+          final String call = "local:f(('a', 'b', 'c', 'd'), " + range + ')';
+          final String reverse = "local:f(('a', 'b', 'c', 'd'), reverse(" + range + "))";
+          query(at + call, included);
+          query(at + reverse, reversed);
+          query(filter + call, included);
+          query(filter + reverse, included);
+          query(remove + call, excluded);
+          query(remove + reverse, excluded);
+        }
+      }
+      // several runs of positions
+      query(remove + "local:f(('a', 'b', 'c', 'd', 'e', 'f'), (6, 2, 1, 2, 9, 4, -1))", "c\ne");
+      query(remove + "local:f(('a', 'b', 'c', 'd', 'e', 'f'), (3, 2, 5, 4))", "a\nf");
+      // large ranges, empty input
+      final String large = "2 to xs:integer(" + wrap(1000000000000L) + "))";
+      query(at + "local:f(('a', 'b', 'c'), " + large, "b\nc");
+      query(filter + "local:f(('a', 'b', 'c'), " + large, "b\nc");
+      query(remove + "local:f(('a', 'b', 'c'), " + large, "a");
+      query(at + "local:f((), " + large, "");
+      query(remove + "local:f((), " + large, "");
+    }
+    // repeated items are not materialized
+    query(COUNT.args(REMOVE.args(REPLICATE.args(wrap("a"), 1000000000000L),
+        " 2 to xs:integer(" + wrap(3) + ')')), 999999999998L);
+  }
+
+  /** Large ranges that are only known at runtime. */
+  @Test @Timeout(value = 30, threadMode = ThreadMode.SEPARATE_THREAD) public void ranges() {
+    final long max = 1000000000000L;
+    final BiConsumer<String, Object> large = (expr, result) -> query(
+        "declare %basex:inline(0) function local:f($r as xs:integer*) { " + expr + " }; " +
+        "local:f(1 to xs:integer(" + wrap(max) + "))", result);
+    large.accept(MIN.args(" $r"), 1);
+    large.accept(MAX.args(" $r"), max);
+    large.accept(AVG.args(" $r"), "500000000000.5");
+    large.accept(SUM.args(SUBSEQUENCE.args(" $r", 1, 3000000000L)), 4500000001500000000L);
+    large.accept(LOWEST.args(" $r"), 1);
+    large.accept(HIGHEST.args(" $r"), max);
+    large.accept(ALL_DIFFERENT.args(" $r"), true);
+    large.accept(COUNT.args(DISTINCT_VALUES.args(" $r")), max);
+    large.accept(DUPLICATE_VALUES.args(" $r"), "");
+    large.accept(INDEX_OF.args(" $r", max), max);
+    large.accept(INDEX_OF.args(REVERSE.args(" $r"), max), 1);
+    large.accept(INDEX_OF.args(" $r", " 1.5"), "");
+    large.accept(INDEX_OF.args(" $r", 0), "");
+    large.accept(DEEP_EQUAL.args(" $r", " 1 to count($r)"), true);
+    large.accept(DEEP_EQUAL.args(" $r", " 2 to count($r) + 1"), false);
+    large.accept(DEEP_EQUAL.args(" $r", " 1 to count($r)",
+        " { 'items-equal': fn($a, $b) { false() } }"), false);
+    // identical values
+    query("declare %basex:inline(0) function local:f($a, $b) { " + DEEP_EQUAL.args(" $a", " $b") +
+        " }; let $v := " + REPLICATE.args(wrap("a"), max) + " return local:f($v, $v)", true);
+    // sort keys must not be ignored
+    query(LOWEST.args(" 1 to xs:integer(" + wrap(5) + ')', " ()", " fn { -. }"), 5);
+
+    // single integer, empty sequence
+    for(final Function func : new Function[] { MIN, MAX, SUM, AVG, LOWEST, HIGHEST }) {
+      query(func.args(" 1 to xs:integer(" + wrap(1) + ')'), 1);
+      query(func.args(" 1 to xs:integer(" + wrap(0) + ')'), func == SUM ? 0 : "");
+    }
   }
 
   /** Test method. */

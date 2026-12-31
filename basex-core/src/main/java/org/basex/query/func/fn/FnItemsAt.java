@@ -102,22 +102,26 @@ public final class FnItemsAt extends StandardFunc {
   private Iter evalIter(final QueryContext qc) throws QueryException {
     final Expr at = arg(1);
     Value value = arg(0).eagerValue(qc);
-    final Iter iter;
-    if(value != null) {
-      if(value.isEmpty()) return Empty.ITER;
-      iter = at.atomIter(qc, info);
-    } else {
+    if(value != null && value.isEmpty()) return Empty.ITER;
+    final Iter iter = value != null ? at.atomIter(qc, info) :
+      guarded(() -> atomValue(at, qc), Empty.VALUE, qc).iter();
+    final Value positions = iter.eagerValue();
+    // range sequence: return subsequence
+    if(positions instanceof final RangeSeq rs) {
+      if(rs.max() < 1) return Empty.ITER;
+      final Value sub = FnSubsequence.value(value != null ? value : arg(0),
+          new SeqRange(Math.max(rs.min(), 1) - 1, rs.max()), qc);
+      return (rs.ascending() ? sub : sub.reverse(qc)).iter();
+    }
+    if(value == null) {
       // only retrieve the input items up to the largest position (the input may be unbounded)
-      final Value positions = guarded(() -> atomValue(at, qc), Empty.VALUE, qc);
       final long max = guarded(() -> {
-        if(positions instanceof final RangeSeq rs) return rs.max();
         long m = 0;
         for(final Item item : positions) m = Math.max(m, Pos.position(toNumber(item, at)));
         return m;
       }, 0L, qc);
       value = FnSubsequence.prefix(arg(0), max, qc);
       if(value.isEmpty()) return Empty.ITER;
-      iter = positions.iter();
     }
     // hidden option, indicates whether the positions are sorted
     final boolean sorted = toBooleanOrFalse(arg(2), qc);

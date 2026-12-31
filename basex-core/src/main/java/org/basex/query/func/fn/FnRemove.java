@@ -7,6 +7,7 @@ import org.basex.query.func.*;
 import org.basex.query.iter.*;
 import org.basex.query.value.*;
 import org.basex.query.value.item.*;
+import org.basex.query.value.seq.*;
 import org.basex.query.value.type.*;
 import org.basex.util.list.*;
 
@@ -23,33 +24,32 @@ public final class FnRemove extends StandardFunc {
     if(eager()) return value(qc).iter();
 
     final Iter iter = arg(0).iter(qc);
-    final LongList pos = guarded(() -> positions(qc), null, qc);
-    if(pos == null || pos.isEmpty()) return iter;
+    final long[] runs = guarded(() -> runs(qc), null, qc);
+    if(runs == null || runs.length == 0) return iter;
 
     // value-based iterator
     final Value value = iter.eagerValue();
-    if(value != null) return value(value, pos, qc).iter();
-    if(pos.size() > 1) {
-      // skip all positions (sorted, duplicate-free)
-      final long[] skip = pos.finish();
-      final int sl = skip.length;
+    if(value != null) return value(value, runs, qc).iter();
+    if(runs.length > 2 || runs[1] - runs[0] != 1) {
+      // skip all runs
+      final int rl = runs.length;
       return new Iter() {
         long c;
-        int s;
+        int r;
 
         @Override
         public Item next() throws QueryException {
           for(Item item; (item = qc.next(iter)) != null;) {
             final long p = c++;
-            while(s < sl && skip[s] < p) s++;
-            if(s == sl || skip[s] != p) return item;
+            while(r < rl && runs[r + 1] <= p) r += 2;
+            if(r == rl || p < runs[r]) return item;
           }
           return null;
         }
       };
     }
 
-    final long size = iter.size(), p = pos.get(0);
+    final long size = iter.size(), p = runs[0];
     if(p < 0 || size != -1 && p >= size) return iter;
     return new Iter() {
       long c;
@@ -72,8 +72,7 @@ public final class FnRemove extends StandardFunc {
   @Override
   public Value value(final QueryContext qc) throws QueryException {
     final Value input = arg(0).value(qc);
-    if(input.isEmpty()) return input;
-    return value(input, positions(qc), qc);
+    return input.isEmpty() ? input : value(input, runs(qc), qc);
   }
 
   @Override
@@ -84,38 +83,43 @@ public final class FnRemove extends StandardFunc {
   /**
    * Returns the result value.
    * @param value original value
-   * @param positions positions of the items to remove (sorted, duplicate-free)
+   * @param runs zero-based start and end positions of the items to remove
    * @param qc query context
    * @return resulting value
    */
-  private static Value value(final Value value, final LongList positions, final QueryContext qc) {
+  private static Value value(final Value value, final long[] runs, final QueryContext qc) {
     Value val = value;
-    for(int l = positions.size() - 1; l >= 0 && !val.isEmpty(); l--) {
-      final long pos = positions.get(l), size = val.size();
-      final boolean first = pos == 0, last = pos == size - 1;
-      if(first || last) {
-        // remove first or last item
-        val = val.subsequence(first ? 1 : 0, size - 1, qc);
-      } else if(pos > 0 && pos < size) {
-        // remove item at supplied position
-        val = val.removeItem(pos, qc);
+    for(int r = runs.length - 2; r >= 0; r -= 2) {
+      final long size = val.size(), start = Math.max(runs[r], 0), end = Math.min(runs[r + 1], size);
+      if(start < end) {
+        val = end - start == 1 && start > 0 && end < size ? val.removeItem(start, qc) :
+          val.subsequence(0, start, qc).append(val.subsequence(end, size - end, qc), qc);
       }
     }
     return val;
   }
 
   /**
-   * Returns sorted and duplicate-free positions.
+   * Returns sorted runs of consecutive positions, each with a start and an exclusive end.
    * @param qc query context
-   * @return positions
+   * @return zero-based start and end positions
    * @throws QueryException query exception
    */
-  private LongList positions(final QueryContext qc) throws QueryException {
-    final LongList pos = new LongList();
+  private long[] runs(final QueryContext qc) throws QueryException {
     final Expr positions = arg(1);
     final Iter iter = positions.atomIter(qc, info);
-    for(Item item; (item = qc.next(iter)) != null;) pos.add(toLong(item, positions) - 1);
-    return pos.ddo();
+    if(iter.eagerValue() instanceof final RangeSeq rs) {
+      return new long[] { Math.max(rs.min(), 1) - 1, rs.max() };
+    }
+    final LongList list = new LongList(), runs = new LongList();
+    for(Item item; (item = qc.next(iter)) != null;) list.add(toLong(item, positions) - 1);
+    final long[] pos = list.ddo().finish();
+    final int pl = pos.length;
+    for(int p = 0; p < pl; p++) {
+      if(p == 0 || pos[p] != pos[p - 1] + 1) runs.add(pos[p]);
+      if(p + 1 == pl || pos[p + 1] != pos[p] + 1) runs.add(pos[p] + 1);
+    }
+    return runs.finish();
   }
 
   @Override

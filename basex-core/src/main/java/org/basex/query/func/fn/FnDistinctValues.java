@@ -30,6 +30,8 @@ public final class FnDistinctValues extends FnDuplicateValues {
   public Iter iter(final QueryContext qc) throws QueryException {
     final Iter values = arg(0).atomIter(qc, info);
     final Collation collation = toCollation(arg(1), qc);
+    if(values.eagerValue() instanceof RangeSeq) return values;
+
     final ItemSet set = ItemSet.get(collation, info);
     return new Iter() {
       @Override

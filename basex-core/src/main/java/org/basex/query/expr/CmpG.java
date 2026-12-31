@@ -3,7 +3,6 @@ package org.basex.query.expr;
 import static org.basex.query.QueryError.*;
 import static org.basex.query.func.Function.*;
 
-import java.math.*;
 import java.util.*;
 import java.util.function.*;
 
@@ -134,9 +133,6 @@ public class CmpG extends Cmp {
     } else if(byCodepoint(CmpOp.EQ) && !st2.zeroOrOne() && CmpHashG.hashable(type2, type1)) {
       // hash-based comparisons
       if(!(this instanceof CmpHashG)) expr = copyType(new CmpHashG(expr1, expr2, op, info));
-    } else if(op == CmpOp.EQ && expr2 instanceof Range && type1.isNumberOrUntyped()) {
-      // range comparisons
-      if(!(this instanceof CmpRangeG)) expr = copyType(new CmpRangeG(expr1, expr2, op, info));
     } else if(getClass() != CmpG.class) {
       // operands have been swapped or inlined: default comparison
       expr = copyType(new CmpG(info, expr1, expr2, op));
@@ -395,11 +391,9 @@ public class CmpG extends Cmp {
    */
   boolean compare(final Iter iter1, final Iter iter2, final long size1, final long size2,
       final QueryContext qc) throws QueryException {
-    // single number and range sequence: compare with bounds
-    if(size1 == 1 && size2 > 1 && iter2.eagerValue() instanceof final RangeSeq rs &&
-        iter1.eagerValue() instanceof final ANum num) return compare(num, rs, op);
-    if(size2 == 1 && size1 > 1 && iter1.eagerValue() instanceof final RangeSeq rs &&
-        iter2.eagerValue() instanceof final ANum num) return compare(num, rs, op.swap());
+    // range sequence: compare items with bounds
+    if(iter2.eagerValue() instanceof final RangeSeq rs) return compare(iter1, rs, op, qc);
+    if(iter1.eagerValue() instanceof final RangeSeq rs) return compare(iter2, rs, op.swap(), qc);
     // improve cache efficiency by looping the smaller array in the outer loop
     // (1, 2) = (3, 4, 5, 6, 7) → 1 = 3, 1 = 4, ..., 2 = 3, ...
     // (1, 2, 3, 4, 5) = (6, 7) → 1 = 6, 2 = 6, ..., 1 = 7, ...
@@ -434,6 +428,32 @@ public class CmpG extends Cmp {
   }
 
   /**
+   * Compares all items of an iterator with the bounds of a range sequence.
+   * @param iter atomic iterator
+   * @param rs range sequence
+   * @param cmp comparison operator (iterated items on the left)
+   * @param qc query context
+   * @return result of check
+   * @throws QueryException query exception
+   */
+  private boolean compare(final Iter iter, final RangeSeq rs, final CmpOp cmp,
+      final QueryContext qc) throws QueryException {
+    // two range sequences: compare bounds
+    if(iter.eagerValue() instanceof final RangeSeq seq) {
+      return switch(cmp) {
+        case EQ -> seq.min() <= rs.max() && seq.max() >= rs.min();
+        case LT, LE -> compare(Itr.get(seq.min()), rs, cmp);
+        default -> compare(Itr.get(seq.max()), rs, cmp);
+      };
+    }
+    for(Item item; (item = qc.next(iter)) != null;) {
+      if(!item.type.isNumberOrUntyped()) throw compareError(item, rs.itemAt(0), info);
+      if(compare(ANum.decimal(item, info), rs, cmp)) return true;
+    }
+    return false;
+  }
+
+  /**
    * Compares a number with the items of a range sequence.
    * @param num number
    * @param rs range sequence
@@ -443,32 +463,13 @@ public class CmpG extends Cmp {
    */
   public static boolean compare(final ANum num, final RangeSeq rs, final CmpOp cmp)
       throws QueryException {
-    final long min = rs.min(), max = rs.max();
-    final int cmin, cmax;
-    boolean integral = true;
-    if(num instanceof final Itr itr) {
-      cmin = Long.compare(itr.itr(), min);
-      cmax = Long.compare(itr.itr(), max);
-    } else {
-      final double d = num.dbl();
-      if(Double.isNaN(d)) return cmp == CmpOp.NE;
-      if(Double.isInfinite(d)) {
-        cmin = cmax = d > 0 ? 1 : -1;
-      } else {
-        // numbers are compared without loss of precision
-        final BigDecimal bd = num.dec(null);
-        cmin = bd.compareTo(BigDecimal.valueOf(min));
-        cmax = bd.compareTo(BigDecimal.valueOf(max));
-        integral = bd.stripTrailingZeros().scale() <= 0;
-      }
-    }
+    final int cmin = num.compare(Itr.get(rs.min()), null, false, null, null);
+    final int cmax = num.compare(Itr.get(rs.max()), null, false, null, null);
     return switch(cmp) {
-      case EQ -> cmin >= 0 && cmax <= 0 && integral;
-      case NE -> cmin != 0 || cmax != 0;
-      case LT -> cmax < 0;
-      case LE -> cmax <= 0;
-      case GT -> cmin > 0;
-      case GE -> cmin >= 0;
+      case EQ -> cmin >= 0 && cmax <= 0 && num.integer() != null;
+      case NE -> true;
+      case LT, LE -> cmp.eval(cmax);
+      case GT, GE -> cmp.eval(cmin);
     };
   }
 
