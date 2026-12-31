@@ -70,16 +70,11 @@ abstract class XQHashMap extends XQMap {
       if(valueType.eq(Types.STRING_O)) return new XQIntStrMap(c);
       return new XQIntValueMap(c);
     }
-    if(keyType == BasicType.STRING) {
-      if(valueType.eq(Types.STRING_O)) return new XQStrMap(c);
-      if(valueType.eq(Types.INTEGER_O)) return new XQStrIntMap(c);
-      if(valueType.eq(Types.DOUBLE_O)) return new XQStrDblMap(c);
-      return new XQStrValueMap(c);
-    }
-    if(keyType == BasicType.UNTYPED_ATOMIC) {
-      if(valueType.eq(Types.STRING_O)) return new XQAtmStrMap(c);
-      if(valueType.eq(Types.INTEGER_O)) return new XQAtmIntMap(c);
-      return new XQAtmValueMap(c);
+    if(keyType.oneOf(BasicType.STRING, BasicType.UNTYPED_ATOMIC)) {
+      if(valueType.eq(Types.STRING_O)) return new XQStrMap(c, keyType);
+      if(valueType.eq(Types.INTEGER_O)) return new XQStrIntMap(c, keyType);
+      if(valueType.eq(Types.DOUBLE_O)) return new XQStrDblMap(c, keyType);
+      return new XQStrValueMap(c, keyType);
     }
     return new XQItemValueMap(c);
   }
@@ -94,7 +89,7 @@ abstract class XQHashMap extends XQMap {
     if(!valueType.one()) return false;
     final Type vt = valueType.type;
     return vt.oneOf(BasicType.INTEGER, BasicType.STRING) ||
-        vt == BasicType.DOUBLE && keyType == BasicType.STRING;
+        vt == BasicType.DOUBLE && keyType != BasicType.INTEGER;
   }
 
   /**
@@ -154,18 +149,6 @@ abstract class XQHashMap extends XQMap {
   }
 
   /**
-   * Tries to convert the value to an untyped atomic.
-   * @param value value
-   * @return token or {@code null}
-   */
-  static byte[] toAtm(final Value value) {
-    if(value.seqType().eq(Types.UNTYPED_ATOMIC_O)) {
-      return ((Atm) value).string(null);
-    }
-    return null;
-  }
-
-  /**
    * Tries to convert the value to a double.
    * @param value value
    * @return double item, or {@code null}
@@ -192,16 +175,5 @@ abstract class XQHashMap extends XQMap {
    */
   static int index(final IntSet set, final Item key) {
     return key instanceof final ANum num ? set.index(num.toInt()) - 1 : -1;
-  }
-
-  /**
-   * Returns the position of a string key in the specified set.
-   * @param set token set
-   * @param key key
-   * @return position (starting with 0), or {@code -1} if the key is not found
-   * @throws QueryException query exception
-   */
-  static int index(final TokenSet set, final Item key) throws QueryException {
-    return key.type.isStringOrUntyped() ? set.index(key.string(null)) - 1 : -1;
   }
 }

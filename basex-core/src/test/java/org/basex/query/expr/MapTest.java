@@ -542,11 +542,11 @@ public final class MapTest extends SandboxTest {
     check("map:merge(({ xs:untypedAtomic('1'): '1' }, "
         + "{ xs:untypedAtomic('2'): '2' }, { xs:untypedAtomic('3'): '3' }, "
         + "{ xs:untypedAtomic('4'): '4' }, { xs:untypedAtomic('5'): '5' }))",
-        "{\"1\":\"1\",\"2\":\"2\",\"3\":\"3\",\"4\":\"4\",\"5\":\"5\"}", root(XQAtmStrMap.class));
+        "{\"1\":\"1\",\"2\":\"2\",\"3\":\"3\",\"4\":\"4\",\"5\":\"5\"}", root(XQStrMap.class));
     check("map:merge(({ xs:untypedAtomic('1'): '1' }, "
         + "{ xs:untypedAtomic('2'): '2' }, { xs:untypedAtomic('3'): 3 }, "
         + "{ xs:untypedAtomic('4'): '4' }, { xs:untypedAtomic('5'): '5' }))",
-        "{\"1\":\"1\",\"2\":\"2\",\"3\":3,\"4\":\"4\",\"5\":\"5\"}", root(XQAtmValueMap.class));
+        "{\"1\":\"1\",\"2\":\"2\",\"3\":3,\"4\":\"4\",\"5\":\"5\"}", root(XQStrValueMap.class));
     check("map:merge(({ xs:untypedAtomic('1'): '1' }, "
         + "{ xs:untypedAtomic('2'): '2' }, { 3: '3' }, "
         + "{ xs:untypedAtomic('4'): '4' }, { xs:untypedAtomic('5'): '5' }))",
@@ -564,7 +564,7 @@ public final class MapTest extends SandboxTest {
         + "{ xs:untypedAtomic('3'): xs:untypedAtomic('3') }, "
         + "{ xs:untypedAtomic('4'): xs:untypedAtomic('4') }, "
         + "{ xs:untypedAtomic('5'): xs:untypedAtomic('5') }))",
-        "{\"1\":\"1\",\"2\":\"2\",\"3\":\"3\",\"4\":\"4\",\"5\":\"5\"}", root(XQAtmValueMap.class));
+        "{\"1\":\"1\",\"2\":\"2\",\"3\":\"3\",\"4\":\"4\",\"5\":\"5\"}", root(XQStrValueMap.class));
     check("map:merge(({ xs:untypedAtomic('1'): xs:untypedAtomic('1') }, "
         + "{ xs:untypedAtomic('2'): xs:untypedAtomic('2') }, { 3: xs:untypedAtomic('3') }, "
         + "{ xs:untypedAtomic('4'): xs:untypedAtomic('4') }, "
@@ -574,11 +574,17 @@ public final class MapTest extends SandboxTest {
     check("map:merge(({ xs:untypedAtomic('1'): 1 }, { xs:untypedAtomic('2'): 2 }, "
         + "{ xs:untypedAtomic('3'): 3 }, { xs:untypedAtomic('4'): 4 }, "
         + "{ xs:untypedAtomic('5'): 5 }))",
-        "{\"1\":1,\"2\":2,\"3\":3,\"4\":4,\"5\":5}", root(XQAtmIntMap.class));
+        "{\"1\":1,\"2\":2,\"3\":3,\"4\":4,\"5\":5}", root(XQStrIntMap.class));
+    // hash-based representations preserve the key type
+    for(final String value : new String[] { "string()", ".", "number()", "()" }) {
+      query("map:build(1 to 6, xs:untypedAtomic#1, fn { " + value + " }) ! (map:keys(.), " +
+          "map:for-each(., fn($k, $v) { $k })) => every(fn { . instance of xs:untypedAtomic })",
+          true);
+    }
     check("map:merge(({ xs:untypedAtomic('1'): 1 }, { xs:untypedAtomic('2'): 2 }, "
         + "{ xs:untypedAtomic('3'): '3' }, { xs:untypedAtomic('4'): 4 }, "
         + "{ xs:untypedAtomic('5'): 5 }))",
-        "{\"1\":1,\"2\":2,\"3\":\"3\",\"4\":4,\"5\":5}", root(XQAtmValueMap.class));
+        "{\"1\":1,\"2\":2,\"3\":\"3\",\"4\":4,\"5\":5}", root(XQStrValueMap.class));
     check("map:merge(({ xs:untypedAtomic('1'): 1 }, { xs:untypedAtomic('2'): 2 }, "
         + "{ 3: 3 }, { xs:untypedAtomic('4'): 4 }, { xs:untypedAtomic('5'): 5 }))",
         "{\"1\":1,\"2\":2,3:3,\"4\":4,\"5\":5}", root(XQItemValueMap.class));

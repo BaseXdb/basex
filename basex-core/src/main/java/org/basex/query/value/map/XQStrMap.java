@@ -8,37 +8,19 @@ import org.basex.query.value.type.*;
 import org.basex.util.hash.*;
 
 /**
- * Map with string keys and string values.
+ * Map with string or untyped atomic keys and string values.
  *
  * @author BaseX Team, BSD License
  * @author Christian Gruen
  */
-public final class XQStrMap extends XQHashMap {
-  /** Hash map. */
-  private final TokenObjectMap<byte[]> map;
-
+public final class XQStrMap extends XQTokenMap<TokenObjectMap<byte[]>> {
   /**
    * Constructor.
    * @param capacity initial capacity
+   * @param keyType key type
    */
-  XQStrMap(final int capacity) {
-    super(Types.STRING_STRING_MAP);
-    map = new TokenObjectMap<>(capacity);
-  }
-
-  @Override
-  public long structSize() {
-    return map.size();
-  }
-
-  @Override
-  public int index(final Item key) throws QueryException {
-    return index(map, key);
-  }
-
-  @Override
-  public Value keys() {
-    return StrSeq.get(map.keys());
+  XQStrMap(final int capacity, final Type keyType) {
+    super(new TokenObjectMap<>(capacity), keyType, Types.STRING_O);
   }
 
   @Override
@@ -50,25 +32,14 @@ public final class XQStrMap extends XQHashMap {
   }
 
   @Override
-  public Str keyAt(final long index) {
-    return Str.get(map.key((int) index + 1));
-  }
-
-  @Override
   public Str valueAt(final long index) {
     return Str.get(map.value((int) index + 1));
   }
 
   @Override
-  XQHashMap build(final Item key, final Value value) throws QueryException {
-    final byte[] k = toStr(key), v = toStr(value);
-    if(k != null) {
-      if(v != null) {
-        map.put(k, v);
-        return this;
-      }
-      return new XQStrValueMap(map.capacity() - 2).build(this).build(key, value);
-    }
-    return new XQItemValueMap(map.capacity() - 2).build(this).build(key, value);
+  boolean add(final byte[] key, final Value value) throws QueryException {
+    final byte[] v = toStr(value);
+    if(v != null) map.put(key, v);
+    return v != null;
   }
 }
