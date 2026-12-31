@@ -92,15 +92,15 @@ function chat:file(
   $file  as xs:string
 ) as item()+ {
   let $path := 'static/' || $file
-  return if (contains($file, '..')) {
+  return if (contains($file, '..')) then (
     web:error(400, 'Invalid path: ' || $file)
-  } else {
+  ) else (
     web:response-header(
       { 'media-type': web:content-type($path) },
       { 'Cache-Control': 'max-age=3600,public' }
     ),
     fetch:binary($path)
-  }
+  )
 };
 
 (:~
@@ -228,7 +228,7 @@ declare %private function chat:wrap(
           <div class='header-nav'>{
             (: logged in: room selector (the open room is marked by chat.js);
              : logged out: the login prompt, placed here like the DBA :)
-            if ($user) {
+            if ($user) then (
               <nav>
                 <ul>{
                   (: the separator between the rooms is supplied by the style sheet :)
@@ -237,9 +237,9 @@ declare %private function chat:wrap(
                   </li>
                 }</ul>
               </nav>
-            } else {
+            ) else (
               <div class='note'>Please enter your credentials:</div>
-            },
+            ),
             (: server notices (welcome, join/leave, 'Who''s here?'): a status message,
              : not a navigation entry, so the client replaces its text and the role has
              : the replacement announced :)

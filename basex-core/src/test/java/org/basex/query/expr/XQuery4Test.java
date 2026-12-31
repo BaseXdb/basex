@@ -496,18 +496,20 @@ public final class XQuery4Test extends SandboxTest {
   @Test public void iff() {
     query("if(0) {}", "");
     query("if(1) { 2 }", 2);
-    query("if(1) { 2 } else { 3 }", 2);
-    query("if(0) {} else { 1 }", 1);
-    query("if(0) {} else if(1) { 2 }", 2);
-    query("if(0) {} else if(0) {} else { 1 }", 1);
-    query("if(0) {} else if(0) {} else if(0) {} else if(0) {} else { 1 }", 1);
+    query("if(0) then 1 else if(1) { 2 }", 2);
+    query("if(1) then 1 else if(0) then 2 else if(1) { 3 }", 1);
 
     error("if() {}", NOIF);
-    error("if(0) {} else", WRONGCHAR_X_X);
-    error("if(0) {} else ()", WRONGCHAR_X_X);
-    error("if(0) {} else if() {}", NOIF);
-    error("if(0) {} else if(0) then", WRONGCHAR_X_X);
-    error("if(0) {} else if(0) {} else", WRONGCHAR_X_X);
+    error("if(0)", NOTHEN_X);
+    error("if(0) then 1 else", NOIF);
+    error("if(0) then 1 else if() {}", NOIF);
+    error("if(0) then 1 else if(0) then", NOIF);
+    // braced conditionals have no 'else' branch (see the XQuery 4.0 specification)
+    error("if(1) { 2 } else { 3 }", QUERYEND_X);
+    error("if(0) {} else { 1 }", QUERYEND_X);
+    error("if(0) {} else if(1) { 2 }", QUERYEND_X);
+    error("if(0) then 1 else if(0) { 2 } else { 3 }", QUERYEND_X);
+    error("for $a in 1 return if(0) { 1 } else { 2 }", QUERYEND_X);
   }
 
   /** Nested conditionals: 'else' belongs to the unbraced one. */
@@ -515,11 +517,17 @@ public final class XQuery4Test extends SandboxTest {
     query("if(1) then if(0) { 2 } else 3", "");
     query("if(0) then if(1) { 2 } else 3", 3);
     query("if(1) then if(1) { 2 } else 3", 2);
-    query("if(0) then if(1) { 2 } else if(1) { 3 } else { 4 }", 3);
     query("if(0) then if(1) then if(1) { 2 } else 3 else 4", 4);
     query("if(1) then if(0) then 2 else if(0) { 3 } else 4", "");
     query("if(0) then if(0) then 2 else if(0) { 3 } else 4", 4);
+    // the innermost unbraced conditional takes the 'else'
+    query("if(1) then if(0) then 2 else 3", 3);
+    query("if(0) then if(0) then 2 else 3", "");
+    query("if(1) then if(0) { 1 } else { 2 }", "");
+    error("if(0) then if(1) { 1 } else { 2 }", INVTYPE_X);
     error("if(1) then if(0) { 2 } else { 3 } else 4", QUERYEND_X);
+    error("if(0) then 1 else if(0) { 2 } else 3", QUERYEND_X);
+    error("if(0) then if(1) { 2 } else if(1) { 3 } else { 4 }", QUERYEND_X);
     // operands at the end of other expressions
     query("if(0) then for $a in 1 return if(1) { 2 } else 3", 3);
     query("if(0) then some $a in 1 satisfies if(1) { 2 } else 3", 3);
@@ -527,22 +535,17 @@ public final class XQuery4Test extends SandboxTest {
     query("if(0) then typeswitch(1) case xs:string return 1 default return if(1) { 2 } else 3", 3);
     query("if(0) then copy $a := <a/> modify () return if(1) { 2 } else 3", 3);
     // delimited operands
-    query("if(1) then (if(0) { 2 } else { 3 }) else 4", 3);
-    query("if(1) then let $a := if(0) { 1 } else { 2 } return $a else 3", 2);
-    query("if(1) then [ if(0) { 1 } else { 2 } ]?1 else 3", 2);
-    query("if(1) then { 'a': if(0) { 1 } else { 2 } }?a else 3", 2);
-    query("if(1) then string(if(0) { 1 } else { 2 }) else 3", 2);
-    query("if(1) then switch(1) { case 1 return if(0) { 1 } else { 2 } } else 3", 2);
-    query("if(1) then switch(1) { case 2 return 1 default return if(0) { 1 } else { 2 } } "
-        + "else 3", 2);
-    query("if(1) then <a>{ if(0) { 1 } else { 2 } }</a>/text() else 3", 2);
-    query("if(1) then if(if(0) { 0 } else { 1 }) { 2 } else 3", 2);
+    query("if(1) then (if(0) { 2 }) else 4", "");
+    query("if(1) then let $a := if(0) { 1 } return $a else 3", "");
+    query("if(1) then [ if(0) { 1 } ]?1 else 3", "");
+    query("if(1) then { 'a': if(0) { 1 } }?a else 3", "");
+    query("if(1) then string(if(0) { 1 }) else 3", "");
+    query("if(1) then switch(1) { case 1 return if(0) { 1 } } else 3", "");
+    query("if(1) then switch(1) { case 2 return 1 default return if(0) { 1 } } else 3", "");
+    query("if(1) then <a>{ if(0) { 1 } }</a>/text() else 3", "");
+    query("if(1) then if(if(0) { 0 }) { 2 } else 3", "");
     query("declare function updating($a) { $a }; "
-        + "if(1) then updating(a := if(0) { 1 } else { 2 }) else 3", 2);
-    // no enclosing conditional
-    query("if(0) then 1 else if(0) { 2 } else { 3 }", 3);
-    error("if(0) then 1 else if(0) { 2 } else 3", WRONGCHAR_X_X);
-    query("for $a in 1 return if(0) { 1 } else { 2 }", 2);
+        + "if(1) then updating(a := if(0) { 1 }) else 3", "");
   }
 
   /** Constructor functions. */

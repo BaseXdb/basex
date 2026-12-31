@@ -73,9 +73,9 @@ function dba:editor-module(
       (: in a file URI, encoded slashes and backslashes become separators: they can name a host :)
       matches($uri, '^file:.*%(2f|5c)', 'i')
     )
-    let $file := if ($location) {
+    let $file := if ($location) then (
       if (not($remote)) { dba:hint-file($directory, $declared, $location) }
-    } else if ($path) {
+    ) else if ($path) {
       dba:repository-file($path)
     }
     return if (exists($file) and file:is-file($file) and file:size($file) <= config:get($config:MAXCHARS)) then (

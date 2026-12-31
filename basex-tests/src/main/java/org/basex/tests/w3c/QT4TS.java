@@ -788,14 +788,8 @@ public final class QT4TS extends Main {
     "'fold-left-010', 'fold-right-008', " +
     // BaseX extensions: binary input, legacy replacement function
     "'Keywords-fn-parse-csv-1', 'Keywords-fn-parse-json-1', 'Keywords-fn-replace-1', " +
-    // else of braced if - removed in https://github.com/qt4cg/qtspecs/pull/1712
-    "'CondExpr-Braced-002', 'CondExpr-Braced-003', 'CondExpr-Braced-004', 'CondExpr-Braced-005', " +
-    "'CondExpr-Braced-006', 'CondExpr-Braced-007', 'CondExpr-Braced-008', 'CondExpr-Braced-009', " +
-    "'CondExpr-Braced-010', 'CondExpr-Braced-011', 'CondExpr-Braced-012', 'CondExpr-Braced-013', " +
-    "'CondExpr-Braced-014', 'CondExpr-Braced-015', 'CondExpr-Braced-016', 'CondExpr-Braced-017', " +
-    "'CondExpr-Braced-018', 'CondExpr-Braced-020', 'CondExpr-Braced-021', 'CondExpr-Braced-022', " +
-    "'K-CondExpr-Braced-7', 'braced-if-001', 'braced-if-004', 'braced-if-005', " +
-    "'braced-if-007', 'braced-if-008', 'PathExpr-10', " +
+    // if-then without else - introduced in https://github.com/BaseXdb/basex/commit/314bd23c10
+    "'PathExpr-10', " +
     // reserved keywords in computed node constructors (supported by the BaseX parser)
     "'K2-ComputeConAttr-65', 'K2-ComputeConAttr-66', 'K2-ComputeConAttr-72', " +
     "'K2-ComputeConElem-20', 'K2-ComputeConElem-21', 'K2-ComputeConElem-26', " +

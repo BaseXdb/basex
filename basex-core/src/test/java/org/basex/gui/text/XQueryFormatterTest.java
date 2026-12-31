@@ -92,11 +92,11 @@ public final class XQueryFormatterTest {
     format("$a\nupdate { }", "$a\n  update {}");
     format("$a\n[1]", "$a\n  [1]");
     // a line with comments is indented like the next line of code
-    format("return if ($a) { 1 }\n(: c :)\nelse { 2 }",
-           "return if ($a) { 1 }\n  (: c :)\n  else { 2 }");
+    format("return if ($a) then 1\n(: c :)\nelse 2",
+           "return if ($a) then 1\n  (: c :)\n  else 2");
     // conditional branches are aligned with a condition that starts a line
-    format("if ($a) { 1 }\nelse if ($b) { 2 }\nelse { 3 }",
-           "if ($a) { 1 }\nelse if ($b) { 2 }\nelse { 3 }");
+    format("if ($a) then 1\nelse if ($b) then 2\nelse 3",
+           "if ($a) then 1\nelse if ($b) then 2\nelse 3");
     format("if ($a)\nthen 1\nelse 2", "if ($a)\nthen 1\nelse 2");
     // ...and continue a condition in the middle of a line
     format("let $x := if ($a) then 1\nelse 2\nreturn $x",
@@ -326,10 +326,10 @@ public final class XQueryFormatterTest {
     format("if ($a and\n$b) then 1 else 2", "if ($a and\n  $b) then 1 else 2");
     format("if (\n$a and $b\n) then 1 else 2", "if (\n  $a and $b\n) then 1 else 2");
     // branches in curly braces: the braces are wrapped
-    format("let $n := if ($y < $t) { $y + xs:yearMonthDuration('P1Y') } else { $y + " +
+    format("let $n := if ($y < $t) { $y + xs:yearMonthDuration('P1Y') + " +
         "xs:dayTimeDuration('P1D') }\nreturn $n",
-        "let $n := if ($y < $t) {\n  $y + xs:yearMonthDuration('P1Y')\n} else { $y + " +
-        "xs:dayTimeDuration('P1D') }\nreturn $n");
+        "let $n := if ($y < $t) {\n  $y + xs:yearMonthDuration('P1Y') + " +
+        "xs:dayTimeDuration('P1D')\n}\nreturn $n");
     // inline functions: the body is wrapped, not the parameters
     format("let $show := fn($label, $value) { $label || ': ' || serialize($value, " +
         "{ 'method': 'adaptive' }) }\nreturn $show",

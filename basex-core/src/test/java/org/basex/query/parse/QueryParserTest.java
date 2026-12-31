@@ -40,7 +40,7 @@ public final class QueryParserTest extends SandboxTest {
     "for tumbling window $w in 1 start $s at $p previous $q next $n when 1 only end when 2 "
       + "return $w, for sliding window $w in 1 end $e return $w",
     "some $x as a in 1, $y in 2 satisfies 3, every $x in 1 satisfies 2",
-    "if(1) then 2 else if(3) then 4 else 5, if(1) { 2 } else if(3) { 4 } else { 5 }, "
+    "if(1) then 2 else if(3) then 4 else 5, if(1) { 2 }, if(1) then 2 else if(3) { 4 }, "
       + "switch(1) case 1 case 2 return 3 default return 4, switch() { case 1 return 2 }, "
       + "typeswitch(1) case $a as a | b return 1 default $b return 2",
     "try { 1 } catch * { 2 } catch a:b | Q{u}* { 3 } finally { 4 }",

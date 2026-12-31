@@ -23,7 +23,7 @@ declare variable $resp:NOT-FOUND := 'HTTP/1.1 404 Not Found';
 declare function resp:href(
   $rc  as res:any
 ) as xs:string {
-  resp:encode(res:path($rc)) || (if ($rc?kind = 'resource') { '' } else { '/' })
+  resp:encode(res:path($rc)) || (if ($rc?kind = 'resource') then ('') else ('/'))
 };
 
 (:~
@@ -86,15 +86,15 @@ declare function resp:properties(
   <DAV:lockdiscovery>{
     lock:covering($locks, res:path($rc)) ! resp:activelock(.)
   }</DAV:lockdiscovery>,
-  if ($rc?kind = 'resource') {
+  if ($rc?kind = 'resource') then (
     <DAV:resourcetype/>,
     (: for XML resources, the reported size is a node count, not a byte length :)
     if ($rc?type != 'xml') { <DAV:getcontentlength>{ $rc?size }</DAV:getcontentlength> },
     <DAV:getcontenttype>{ $rc?content-type }</DAV:getcontenttype>,
     <DAV:getetag>{ resp:etag($rc) }</DAV:getetag>
-  } else {
+  ) else (
     <DAV:resourcetype><DAV:collection/></DAV:resourcetype>
-  }
+  )
 };
 
 (:~
@@ -112,11 +112,11 @@ declare function resp:response(
   let $properties := resp:properties($rc, $locks)
   return <DAV:response>{
     <DAV:href>{ resp:href($rc) }</DAV:href>,
-    if ($request/DAV:propname) {
+    if ($request/DAV:propname) then (
       resp:propstat($properties ! element { node-name(.) } {}, $resp:OK)
-    } else if (empty($request) or $request/DAV:allprop) {
+    ) else if (empty($request) or $request/DAV:allprop) then (
       resp:propstat($properties, $resp:OK)
-    } else {
+    ) else (
       let $requested := $request/DAV:prop/*
       let $names := $properties ! node-name(.)
       return (
@@ -124,7 +124,7 @@ declare function resp:response(
         resp:propstat($requested[not(node-name(.) = $names)] ! element { node-name(.) } {},
           $resp:NOT-FOUND)
       )
-    }
+    )
   }</DAV:response>
 };
 

@@ -70,7 +70,7 @@ declare function res:join(
   $path  as xs:string,
   $name  as xs:string
 ) as xs:string {
-  if ($path = '') { $name } else { $path || '/' || $name }
+  if ($path = '') then ($name) else ($path || '/' || $name)
 };
 
 (:~
@@ -117,19 +117,19 @@ declare function res:lookup(
 ) as res:any? {
   let $ref := res:parse($path)
   let $db := $ref?db
-  return if (empty($db)) {
+  return if (empty($db)) then (
     res:entry('root', (), '', '', current-dateTime())
-  } else if (not(db:exists($db))) {
+  ) else if (not(db:exists($db))) then (
     ()
-  } else if ($ref?path = '') {
+  ) else if ($ref?path = '') then (
     res:collection($db, '', $db)
-  } else if (db:exists($db, $ref?path)) {
+  ) else if (db:exists($db, $ref?path)) then (
     res:resource($db, $ref?path, res:at(db:list-details($db, $ref?path), string#1, $ref?path))
-  } else if (exists(db:list($db, $ref?path))) {
+  ) else if (exists(db:list($db, $ref?path))) then (
     res:collection($db, $ref?path, res:name($ref?path))
-  } else {
+  ) else (
     ()
-  }
+  )
 };
 
 (:~
@@ -158,21 +158,21 @@ declare function res:at(
 declare function res:children(
   $rc  as res:any
 ) as res:any* {
-  if ($rc?kind = 'root') {
+  if ($rc?kind = 'root') then (
     for $db in db:list-details()
     return res:entry('collection', $db, '', $db, $db/@modified-date)
-  } else if ($rc?kind = 'collection') {
+  ) else if ($rc?kind = 'collection') then (
     for $child in db:dir($rc?db, $rc?path)
     let $name := string($child)
     where not($child/self::resource and $name = $res:DUMMY)
-    return if ($child/self::dir) {
+    return if ($child/self::dir) then (
       res:collection($rc?db, res:join($rc?path, $name), $name)
-    } else {
+    ) else (
       res:resource($rc?db, res:join($rc?path, $name), $child)
-    }
-  } else {
+    )
+  ) else (
     ()
-  }
+  )
 };
 
 (:~

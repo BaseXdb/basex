@@ -85,7 +85,7 @@ function chat-ws:message(
     case 'message' return chat-util:message($json?text, $json?to, $room)
     (: the stored messages of the room, or of a private conversation :)
     case 'history' return chat-util:history(
-      if ($json?to) { chat-util:key(chat-util:user(), $json?to) } else { $room }
+      if ($json?to) then (chat-util:key(chat-util:user(), $json?to)) else ($room)
     )
     (: a request for server statistics, answered asynchronously :)
     case 'info'    return chat-ws:info($room)
