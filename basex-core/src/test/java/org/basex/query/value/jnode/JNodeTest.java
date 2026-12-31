@@ -671,6 +671,15 @@ public final class JNodeTest extends SandboxTest {
     query("({ 'a': { 'b': 3 } }/a)?b", 3);
     // lookup on a JNode whose value is atomic raises a type error
     error("(" + JTREE_STRING + "//x)?y", LOOKUP_X);
+
+    // a lookup is no navigational step: it is evaluated as a selector with absent focus
+    final String map = "let $m := { 'p': { 'name': 'N', 'x': 1 } } return $m/p/";
+    error(map + "x/(..)?name", SELECTORCTX_X);
+    error(map + "x/(parent::node())?name", SELECTORCTX_X);
+    error(map + "(.)?name", SELECTORCTX_X);
+    error("{ 'a': { 'b': { 'c': 1 } } }/(a)?b?c", SELECTORCTX_X);
+    query(map + "x ! (..)?name", "N");
+    query("<a><b/></a>/(b ! { 'c': 1 })?c", 1);
   }
 
   /** Static types of atomized JNodes. */

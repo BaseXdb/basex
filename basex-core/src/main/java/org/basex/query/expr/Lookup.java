@@ -5,7 +5,6 @@ import static org.basex.query.QueryError.*;
 import org.basex.query.*;
 import org.basex.query.CompileContext.*;
 import org.basex.query.expr.gflwor.*;
-import org.basex.query.expr.path.*;
 import org.basex.query.func.*;
 import org.basex.query.iter.*;
 import org.basex.query.util.*;
@@ -62,12 +61,6 @@ public final class Lookup extends Arr {
       if(sh.index(item) == 0) return true;
     }
     return false;
-  }
-
-  @Override
-  public boolean navigational() {
-    final Expr inputs = exprs[0];
-    return (inputs instanceof Path || inputs instanceof Lookup) && inputs.navigational();
   }
 
   @Override
