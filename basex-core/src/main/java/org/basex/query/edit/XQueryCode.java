@@ -222,11 +222,19 @@ public final class XQueryCode {
    * @return result of check
    */
   private boolean atomic(final SyntaxNode type) {
-    if(!type.kind.eqName())
-      return type.kind == SyntaxKind.CHOICE_TYPE || type.kind == SyntaxKind.ENUM_TYPE;
-    final SyntaxName name = tree.names().get(type);
-    return name == null || name.decl() == null ||
-      name.decl().parent.kind != SyntaxKind.RECORD_DECL;
+    final HashSet<SyntaxNode> types = new HashSet<>();
+    SyntaxNode node = type;
+    while(node.kind.eqName()) {
+      final SyntaxName name = tree.names().get(node);
+      if(name == null) return true;
+      final SyntaxName decl = name.decl();
+      // abstract types have no constructor, imported types are unknown
+      if(decl == null) return !name.uri.equals(string(XS_URI)) ||
+        !Strings.eq(name.local, "anyAtomicType", "NOTATION");
+      if(decl.parent.kind != SyntaxKind.TYPE_DECL || !types.add(node)) return false;
+      node = decl.parent.last();
+    }
+    return node.kind == SyntaxKind.CHOICE_TYPE || node.kind == SyntaxKind.ENUM_TYPE;
   }
 
   /**
@@ -270,7 +278,7 @@ public final class XQueryCode {
 
   /**
    * Returns the declarations of the imported modules.
-   * @param modules resolver for imported modules (URI, optional location)
+   * @param modules resolver for imported modules
    * @return declarations, with the namespace prefixes or URIs of the imports
    */
   public ArrayList<Declaration> imported(final ModuleResolver modules) {
@@ -290,23 +298,25 @@ public final class XQueryCode {
   /**
    * Returns the files of a module import.
    * @param ns module import
-   * @param modules resolver for imported modules (URI, optional location)
+   * @param modules resolver for imported modules
    * @return module files (empty if none exist)
    */
   private ArrayList<IOFile> files(final Namespace ns, final ModuleResolver modules) {
-    if(ns.locations().isEmpty()) return modules.apply(ns.uri(), null);
+    if(ns.locations().isEmpty()) return modules.apply(ns.uri());
     final ArrayList<IOFile> files = new ArrayList<>();
     final IOFile file = modules.file();
-    final IO base = file == null ? null : tree.base(file);
-    for(final String location : ns.locations()) files.addAll(modules.apply(ns.uri(),
-      base == file ? location : base.merge(location).path()));
+    if(file != null) {
+      for(final IO io : tree.locations(ns, file)) {
+        if(io instanceof final IOFile module && module.exists()) files.add(module);
+      }
+    }
     return files;
   }
 
   /**
    * Returns the files of an imported module.
    * @param uri module URI
-   * @param modules resolver for imported modules (URI, optional location)
+   * @param modules resolver for imported modules
    * @return module files (empty if none exist)
    */
   ArrayList<IOFile> files(final String uri, final ModuleResolver modules) {
@@ -391,7 +401,7 @@ public final class XQueryCode {
   /**
    * Returns the signature of the built-in, declared or imported function that is called.
    * @param name name of the function
-   * @param modules resolver for imported modules (URI, optional location)
+   * @param modules resolver for imported modules
    * @return signature, or {@code null} if the function is unknown
    */
   public Signature signature(final SyntaxName name, final ModuleResolver modules) {
@@ -435,7 +445,7 @@ public final class XQueryCode {
   /**
    * Returns the files of the imported module that contains the definition of a name.
    * @param name name
-   * @param modules resolver for imported modules (URI, optional location)
+   * @param modules resolver for imported modules
    * @return module files (empty: the definition is contained in the text, or unknown)
    */
   public ArrayList<IOFile> files(final SyntaxName name, final ModuleResolver modules) {
@@ -446,7 +456,7 @@ public final class XQueryCode {
   /**
    * Returns the outline of a referenced function or variable.
    * @param name name
-   * @param modules resolver for imported modules (URI, optional location)
+   * @param modules resolver for imported modules
    * @return signature of a function, binding of a variable, or {@code null}
    */
   public String outline(final SyntaxName name, final ModuleResolver modules) {
@@ -540,7 +550,7 @@ public final class XQueryCode {
   /**
    * Returns the function, type, variable or annotation at the specified position.
    * @param pos position
-   * @param modules resolver for imported modules (URI, optional location)
+   * @param modules resolver for imported modules
    * @return name (can be {@code null})
    */
   public Declaration symbol(final int pos, final ModuleResolver modules) {

@@ -381,12 +381,8 @@ public final class EditorArea extends TextPanel {
   protected ModuleResolver modules() {
     return new ModuleResolver() {
       @Override
-      public ArrayList<IOFile> apply(final String uri, final String location) {
-        // a location is resolved against the directory of the edited file, a URI in the repository
-        if(location == null) return ModuleLoader.files(gui.context, uri);
-        final ArrayList<IOFile> files = new ArrayList<>();
-        if(file.merge(location) instanceof final IOFile io && io.exists()) files.add(io);
-        return files;
+      public ArrayList<IOFile> apply(final String uri) {
+        return ModuleLoader.files(gui.context, uri);
       }
 
       @Override

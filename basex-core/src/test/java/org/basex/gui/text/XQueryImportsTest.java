@@ -242,9 +242,8 @@ public final class XQueryImportsTest extends SandboxTest {
   /** Resolver for the files of this test. */
   private static final class Resolver implements ModuleResolver {
     @Override
-    public ArrayList<IOFile> apply(final String uri, final String location) {
-      return location == null ? new ArrayList<>() :
-        new ArrayList<>(List.of(new IOFile(sandbox(), location)));
+    public ArrayList<IOFile> apply(final String uri) {
+      return new ArrayList<>();
     }
 
     @Override

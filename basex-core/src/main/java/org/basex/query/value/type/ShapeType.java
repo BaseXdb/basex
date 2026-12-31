@@ -536,7 +536,7 @@ public class ShapeType extends MapType {
     for(int f = 1; f <= fs; f++) {
       if(!tb.isEmpty()) tb.add(", ");
       final byte[] key = fields.key(f);
-      tb.add(XMLToken.isNCName(key) ? key : QueryString.toLiteral(key, false));
+      tb.add(QueryString.toKey(key));
       final ShapeField field = fields.value(f);
       if(types && !field.seqType().eq(Types.ITEM_ZM)) tb.add(' ').add(field.toString());
     }

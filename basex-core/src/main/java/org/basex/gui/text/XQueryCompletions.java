@@ -146,7 +146,7 @@ final class XQueryCompletions {
   /**
    * Returns the candidates.
    * @param mode mode at the position
-   * @param modules resolver for imported modules (URI, optional location)
+   * @param modules resolver for imported modules
    * @param data opened database (can be {@code null})
    * @return candidates, ordered by relevance
    */
@@ -318,7 +318,7 @@ final class XQueryCompletions {
   /**
    * Returns the parameter names of the function whose argument list encloses the position.
    * @param scope scope
-   * @param modules resolver for imported modules (URI, optional location)
+   * @param modules resolver for imported modules
    * @return candidates
    */
   private ArrayList<Completion> arguments(final SyntaxScope scope, final ModuleResolver modules) {

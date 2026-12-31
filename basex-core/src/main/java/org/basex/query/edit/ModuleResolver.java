@@ -6,12 +6,12 @@ import java.util.function.*;
 import org.basex.io.*;
 
 /**
- * Resolver for the modules of a text: returns the files for a module URI and an optional location.
+ * Resolver for the modules of a text: returns the files for the URI of a module without location.
  *
  * @author BaseX Team, BSD License
  * @author Christian Gruen
  */
-public interface ModuleResolver extends BiFunction<String, String, ArrayList<IOFile>> {
+public interface ModuleResolver extends Function<String, ArrayList<IOFile>> {
   /**
    * Returns the file against which the locations of modules are resolved.
    * @return file (can be {@code null})

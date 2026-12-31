@@ -104,7 +104,7 @@ public final class FnPath extends ContextFn {
           final byte[] string = key.string(info);
           if(key instanceof AStr || key instanceof Atm) {
             // string, untypedAtomic, anyURI: NCName, or quoted string
-            tb.add(XMLToken.isNCName(string) ? string : QueryString.toLiteral(string, false));
+            tb.add(QueryString.toKey(string));
           } else if(key instanceof ANum) {
             // numeric (includes array indexes)
             tb.add(string);

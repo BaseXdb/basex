@@ -416,6 +416,15 @@ public final class QueryString {
   }
 
   /**
+   * Serializes the name of a map key or record field: as NCName, or as string literal.
+   * @param key key
+   * @return token
+   */
+  public static byte[] toKey(final byte[] key) {
+    return XMLToken.isNCName(key) ? key : toLiteral(key, false);
+  }
+
+  /**
    * Serializes an attribute of a direct constructor with a chopped version of its value.
    * @param name attribute name
    * @param value attribute value

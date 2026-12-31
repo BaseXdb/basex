@@ -148,6 +148,17 @@ public final class SyntaxTree {
   }
 
   /**
+   * Returns the resolved locations of an imported module.
+   * @param ns module import
+   * @param file file with this code
+   * @return locations
+   */
+  public List<IO> locations(final Namespace ns, final IOFile file) {
+    final IO base = base(file);
+    return ns.locations().stream().map(base::merge).toList();
+  }
+
+  /**
    * Returns the names of all functions, types, variables and annotations of a complete tree.
    * @return names
    */

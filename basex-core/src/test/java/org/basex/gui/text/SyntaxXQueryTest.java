@@ -33,7 +33,20 @@ import org.junit.jupiter.api.*;
  */
 public final class SyntaxXQueryTest extends SyntaxTest {
   /** Resolver that finds no modules. */
-  private static final ModuleResolver UNKNOWN = (uri, location) -> new ArrayList<>();
+  private static final ModuleResolver UNKNOWN = uri -> new ArrayList<>();
+  /** Resolver for the modules of the sandbox directory. */
+  private static final ModuleResolver SANDBOX = new ModuleResolver() {
+    @Override
+    public ArrayList<IOFile> apply(final String uri) {
+      final IOFile file = ModuleLoader.file(Sandbox.sandbox(), uri);
+      return file != null ? new ArrayList<>(List.of(file)) : new ArrayList<>();
+    }
+
+    @Override
+    public IOFile file() {
+      return new IOFile(Sandbox.sandbox(), "main.xq");
+    }
+  };
 
   /** Reserved words, built-in functions and user-defined names. */
   @Test public void names() {
@@ -291,30 +304,24 @@ public final class SyntaxXQueryTest extends SyntaxTest {
     definition(q + "m:f()", q.length(), q.indexOf("m:f"));
     definition(q + "m:f(1)", q.length(), -1);
 
-    // functions and variables of imported modules
-    q = "import module namespace m = 'u' at 'm.xqm'; m:f(1), $m:v";
     // names without definition
-    final ArrayList<IOFile> none = new ArrayList<>();
     assertNull(code("local:g()").name(3).decl());
     assertNull(code("'local:g()'").name(3));
-    // the module may have been imported without location
-    for(final String query : new String[] { q, q.replace(" at 'm.xqm'", "") }) {
-      final String location = query.equals(q) ? "m.xqm" : null;
-      final ArrayList<IOFile> files = new ArrayList<>(List.of(new IOFile("m.xqm")));
-      final ModuleResolver modules = (uri, loc) ->
-        "u".equals(uri) && Objects.equals(location, loc) ? files : none;
-      final XQueryCode code = code(query);
-      final int f = query.indexOf("m:f"), v = query.indexOf("m:v");
-      for(final int pos : new int[] { f, v }) {
-        final SyntaxName name = code.name(pos + 1);
-        assertNull(name.decl());
-        assertEquals(pos, name.start);
-        assertSame(files, code.files(name, modules).isEmpty() ? null : files);
-        // modules that do not exist
-        assertTrue(code.files(name, UNKNOWN).isEmpty());
-      }
-      assertEquals(1, code.name(f).arity);
+    // functions and variables of imported modules
+    q = "import module namespace m = 'u'; m:f(1), $m:v";
+    final ArrayList<IOFile> files = new ArrayList<>(List.of(new IOFile("m.xqm")));
+    final ModuleResolver modules = uri -> "u".equals(uri) ? files : new ArrayList<>();
+    final XQueryCode code = code(q);
+    final int f = q.indexOf("m:f"), v = q.indexOf("m:v");
+    for(final int pos : new int[] { f, v }) {
+      final SyntaxName name = code.name(pos + 1);
+      assertNull(name.decl());
+      assertEquals(pos, name.start);
+      assertEquals(files, code.files(name, modules));
+      // modules that do not exist
+      assertTrue(code.files(name, UNKNOWN).isEmpty());
     }
+    assertEquals(1, code.name(f).arity);
   }
 
   /** Occurrences of functions and variables. */
@@ -1099,9 +1106,13 @@ public final class SyntaxXQueryTest extends SyntaxTest {
     // constructors of named types
     for(final String type : new String[] { "xs:string", "enum('a')", "(xs:string | xs:integer)" }) {
       completion("declare type my-type as " + type + "; _", "my-type", "my-type(|)");
+      completion("declare type t as " + type + "; declare type my-type as t; _", "my-type",
+        "my-type(|)");
     }
-    for(final String type : new String[] { "map(*)", "fn(*)", "node()", "item()", "r" }) {
-      final String decl = "declare record r(a); declare type my-type as " + type + "; ";
+    for(final String type : new String[] { "map(*)", "fn(*)", "node()", "item()", "r", "m",
+      "xs:anyAtomicType", "xs:NOTATION", "my-type" }) {
+      final String decl = "declare record r(a); declare type m as map(*); " +
+        "declare type my-type as " + type + "; ";
       completion(decl + '_', "my-type", null);
       completion(decl + "let $v as _", "my-type", "my-type");
     }
@@ -1223,16 +1234,14 @@ public final class SyntaxXQueryTest extends SyntaxTest {
       completion(imprt + '_', "$m:v", "$m:v");
       completion(imprt + "m:hello(_", "a", "a := ");
       final XQueryCode code = code(imprt + "m:hello($m:v)");
-      final ModuleResolver modules = (uri, location) ->
-        new ArrayList<>(Collections.singletonList(new IOFile(dir, location)));
       final int f = imprt.length() + 2, v = f + 8;
-      assertEquals("(a)", code.signature(code.call(v).name(), modules).toString());
-      assertEquals("m:hello(a)", code.outline(code.name(f), modules));
-      assertEquals("$x:v", code.outline(code.name(v), modules));
+      assertEquals("(a)", code.signature(code.call(v).name(), SANDBOX).toString());
+      assertEquals("m:hello(a)", code.outline(code.name(f), SANDBOX));
+      assertEquals("$x:v", code.outline(code.name(v), SANDBOX));
       // declarations are not outlined
       final XQueryCode decl = code("declare %private function f($a) { }; f(1)");
-      assertNull(decl.outline(decl.name(26), modules));
-      assertEquals("f(a)", decl.outline(decl.name(37), modules));
+      assertNull(decl.outline(decl.name(26), SANDBOX));
+      assertEquals("f(a)", decl.outline(decl.name(37), SANDBOX));
       // records and types
       completion(imprt + "1 instance of _", "m:rec", "m:rec");
       completion(imprt + "declare variable $v as _", "m:type", "m:type");
@@ -1251,7 +1260,7 @@ public final class SyntaxXQueryTest extends SyntaxTest {
       completion(imprts + '_', "m:bye", "m:bye(|)");
       final XQueryCode bye = code(imprts + "m:bye(1)");
       final int b = imprts.length() + 2;
-      assertEquals("m:bye(b)", bye.outline(bye.name(b), modules));
+      assertEquals("m:bye(b)", bye.outline(bye.name(b), SANDBOX));
     } finally {
       module.delete();
       module2.delete();
@@ -1340,11 +1349,7 @@ public final class SyntaxXQueryTest extends SyntaxTest {
 
     final int pos = query.indexOf('_');
     return syntax.completions(Token.token(query.substring(0, pos) + query.substring(pos + 1)), pos,
-      (uri, location) -> {
-        final IOFile file = location != null ? new IOFile(Sandbox.sandbox(), location) :
-          ModuleLoader.file(Sandbox.sandbox(), uri);
-        return file != null ? new ArrayList<>(Collections.singletonList(file)) : new ArrayList<>();
-      }, data);
+      SANDBOX, data);
   }
 
   /**

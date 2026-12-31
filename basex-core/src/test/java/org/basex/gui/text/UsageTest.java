@@ -55,6 +55,6 @@ public final class UsageTest {
   private static ArrayList<Target> usages(final byte[] text, final String expr) {
     final String prolog = "declare namespace m = 'm'; ";
     return Target.get(null, text, new XQueryCode(Token.token(prolog + expr)).symbol(
-      prolog.length() + expr.indexOf('(') - 1, (uri, location) -> new ArrayList<>()).usages(text));
+      prolog.length() + expr.indexOf('(') - 1, uri -> new ArrayList<>()).usages(text));
   }
 }

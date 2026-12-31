@@ -1,9 +1,5 @@
 package org.basex.query.func.inspect;
 
-import static org.basex.query.QueryError.*;
-import static org.basex.query.QueryText.*;
-import static org.basex.util.Token.*;
-
 import java.io.*;
 import java.util.*;
 
@@ -12,41 +8,28 @@ import org.basex.io.*;
 import org.basex.io.in.*;
 import org.basex.query.*;
 import org.basex.query.QueryInfo.*;
-import org.basex.query.func.*;
 import org.basex.query.parse.*;
 import org.basex.query.parse.SyntaxTree.*;
-import org.basex.query.util.*;
-import org.basex.query.value.item.*;
 import org.basex.util.*;
-import org.basex.util.list.*;
-import org.basex.util.similarity.*;
 
 /**
- * This class checks the XQuery files of a project. It is based on the syntax trees of the files.
+ * This class checks the XQuery files of a project. Files without syntax errors are checked by the
+ * query engine; in addition, circular imports and unused functions are reported.
  *
  * @author BaseX Team, BSD License
  * @author Christian Gruen
  */
 public final class CodeCheck {
   /** Files, indexed by their paths. */
-  private final LinkedHashMap<String, CodeFile> files = new LinkedHashMap<>();
-  /** Messages for functions with built-in namespaces (empty: function exists). */
-  private final HashMap<String, String> functions = new HashMap<>();
-  /** Problems. */
-  private final ArrayList<Remark> problems = new ArrayList<>();
-  /** Query context. */
-  private final QueryContext qc;
-  /** Input info for looking up functions. */
-  private final InputInfo info;
+  private final TreeMap<String, CodeFile> files = new TreeMap<>(IO.COMPARATOR);
+  /** Problems, one per position: files also return the errors of the modules they import. */
+  private final TreeSet<Remark> problems = new TreeSet<>(
+    Comparator.comparing((Remark problem) -> problem.info().path(), IO.COMPARATOR).
+    thenComparing(problem -> problem.info().line()).
+    thenComparing(problem -> problem.info().column()));
 
-  /**
-   * Constructor.
-   * @param qc query context
-   */
-  private CodeCheck(final QueryContext qc) {
-    this.qc = qc;
-    info = new InputPositions(EMPTY, null).info(0, new NSScope(new StaticContext(qc)), null);
-  }
+  /** Private constructor. */
+  private CodeCheck() { }
 
   /**
    * Checks XQuery files.
@@ -55,16 +38,34 @@ public final class CodeCheck {
    * @return problems, sorted by path and position
    */
   public static ArrayList<Remark> check(final Iterable<String> paths, final Context ctx) {
-    try(QueryContext qc = new QueryContext(ctx)) {
-      final CodeCheck check = new CodeCheck(qc);
-      for(final String path : paths) check.files.put(path, check.new CodeFile(path));
-      for(final CodeFile file : check.files.values()) file.imports();
-      for(final CodeFile file : check.files.values()) file.references();
-      check.unused();
-      check.problems.sort(Comparator.comparing((Remark problem) -> problem.info().path()).
-        thenComparing(problem -> problem.info().line()).
-        thenComparing(problem -> problem.info().column()));
-      return check.problems;
+    final CodeCheck check = new CodeCheck();
+    try(SharedModules shared = new SharedModules(ctx)) {
+      for(final String path : paths) {
+        try {
+          check.files.put(path, check.new CodeFile(path, shared));
+        } catch(final IOException ex) {
+          check.problems.add(new Remark(new InputInfo(path, 1, 1), Util.message(ex),
+            Severity.ERROR));
+        }
+      }
+    }
+    check.circular();
+    check.unused();
+    return new ArrayList<>(check.problems);
+  }
+
+  /**
+   * Reports circular imports.
+   */
+  private void circular() {
+    for(final CodeFile file : files.values()) {
+      final String path = file.file.normalize().path();
+      for(final Namespace ns : file.tree.namespaces()) {
+        if(ns.imported() && Checks.any(file.tree.locations(ns, file.file), io -> {
+          final CodeFile imported = files.get(io.path());
+          return imported != null && imported.modules.contains(path);
+        })) file.problem(ns.node().start, "Circular import: " + ns.uri(), Severity.INFO);
+      }
     }
   }
 
@@ -74,10 +75,12 @@ public final class CodeCheck {
   private void unused() {
     final HashSet<String> used = new HashSet<>();
     for(final CodeFile file : files.values()) {
-      for(final SyntaxName ref : file.references) used.add(ref.toString());
+      for(final SyntaxName name : file.tree.names().list) {
+        if(name.call()) used.add(name.toString());
+      }
     }
     for(final CodeFile file : files.values()) {
-      if(file.uri == null) continue;
+      if(file.tree.root.child(SyntaxKind.MODULE_DECL) == null) continue;
       for(final SyntaxName name : file.tree.names().list) {
         // functions with annotations may be called by the processor
         if(name.declares() && name.parent.kind == SyntaxKind.FUNCTION_DECL &&
@@ -90,178 +93,39 @@ public final class CodeCheck {
     }
   }
 
-  /**
-   * Checks a function with a built-in namespace.
-   * @param name function name
-   * @param arity number of arguments
-   * @return error message (empty if the function exists)
-   */
-  private String function(final QNm name, final int arity) {
-    return functions.computeIfAbsent(string(name.unique()) + '#' + arity, k -> {
-      try {
-        Functions.item(name, arity, false, info, qc);
-        return "";
-      } catch(final QueryException ex) {
-        return ex.getLocalizedMessage();
-      }
-    });
-  }
-
   /** XQuery file. */
   private final class CodeFile {
-    /** Path. */
-    private final String path;
+    /** File. */
+    private final IOFile file;
     /** Syntax tree. */
     private final SyntaxTree tree;
     /** Positions. */
     private final InputPositions positions;
-    /** Namespace URI of a library module (can be {@code null}). */
-    private String uri;
-    /** Imported files by module URI ({@code null} entries: unknown files). */
-    private final HashMap<String, List<CodeFile>> imported = new HashMap<>();
-    /** References to functions and global variables. */
-    private final ArrayList<SyntaxName> references = new ArrayList<>();
+    /** Normalized paths of all imported modules (empty if the file has syntax errors). */
+    private Set<String> modules = Set.of();
 
     /**
      * Constructor.
      * @param path path
+     * @param shared shared library modules
+     * @throws IOException I/O exception
      */
-    private CodeFile(final String path) {
-      this.path = path;
-      byte[] input = null;
-      try {
-        input = new NewlineInput(new IOFile(path)).content();
-      } catch(final IOException ex) {
-        problems.add(new Remark(new InputInfo(path, 1, 1), Util.message(ex), Severity.ERROR));
-      }
-      final byte[] text = input != null ? input : EMPTY;
+    private CodeFile(final String path, final SharedModules shared) throws IOException {
+      file = new IOFile(path);
+      final byte[] text = new NewlineInput(file).content();
       tree = QueryParser.parse(text);
       positions = new InputPositions(text, path);
-      if(input == null) return;
-
       for(final SyntaxError error : tree.errors)
         problem(error.offset(), error.message(), Severity.ERROR);
-      // local variables are ignored
-      for(final SyntaxName name : tree.names().list) {
-        if(!name.declares() && (name.global() || name.call() &&
-          name.parent.kind != SyntaxKind.RECORD_EXTENDS)) references.add(name);
+      // the engine only reports the first syntax error
+      if(!tree.errors.isEmpty()) return;
+      final SharedModules.Check check = shared.check(file);
+      modules = check.modules();
+      for(final QueryException ex : check.errors()) {
+        // errors of remote modules are assigned to this file
+        problems.add(new Remark(IO.get(ex.path()) instanceof IOFile ? ex.info() :
+          positions.info(0, null, null), ex.getLocalizedMessage(), Severity.ERROR));
       }
-    }
-
-    /**
-     * Resolves the module imports, and reports files that do not exist.
-     */
-    private void imports() {
-      final IO base = tree.base(new IOFile(path));
-      for(final Namespace ns : tree.namespaces()) {
-        if(ns.node().kind == SyntaxKind.MODULE_DECL) uri = ns.uri();
-        if(!ns.imported()) continue;
-        final List<CodeFile> list = imported.computeIfAbsent(ns.uri(), k -> new ArrayList<>(1));
-        if(ns.locations().isEmpty()) list.add(null);
-        for(final String location : ns.locations()) {
-          final IO io = base.merge(location);
-          final CodeFile file = files.get(io.path());
-          list.add(file);
-          if(file == null && io instanceof IOFile && !io.exists())
-            problem(ns.node().start, message(WHICHMODFILE_X, location), Severity.ERROR);
-        }
-      }
-    }
-
-    /**
-     * Checks if this file is another one, or if it directly or indirectly imports it.
-     * @param target file to be found
-     * @param visited visited files
-     * @return result of check
-     */
-    private boolean imports(final CodeFile target, final HashSet<CodeFile> visited) {
-      return this == target || visited.add(this) && Checks.any(imported.values(), list ->
-        Checks.any(list, file -> file != null && file.imports(target, visited)));
-    }
-
-    /**
-     * Reports circular imports, unknown functions and variables, wrong numbers of arguments and
-     * references to private declarations.
-     */
-    private void references() {
-      for(final Namespace ns : tree.namespaces()) {
-        if(ns.imported() && Checks.any(imported.get(ns.uri()), file ->
-          file != null && file.imports(this, new HashSet<>())))
-          problem(ns.node().start, "Circular import: " + ns.uri(), Severity.INFO);
-      }
-      for(final SyntaxName ref : references) {
-        final String message = check(ref);
-        if(!message.isEmpty()) problem(ref.start, message, Severity.ERROR);
-      }
-    }
-
-    /**
-     * Checks a reference to a function or variable.
-     * @param ref reference
-     * @return error message (empty if the reference is valid)
-     */
-    private String check(final SyntaxName ref) {
-      final boolean variable = ref.variable();
-      final String ns = ref.expandedUri(), lexical = tree.name(ref.node);
-      final String name = (variable ? "$" : "") + lexical;
-      // an unknown prefix is returned as URI, followed by a colon
-      if(lexical.contains(":") && (ns.isEmpty() || ns.endsWith(":") && lexical.startsWith(ns)))
-        return message(NOURI_X, name);
-      // error variables are implicitly declared, imported files may be unknown
-      final List<CodeFile> imports = imported.getOrDefault(ns, List.of());
-      if(ns.equals(string(ERROR_URI)) || Checks.any(imports, Objects::isNull)) return "";
-      if(!variable && ref.arity == -1) return "";
-
-      // declarations of the current file and imported files
-      final ArrayList<CodeFile> modules = new ArrayList<>(imports);
-      modules.addFirst(this);
-      final IntList arities = new IntList();
-      boolean hidden = false;
-      for(final CodeFile file : modules) {
-        for(final SyntaxName decl : file.tree.names().decls(variable, ref.local, ns)) {
-          final Signature sig = decl.signature;
-          if(file != this && Checks.any(file.tree.names().annotations(decl), SyntaxName::hides)) {
-            hidden = true;
-          } else if(variable || sig.max() == Integer.MAX_VALUE || sig.accepts(ref.arity)) {
-            // the number of fields of an extended record is unknown
-            return "";
-          } else {
-            for(int a = sig.min(); a <= sig.max(); a++) arities.add(a);
-          }
-        }
-      }
-      if(!arities.isEmpty())
-        return wrongArity(name, ref.arity, arities.ddo(), false, null).getLocalizedMessage();
-      if(hidden) return message(variable ? VARPRIVATE_X : FUNCPRIVATE_X, name);
-
-      if(ns.equals(string(LOCAL_URI)) || ns.equals(uri) || imported.containsKey(ns) ||
-        variable && ns.isEmpty()) {
-        final ArrayList<String> names = new ArrayList<>();
-        for(final CodeFile file : modules) {
-          for(final SyntaxName decl : file.tree.names().list) {
-            if(decl.declares() && decl.uri.equals(ns) &&
-              (variable ? decl.global() : !decl.variable())) names.add(decl.local);
-          }
-        }
-        return message(variable ? VARUNDEF_X : WHICHFUNC_X, Strings.similar(name,
-          Levenshtein.similarOrPrefix(token(ref.local), names.toArray(String[]::new))));
-      }
-      if(variable) return message(INVISIBLEVAR_X, name);
-      if(ns.isEmpty() || NSGlobal.prefix(token(ns)).length != 0)
-        return function(new QNm(lexical, ns.isEmpty() ? null : ns), ref.arity);
-      // other functions may belong to external libraries or Java classes
-      return Checks.any(files.values(), file -> ns.equals(file.uri)) ?
-        message(INVISIBLEFUNC_X, name) : "";
-    }
-
-    /**
-     * Returns the message of an error.
-     * @param error error
-     * @param args error arguments
-     * @return message
-     */
-    private static String message(final QueryError error, final Object... args) {
-      return error.get(null, args).getLocalizedMessage();
     }
 
     /**

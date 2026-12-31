@@ -70,10 +70,10 @@ public final class ModuleCacheTest extends SandboxTest {
     assertEquals(22, ModuleCache.declarations(FILE).getFirst().pos());
     // outline of an imported variable
     write("module namespace m = 'm';\r\n\r\n\r\ndeclare variable $m:x as xs:int := 1;\r\n", 11000);
-    final String query = "import module namespace m = 'm' at 'cache.xqm'; $m:x";
+    final String query = "import module namespace m = 'm'; $m:x";
     final XQueryCode code = new XQueryCode(Token.token(query));
     assertEquals("$m:x as xs:int", code.outline(code.name(query.indexOf('$') + 1),
-      (uri, location) -> new ArrayList<>(List.of(FILE))));
+      uri -> new ArrayList<>(List.of(FILE))));
   }
 
   /**

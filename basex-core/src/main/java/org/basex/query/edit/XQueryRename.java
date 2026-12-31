@@ -77,7 +77,7 @@ public final class XQueryRename {
   /**
    * Returns the renaming of a name that can be used in other files.
    * @param pos position
-   * @param modules resolver for imported modules (URI, optional location)
+   * @param modules resolver for imported modules
    * @return renaming (can be {@code null})
    */
   public Renaming renaming(final int pos, final ModuleResolver modules) {
@@ -130,10 +130,9 @@ public final class XQueryRename {
    * @return result of check
    */
   boolean visible(final Renaming renaming, final IOFile file) {
-    final IO base = tree.base(file);
     return file.eq(renaming.file) || Checks.any(tree.namespaces(), ns -> ns.imported() &&
       ns.uri().equals(renaming.decl.uri()) && (ns.locations().isEmpty() ||
-      Checks.any(ns.locations(), location -> renaming.file.eq(base.merge(location)))));
+      Checks.any(tree.locations(ns, file), renaming.file::eq)));
   }
 
   /**

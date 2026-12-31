@@ -417,7 +417,7 @@ abstract class Syntax {
    * Returns the code completion candidates for the specified text.
    * @param text text
    * @param pos start position of the completed string
-   * @param modules resolver for imported modules (URI, optional location)
+   * @param modules resolver for imported modules
    * @param data opened database (can be {@code null})
    * @return candidates, ordered by relevance
    */

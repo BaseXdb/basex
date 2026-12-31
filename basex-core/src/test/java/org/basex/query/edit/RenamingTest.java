@@ -236,10 +236,8 @@ public final class RenamingTest extends SandboxTest {
       assertTrue(pos != -1, string);
       return new XQueryRename(new XQueryCode(text)).renaming(pos, new ModuleResolver() {
         @Override
-        public ArrayList<IOFile> apply(final String uri, final String location) {
-          final ArrayList<IOFile> files = new ArrayList<>();
-          if(location != null) files.add((IOFile) file.merge(location));
-          return files;
+        public ArrayList<IOFile> apply(final String uri) {
+          return new ArrayList<>();
         }
 
         @Override

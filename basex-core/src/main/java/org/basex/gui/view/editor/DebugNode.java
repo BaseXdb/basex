@@ -16,7 +16,6 @@ import org.basex.query.value.item.*;
 import org.basex.query.value.node.*;
 import org.basex.query.value.seq.*;
 import org.basex.query.value.type.*;
-import org.basex.util.*;
 import org.basex.util.list.*;
 
 /**
@@ -123,10 +122,7 @@ final class DebugNode extends DefaultMutableTreeNode {
    * @return specifier
    */
   private static String specifier(final Item key) {
-    if(key instanceof final Str str) {
-      final byte[] token = str.string();
-      return string(XMLToken.isNCName(token) ? token : QueryString.toLiteral(token, false));
-    }
+    if(key instanceof final Str str) return string(QueryString.toKey(str.string()));
     // negative integers are already enclosed by parentheses
     return key instanceof Itr ? key.toString() : "(" + key + ')';
   }

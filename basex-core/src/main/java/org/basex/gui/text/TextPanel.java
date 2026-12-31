@@ -1913,7 +1913,7 @@ public class TextPanel extends BaseXPanel {
    * @return resolver
    */
   protected ModuleResolver modules() {
-    return (uri, location) -> new ArrayList<>();
+    return uri -> new ArrayList<>();
   }
 
   /**
