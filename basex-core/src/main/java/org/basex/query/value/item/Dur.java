@@ -298,7 +298,7 @@ public class Dur extends ADateDur {
   }
 
   /**
-   * Validates a duration arithmetic factor; raises an error for NaN or infinite/zero divisors.
+   * Validates a duration arithmetic factor; raises an error for NaN, infinity and zero divisors.
    * @param factor factor
    * @param mult multiplication/division flag
    * @param type duration type
@@ -307,8 +307,8 @@ public class Dur extends ADateDur {
    */
   static void checkFactor(final double factor, final boolean mult, final Type type,
       final InputInfo info) throws QueryException {
-    if(Double.isNaN(factor)) throw DATECALC_X_X.get(info, type, factor);
-    if(mult ? Double.isInfinite(factor) : factor == 0) throw DATEZERO_X_X.get(info, type, factor);
+    if(!Double.isFinite(factor)) throw valueError(BasicType.DECIMAL, Token.token(factor), info);
+    if(!mult && factor == 0) throw DATEZERO_X_X.get(info, type, factor);
   }
 
   /**
@@ -336,7 +336,7 @@ public class Dur extends ADateDur {
    */
   static BigDecimal scaleSeconds(final BigDecimal seconds, final double factor,
       final boolean mult) {
-    if(mult ? factor == 0 : Double.isInfinite(factor)) return BigDecimal.ZERO;
+    if(mult && factor == 0) return BigDecimal.ZERO;
     BigDecimal d = BigDecimal.valueOf(factor), result;
     try {
       result = mult ? seconds.multiply(d) : seconds.divide(d, MathContext.DECIMAL64);

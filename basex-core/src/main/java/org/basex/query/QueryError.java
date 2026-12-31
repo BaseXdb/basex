@@ -608,8 +608,6 @@ public enum QueryError {
   INVALUE_X_X(FOCA, 2, "Cannot convert to %: %."),
   /** Error code. */
   INTRANGE_X(FOCA, 3, "Integer value out of range: %."),
-  /** Error code. */
-  DATECALC_X_X(FOCA, 5, "Invalid % calculation: %."),
 
   /** Error code. */
   INVCODE_X(FOCH, 1, "Character not permitted in a string: %."),

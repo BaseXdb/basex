@@ -576,6 +576,17 @@ public final class ArithTest extends SandboxTest {
     error("xs:dayTimeDuration('PT1S') * 1e300", SECDURRANGE_X);
     error("xs:dayTimeDuration('PT1S') div 1e-300", SECDURRANGE_X);
 
+    // NaN and infinity cannot be converted to decimals
+    for(final String type : new String[] { "duration", "yearMonthDuration", "dayTimeDuration" }) {
+      final String dur = "xs:" + type + "('" + (type.startsWith("day") ? "P1D" : "P1Y") + "')";
+      for(final String number : new String[] { "NaN", "INF", "-INF" }) {
+        error(dur + " * xs:double('" + number + "')", INVALUE_X_X);
+        error("xs:float('" + number + "') * " + dur, INVALUE_X_X);
+        error(dur + " div xs:double('" + number + "')", INVALUE_X_X);
+      }
+      error(dur + " div 0", DATEZERO_X_X);
+    }
+
     // exact limits
     final String ym = "xs:yearMonthDuration('P9223372036854775807M')";
     query("string(" + ym + ")", "P768614336404564650Y7M");
