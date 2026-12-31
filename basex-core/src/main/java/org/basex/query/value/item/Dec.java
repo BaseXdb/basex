@@ -71,7 +71,7 @@ public final class Dec extends ANum {
 
   @Override
   public long itr() {
-    return value.longValue();
+    return value.max(BD_MINLONG).min(BD_MAXLONG).longValue();
   }
 
   @Override

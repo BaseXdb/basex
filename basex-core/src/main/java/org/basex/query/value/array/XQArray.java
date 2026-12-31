@@ -20,6 +20,7 @@ import org.basex.query.util.*;
 import org.basex.query.util.list.*;
 import org.basex.query.value.*;
 import org.basex.query.value.item.*;
+import org.basex.query.value.seq.*;
 import org.basex.query.value.type.*;
 import org.basex.util.*;
 import org.basex.util.list.*;
@@ -420,31 +421,10 @@ public abstract class XQArray extends XQStruct {
         for(final Value value : members()) list.add(((Bln) value).bool(null));
         return list.finish();
       }
-      if(tp == BasicType.BYTE) {
-        final ByteList list = new ByteList(sz);
-        for(final Value value : members()) list.add((byte) ((Itr) value).itr());
-        return list.finish();
-      }
-      if(tp.oneOf(BasicType.SHORT, BasicType.UNSIGNED_BYTE)) {
-        final ShortList list = new ShortList(sz);
-        for(final Value value : members()) list.add((short) ((Itr) value).itr());
-        return list.finish();
-      }
-      if(tp == BasicType.UNSIGNED_SHORT) {
-        final char[] chars = new char[sz];
-        int c = 0;
-        for(final Value value : members()) chars[c++] = (char) ((Itr) value).itr();
-        return chars;
-      }
-      if(tp == BasicType.INT) {
-        final IntList list = new IntList(sz);
-        for(final Value value : members()) list.add((int) ((Itr) value).itr());
-        return list.finish();
-      }
       if(tp.instanceOf(BasicType.INTEGER)) {
         final LongList list = new LongList(sz);
         for(final Value value : members()) list.add(((Itr) value).itr());
-        return list.finish();
+        return ItrSeq.toJava(list.finish(), tp);
       }
       if(tp == BasicType.FLOAT) {
         final FloatList list = new FloatList(sz);

@@ -62,13 +62,8 @@ final class SimplePos extends Arr implements CmpPos {
     }
 
     // pos: 2.0 → pos: 2
-    final QueryFunction<Expr, Expr> simplify = expr -> {
-      if(expr instanceof final ANum num && !(num instanceof Itr)) {
-        final Itr itr = Itr.get(num.itr());
-        if(itr.atomicEqual(num)) return itr;
-      }
-      return expr;
-    };
+    final QueryFunction<Expr, Expr> simplify = expr -> expr instanceof final ANum num &&
+      !(num instanceof Itr) && num.integral() ? Itr.get(num.itr()) : expr;
     exprs[0] = simplify.apply(exprs[0]);
 
     Expr ex = null;
@@ -113,12 +108,10 @@ final class SimplePos extends Arr implements CmpPos {
     final Item max = exact() ? min : exprs[1].atomItem(qc, info);
     if(max == Empty.VALUE) return Empty.VALUE;
 
-    // round before converting to double: decimals may be close to an integer
-    final double mn = ANum.decimal(min, info).ceiling().dbl();
-    if(Double.isNaN(mn)) return Empty.VALUE;
+    final ANum mn = ANum.decimal(min, info).ceiling();
+    if(Double.isNaN(mn.dbl())) return Empty.VALUE;
     // positions start at 1
-    final long start = Math.max(1, (long) mn);
-    final long end = (long) ANum.decimal(max, info).floor().dbl();
+    final long start = Math.max(1, mn.itr()), end = ANum.decimal(max, info).floor().itr();
     return RangeSeq.get(start, end - start + 1, true);
   }
 

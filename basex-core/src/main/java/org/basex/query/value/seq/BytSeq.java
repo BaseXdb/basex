@@ -6,7 +6,6 @@ import java.util.*;
 import org.basex.core.jobs.*;
 import org.basex.io.in.DataInput;
 import org.basex.io.out.DataOutput;
-import org.basex.query.*;
 import org.basex.query.value.*;
 import org.basex.query.value.item.*;
 import org.basex.query.value.type.*;
@@ -82,8 +81,8 @@ public final class BytSeq extends ItrSeq {
   }
 
   @Override
-  public Object toJava() throws QueryException {
-    return type == BasicType.BYTE ? values : super.toJava();
+  public Object toJava() {
+    return type == BasicType.BYTE ? values.clone() : super.toJava();
   }
 
   /**

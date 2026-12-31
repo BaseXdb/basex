@@ -2,8 +2,6 @@ package org.basex.query.expr;
 
 import static java.lang.Long.*;
 
-import java.math.*;
-
 import org.basex.query.*;
 import org.basex.query.CompileContext.*;
 import org.basex.query.func.*;
@@ -75,23 +73,11 @@ public final class Pos extends Single {
 
     // integer tests: position() > 5
     if(pos instanceof final ANum num) {
-      final double d = num.dbl();
       // position() = xs:double('NaN') → false()
-      if(Double.isNaN(d)) return Bln.get(op == CmpOp.NE);
+      if(Double.isNaN(num.dbl())) return Bln.get(op == CmpOp.NE);
       // floor, saturated at the long limits; exact if the number is a representable integer
-      final long p;
-      final boolean exact;
-      if(num instanceof Itr) {
-        p = num.itr();
-        exact = true;
-      } else if(Double.isInfinite(d)) {
-        p = d > 0 ? MAX_VALUE : MIN_VALUE;
-        exact = false;
-      } else {
-        final BigDecimal bd = num.dec(info);
-        p = bd.setScale(0, RoundingMode.FLOOR).max(Dec.BD_MINLONG).min(Dec.BD_MAXLONG).longValue();
-        exact = bd.compareTo(BigDecimal.valueOf(p)) == 0;
-      }
+      final long p = num.floor().itr();
+      final boolean exact = num.integral();
       // position() > 5 → position() >= 6, position() = 1.5 → false()
       return switch(op) {
         case EQ -> exact ? IntPos.get(p, p, info) : Bln.FALSE;
@@ -198,10 +184,8 @@ public final class Pos extends Single {
    * @throws QueryException query exception
    */
   public static long position(final ANum num) throws QueryException {
-    if(num instanceof final Itr itr) return Math.max(itr.itr(), 0);
-    final BigDecimal bd = num.integer();
-    return bd != null && bd.signum() > 0 && bd.compareTo(Dec.BD_MAXLONG) <= 0 ?
-      bd.longValue() : 0;
+    final long l = num.itr();
+    return l > 0 && num.integral() ? l : 0;
   }
 
   @Override

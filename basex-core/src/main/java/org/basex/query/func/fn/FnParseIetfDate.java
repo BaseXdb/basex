@@ -2,8 +2,6 @@ package org.basex.query.func.fn;
 
 import static org.basex.util.Token.*;
 
-import java.math.*;
-
 import org.basex.query.*;
 import org.basex.query.expr.*;
 import org.basex.query.func.*;
@@ -67,7 +65,7 @@ public final class FnParseIetfDate extends StandardFunc {
     /** Minutes. */
     private int minutes;
     /** Seconds. */
-    private BigDecimal seconds = BigDecimal.ZERO;
+    private String seconds = "00";
     /** Timezone. */
     private Integer zone;
 
@@ -91,12 +89,7 @@ public final class FnParseIetfDate extends StandardFunc {
       input();
       final TokenBuilder tb = new TokenBuilder();
       tb.addLong(year, 4).add('-').addLong(month, 2).add('-').addLong(day, 2).add('T');
-      tb.addLong(hours, 2).add(':').addLong(minutes, 2).add(':');
-      final int sec = seconds.intValue();
-      tb.addLong(sec, 2);
-      if(seconds.scale() > 0) {
-        tb.add(seconds.subtract(BigDecimal.valueOf(sec)).toString().substring(1));
-      }
+      tb.addLong(hours, 2).add(':').addLong(minutes, 2).add(':').add(seconds);
       final int z = zone == null ? 0 : zone;
       if(z == 0) {
         tb.add('Z');
@@ -252,18 +245,13 @@ public final class FnParseIetfDate extends StandardFunc {
      * @throws QueryException query exception
      */
     private boolean seconds() throws QueryException {
-      final int d = twoDigits();
-      if(d == -1) return false;
-      BigDecimal bd = BigDecimal.valueOf(d);
+      final int start = pos;
+      if(twoDigits() == -1) return false;
       if(consume('.')) {
         if(!digit(current())) throw error("digit");
-        BigDecimal f = BigDecimal.TEN;
-        while(digit(current())) {
-          bd = bd.add(BigDecimal.valueOf(number()).divide(f, MathContext.DECIMAL64));
-          f = f.multiply(BigDecimal.TEN);
-        }
+        while(digit(current())) consume();
       }
-      seconds = bd;
+      seconds = new String(input, start, pos - start);
       return true;
     }
 

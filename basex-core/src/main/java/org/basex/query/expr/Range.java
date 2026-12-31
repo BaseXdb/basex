@@ -61,7 +61,7 @@ public final class Range extends Arr {
           if(diff.signum() < 0) {
             // $x + 1 to $x → ()
             expr = Empty.VALUE;
-          } else if(diff.compareTo(BigDecimal.valueOf(Long.MAX_VALUE)) < 0) {
+          } else if(diff.compareTo(Dec.BD_MAXLONG) < 0) {
             exprType.assign(seqType(), diff.longValue() + 1);
           }
         }

@@ -36,11 +36,6 @@ import org.basex.util.*;
  * @author Leo Woerteler
  */
 public final class JsonW3Converter extends JsonConverter {
-  /** Maximum long value as BigDecimal. */
-  private static final BigDecimal MAX_LONG_BD = BigDecimal.valueOf(Long.MAX_VALUE);
-  /** Minimum long value as BigDecimal. */
-  private static final BigDecimal MIN_LONG_BD = BigDecimal.valueOf(Long.MIN_VALUE);
-
   /** Stack for intermediate values. */
   private final ArrayDeque<Value> stack = new ArrayDeque<>();
   /** Stack for intermediate arrays. */
@@ -140,13 +135,8 @@ public final class JsonW3Converter extends JsonConverter {
    * @return integer or decimal item
    */
   private static Item decimalOrInteger(final BigDecimal bd) {
-    final BigDecimal normalized = bd.stripTrailingZeros();
-    if(normalized.scale() <= 0 &&
-        normalized.compareTo(MIN_LONG_BD) >= 0 &&
-        normalized.compareTo(MAX_LONG_BD) <= 0) {
-      return Itr.get(normalized.longValue());
-    }
-    return Dec.get(bd);
+    final long l = bd.longValue();
+    return bd.compareTo(BigDecimal.valueOf(l)) == 0 ? Itr.get(l) : Dec.get(bd);
   }
 
   @Override

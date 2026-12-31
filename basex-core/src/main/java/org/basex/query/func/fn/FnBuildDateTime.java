@@ -50,9 +50,6 @@ public final class FnBuildDateTime extends DateTimeFn {
   /** Mask value: seconds. */
   private static final int S  = 32;
 
-  /** Constant for 60, used in time validation. */
-  private static final BigDecimal BD_60 = BigDecimal.valueOf(60);
-
   @Override
   public Value value(final QueryContext qc) throws QueryException {
     final Item value = arg(0).item(qc, info);
@@ -207,7 +204,7 @@ public final class FnBuildDateTime extends DateTimeFn {
       final InputInfo info) throws QueryException {
     if(hours < 0 || hours > 23) throw INVALIDVALUE_X_X.get(info, HOURS, hours);
     if(minutes < 0 || minutes > 59) throw INVALIDVALUE_X_X.get(info, MINUTES, minutes);
-    if(seconds.compareTo(BigDecimal.ZERO) < 0 || seconds.compareTo(BD_60) >= 0)
+    if(seconds.signum() < 0 || seconds.compareTo(Dec.BD_60) >= 0)
       throw INVALIDVALUE_X_X.get(info, SECONDS, seconds);
   }
 

@@ -14,7 +14,7 @@ import org.basex.query.value.item.*;
 public final class UtilRange extends FnSubsequence {
   @Override
   protected ANum end(final ANum first, final ANum second) throws QueryException {
-    return add(second, Itr.ONE, info);
+    return second.add(Itr.ONE);
   }
 
   @Override

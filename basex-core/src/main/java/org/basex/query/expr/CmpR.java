@@ -4,7 +4,6 @@ import static java.lang.Double.*;
 import static org.basex.query.QueryText.*;
 import static org.basex.query.parse.Keyword.*;
 
-import java.math.*;
 import java.util.*;
 
 import org.basex.data.*;
@@ -33,9 +32,6 @@ import org.basex.util.hash.*;
  * @author Christian Gruen
  */
 public final class CmpR extends CmpRange {
-  /** Maximum integer value that can be represented losslessly as double value. */
-  private static final double MAX_INTEGER = 1L << 53;
-
   /** Minimum (superset of exact bounds, if specified). */
   final double min;
   /** Maximum (superset of exact bounds, if specified). */
@@ -145,12 +141,13 @@ public final class CmpR extends CmpRange {
       return cmp;
     }
     // integer comparisons: reject numbers that are too large to be safely compared as doubles
-    if(int1 && (Math.abs(mn) >= MAX_INTEGER || Math.abs(mx) >= MAX_INTEGER)) return cmp;
+    final boolean large = Math.abs(mn) >= ANum.EXACT || Math.abs(mx) >= ANum.EXACT;
+    if(int1 && large) return cmp;
 
     // use exact bounds if untyped values are cast to decimals (comparison with integers or
     // decimals), or if numbers are compared with values that cannot be represented as doubles
     if(type1.isUntyped() ? !(expr2 instanceof final ANum num && num.floating()) :
-      !int1 && !exactDouble(expr2)) {
+      !int1 && (expr2 instanceof final ANum num ? !num.atomicEqual(Dbl.get(mn)) : large)) {
       final ANum lower, upper;
       if(expr2 instanceof final RangeSeq rs) {
         lower = Itr.get(rs.min());
@@ -183,23 +180,6 @@ public final class CmpR extends CmpRange {
       }
     }
     return get(cc, cmp.info, expr1, mn, mx);
-  }
-
-  /**
-   * Checks if the specified numbers can be represented exactly as doubles.
-   * @param expr numbers (numeric item or range sequence)
-   * @return result of check
-   * @throws QueryException query exception
-   */
-  private static boolean exactDouble(final Expr expr) throws QueryException {
-    if(expr instanceof final RangeSeq rs) {
-      return Math.abs((double) rs.min()) < MAX_INTEGER && Math.abs((double) rs.max()) < MAX_INTEGER;
-    }
-    final ANum num = (ANum) expr;
-    if(num.floating()) return true;
-    final BigDecimal bd = num.dec(null);
-    final double d = bd.doubleValue();
-    return Double.isFinite(d) && new BigDecimal(d).compareTo(bd) == 0;
   }
 
   /**
@@ -398,19 +378,13 @@ public final class CmpR extends CmpRange {
     if(!exact()) return new long[] { (long) Math.ceil(min), (long) Math.floor(max) };
 
     // smallest integer above (or at) lower bound, largest integer below (or at) upper bound
-    final BigDecimal lmin = lower == null ? null : lowerInc ?
-      lower.dec(info).setScale(0, RoundingMode.CEILING) :
-      lower.dec(info).setScale(0, RoundingMode.FLOOR).add(BigDecimal.ONE);
-    final BigDecimal lmax = upper == null ? null : upperInc ?
-      upper.dec(info).setScale(0, RoundingMode.FLOOR) :
-      upper.dec(info).setScale(0, RoundingMode.CEILING).subtract(BigDecimal.ONE);
+    final ANum lmin = lower == null ? Itr.MIN : lowerInc ? lower.ceiling() :
+      lower.floor().add(Itr.ONE);
+    final ANum lmax = upper == null ? Itr.MAX : upperInc ? upper.floor() :
+      upper.ceiling().add(Itr.get(-1));
     // bounds beyond the integer range
-    if(lmin != null && lmin.compareTo(Dec.BD_MAXLONG) > 0 ||
-       lmax != null && lmax.compareTo(Dec.BD_MINLONG) < 0) return null;
-    return new long[] {
-      lmin == null ? Long.MIN_VALUE : lmin.max(Dec.BD_MINLONG).longValue(),
-      lmax == null ? Long.MAX_VALUE : lmax.min(Dec.BD_MAXLONG).longValue()
-    };
+    return compare(lmin, Itr.MAX, info) > 0 || compare(lmax, Itr.MIN, info) < 0 ? null :
+      new long[] { lmin.itr(), lmax.itr() };
   }
 
   @Override

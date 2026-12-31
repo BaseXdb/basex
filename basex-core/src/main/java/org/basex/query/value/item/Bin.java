@@ -81,7 +81,7 @@ public abstract class Bin extends Item {
 
   @Override
   public final byte[] toJava() throws QueryException {
-    return binary(null);
+    return binary(null).clone();
   }
 
   @Override

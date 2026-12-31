@@ -75,8 +75,6 @@ public final class Token {
 
   /** Maximum number of hash operations. */
   private static final byte MAX_HASH_OPS = 127;
-  /** Maximum values for converting tokens to integer values. */
-  private static final int MAX_INT = Integer.MAX_VALUE / 10;
   /** Maximum values for converting tokens to long values. */
   private static final long MAX_LONG = Long.MAX_VALUE / 10;
   /** Exact powers of ten for converting decimal tokens to double values. */
@@ -699,22 +697,8 @@ public final class Token {
    * @return resulting integer value
    */
   public static int toInt(final byte[] token) {
-    final int end = token.length;
-    int p = 0;
-    while(p < end && ws(token[p])) ++p;
-    if(p == end) return Integer.MIN_VALUE;
-    boolean m = false;
-    if(token[p] == '-' || token[p] == '+') m = token[p++] == '-';
-    if(p == end) return Integer.MIN_VALUE;
-    int v = 0;
-    for(; p < end; p++) {
-      final byte b = token[p];
-      if(b < '0' || b > '9') break;
-      if(v >= MAX_INT && (b > '7' || v > MAX_INT)) return Integer.MIN_VALUE;
-      v = v * 10 + b - '0';
-    }
-    while(p < end && ws(token[p])) ++p;
-    return p < end ? Integer.MIN_VALUE : m ? -v : v;
+    final long l = toLong(token);
+    return l == (int) l ? (int) l : Integer.MIN_VALUE;
   }
 
   /**

@@ -4,8 +4,6 @@ import static java.lang.Long.*;
 import static org.basex.query.QueryText.*;
 import static org.basex.query.parse.Keyword.*;
 
-import java.math.*;
-
 import org.basex.query.*;
 import org.basex.query.CompileContext.*;
 import org.basex.query.func.*;
@@ -130,20 +128,9 @@ public final class CmpIR extends CmpRange {
 
   @Override
   boolean inRange(final Item item) throws QueryException {
-    // untyped values are cast to integers or decimals (or doubles, if this fails)
     final ANum num = ANum.decimal(item, info);
-    if(num instanceof final Itr itr) {
-      final long value = itr.itr();
-      return value >= min && value <= max;
-    }
-    // other numbers: exact comparison
-    final BigDecimal value = num.integer();
-    if(value == null) return false;
-    // values beyond the integer range: only included if bound is unbounded
-    if(value.compareTo(Dec.BD_MAXLONG) > 0) return max == MAX_VALUE;
-    if(value.compareTo(Dec.BD_MINLONG) < 0) return min == MIN_VALUE;
-    final long l = value.longValue();
-    return l >= min && l <= max;
+    final long value = num.itr();
+    return value >= min && value <= max && num.integral();
   }
 
   @Override

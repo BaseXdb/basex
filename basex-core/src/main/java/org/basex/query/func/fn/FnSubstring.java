@@ -25,7 +25,7 @@ public final class FnSubstring extends StandardFunc {
 
     final int size = value.length(info);
     final int s = index(start, size);
-    final int e = length == null ? size : index(FnSubsequence.add(start, length, info), size);
+    final int e = length == null ? size : index(start.add(length), size);
     return s != -1 && s < e ? value.substring(info, s, e) : Str.EMPTY;
   }
 
@@ -104,8 +104,8 @@ public final class FnSubstring extends StandardFunc {
    * @return index between {@code 0} and {@code size}, or {@code -1} for NaN
    * @throws QueryException query exception
    */
-  private int index(final ANum pos, final int size) throws QueryException {
-    final long index = FnSubsequence.index(pos, info);
+  private static int index(final ANum pos, final int size) throws QueryException {
+    final long index = FnSubsequence.index(pos);
     return index == -1 ? -1 : (int) Math.min(index, size);
   }
 }

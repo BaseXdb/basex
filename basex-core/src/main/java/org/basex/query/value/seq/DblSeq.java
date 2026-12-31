@@ -83,7 +83,7 @@ public final class DblSeq extends NativeSeq {
 
   @Override
   public double[] toJava() {
-    return values;
+    return values.clone();
   }
 
   // STATIC METHODS ===============================================================================

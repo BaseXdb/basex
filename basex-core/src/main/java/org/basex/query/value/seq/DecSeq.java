@@ -73,7 +73,7 @@ public final class DecSeq extends NativeSeq {
 
   @Override
   public BigDecimal[] toJava() {
-    return values;
+    return values.clone();
   }
 
   @Override

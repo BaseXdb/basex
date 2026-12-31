@@ -298,6 +298,9 @@ public final class FnModuleTest extends SandboxTest {
     query(func.args(" xs:double(<?_ -0?>)", " xs:double(<?_ 0?>)"), true);
     query(func.args(" xs:double(<?_ 0.1?>)", " xs:decimal(<?_ 0.1?>)"), false);
     query("count(distinct-values((1e0, xs:float(1), 1, 0.1e0, xs:float(0.1), 0.1)))", 4);
+    // decimals that exceed the double range
+    query("let $d := xs:decimal('1' || string-join((1 to 400) ! '0')) " +
+        "return count(distinct-values(($d, $d + 1, xs:double('INF'), $d)))", 3);
 
     error(func.args(" ()", " <?_ 1?>"), INVTYPE_X);
     error(func.args(" <?_ 1?>", " ()"), INVTYPE_X);
@@ -5090,6 +5093,7 @@ return
     query(func.args("Sunday, 06-Nov-94 08:49:37 GMT"), "1994-11-06T08:49:37Z");
     query(func.args("Wed, 6 Jun 94 07:29:35 +0500"), "1994-06-06T07:29:35+05:00");
     query(func.args("1 Nov 1234 05:06:07.89 gmt"), "1234-11-01T05:06:07.89Z");
+    query(func.args("1 Nov 1234 05:06:07.00000001 gmt"), "1234-11-01T05:06:07.00000001Z");
     query(func.args("&#x9;1 Nov 1234 05:06:07 GMT&#xa;"), "1234-11-01T05:06:07Z");
     error(func.args(" char(11) || '1 Nov 1234 05:06:07 GMT'"), IETF_PARSE_X_X_X);
 

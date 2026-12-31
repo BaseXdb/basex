@@ -40,35 +40,11 @@ public abstract class ItrSeq extends NativeSeq {
   abstract int width();
 
   @Override
-  public Object toJava() throws QueryException {
+  public Object toJava() {
     final int sz = (int) size;
-    return switch((BasicType) type) {
-      case BYTE -> {
-        final ByteList list = new ByteList(sz);
-        for(int i = 0; i < sz; i++) list.add((int) itrAt(i));
-        yield list.finish();
-      }
-      case SHORT, UNSIGNED_BYTE -> {
-        final ShortList list = new ShortList(sz);
-        for(int i = 0; i < sz; i++) list.add((short) itrAt(i));
-        yield list.finish();
-      }
-      case UNSIGNED_SHORT -> {
-        final char[] chars = new char[sz];
-        for(int i = 0; i < sz; i++) chars[i] = (char) itrAt(i);
-        yield chars;
-      }
-      case INT -> {
-        final IntList list = new IntList(sz);
-        for(int i = 0; i < sz; i++) list.add((int) itrAt(i));
-        yield list.finish();
-      }
-      default -> {
-        final LongList list = new LongList(sz);
-        for(int i = 0; i < sz; i++) list.add(itrAt(i));
-        yield list.finish();
-      }
-    };
+    final long[] tmp = new long[sz];
+    for(int i = 0; i < sz; i++) tmp[i] = itrAt(i);
+    return toJava(tmp, type);
   }
 
   @Override
@@ -146,6 +122,39 @@ public abstract class ItrSeq extends NativeSeq {
   }
 
   // STATIC METHODS ===============================================================================
+
+  /**
+   * Converts integers to a Java array of the corresponding primitive type.
+   * @param values values
+   * @param type type; must be an instance of xs:integer
+   * @return Java array
+   */
+  public static Object toJava(final long[] values, final Type type) {
+    final int vl = values.length;
+    return switch((BasicType) type) {
+      case BYTE -> {
+        final byte[] tmp = new byte[vl];
+        for(int v = 0; v < vl; v++) tmp[v] = (byte) values[v];
+        yield tmp;
+      }
+      case SHORT, UNSIGNED_BYTE -> {
+        final short[] tmp = new short[vl];
+        for(int v = 0; v < vl; v++) tmp[v] = (short) values[v];
+        yield tmp;
+      }
+      case UNSIGNED_SHORT -> {
+        final char[] tmp = new char[vl];
+        for(int v = 0; v < vl; v++) tmp[v] = (char) values[v];
+        yield tmp;
+      }
+      case INT -> {
+        final int[] tmp = new int[vl];
+        for(int v = 0; v < vl; v++) tmp[v] = (int) values[v];
+        yield tmp;
+      }
+      default -> values;
+    };
+  }
 
   /**
    * Returns the number of bytes that is required for storing the specified value range.

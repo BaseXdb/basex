@@ -231,14 +231,7 @@ public class FnSum extends NumericFn {
       }
       if(t != null) throw ARGTYPE_X_X_X.get(info, t, tp, it);
       itr &= tp.instanceOf(INTEGER);
-      if(itr) {
-        // integer overflow: switch to decimal
-        final long sum = result instanceof Itr ? Util.add(result.itr(info), it.itr(info)) :
-          Long.MIN_VALUE;
-        result = sum != Long.MIN_VALUE ? Itr.get(sum) : Dec.get(result.dec(info).add(it.dec(info)));
-      } else {
-        result = Calc.ADD.eval(result, it, preferred, info);
-      }
+      result = itr ? ((ANum) result).add((ANum) it) : Calc.ADD.eval(result, it, preferred, info);
       c++;
     }
     if(itr && !avg && result instanceof Dec) return integer(result.dec(info).toBigInteger());

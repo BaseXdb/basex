@@ -269,6 +269,20 @@ public final class JavaFunctionTest extends SandboxTest {
     error("Q{Integer}bitCount((xs:int(1), xs:int(3)))", JAVAARGS_X_X_X);
   }
 
+  /** XQuery values are not modified by Java code. */
+  @Test public void arrayCopy() {
+    query("let $s := (3e0, 1e0, 2e0) return (Q{java.util.Arrays}sort·double...($s), $s)",
+        "3\n1\n2");
+    query("let $s := (5000000003, 5000000001, 5000000002) " +
+        "return (Q{java.util.Arrays}sort·long...($s), $s)", "5000000003\n5000000001\n5000000002");
+    query("let $s := (3.5, 1.5, 2.5) return (Q{java.util.Arrays}sort·Object...($s), $s)",
+        "3.5\n1.5\n2.5");
+    query("let $b := xs:base64Binary('AwEC') " +
+        "return (Q{java.util.Arrays}sort·byte...($b), string($b))", "AwEC");
+    query("let $b := xs:hexBinary('030102') " +
+        "return (Q{java.util.Arrays}sort·byte...($b), string($b))", "030102");
+  }
+
   /** Java exceptions are returned as error values. */
   @Test public void exceptionValue() {
     query("try { Q{Integer}parseInt('x') } catch * { " +

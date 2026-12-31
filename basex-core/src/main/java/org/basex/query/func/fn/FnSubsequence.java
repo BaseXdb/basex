@@ -15,7 +15,6 @@ import org.basex.query.value.*;
 import org.basex.query.value.item.*;
 import org.basex.query.value.seq.*;
 import org.basex.query.value.type.*;
-import org.basex.util.*;
 
 /**
  * Function implementation.
@@ -199,8 +198,8 @@ public class FnSubsequence extends StandardFunc {
   private SeqRange range(final QueryContext qc) throws QueryException {
     final ANum first = toNumber(toAtomItem(arg(1), qc), arg(1)).round(0, mode(true));
     final Item second = atomItem(arg(2), qc);
-    final long s = index(first, info), e = second.isEmpty() ? Long.MAX_VALUE :
-      index(end(first, toNumber(second, arg(2)).round(0, mode(false))), info);
+    final long s = index(first), e = second.isEmpty() ? Long.MAX_VALUE :
+      index(end(first, toNumber(second, arg(2)).round(0, mode(false))));
     if(s == -1 || e == -1 || s >= e) return EMPTY;
     return s == 0 && e == Long.MAX_VALUE ? ALL : new SeqRange(s, e);
   }
@@ -222,46 +221,22 @@ public class FnSubsequence extends StandardFunc {
    * @throws QueryException query exception
    */
   protected ANum end(final ANum first, final ANum second) throws QueryException {
-    return add(first, second, info);
-  }
-
-  /**
-   * Adds two positions, using the arithmetic of the promoted type.
-   * @param pos1 first position
-   * @param pos2 second position
-   * @param info input info
-   * @return sum
-   * @throws QueryException query exception
-   */
-  protected static ANum add(final ANum pos1, final ANum pos2, final InputInfo info)
-      throws QueryException {
-    if(pos1 instanceof Dbl || pos2 instanceof Dbl) return Dbl.get(pos1.dbl() + pos2.dbl());
-    if(pos1 instanceof Flt || pos2 instanceof Flt) {
-      return Flt.get(pos1.flt(info) + pos2.flt(info));
-    }
-    if(pos1 instanceof final Itr itr1 && pos2 instanceof final Itr itr2) {
-      // overflow (or minimum integer): fall back to decimal arithmetic
-      final long sum = Util.add(itr1.itr(), itr2.itr());
-      if(sum != Long.MIN_VALUE) return Itr.get(sum);
-    }
-    return Dec.get(pos1.dec(info).add(pos2.dec(info)));
+    return first.add(second);
   }
 
   /**
    * Converts a rounded one-based position to a zero-based index.
    * @param pos position
-   * @param info input info
    * @return index between {@code 0} and {@link Long#MAX_VALUE}, or {@code -1} for NaN
    * @throws QueryException query exception
    */
-  protected static long index(final ANum pos, final InputInfo info) throws QueryException {
+  protected static long index(final ANum pos) throws QueryException {
     if(pos instanceof final Itr itr) return Math.max(itr.itr(), 1) - 1;
     if(pos.floating()) {
       final double d = pos.dbl();
       return Double.isNaN(d) ? -1 : (long) Math.max(d - 1, 0);
     }
-    return pos.dec(info).subtract(BigDecimal.ONE).max(BigDecimal.ZERO).
-        min(Dec.BD_MAXLONG).longValue();
+    return Math.max(pos.add(Itr.get(-1)).itr(), 0);
   }
 
   /**

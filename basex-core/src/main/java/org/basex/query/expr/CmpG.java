@@ -466,7 +466,7 @@ public class CmpG extends Cmp {
     final int cmin = num.compare(Itr.get(rs.min()), null, false, null, null);
     final int cmax = num.compare(Itr.get(rs.max()), null, false, null, null);
     return switch(cmp) {
-      case EQ -> cmin >= 0 && cmax <= 0 && num.integer() != null;
+      case EQ -> cmin >= 0 && cmax <= 0 && num.integral();
       case NE -> true;
       case LT, LE -> cmp.eval(cmax);
       case GT, GE -> cmp.eval(cmin);

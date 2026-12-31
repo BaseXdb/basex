@@ -5,7 +5,6 @@ import static org.basex.query.value.type.BasicType.*;
 import static org.basex.query.value.type.NodeType.*;
 import static org.basex.util.Token.*;
 
-import java.math.*;
 import java.util.*;
 
 import org.basex.core.users.*;
@@ -613,12 +612,8 @@ public abstract class ParseExpr extends Expr {
   protected final long toLong(final Item item, final Expr expr) throws QueryException {
     final Type type = item.type;
     if(type.instanceOf(INTEGER) || type.isUntyped()) return item.itr(info);
-    if(type == DECIMAL) {
-      // relabel integral decimals (round trip fails for fractional digits and long overflows)
-      final BigDecimal dec = item.dec(info);
-      final long l = dec.longValue();
-      if(dec.compareTo(BigDecimal.valueOf(l)) == 0) return l;
-    }
+    // relabel integral decimals
+    if(item instanceof final Dec dec && dec.integral()) return dec.itr();
     throw argTypeError(item, INTEGER, expr);
   }
 

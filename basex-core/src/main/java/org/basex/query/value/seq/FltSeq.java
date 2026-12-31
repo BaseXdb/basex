@@ -77,7 +77,7 @@ public final class FltSeq extends NativeSeq {
 
   @Override
   public float[] toJava() {
-    return values;
+    return values.clone();
   }
 
   @Override

@@ -17,8 +17,8 @@ import org.basex.util.*;
  * @author Leo Woerteler
  */
 public abstract class ANum extends Item {
-  /** Largest integer that has an exact double representation. */
-  private static final long EXACT = 1L << 53;
+  /** Limit up to which all integers have an exact double representation. */
+  public static final long EXACT = 1L << 53;
 
   /**
    * Constructor.
@@ -52,17 +52,7 @@ public abstract class ANum extends Item {
 
   @Override
   public final boolean atomicEqual(final Item item) throws QueryException {
-    if(this == item) return true;
-    if(item instanceof ANum) {
-      final double d1 = dbl(), d2 = item.dbl(null);
-      final boolean n1 = Double.isNaN(d1), n2 = Double.isNaN(d2);
-      if(n1 || n2) return n1 == n2;
-      if(Double.isInfinite(d1) || Double.isInfinite(d2)) return d1 == d2;
-      // floating-point numbers are exact double values
-      if(floating() && ((ANum) item).floating()) return d1 == d2;
-      return dec(null).compareTo(item.dec(null)) == 0;
-    }
-    return false;
+    return this == item || item instanceof ANum && compare(item, null, true, null, null) == 0;
   }
 
   /**
@@ -80,7 +70,7 @@ public abstract class ANum extends Item {
   }
 
   /**
-   * Returns an integer (long) representation of the value.
+   * Returns the value as long, truncated and saturated at the long limits (NaN: {@code 0}).
    * @return long value
    */
   public abstract long itr();
@@ -133,34 +123,42 @@ public abstract class ANum extends Item {
    */
   public abstract ANum round(int prec, RoundMode mode);
 
+  /**
+   * Adds a number, using the arithmetic of the promoted type (integer overflow: decimal).
+   * @param num number to be added
+   * @return sum
+   * @throws QueryException query exception
+   */
+  public final ANum add(final ANum num) throws QueryException {
+    if(this instanceof Dbl || num instanceof Dbl) return Dbl.get(dbl() + num.dbl());
+    if(this instanceof Flt || num instanceof Flt) return Flt.get(flt() + num.flt());
+    if(this instanceof Itr && num instanceof Itr) {
+      final long sum = Util.add(itr(), num.itr());
+      if(sum != Long.MIN_VALUE) return Itr.get(sum);
+    }
+    return Dec.get(dec(null).add(num.dec(null)));
+  }
+
   @Override
   public final boolean comparable(final Item item) {
     return item instanceof ANum;
   }
 
   /**
-   * Converts an untyped value to an integer or decimal or, if this fails, to a double.
-   * @param string string
-   * @param ii input info (can be {@code null})
-   * @return number
-   * @throws QueryException query exception
-   */
-  public static ANum decimal(final byte[] string, final InputInfo ii) throws QueryException {
-    final long l = Token.toLong(string);
-    if(l != Long.MIN_VALUE) return Itr.get(l);
-    final BigDecimal bd = Dec.parse(string, ii, false);
-    return bd != null ? Dec.get(bd) : Dbl.get(Dbl.parse(string, ii));
-  }
-
-  /**
-   * Returns the numeric value of an item, converting untyped values to integers or decimals.
+   * Returns the numeric value of an item, converting untyped values to integers, decimals or, if
+   * this fails, to doubles.
    * @param item item
    * @param ii input info (can be {@code null})
    * @return number
    * @throws QueryException query exception
    */
   public static ANum decimal(final Item item, final InputInfo ii) throws QueryException {
-    return item instanceof final ANum num ? num : decimal(item.string(ii), ii);
+    if(item instanceof final ANum num) return num;
+    final byte[] string = item.string(ii);
+    final long l = Token.toLong(string);
+    if(l != Long.MIN_VALUE) return Itr.get(l);
+    final BigDecimal bd = Dec.parse(string, ii, false);
+    return bd != null ? Dec.get(bd) : Dbl.get(Dbl.parse(string, ii));
   }
 
   /**
@@ -172,17 +170,12 @@ public abstract class ANum extends Item {
   }
 
   /**
-   * Returns the exact integer value of this number.
-   * @return integer value, or {@code null} if the number is fractional, NaN or infinite
+   * Checks if {@link #itr()} returns the exact value of this number.
+   * @return result of check
    * @throws QueryException query exception
    */
-  public final BigDecimal integer() throws QueryException {
-    if(floating()) {
-      final double d = dbl();
-      if(!Double.isFinite(d) || d != Math.rint(d)) return null;
-    }
-    final BigDecimal bd = dec(null);
-    return bd.scale() <= 0 || bd.stripTrailingZeros().scale() <= 0 ? bd : null;
+  public final boolean integral() throws QueryException {
+    return this instanceof Itr || atomicEqual(Itr.get(itr()));
   }
 
   /**
@@ -195,39 +188,16 @@ public abstract class ANum extends Item {
    */
   final int compare(final Item item, final boolean transitive, final InputInfo ii)
       throws QueryException {
-    // untyped value: cast to primitive type of this number (decimal: if possible)
-    final Item num2;
-    if(item.type.isUntyped()) {
-      final byte[] string = item.string(ii);
-      if(this instanceof Dbl) {
-        num2 = Dbl.get(Dbl.parse(string, ii));
-      } else if(this instanceof Flt) {
-        num2 = Flt.get(Flt.parse(string, ii));
-      } else {
-        num2 = decimal(string, ii);
-      }
-    } else {
-      num2 = item;
+    final ANum num = decimal(item, ii);
+    if(this instanceof Itr && num instanceof Itr) return Long.compare(itr(), num.itr());
+    if(num.floating()) {
+      final double d = num.dbl();
+      // integers and decimals are finite
+      if(!Double.isFinite(d)) return Dbl.compare(0, d, transitive);
+      // integers in the exact double range can be compared without decimal conversion
+      if(this instanceof Itr && Math.abs(dbl()) < EXACT) return Dbl.compare(dbl(), d, transitive);
     }
-
-    if(num2 instanceof final Itr itr2) {
-      if(this instanceof Itr) return Long.compare(itr(), itr2.itr());
-    } else if(num2 instanceof final ANum n && n.floating()) {
-      final double d = num2.dbl(ii);
-      if(!Double.isFinite(d)) {
-        return d == Double.NEGATIVE_INFINITY ? 1 : d == Double.POSITIVE_INFINITY ? -1 :
-          transitive ? 1 : NAN_DUMMY;
-      }
-      // integers below the exact double range can be compared without decimal conversion
-      if(this instanceof Itr) {
-        final long l = itr();
-        if(l >= -EXACT && l <= EXACT) {
-          final double d1 = l;
-          return d1 < d ? -1 : d1 > d ? 1 : 0;
-        }
-      }
-    }
-    return dec(ii).compareTo(num2.dec(ii));
+    return dec(ii).compareTo(num.dec(ii));
   }
 
   @Override

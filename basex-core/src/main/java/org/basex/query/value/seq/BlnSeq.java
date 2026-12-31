@@ -99,7 +99,7 @@ public final class BlnSeq extends NativeSeq {
 
   @Override
   public boolean[] toJava() {
-    return values;
+    return values.clone();
   }
 
   @Override
