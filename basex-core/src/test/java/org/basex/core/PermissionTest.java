@@ -10,6 +10,7 @@ import org.basex.*;
 import org.basex.api.client.*;
 import org.basex.core.cmd.*;
 import org.basex.core.parse.Commands.*;
+import org.basex.core.users.*;
 import org.basex.io.*;
 import org.basex.util.*;
 import org.junit.jupiter.api.*;
@@ -768,6 +769,18 @@ public final class PermissionTest extends SandboxTest {
     no(new XQuery(_DB_CREATE_BACKUP.args("")), testSession);
 
     ok(new DropBackup(NAME2), adminSession);
+  }
+
+  /** Inspects the opened database with the XML syntax. */
+  @Test public void inspect() {
+    final Command inspect = new Execute("<inspect/>");
+    error(inspect, testSession, Text.NO_DB_OPENED);
+    ok(new Grant("read", NAME), adminSession);
+    ok(new Open(NAME), testSession);
+    ok(inspect, testSession);
+    ok(new Grant("none", NAME), adminSession);
+    error(inspect, testSession, Util.info(Text.PERM_REQUIRED_X, Perm.READ));
+    ok(new Close(), testSession);
   }
 
   /** Drops users. */

@@ -6,7 +6,6 @@ import java.io.*;
 
 import org.basex.core.*;
 import org.basex.core.locks.*;
-import org.basex.core.users.*;
 import org.basex.data.*;
 
 /**
@@ -15,7 +14,7 @@ import org.basex.data.*;
  * @author BaseX Team, BSD License
  * @author Christian Gruen
  */
-public final class Inspect extends Command {
+public final class Inspect extends AInfo {
   /**
    * Default constructor.
    */
@@ -25,10 +24,10 @@ public final class Inspect extends Command {
 
   /**
    * Constructor.
-   * @param name name of database (if {@code null}, the opened database is inspected)
+   * @param name name of database (if {@code null} or empty, the opened database is inspected)
    */
   public Inspect(final String name) {
-    super(name == null ? Perm.READ : Perm.NONE, name == null, name == null ? "" : name);
+    super(name == null || name.isEmpty(), name == null ? "" : name);
   }
 
   @Override

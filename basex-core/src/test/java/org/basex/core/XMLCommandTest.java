@@ -98,6 +98,9 @@ public final class XMLCommandTest extends SandboxTest {
     ok("<info-storage end='1'/>");
     no("<info-storage>X</info-storage>");
 
+    ok("<inspect/>");
+    ok("<inspect name='X'/>");
+
     ok("<kill target='X'/>");
 
     ok("<list/>");
