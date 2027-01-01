@@ -465,12 +465,35 @@ public final class JavaFunctionTest extends SandboxTest {
     // integer subtypes are converted to the component type
     query("Q{java:java.util.Arrays}toString·long...((1, 2) ! xs:unsignedLong(.))", "[1, 2]");
     query("Q{java:java.util.Arrays}toString·char...((65, 66) ! xs:unsignedByte(.))", "[A, B]");
+
+    // numbers are converted to the component type
+    query("Q{java:java.util.Arrays}toString·int...((1, 2))", "[1, 2]");
+    query("Q{java:java.util.Arrays}toString·int...([ 1, 2 ])", "[1, 2]");
+    query("Q{java:java.util.Arrays}toString·double...((1, 2.5))", "[1.0, 2.5]");
+    error("Q{java:java.util.Arrays}toString·int...((1, 4278190335))", JAVAARGS_X_X_X);
+    // overloads: no conversion, as the choice would depend on the values
+    query("Q{java:java.util.Arrays}toString((1.5, 2.5))", "[1.5, 2.5]");
+    query("let $out := Q{java:java.io.ByteArrayOutputStream}new() " +
+        "return (Q{java:java.io.OutputStream}write($out, 65), string($out))", "A");
+    error(ns + "String:new(200)", JAVANONE_X_X_X);
   }
 
   /** Numbers. */
   @Test public void numbers() {
     query("Q{java:java.lang.Math}abs·float(0.9)", 0.9);
     error("Q{java:java.lang.Math}abs·float(1e300)", JAVAARGS_X_X_X);
+
+    // integer types: exact values only
+    final String abs = "Q{java:java.lang.Math}abs·int";
+    query(abs + "(-2.0)", 2);
+    query(abs + "(-2e0)", 2);
+    query(abs + "(-2147483647)", 2147483647);
+    error(abs + "(2.00000000000000000001)", JAVAARGS_X_X_X);
+    error(abs + "(2.5)", JAVAARGS_X_X_X);
+    error(abs + "(2147483648)", JAVAARGS_X_X_X);
+    error(abs + "(xs:double('NaN'))", JAVAARGS_X_X_X);
+    error(abs + "(xs:double('INF'))", JAVAARGS_X_X_X);
+    error("Q{java:java.util.Arrays}toString·int...((1, 2.00000000000000000001))", JAVAARGS_X_X_X);
 
     // subtypes of the mapped XQuery types
     final String dec = "Q{java:java.math.BigDecimal}";
