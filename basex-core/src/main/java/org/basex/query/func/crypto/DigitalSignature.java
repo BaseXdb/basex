@@ -127,8 +127,8 @@ final class DigitalSignature {
 
     b = tp;
     if(b.length == 0) b = DEFT;
-    if(!TYPES.contains(lc(b))) throw CX_SIGTYPINV_X.get(info, tp);
-    final byte[] type = b;
+    final byte[] type = lc(b);
+    if(!TYPES.contains(type)) throw CX_SIGTYPINV_X.get(info, tp);
 
     final GNode signedNode;
     try {

@@ -846,9 +846,15 @@ public final class CryptoModuleTest extends SandboxTest {
     error(func.args("password", "salt", 1, 0), INVTYPE_X);
   }
 
-  /** Tests the generation of XML signatures with incomplete certificates. */
+  /** Tests the generation of XML signatures. */
   @Test public void generateSignature() {
     final Function func = _CRYPTO_GENERATE_SIGNATURE;
+    // signature types are case-insensitive
+    query("name(" + func.args(" <a/>", "", "", "", "", "enveloped") + "/*)", "a");
+    query("name(" + func.args(" <a/>", "", "", "", "", "ENVELOPED") + "/*)", "a");
+    query("name(" + func.args(" <a/>", "", "", "", "", "ENVELOPING") + "/*)", "Signature");
+    error(func.args(" <a/>", "", "", "", "", "detached"), CX_SIGTYPINV_X);
+    // incomplete certificates
     error(func.args(" <a/>", "", "", "", "", "", "", " <digital-certificate/>"), CX_NOCHILD_X);
     error(func.args(" <a/>", "", "", "", "", "", "", " <digital-certificate>" +
         "<keystore-type>JKS</keystore-type></digital-certificate>"), CX_NOCHILD_X);
