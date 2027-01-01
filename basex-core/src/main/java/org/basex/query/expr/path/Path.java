@@ -788,7 +788,8 @@ public abstract class Path extends ParseExpr {
         final Expr[] list = new Expr[ts];
         for(int t = 0; t < ts; t++) {
           final Expr[] preds = t == ts - 1 ? curr.exprs : new Expr[0];
-          list[t] = Step.get(cc, root, curr.info(), CHILD, tests.get(ts - t - 1), preds);
+          list[t] = Step.get(cc, t == 0 ? root : list[t - 1], curr.info(), CHILD,
+            tests.get(ts - t - 1), preds);
         }
         return list;
       }, list -> cc.info(curr.info(info), QueryText.OPTREWRITE_X_X_X,

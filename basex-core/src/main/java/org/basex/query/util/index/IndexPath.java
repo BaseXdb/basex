@@ -86,8 +86,7 @@ class IndexPath extends IndexPred {
     final ExprList steps = new ExprList();
 
     // choose new root expression: add predicates of last step to root
-    int s = last;
-    final Step lastStep = step(s);
+    final Step lastStep = step(last);
     final Expr rt = lastStep.exprs.length > 0 ?
       Filter.get(cc, path.info(), root, lastStep.exprs) : root;
 
@@ -96,14 +95,12 @@ class IndexPath extends IndexPred {
     if(!info.text && (lastStep.test instanceof NameTest || lastStep.test instanceof UnionTest)) {
       steps.add(Step.self(cc, rt, lastStep.info(), lastStep.test));
     }
-    // add inverted steps in reverse order
-    while(--s >= 0) {
+    // add inverted steps in reverse order, followed by the root step without predicates
+    for(int s = last - 1; s >= -1; s--) {
       final Step st = step(s);
-      steps.add(Step.get(cc, rt, st.info(), invert(step(s + 1), st), st.test, st.exprs));
+      steps.add(Step.get(cc, steps.isEmpty() ? rt : steps.peek(), st.info(),
+        invert(step(s + 1), st), st.test, s < 0 ? new Expr[0] : st.exprs));
     }
-    // add root step without predicates
-    final Step st = step(s);
-    steps.add(Step.get(cc, rt, st.info(), invert(step(s + 1), st), st.test));
 
     return Path.get(cc, path.info(), rt, steps.finish());
   }

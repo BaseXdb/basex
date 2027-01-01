@@ -460,6 +460,11 @@ public final class PathTest extends SandboxTest {
     check("descendant::b", null, "//@axis = 'child'");
     check("descendant::c", null, "//@axis = 'child'");
     check("descendant::*", null, "not(//@axis = 'child')");
+
+    // child steps are optimized for the preceding step, not for the typed root
+    execute(new Add("b.xml", "<a><b><c/></b></a>"));
+    check("count(for $d as document-node(element(a)) in " + _DB_GET.args(NAME) +
+        " return $d//c)", 2, "//@axis = 'child'");
   }
 
   /** Merge descendant steps. */

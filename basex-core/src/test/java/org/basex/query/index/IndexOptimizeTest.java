@@ -537,6 +537,36 @@ public final class IndexOptimizeTest extends SandboxTest {
     check(root + "//y[../@a = '1']/@c/data()", 3, exists(ValueAccess.class));
   }
 
+  /** Index access: inverted paths that lead from attributes to ancestors and document nodes. */
+  @Test public void invertAttributeAncestors() {
+    execute(new CreateDB(NAME));
+    execute(new Add("1.xml", "<r a='1'><x a='3'><y a='4'/></x></r>"));
+    execute(new Add("2.xml", "<r a='2'><x a='3'/></r>"));
+    execute(new Optimize());
+
+    final String root = "db:get('" + NAME + "')";
+    indexCheck("count(" + root + "[r/@a = '1'])", 1);
+    indexCheck("count(" + root + "[*/@a = '1'])", 1);
+    indexCheck("count(" + root + "/r[.//@a = '1'])", 1);
+    indexCheck("count(" + root + "//*[.//@a = '4'])", 3);
+  }
+
+  /** Index access: document nodes are no descendants, node() steps are not redundant. */
+  @Test public void invertNodeSteps() {
+    execute(new CreateDB(NAME));
+    execute(new Add("1.xml", "<r a='1'><x a='3'><y a='4'>A</y></x></r>"));
+    execute(new Add("2.xml", "<r a='2'><x a='3'/></r>"));
+    execute(new Optimize());
+
+    final String root = "db:get('" + NAME + "')";
+    indexCheck("count(" + root + "//node()[.//@a = '1'])", 1);
+    indexCheck("count(" + root + "//node()[.//y = 'A'])", 2);
+    indexCheck("count(" + root + "/descendant-or-self::node()[.//@a = '1'])", 2);
+    indexCheck("count(" + root + "/node()//x[@a = '3'])", 2);
+    indexCheck("count(" + root + "/node()//node()[@a = '3'])", 2);
+    indexCheck("count(" + root + "//node()//node()[.//@a = '4'])", 2);
+  }
+
   /** Statistics must not be used if only some documents are addressed. */
   @Test public void documentStatistics() {
     execute(new CreateDB(NAME));

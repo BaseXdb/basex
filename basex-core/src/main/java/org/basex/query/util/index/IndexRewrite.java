@@ -163,12 +163,11 @@ public final class IndexRewrite {
           newTest = step.test;
           newPreds = step.exprs;
         }
-        // skip step if it is always successful
-        if(newAxis != ANCESTOR && newAxis != ANCESTOR_OR_SELF ||
-            newTest != NodeTest.XNODE && newTest != NodeTest.DOCUMENT ||
-            newPreds.length > 0) {
-          final Expr expr = invSteps.isEmpty() ?
-            indexStep != null ? indexStep : indexRoot : invSteps.peek();
+        final Expr expr = invSteps.isEmpty() ?
+          indexStep != null ? indexStep : indexRoot : invSteps.peek();
+        // skip root step if it is always successful (documents have no ancestors)
+        if(s > 0 || rootTest != NodeTest.DOCUMENT || newAxis != ANCESTOR_OR_SELF &&
+            (newAxis != ANCESTOR || expr.seqType().type.intersect(NodeType.DOCUMENT) != null)) {
           invSteps.add(Step.get(cc, expr, ii, newAxis, newTest, newPreds));
         }
       }
