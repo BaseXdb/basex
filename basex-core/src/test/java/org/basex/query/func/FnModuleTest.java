@@ -1489,7 +1489,7 @@ public final class FnModuleTest extends SandboxTest {
     query(func.args(" <x a='1'><b/><c/></x>", " <x a='1'><c/><b/></x>", elements), false);
     // nodes and atomic items
     for(final String atom : new String[] { " 'x'", " xs:untypedAtomic('x')", " xs:anyURI('x')" }) {
-      for(final String node : new String[] { " <a>x</a>", " text { 'x' }" }) {
+      for(final String node : new String[] { " <a>x</a>", " <a b='x'/>/@b", " text { 'x' }" }) {
         query(func.args(atom, node), false);
         query(func.args(node, atom), false);
       }
