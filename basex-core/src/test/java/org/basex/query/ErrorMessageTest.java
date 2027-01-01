@@ -290,23 +290,46 @@ public final class ErrorMessageTest extends SandboxTest {
         JAVANONE_X_X_X, "(record(a as xs:integer))");
   }
 
-  /** Names of invisible functions and copied variables are shown as written. */
+  /** Names of functions, variables and types are shown as written. */
   @Test public void names() {
     final IOFile sandbox = sandbox();
     final IOFile m = new IOFile(sandbox, "m.xqm"), n = new IOFile(sandbox, "n.xqm");
     write(m, "module namespace m = 'm';\n"
         + "declare %private function m:private() { 1 };\n"
-        + "declare function m:public() { 1 };");
+        + "declare function m:public() { 1 };\n"
+        + "declare %private variable $m:v := 1;\n"
+        + "declare variable $m:w := 1;");
     write(n, "module namespace n = 'n';\n"
         + "import module namespace m = 'm' at '" + m.path() + "';");
 
     final String imprt = "import module namespace m = 'm' at '" + m.path() + "'; ";
+    final String indirect = "import module namespace n = 'n' at '" + n.path() + "'; ";
     errorMessage(imprt + "m:private()", FUNCPRIVATE_X, ": m:private.");
     errorMessage(imprt + "m:private#0", FUNCPRIVATE_X, ": m:private.");
     errorMessage(imprt + "Q{m}private()", FUNCPRIVATE_X, ": Q{m}private.");
-    errorMessage("import module namespace n = 'n' at '" + n.path() + "'; "
-        + "declare namespace m = 'm'; m:public()", INVISIBLEFUNC_X, ": m:public.");
+    errorMessage(indirect + "declare namespace m = 'm'; m:public()", INVISIBLEFUNC_X,
+        ": m:public.");
     errorMessage("copy $c := (<a/>, <b/>) modify () return $c", UPSINGLE_X_X, "Value of $c is");
+
+    errorMessage(imprt + "$m:v", VARPRIVATE_X, "Variable $m:v is");
+    errorMessage(imprt + "$Q{m}v", VARPRIVATE_X, "Variable $Q{m}v is");
+    errorMessage(indirect + "$Q{m}w", INVISIBLEVAR_X, ": $Q{m}w.");
+    errorMessage("declare variable $Q{m}v := 1; declare variable $Q{m}v := 2; $Q{m}v",
+        VARDUPL_X, ": $Q{m}v.");
+    errorMessage("declare variable $Q{m}v external; $Q{m}v", VAREMPTY_X, " $Q{m}v.");
+
+    errorMessage("declare type Q{m}t as item(); declare type Q{m}t as item(); 1",
+        DUPLTYPE_X, ": Q{m}t.");
+    errorMessage("declare type Q{m}t as Q{m}t; 1", CIRCTYPE_X, ": Q{m}t.");
+    errorMessage("declare type Q{http://www.w3.org/2001/XMLSchema}t as item(); 1",
+        TYPERESERVED_X, ": xs:t.");
+    errorMessage("declare function Q{http://www.w3.org/2005/xpath-functions}f() { 1 }; 1",
+        FNRESERVED_X, ": fn:f.");
+    errorMessage("parse-html('', { 'heuristics': 'CHARDET' })", BASEX_CLASSPATH_X_X,
+        "Function fn:parse-html has");
+    errorMessage("import module 'java:java.util.HashSet'; Q{java:java.util.HashSet}xyz()",
+        JAVAMEMBER_X, ": Q{java:java.util.HashSet}xyz.");
+    errorMessage("1 instance of schema-element(Q{m}e)", SCHEMAINV_X, ": Q{m}e.");
   }
 
   /** Unexpected trailing input: dots indicate further input after a line break. */

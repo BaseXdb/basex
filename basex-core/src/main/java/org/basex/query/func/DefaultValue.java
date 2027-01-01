@@ -90,7 +90,7 @@ final class DefaultValue extends Simple {
 
   @Override
   public void toXml(final QueryPlan plan) {
-    plan.add(plan.create(this, NAME, func.paramName(index).prefixId()));
+    plan.add(plan.create(this, NAME, func.paramName(index).varString()));
   }
 
   @Override

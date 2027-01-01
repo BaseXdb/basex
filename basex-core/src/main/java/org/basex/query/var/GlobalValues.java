@@ -86,7 +86,7 @@ public final class GlobalValues {
         return null;
       }
       // another context is evaluating this variable: check for circular dependencies, wait
-      if(circular(var, qc)) throw CIRCVAR_X.get(var.info, var.name());
+      if(circular(var, qc)) throw CIRCVAR_X.get(var.info, var.name.varString());
       waiting.put(qc, var);
       try {
         // bounded wait: a stopped job must not wait for a variable that is never released

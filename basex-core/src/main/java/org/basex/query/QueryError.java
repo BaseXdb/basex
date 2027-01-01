@@ -1358,7 +1358,7 @@ public enum QueryError {
   /** Error code. */
   MODULENS_X(XQST, 48, "Declaration % does not match the module namespace."),
   /** Error code. */
-  VARDUPL_X(XQST, 49, "Duplicate static variable declaration: $%."),
+  VARDUPL_X(XQST, 49, "Duplicate static variable declaration: %."),
   /** Error code. */
   WHICHCAST_X(XQST, 52, "Type is not a simple type: %."),
   /** Error code. */
@@ -1537,7 +1537,7 @@ public enum QueryError {
   /** Error code. */
   UPSOURCE_X(XUTY, 13, "Source is not a node: %."),
   /** Error code. */
-  UPSINGLE_X_X(XUTY, 13, "Value of $% is not a single node: %."),
+  UPSINGLE_X_X(XUTY, 13, "Value of % is not a single node: %."),
   /** Error code. */
   UPATTELM2_X(XUTY, 22, "Attribute cannot be added to %.");
 

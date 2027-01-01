@@ -151,7 +151,7 @@ public final class RestXqFunction extends WebFunction {
         final QNmSet vars = new QNmSet();
         for(final QNm name : wp.varNames()) {
           // a variable may be declared by several path templates, but only once per template
-          if(!vars.add(resolve(name))) throw error(ann.info, PARAM_DUPL_X, name.string());
+          if(!vars.add(resolve(name))) throw error(ann.info, PARAM_DUPL_X, name.varString());
           if(pathVars.add(name)) checkVariable(name, declared);
         }
       } else if(def == _REST_ERROR) {
@@ -228,7 +228,7 @@ public final class RestXqFunction extends WebFunction {
         // variables of other path templates are bound to an empty sequence
         final String segment = qnames.get(qname);
         bind(qname, args, segment != null ? Atm.get(segment) : Empty.VALUE, qc,
-          "Path segment $" + string(qname.string()));
+          "Path segment " + string(qname.varString()));
       }
     }
 

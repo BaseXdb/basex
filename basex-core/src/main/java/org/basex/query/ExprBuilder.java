@@ -2383,7 +2383,8 @@ class ExprBuilder {
           }
           return NameTest.get(qc.shared.qName(name), Kind.PROCESSING_INSTRUCTION);
         }
-        default -> throw error(SCHEMAINV_X, child, qName(child, nsScope.elemNS()));
+        default -> throw error(SCHEMAINV_X, child,
+            qName(child, nsScope.elemNS()).prefixString());
       }
     }
     return NodeTest.get(kind(kw));

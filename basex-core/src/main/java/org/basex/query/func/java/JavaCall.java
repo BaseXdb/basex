@@ -405,9 +405,9 @@ public abstract class JavaCall extends Arr {
     final int cs = candidates.size();
     if(cs == 0) {
       throw noMember(name, types, arity, arities, new TokenList(allMethods.keySet()).finish(),
-          info, string(qname.string()));
+          info, string(qname.prefixString()));
     }
-    if(cs > 1) throw ambiguous(string(qname.string()), candidates.getFirst(), info);
+    if(cs > 1) throw ambiguous(string(qname.prefixString()), candidates.getFirst(), info);
 
     // single method found: add module locks to query context
     final Method method = candidates.getFirst();

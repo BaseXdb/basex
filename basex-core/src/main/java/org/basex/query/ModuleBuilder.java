@@ -295,7 +295,7 @@ final class ModuleBuilder extends ExprBuilder implements ModuleImporter {
 
       @Override
       protected QueryException error(final TypeDecl td) {
-        return CIRCTYPE_X.get(td.info, td.name.string());
+        return CIRCTYPE_X.get(td.info, td.name.prefixString());
       }
     };
     for(final TypeDecl td : tds) cycles.visit(td);
@@ -346,7 +346,7 @@ final class ModuleBuilder extends ExprBuilder implements ModuleImporter {
     for(final TypeDecl td : qc.modules.types()) {
       final TypeDecl pub = publics.get(td.name);
       if(pub != null && pub != td && td.info.sc().imports.contains(td.name.uri())) {
-        throw DUPLTYPE_X.get(td.info, td.name.string());
+        throw DUPLTYPE_X.get(td.info, td.name.prefixString());
       }
     }
     // reject item type declarations across modules that depend on themselves
@@ -849,7 +849,7 @@ final class ModuleBuilder extends ExprBuilder implements ModuleImporter {
     final VarScope vs = localVars.popContext();
     final byte[] uri = name.uri();
     if(NSGlobal.reserved(uri) || Functions.builtIn(name) != null) {
-      throw FNRESERVED_X.get(ii, name.string());
+      throw FNRESERVED_X.get(ii, name.prefixString());
     }
     funcs.add(qc.funcs.declare(new StaticFunc(name, params.seqType(), params.vars(),
         params.defaults(), expr, anns, vs, ii, doc, null)));
@@ -888,9 +888,9 @@ final class ModuleBuilder extends ExprBuilder implements ModuleImporter {
 
     final QNm qn = qName(node, nsScope.typeNS());
     if(sc.types.contains(qn) || derived.contains(qn)) {
-      throw error(DUPLTYPE_X, node, qn.string());
+      throw error(DUPLTYPE_X, node, qn.prefixString());
     }
-    if(NSGlobal.reserved(qn.uri())) throw error(TYPERESERVED_X, node, qn.string());
+    if(NSGlobal.reserved(qn.uri())) throw error(TYPERESERVED_X, node, qn.prefixString());
     return qn;
   }
 

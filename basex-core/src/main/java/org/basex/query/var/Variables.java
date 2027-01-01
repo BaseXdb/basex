@@ -47,13 +47,13 @@ public final class Variables extends ExprInfo implements Iterable<StaticVar> {
     final boolean priv = var.anns.contains(Annotation.PRIVATE);
     // variable already declared in imported module
     if(!Token.eq(modUri, varUri) && sc.imports.contains(varUri) &&
-        get(var.name, varUri, sc) != null) throw VARDUPL_X.get(var.info, var.name.string());
+        get(var.name, varUri, sc) != null) throw VARDUPL_X.get(var.info, var.name.varString());
     final ArrayList<StaticVar> vars = varsByModule.computeIfAbsent(modUri, QNmMap::new).
         computeIfAbsent(var.name, ArrayList::new);
     for(final StaticVar sv : vars) {
       // private variables of other modules with the same URI are never in scope
       if(sv.sc == sc || !priv && sv.visible(sc)) {
-        throw VARDUPL_X.get(var.info, var.name.string());
+        throw VARDUPL_X.get(var.info, var.name.varString());
       }
     }
 

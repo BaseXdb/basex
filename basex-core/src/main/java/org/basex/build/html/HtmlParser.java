@@ -238,7 +238,7 @@ public final class HtmlParser extends XMLParser {
     static void ensureAvailable(final ExternalLib library, final QNm name, final InputInfo info)
         throws QueryException {
       final String missing = library.missing();
-      if(missing != null) throw BASEX_CLASSPATH_X_X.get(info, name, missing);
+      if(missing != null) throw BASEX_CLASSPATH_X_X.get(info, name.prefixString(), missing);
     }
 
     /**

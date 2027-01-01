@@ -1379,7 +1379,7 @@ public abstract class StandardFunc extends Arr {
 
   @Override
   public final String description() {
-    return Token.string(definition.name.string());
+    return Token.string(definition.name.prefixString());
   }
 
   @Override
@@ -1395,7 +1395,7 @@ public abstract class StandardFunc extends Arr {
       for(int a = 0; a < al; a++) {
         if(defined(a)) {
           args.add(arg(a));
-          nms.add(definition.paramName(a).toString());
+          nms.add(definition.paramName(a).varString());
         }
       }
       plan.add(plan.create(this, NAME, name, ARG, String.join(", ", nms.finish())), args.finish());

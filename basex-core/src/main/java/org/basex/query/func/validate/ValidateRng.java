@@ -29,7 +29,7 @@ public class ValidateRng extends ValidateFn {
       @Override
       void validate() throws IOException, QueryException {
         final String missing = ExternalLib.JING.missing();
-        if(missing != null) throw BASEX_CLASSPATH_X_X.get(info, definition.name, missing);
+        if(missing != null) throw BASEX_CLASSPATH_X_X.get(info, description(), missing);
 
         final IO input = read(toNodeOrAtomItem(arg(0), false, qc), arg(0), null);
         final Item schema = toNodeOrAtomItem(arg(1), false, qc);

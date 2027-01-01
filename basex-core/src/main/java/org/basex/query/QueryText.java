@@ -150,7 +150,6 @@ public interface QueryText {
   // QUERY PLAN ===================================================================================
 
   /** Query Info. */ String OP = "op";
-  /** Query Info. */ String VAR = "var";
   /** Query Info. */ String INDEX = "index";
   /** Query Info. */ String NAME = "name";
   /** Query Info. */ String DIR = "dir";

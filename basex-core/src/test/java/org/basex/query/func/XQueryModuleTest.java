@@ -821,6 +821,12 @@ return count($errors[local-name-from-QName(.) = 'XQDY0054'])
       set(MainOptions.BINDINGS, "");
     }
 
+    // names of static variables and functions
+    query(func.args("declare variable $Q{m}v := 1; declare function Q{m}f() { $Q{m}v }; Q{m}f()") +
+        "//(StaticVar, StaticVarRef, StaticFunc, StaticFuncCall)/`{ name() } { @name }`",
+        "StaticVar $Q{m}v\nStaticFunc Q{m}f\nStaticVarRef $Q{m}v\nStaticFuncCall Q{m}f");
+    query(func.args("sort((1, 2), key := fn { . })") + "//FnSort/@arg/string()", "$input, $key");
+
     query(func.args("delete node <a/>") + "/name()", "MainModule");
     query(func.args("delete node <a/>") + "/@updating/string()", true);
 

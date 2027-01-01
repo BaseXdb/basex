@@ -254,7 +254,7 @@ public final class StaticFuncCall extends FuncCall {
 
   @Override
   public void toXml(final QueryPlan plan) {
-    plan.add(plan.create(this, NAME, name.string(), TAILCALL, tco), exprs);
+    plan.add(plan.create(this, NAME, name.prefixString(), TAILCALL, tco), exprs);
   }
 
   @Override

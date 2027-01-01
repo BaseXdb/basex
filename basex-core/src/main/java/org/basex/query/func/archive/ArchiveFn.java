@@ -286,7 +286,7 @@ abstract class ArchiveFn extends StandardFunc {
 
     final Compression compr = Compression.get(method);
     final String missing = compr != null ? compr.missing() : null;
-    if(missing != null) throw BASEX_CLASSPATH_X_X.get(info, definition.name, missing);
+    if(missing != null) throw BASEX_CLASSPATH_X_X.get(info, description(), missing);
     return method;
   }
 

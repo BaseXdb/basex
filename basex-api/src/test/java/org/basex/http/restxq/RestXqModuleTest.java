@@ -37,6 +37,9 @@ public final class RestXqModuleTest extends RestXqTest {
     // the parse error is reported for requests that match no function
     assertContains(get(500, "broken"), "No binding defined for $unbound.");
     assertContains(get(500, "unknown"), "No binding defined for $unbound.");
+
+    register("declare %R:path('broken') function m:g($Q{u}x) { $Q{u}x };");
+    assertContains(get(500, "broken"), "No binding defined for $Q{u}x.");
   }
 
   /**

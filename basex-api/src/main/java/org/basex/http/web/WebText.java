@@ -68,13 +68,13 @@ public interface WebText {
   /** Error message. */
   String ARG_MISSING_X_X = "% is missing (expected type: %).";
   /** Error message. */
-  String PARAM_MISSING_X = "Parameter $% missing in function declaration.";
+  String PARAM_MISSING_X = "Parameter % missing in function declaration.";
   /** Error message. */
-  String PARAM_DUPL_X = "Duplicate parameter: $%.";
+  String PARAM_DUPL_X = "Duplicate parameter: %.";
   /** Error message. */
   String PATH_DUPL_X = "Duplicate path: \"%\".";
   /** Error message. */
-  String VAR_UNDEFINED_X = "No binding defined for $%.";
+  String VAR_UNDEFINED_X = "No binding defined for %.";
   /** Error message. */
   String UNKNOWN_PARAMETER_X = "%";
   /** Error message. */

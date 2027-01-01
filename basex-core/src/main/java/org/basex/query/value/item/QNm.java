@@ -378,7 +378,7 @@ public final class QNm extends Item {
    * @return representation as variable
    */
   public byte[] varString() {
-    return Token.concat("$", string());
+    return Token.concat("$", prefixString());
   }
 
   @Override

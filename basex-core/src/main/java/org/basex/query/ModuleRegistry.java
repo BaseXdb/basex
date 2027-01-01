@@ -164,7 +164,7 @@ public final class ModuleRegistry {
       if(!type.name.eqUri(module)) throw MODULENS_X.get(type.info, type.name.prefixString());
       // modules with the same URI must not declare the same type
       if(publicTypes.put(type.name, type) != null) {
-        throw DUPLTYPE_X.get(type.info, type.name.string());
+        throw DUPLTYPE_X.get(type.info, type.name.prefixString());
       }
     }
   }

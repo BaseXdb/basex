@@ -512,7 +512,7 @@ public final class StaticFunc extends StaticDecl implements XQFunction {
 
   @Override
   public void toXml(final QueryPlan plan) {
-    plan.add(plan.create(this, NAME, name.string()), params, expr);
+    plan.add(plan.create(this, NAME, name.prefixString()), params, expr);
   }
 
   @Override

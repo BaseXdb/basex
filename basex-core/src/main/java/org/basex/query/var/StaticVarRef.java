@@ -136,13 +136,13 @@ public final class StaticVarRef extends ParseExpr {
   public void toXml(final QueryPlan plan) {
     // initializing expressions of record fields are inlined
     if(var != null && var.field) var.expr.toXml(plan);
-    else plan.add(plan.create(this, QueryText.VAR, name));
+    else plan.add(plan.create(this, QueryText.NAME, name.varString()));
   }
 
   @Override
   public void toString(final QueryString qs) {
     // initializing expressions of record fields are inlined
     if(var != null && var.field) qs.token(var.expr);
-    else qs.concat("$", name.string());
+    else qs.token(name.varString());
   }
 }

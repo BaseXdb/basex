@@ -128,7 +128,7 @@ public final class StaticVar extends StaticDecl {
    * @throws QueryException query exception
    */
   public Value value(final QueryContext qc) throws QueryException {
-    if(expr == null) throw VAREMPTY_X.get(info, name());
+    if(expr == null) throw VAREMPTY_X.get(info, name.varString());
 
     final Value cached = value;
     return cached != null ? cached : qc.globals.value(this, qc);
@@ -203,14 +203,6 @@ public final class StaticVar extends StaticDecl {
     return visitor.declared(declType) && (expr == null || expr.accept(visitor));
   }
 
-  /**
-   * Returns the name of the variable.
-   * @return name
-   */
-  public String name() {
-    return Strings.concat(Token.cpToken('$'), name.string());
-  }
-
   @Override
   public String description() {
     return "variable declaration";
@@ -218,12 +210,12 @@ public final class StaticVar extends StaticDecl {
 
   @Override
   public void toXml(final QueryPlan plan) {
-    plan.add(plan.create(this, NAME, name.string()), expr);
+    plan.add(plan.create(this, NAME, name.varString()), expr);
   }
 
   @Override
   public void toString(final QueryString qs) {
-    qs.token(DECLARE).token(anns).token(VARIABLE).token(name());
+    qs.token(DECLARE).token(anns).token(VARIABLE).token(name.varString());
     if(declType != null) qs.token(AS).token(declType);
     if(external) qs.token(EXTERNAL);
     if(expr != null) qs.token(":=").single(expr);

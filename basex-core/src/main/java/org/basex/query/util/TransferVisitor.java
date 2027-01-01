@@ -146,7 +146,7 @@ public final class TransferVisitor extends ASTVisitor {
     // an evaluated variable is checked like any other value; otherwise, its declaration is visited
     final Value val = var.value;
     if(val != null ? value(val) : cached(var) || var.visit(this)) return true;
-    return reject(dependency + " in static variable $" + Token.string(var.name.prefixString()));
+    return reject(dependency + " in static variable " + Token.string(var.name.varString()));
   }
 
   @Override

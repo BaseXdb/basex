@@ -144,7 +144,7 @@ public abstract class WebFunction implements Comparable<WebFunction> {
 
       final int dl = declared.length;
       for(int d = 0; d < dl; d++) {
-        if(!declared[d]) throw error(VAR_UNDEFINED_X, function.params[d].name.string());
+        if(!declared[d]) throw error(VAR_UNDEFINED_X, function.params[d].name.varString());
       }
     }
     return found;
@@ -176,8 +176,8 @@ public abstract class WebFunction implements Comparable<WebFunction> {
     final int pl = params.length;
     while(++p < pl && !params[p].name.eq(name));
 
-    if(p == params.length) throw error(PARAM_MISSING_X, name.string());
-    if(declared[p]) throw error(PARAM_DUPL_X, name.string());
+    if(p == params.length) throw error(PARAM_MISSING_X, name.varString());
+    if(declared[p]) throw error(PARAM_DUPL_X, name.varString());
 
     declared[p] = true;
     return name;

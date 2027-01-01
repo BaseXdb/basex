@@ -41,7 +41,7 @@ public final class FnInvisibleXml extends StandardFunc {
   public FuncItem value(final QueryContext qc) throws QueryException {
     if(generator == null) {
       final String missing = ExternalLib.MARKUP_BLITZ.missing();
-      if(missing != null) throw BASEX_CLASSPATH_X_X.get(info, definition.name, missing);
+      if(missing != null) throw BASEX_CLASSPATH_X_X.get(info, description(), missing);
       generator = new Generator();
     }
     return generator.generate(qc);
