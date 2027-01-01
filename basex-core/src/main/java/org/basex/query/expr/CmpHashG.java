@@ -98,112 +98,95 @@ public final class CmpHashG extends CmpG {
     if(size1 == 0) return false;
 
     // same variable bindings: probe against the cached operand without re-evaluating expr2
-    // recursive evaluation of the same expression: skip the cache, which is in use
     final Expr expr2 = exprs[1];
-    final CmpCache cc = qc.exprCaches.get(this, () -> new CmpCache(info, expr2));
-    final CmpCache cache = cc.busy ? null : cc;
-    final boolean same = cache != null && cache.same(qc);
-    if(same && cache.value != null) return probe(iter1, cache, qc);
+    final CmpCache cache = qc.exprCaches.get(this, () -> new CmpCache(expr2));
+    final boolean same = cache.same(qc);
+    if(same && cache.operand != null) return probe(iter1, cache.operand, qc);
 
     // evaluate operand (materialized if bindings are unchanged), consult cache, fall back
     // check the node iterator, as atomizing iterators are not based on values
     final Iter iter = same ? expr2.value(qc).iter() : expr2.iter(qc);
     final Value value2 = iter.eagerValue();
+    // check if iterator is based on value with more than one item
+    final boolean hash = value2 != null && value2.size() > 1 && !(value2 instanceof RangeSeq);
+    cache.assign(hash ? value2 : null, info, qc);
+    if(hash) return probe(iter1, cache.operand, qc);
+
     final Iter iter2 = (value2 != null ? value2 : expr2).toAtomIter(iter, qc, info);
     final long size2 = iter2.size();
-    if(size2 == 0) return false;
-    // check if iterator is based on value with more than one item, check if caching is enabled
-    if(cache != null && value2 != null && value2.size() > 1 && !(value2 instanceof RangeSeq) &&
-        cache.active(value2, iter2)) {
-      return probe(iter1, cache, qc);
-    }
-    return super.compare(iter1, iter2, size1, size2, qc);
+    return size2 != 0 && super.compare(iter1, iter2, size1, size2, qc);
   }
 
   /**
-   * Probes items of the left-hand operand against the cache or the right-hand operand.
+   * Probes items of the left-hand operand against the right-hand operand.
    * @param iter1 left-hand iterator
-   * @param cache cache
+   * @param operand right-hand operand
    * @param qc query context
    * @return {@code true} on first hit, {@code false} if no item matches
    * @throws QueryException query exception
    */
-  private boolean probe(final Iter iter1, final CmpCache cache, final QueryContext qc)
+  private boolean probe(final Iter iter1, final CmpCache.Operand operand, final QueryContext qc)
       throws QueryException {
-    final Value value2 = cache.value;
-    cache.busy = true;
-    try {
-      for(Item item1; (item1 = qc.next(iter1)) != null;) {
-        if(cache.set != null ? find(item1, value2, cache, qc) : compare(item1, value2, qc)) {
-          return true;
-        }
-      }
-      return false;
-    } finally {
-      cache.busy = false;
+    // several items: operand will be reused
+    operand.used |= iter1.size() > 1;
+    while(operand.family != BasicType.ITEM) {
+      final Item item1 = qc.next(iter1);
+      if(item1 == null) return false;
+      if(operand.active(qc) ? find(item1, operand, qc) : compare(item1, operand, qc)) return true;
     }
+    // operand cannot be hashed: compare remaining items at once
+    final Iter iter2 = operand.value.atomIter(qc, info);
+    return compare(iter1, iter2, iter1.size(), iter2.size(), qc);
   }
 
   /**
    * Looks up an item in the cached hash set, lazily extending the set on misses.
    * @param item1 item of the left-hand operand
-   * @param value2 right-hand operand
-   * @param cache active cache
+   * @param operand right-hand operand with active hash set
    * @param qc query context
    * @return result of check
    * @throws QueryException query exception
    */
-  private boolean find(final Item item1, final Value value2, final CmpCache cache,
-      final QueryContext qc) throws QueryException {
-    final HashItemSet set = cache.set;
+  private boolean find(final Item item1, final CmpCache.Operand operand, final QueryContext qc)
+      throws QueryException {
     final Type family = family(item1.type);
-    if(cache.family != null && family != cache.family) return findNumber(item1, value2, cache, qc);
-    if(cache.contains(set, item1)) return true;
-
-    // cache remaining items (stop after first hit)
-    final Iter ir2 = cache.iter;
-    if(ir2 != null) {
-      for(Item item2; (item2 = qc.next(ir2)) != null;) {
-        // items of different or unsupported families: compare sequentially
-        if(!cache.add(item2)) return compare(item1, value2, qc);
-        if(family != cache.family) return findNumber(item1, value2, cache, qc);
-        if(cache.contains(set, item1)) return true;
-      }
-      // iterator exhausted, all items are cached
-      cache.iter = null;
-    }
-    return false;
+    // cache items on demand (stop after first hit)
+    do {
+      if(operand.family != null && family != operand.family) return findNumber(item1, operand, qc);
+      if(operand.set.contains(item1)) return true;
+    } while(operand.next(qc));
+    // operand cannot be hashed: compare sequentially
+    return operand.set == null && compare(item1, operand, qc);
   }
 
   /**
    * Looks up an integer or decimal item in the cached untyped items, cast to numbers.
    * @param item1 item of the left-hand operand
-   * @param value2 right-hand operand
-   * @param cache active cache
+   * @param operand right-hand operand with active hash set
    * @param qc query context
    * @return result of check
    * @throws QueryException query exception
    */
-  private boolean findNumber(final Item item1, final Value value2, final CmpCache cache,
+  private boolean findNumber(final Item item1, final CmpCache.Operand operand,
       final QueryContext qc) throws QueryException {
-    if(numeric(cache.family, item1)) {
-      final HashItemSet numbers = cache.numbers(qc);
-      if(numbers != null) return cache.contains(numbers, item1);
+    if(numeric(operand.family, item1)) {
+      final HashItemSet numbers = operand.numbers(qc);
+      if(numbers != null) return numbers.contains(item1);
     }
-    return compare(item1, value2, qc);
+    return compare(item1, operand, qc);
   }
 
   /**
    * Compares an item sequentially with the items of the right-hand operand.
    * @param item1 item of the left-hand operand
-   * @param value2 right-hand operand
+   * @param operand right-hand operand
    * @param qc query context
    * @return result of check
    * @throws QueryException query exception
    */
-  private boolean compare(final Item item1, final Value value2, final QueryContext qc)
+  private boolean compare(final Item item1, final CmpCache.Operand operand, final QueryContext qc)
       throws QueryException {
-    return compare(item1.iter(), value2.atomIter(qc, info), 1, value2.size(), qc);
+    return compare(item1.iter(), operand.value.atomIter(qc, info), 1, operand.value.size(), qc);
   }
 
   @Override

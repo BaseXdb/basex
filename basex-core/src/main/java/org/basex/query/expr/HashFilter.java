@@ -84,13 +84,12 @@ public final class HashFilter extends KeyedFilter<HashFilter.Cache> {
    * @param value root value
    * @param cache cache, in which the family of the keys is stored
    * @param qc query context
-   * @return index, or {@code null} if the keys belong to different or unsupported families
-   * @throws QueryException query exception
+   * @return index, or {@code null} if the keys cannot be indexed
    */
   private ItemObjectMap<IntList> index(final Value value, final Cache cache,
-      final QueryContext qc) throws QueryException {
+      final QueryContext qc) {
     final ItemObjectMap<IntList> index = new ItemObjectMap<>(ItemSet.Mode.EQUAL, info);
-    return keys(value, qc, (p, iter) -> {
+    if(keys(value, qc, (p, iter) -> {
       for(Item item; (item = qc.next(iter)) != null;) {
         cache.family = CmpHashG.family(cache.family, item);
         if(cache.family == BasicType.ITEM) return false;
@@ -98,7 +97,9 @@ public final class HashFilter extends KeyedFilter<HashFilter.Cache> {
         if(list.isEmpty() || list.peek() != p) list.add(p);
       }
       return true;
-    }) ? index : null;
+    })) return index;
+    cache.family = BasicType.ITEM;
+    return null;
   }
 
   /**
@@ -152,7 +153,7 @@ public final class HashFilter extends KeyedFilter<HashFilter.Cache> {
   }
 
   /**
-   * Hash index of the last filtered root value.
+   * Hash index of a filtered root value.
    */
   static final class Cache {
     /** Index from keys to item positions (built on the second evaluation). */

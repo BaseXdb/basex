@@ -725,6 +725,11 @@ public final class QueryInfoTest extends SandboxTest {
     remarks(items + "(3 to 6) ! <o c='{ . }'/> return $c[@id = $o/@c]",
       "1: apply hash filter for (@id = $o_1/@c)");
     remarks(items + "<o c='3'/> return $c[@id = $o/@c]");
+    // alternating items: up to four indexes are kept, the use is reported once
+    final String roots = "let $m := map:build(1 to 5, value := fn($r) { "
+        + "(1 to 9) ! <c id='{ . }'/> }) for $k in ('3', '4', '5'), $r in 1 to ";
+    remarks(roots + "4 return $m($r)[@id = $k]", "1: apply hash filter for (@id = $k_2)");
+    remarks(roots + "5 return $m($r)[@id = $k]");
     // range filter, early exit
     severity(items + "(2.5e0, 0e0, 4e0) return $c[@id < $o]", Severity.OK);
     severity("fold-left((1 to 6)[. > 3], true(), fn($a, $b) { $a and $b > 2 })", Severity.OK);

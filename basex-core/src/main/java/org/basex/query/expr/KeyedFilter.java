@@ -83,16 +83,16 @@ public abstract class KeyedFilter<C> extends Filter {
     if(value == null || value.size() < 2 || value.size() > Integer.MAX_VALUE) return null;
 
     // first evaluation with this root: remember it, evaluate sequentially
-    final Entry<C> entry = qc.exprCaches.get(this, Entry::new);
-    if(entry.root != value) {
-      entry.root = value;
-      entry.cache = cache();
+    final Roots<C> roots = qc.exprCaches.get(this, Roots::new);
+    final C cache = roots.get(value);
+    if(cache == null) {
+      roots.add(value, cache());
       return null;
     }
-    final Value indexed = indexed(value, entry.cache, qc);
+    final Value indexed = indexed(value, cache, qc);
     // it is only known at runtime if the index can be used
-    if(indexed != null && !entry.reported) {
-      entry.reported = true;
+    if(indexed != null && !roots.reported) {
+      roots.reported = true;
       new CompileContext(qc, true).info(Severity.OK, info, QueryText.OPTFILTER_X_X, type(),
           exprs[0]);
     }
@@ -126,11 +126,10 @@ public abstract class KeyedFilter<C> extends Filter {
    * @param value root value
    * @param qc query context
    * @param keys consumer of the item position and the atomized keys (returns {@code false} to stop)
-   * @return {@code false} if the evaluation was stopped
-   * @throws QueryException query exception
+   * @return {@code false} if the evaluation was stopped or if an error was raised
    */
   final boolean keys(final Value value, final QueryContext qc,
-      final QueryBiPredicate<Integer, Iter> keys) throws QueryException {
+      final QueryBiPredicate<Integer, Iter> keys) {
     final Expr kx = exprs[0].arg(key);
     final QueryFocus qf = qc.focus;
     final Value qv = qf.value;
@@ -141,10 +140,14 @@ public abstract class KeyedFilter<C> extends Filter {
         qf.value = item;
         if(!keys.test(p++, kx.atomIter(qc, info))) return false;
       }
+      return true;
+    } catch(final QueryException ex) {
+      // the sequential evaluation decides if the error is raised
+      Util.debug(ex);
+      return false;
     } finally {
       qf.value = qv;
     }
-    return true;
   }
 
   /**
@@ -163,14 +166,10 @@ public abstract class KeyedFilter<C> extends Filter {
   }
 
   /**
-   * Last filtered root value and its index.
+   * Last filtered root values and their indexes.
    * @param <C> cache type
    */
-  private static final class Entry<C> {
-    /** Last filtered root value (compared by identity). */
-    Value root;
-    /** Index of the root value (built on the next evaluation). */
-    C cache;
+  private static final class Roots<C> extends ValueCaches<C> {
     /** Indicates if the use of an index has been reported. */
     boolean reported;
   }

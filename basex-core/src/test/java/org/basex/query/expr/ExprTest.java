@@ -372,6 +372,45 @@ public final class ExprTest extends SandboxTest {
         + "then 'p' else string(.))) = $v\n"
         + "};\n"
         + "f(1, (<a x='z'/>, <a x='w'/>))", true, exists(CmpHashG.class));
+    // recursive call in the right-hand operand
+    check("declare %basex:inline(0) function f($k, $n) {\n"
+        + "  $k = (if($n = 0) then ('a', 'b') else if(f('a', $n - 1)) then ('c', 'd') else 'e')\n"
+        + "};\n"
+        + "f('c', 1), f('a', 0), f('c', 0)", "true\ntrue\nfalse", exists(CmpHashG.class));
+    // recursive call in the left-hand operand, after the creation of the hash set
+    check("declare %basex:inline(0) function f($m, $n) {\n"
+        + "  (5 to 7) ! (if(. = 7 and $n = 1) then string(f($m, 0)) else string()) = $m($n)\n"
+        + "};\n"
+        + "let $s := ('false', 'z')\n"
+        + "for $m in ({ 0: ('7', 'y'), 1: ('true', 'z') }, { 0: ('8', 'y'), 1: ('true', 'z') }, "
+        + "{ 0: $s, 1: $s })\n"
+        + "return f($m, 1)", "true\nfalse\ntrue", exists(CmpHashG.class));
+  }
+
+  /** Comparison expressions: hashed comparison with alternating operands. */
+  @Test @Timeout(value = 30, threadMode = ThreadMode.SEPARATE_THREAD) public void cmpGOperands() {
+    final String func = "declare %basex:inline(0) function f($k, $s) { $k = $s }; ";
+    check(func + "let $m := map:build(1 to 2, value := fn($i) { (1 to 50000) ! ($i || '-' || .) }) "
+        + "return count(for $k in 1 to 50000, $i in 1 to 2 where f($i || '-' || $k, $m($i)) "
+        + "return $k)", 100000, exists(CmpHashG.class));
+    // more operands than caches, operands with items of different types
+    check(func + "let $m := { 1: ('a', 'b'), 2: (1, 2), 3: (xs:untypedAtomic('3'), 1), "
+        + "4: ('c', 'd'), 5: ('e', 'a') } for $n in (3, 5) return string-join("
+        + "for $i in 1 to 8, $o in 1 to $n "
+        + "return number(f(if($o idiv 2 = 1) then 1 else 'a', $m($o))))",
+        "111".repeat(8) + '\n' + "11101".repeat(8), exists(CmpHashG.class));
+    // items of different types, same and new operands: compare bounds of range
+    for(final String s : new String[] { "$s", "(xs:untypedAtomic('-1'), -.)" }) {
+      check(func + "let $s := (xs:untypedAtomic('-1'), -2) "
+          + "return count((1 to 20000)[f(1 to 1000000 + ., " + s + ")])", 0,
+          exists(CmpHashG.class));
+    }
+    // items that cannot be atomized: error is raised by each evaluation
+    check(func + "let $s := ('x', true#0) for $k in ('1', '2', '3', '4') "
+        + "return try { f($k, $s) } catch err:FOTY0013 { 'E' }", "E\nE\nE\nE",
+        exists(CmpHashG.class));
+    check(func + "let $s := (xs:untypedAtomic('1'), true#0) for $k in (1.0, 1, 1.0, 1) "
+        + "return f($k, $s)", "true\ntrue\ntrue\ntrue", exists(CmpHashG.class));
   }
 
   /** Comparison expressions: hashed comparison with swapped operands. */

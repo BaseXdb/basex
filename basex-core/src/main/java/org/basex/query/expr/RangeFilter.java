@@ -125,20 +125,14 @@ public final class RangeFilter extends KeyedFilter<RangeFilter.Cache> {
   private boolean index(final Value value, final Cache cache, final QueryContext qc) {
     final DoubleList keys = new DoubleList();
     final IntList positions = new IntList();
-    try {
-      keys(value, qc, (p, iter) -> {
-        final double k = extreme(iter, !lower, qc);
-        if(!Double.isNaN(k)) {
-          keys.add(k);
-          positions.add(p);
-        }
-        return true;
-      });
-    } catch(final QueryException ex) {
-      // the error will be raised by the sequential evaluation
-      Util.debug(ex);
-      return false;
-    }
+    if(!keys(value, qc, (p, iter) -> {
+      final double k = extreme(iter, !lower, qc);
+      if(!Double.isNaN(k)) {
+        keys.add(k);
+        positions.add(p);
+      }
+      return true;
+    })) return false;
     final double[] ks = keys.finish();
     positions.sort(ks, true);
     cache.keys = ks;
@@ -152,7 +146,7 @@ public final class RangeFilter extends KeyedFilter<RangeFilter.Cache> {
   }
 
   /**
-   * Sorted index of the last filtered root value.
+   * Sorted index of a filtered root value.
    */
   static final class Cache {
     /** Smallest or greatest key of each item, sorted in ascending order. */

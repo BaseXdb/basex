@@ -2839,6 +2839,15 @@ public final class RewritingsTest extends SandboxTest {
         "3\n1\n2\n");
     query(cs + "for $o in ('0', '1', '2', '3') "
         + "return string-join($cs[position() > 1][@id = $o]/@n, ',')", "3\n4\n2,5\n");
+    // alternating roots
+    check("let $m := map:build(1 to 2, value := fn($r) { "
+        + "(1 to 5) ! <c id='{ . mod 3 }' n='{ $r }{ . }'/> }) for $o in ('1', '2', '1') "
+        + "return string-join((1 to 2) ! $m(.)[@id = $o]/@n, ',')",
+        "11,14,21,24\n12,15,22,25\n11,14,21,24", exists(HashFilter.class));
+    // error in an item that is not requested
+    check("let $cs := (<c id='1'/>, <c id='x'/>) for $o in (1, 1, 1) "
+        + "return string(head($cs[xs:integer(@id) = $o])/@id)", "1\n1\n1",
+        exists(HashFilter.class));
   }
 
   /** Predicates of the last step that reference outer variables are split from the path. */
@@ -2904,6 +2913,10 @@ public final class RewritingsTest extends SandboxTest {
     check(cs + "for $o in (<o v='2'/>, <o v='4'/>, <o v='10'/>) "
         + "return string-join($cs[@n < $o/@v]/@n, ',')", "1\n1,2,3\n1",
         empty(RangeFilter.class));
+    // alternating roots
+    check("let $m := map:build(1 to 2, value := fn($r) { (1 to 5) ! <c n='{ $r * . }'/> }) "
+        + "for $o in (3e0, 5e0, 3e0) return string-join((1 to 2) ! $m(.)[@n < $o]/@n, ',')",
+        "1,2,2\n1,2,3,4,2,4\n1,2,2", exists(RangeFilter.class));
     // keys that cannot be cast
     error("let $cs := (<c n='a'/>, <c n='1'/>) "
         + "for $o in (2e0, 2e0, 2e0) return count($cs[@n < $o])", FUNCCAST_X_X);
